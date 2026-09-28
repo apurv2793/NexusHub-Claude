@@ -25,27 +25,45 @@ async function fetchWithRetry(url: string, init: RequestInit, timeoutMs: number,
   throw lastErr;
 }
 
+export interface TurnOptions {
+  /** Delphi mode: peer turns are anonymized (stable pseudonyms per workflow). */
+  anonymize?: boolean;
+  /** Protocol-specific instruction appended to the system prompt. */
+  promptModifier?: string;
+}
+
 export async function executeAgentTurn(
   agent: AgentConfig,
   workflow: Workflow,
   currentRoundNumber: number,
-  roundFocus: string
+  roundFocus: string,
+  opts: TurnOptions = {}
 ): Promise<{ content: string; argumentNode: any; tokenCount: number; executionTimeMs: number }> {
   const startTime = Date.now();
   const provider = state.providers.find((p) => p.id === agent.providerId) || state.providers[0];
 
-  // Assemble contextual dialectic prompt
+  // Assemble contextual dialectic prompt (anonymized for Delphi protocols)
+  const pseudonym = (agentId: string) => {
+    const idx = workflow.agents.findIndex((a) => a.id === agentId);
+    return `Participant ${String.fromCharCode(65 + (idx >= 0 ? idx : 0))}`;
+  };
   const previousTurnsContext = workflow.rounds
     .flatMap((r) => r.turns)
     .slice(-6)
-    .map((t) => `[${t.agentRole} - ${t.agentName}]: ${t.content}`)
+    .map((t) => opts.anonymize
+      ? `[${pseudonym(t.agentId)}]: ${t.content}`
+      : `[${t.agentRole} - ${t.agentName}]: ${t.content}`)
     .join('\n\n');
 
+  const stanceLine = agent.stance === 'contributor'
+    ? 'Stance: CONTRIBUTOR — neutral debater with no assigned advocacy; argue purely on merit.'
+    : `Stance: ${agent.stance.toUpperCase()}.`;
   const systemInstructions = `You are ${agent.name}, acting as ${agent.role}.
-Stance: ${agent.stance.toUpperCase()}.
+${stanceLine}
 Task Objective: ${workflow.taskDescription}
 Current Round: ${currentRoundNumber} of ${workflow.maxRounds}
 Round Focus: ${roundFocus}
+${opts.promptModifier ? `Protocol Instruction: ${opts.promptModifier}` : ''}
 
 Rules of Dialectic Reasoning:
 1. Ground your arguments in precise domain mechanics, structural trade-offs, and empirical edge cases.
@@ -108,7 +126,8 @@ Rules of Dialectic Reasoning:
             { role: 'system', content: systemInstructions },
             { role: 'user', content: userPrompt },
           ],
-          temperature: agent.temperature,
+          // Kimi coding endpoint rejects temperature != 1
+          ...(provider.type === 'kimi' ? {} : { temperature: agent.temperature }),
         }),
       }, timeoutMs, maxRetries);
       if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);

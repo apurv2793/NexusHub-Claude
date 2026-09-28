@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
+import { runWorkflowExecution } from '../engine/orchestrator.ts';
 import type { AgentConfig, WorkflowTemplate, WorkflowTemplateEdge, WorkflowTemplateNode } from '../../src/types/index.ts';
 import { GoogleGenAI } from '@google/genai';
 
@@ -297,6 +298,41 @@ app.post('/api/v1/templates/generate-from-prompt', async (req: Request, res: Res
 
   state.templates.unshift(synthesizedTemplate);
   res.status(201).json({ template: synthesizedTemplate });
+});
+
+
+// Instantiate a workflow from a template (records lineage for the feedback loop)
+app.post('/api/v1/templates/:id/instantiate', (req: Request, res: Response) => {
+  const template = state.templates.find((x) => x.id === req.params.id);
+  if (!template) {
+    res.status(404).json({ error: 'Template not found' });
+    return;
+  }
+  const { title, taskDescription, autoStart, dryRun } = req.body || {};
+  const workflow = {
+    id: `wf-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    title: title || `${template.title} (run)`,
+    taskDescription: taskDescription || template.exampleFlow?.sampleScenario || template.description,
+    protocol: template.protocol,
+    status: 'pending',
+    agents: template.agents.map((a) => ({ ...a, id: `${a.id}-${Date.now()}` })),
+    rounds: [],
+    maxRounds: template.defaultRounds,
+    consensusThreshold: template.consensusThreshold,
+    currentRound: 1,
+    logs: [{ id: `log-${Date.now()}`, timestamp: new Date().toISOString(), level: 'info', source: 'API', message: `Instantiated from template "${template.title}" v${template.version ?? 1}` }],
+    pairwiseAgreements: [],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    templateId: template.id,
+    dryRun: dryRun === true,
+  } as any;
+  state.workflows.unshift(workflow);
+  if (autoStart) {
+    workflow.status = 'running';
+    runWorkflowExecution(workflow.id);
+  }
+  res.status(201).json({ workflow });
 });
 
 }

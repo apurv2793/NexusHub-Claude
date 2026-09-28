@@ -3,6 +3,7 @@ import { state } from '../state.ts';
 import type { AgentConfig, CreateWorkflowPayload, Workflow } from '../../src/types/index.ts';
 import { sseSubscribers, broadcastWorkflowEvent } from '../engine/sse.ts';
 import { runWorkflowExecution } from '../engine/orchestrator.ts';
+import { promoteWorkflowToTemplate } from '../services/templateService.ts';
 
 export function registerWorkflowRoutes(app: Express) {
 app.get('/api/v1/workflows', (req: Request, res: Response) => {
@@ -186,6 +187,22 @@ app.get('/api/v1/workflows/:id/stream', (req: Request, res: Response) => {
       if (subs.size === 0) sseSubscribers.delete(id);
     }
   });
+});
+
+
+// Promote a completed workflow into a new template version (feedback loop)
+app.post('/api/v1/workflows/:id/promote-to-template', (req: Request, res: Response) => {
+  const workflow = state.workflows.find((w) => w.id === req.params.id);
+  if (!workflow) {
+    res.status(404).json({ error: 'Workflow not found' });
+    return;
+  }
+  if (workflow.status !== 'completed') {
+    res.status(400).json({ error: 'Only completed workflows can be promoted to templates' });
+    return;
+  }
+  const template = promoteWorkflowToTemplate(workflow, req.body || {});
+  res.status(201).json({ template });
 });
 
 }
