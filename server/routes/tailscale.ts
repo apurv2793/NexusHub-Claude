@@ -49,7 +49,7 @@ app.post('/api/v1/tailscale/nodes', (req: Request, res: Response) => {
 });
 
 // Ping Tailscale machine over WireGuard mesh
-app.post('/api/v1/tailscale/nodes/:id/ping', (req: Request, res: Response) => {
+app.post('/api/v1/tailscale/nodes/:id/ping', async (req: Request, res: Response) => {
   const { id } = req.params;
   const node = state.tailscaleNodes.find((n) => n.id === id);
   if (!node) {
@@ -57,21 +57,35 @@ app.post('/api/v1/tailscale/nodes/:id/ping', (req: Request, res: Response) => {
     return;
   }
 
-  // Simulated WireGuard ping
-  const newPing = Math.round(10 + Math.random() * 18);
-  node.pingMs = newPing;
-  node.lastSeen = new Date().toISOString();
-  node.status = 'connected';
-
-  res.json({
-    nodeId: node.id,
-    name: node.name,
-    tailscaleIp: node.tailscaleIp,
-    pingMs: newPing,
-    meshType: node.meshType,
-    status: 'connected',
-    message: `P2P WireGuard handshake verified to ${node.name} (${node.tailscaleIp}) in ${newPing}ms.`,
-  });
+  // Real latency measurement against the node's primary inference endpoint.
+  const target = node.endpoints?.ollama || node.endpoints?.lmstudio || `http://${node.tailscaleIp}:11434`;
+  const probePath = target.includes('1234') ? '/v1/models' : '/api/tags';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  const start = Date.now();
+  try {
+    const probe = await fetch(target + probePath, { signal: controller.signal });
+    clearTimeout(timeout);
+    node.pingMs = Date.now() - start;
+    node.lastSeen = new Date().toISOString();
+    node.status = probe.ok ? 'connected' : 'idle';
+    res.json({
+      node,
+      pingMs: node.pingMs,
+      meshType: node.meshType,
+      probed: target + probePath,
+      message: `Measured ${node.pingMs}ms to ${node.name} (${target})`,
+    });
+  } catch (err: any) {
+    clearTimeout(timeout);
+    node.status = 'offline';
+    res.json({
+      node,
+      pingMs: null,
+      error: err.name === 'AbortError' ? 'timeout after 8000ms' : err.message,
+      message: `Node ${node.name} unreachable at ${target}`,
+    });
+  }
 });
 
 // Delete Tailscale machine

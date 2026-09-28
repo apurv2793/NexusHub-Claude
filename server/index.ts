@@ -2,6 +2,7 @@ import express, { type Request, type Response } from 'express';
 import path from 'path';
 import { config, ROOT_DIR } from './config.ts';
 import { startPersistence } from './store.ts';
+import { startProviderWatchdog } from './services/providerService.ts';
 import { registerProviderRoutes } from './routes/providers.ts';
 import { registerWorkflowRoutes } from './routes/workflows.ts';
 import { registerPublishedApiRoutes } from './routes/publishedApis.ts';
@@ -38,6 +39,7 @@ registerTailscaleRoutes(app);
 // Vite middleware (dev) or static build (prod)
 async function setupServer() {
   startPersistence();
+  startProviderWatchdog(30000);
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

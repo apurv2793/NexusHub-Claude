@@ -7,7 +7,7 @@ import {
   initialBatchJobs,
   initialTemplates,
 } from './seed.ts';
-import { loadCollection } from './db.ts';
+import { loadCollection, replaceCollection, getMeta, setMeta } from './db.ts';
 import type {
   ModelProvider,
   Workflow,
@@ -18,9 +18,19 @@ import type {
   BatchJob,
 } from '../src/types/index.ts';
 
+/**
+ * Seed version gate: bump when seed structure changes materially.
+ * v2 = real fleet roster (419c + MacBook + Kimi), contributor stances.
+ * On version change, collections are re-seeded from code (demo data only).
+ */
+const SEED_VERSION = '2';
+const isFreshSeed = getMeta('seed_version') !== SEED_VERSION;
+
 function loadOrSeed<T extends { id: string }>(name: Parameters<typeof loadCollection>[0], seed: T[]): T[] {
-  const existing = loadCollection<T>(name);
-  if (existing) return existing;
+  if (!isFreshSeed) {
+    const existing = loadCollection<T>(name);
+    if (existing) return existing;
+  }
   return seed.map((s) => ({ ...s }));
 }
 
@@ -38,3 +48,8 @@ export const state = {
   templates: loadOrSeed<WorkflowTemplate>('templates', initialTemplates),
   tailscaleNodes: loadOrSeed<TailscaleNode>('tailscale_nodes', initialTailscaleNodes),
 };
+
+if (isFreshSeed) {
+  setMeta('seed_version', SEED_VERSION);
+  console.log(`[state] seeded collections at version ${SEED_VERSION} (real fleet roster)`);
+}

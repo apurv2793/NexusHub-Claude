@@ -25,38 +25,40 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
     return;
   }
 
+  // Default panel: the real roster, all neutral contributors (owner policy:
+  // no roles until the user assigns them).
   const defaultAgents: AgentConfig[] = [
     {
-      id: `ag-prop-${Date.now()}`,
-      name: 'Agent Alpha (Lead Proponent)',
-      role: 'Domain Architect & Solution Proponent',
-      stance: 'proponent',
-      systemPrompt: 'You build coherent, structured proposals emphasizing scalability, modularity, and operational velocity.',
-      providerId: 'ollama-local',
-      modelId: 'llama3.2:latest',
-      temperature: 0.7,
+      id: `ag-alpha-${Date.now()}`,
+      name: 'Contributor Alpha',
+      role: 'Contributor-Debater',
+      stance: 'contributor',
+      systemPrompt: 'You are a rigorous contributor in a structured multi-agent debate. Ground every claim in domain mechanics and evidence; acknowledge and address prior arguments directly.',
+      providerId: 'ollama-419c',
+      modelId: 'qwen3.8:27b',
+      temperature: 0.6,
       avatarColor: '#3b82f6',
     },
     {
-      id: `ag-skep-${Date.now()}`,
-      name: 'Agent Beta (Adversarial Critic)',
-      role: 'Failure Mode & Security Auditor',
-      stance: 'skeptic',
-      systemPrompt: 'You dissect assumptions, identify attack vectors, race conditions, and hidden trade-offs.',
-      providerId: 'lmstudio-local',
-      modelId: 'deepseek-r1-distill-qwen-7b',
-      temperature: 0.4,
+      id: `ag-beta-${Date.now()}`,
+      name: 'Contributor Beta',
+      role: 'Contributor-Debater',
+      stance: 'contributor',
+      systemPrompt: 'You are a rigorous contributor in a structured multi-agent debate. Stress-test claims, surface edge cases, and engage prior arguments on their merits.',
+      providerId: 'lmstudio-macbook',
+      modelId: 'poolside/laguna-s-2.1',
+      temperature: 0.5,
       avatarColor: '#f97316',
     },
     {
-      id: `ag-arbi-${Date.now()}`,
-      name: 'Agent Gamma (Consensus Arbiter)',
-      role: 'Dialectic Synthesizer & Arbiter',
-      stance: 'arbiter',
-      systemPrompt: 'You dispassionately score claims, identify valid concessions, and forge an unassailable synthesis.',
-      providerId: 'local-simulated',
-      modelId: 'synthesizer-arbiter-14b',
-      temperature: 0.2,
+      id: `ag-gamma-${Date.now()}`,
+      name: 'Contributor Gamma',
+      role: 'Contributor-Debater',
+      stance: 'contributor',
+      systemPrompt: 'You are a rigorous contributor in a structured multi-agent debate. Synthesize where arguments converge; sharpen disagreements where they do not.',
+      providerId: 'ollama-419c',
+      modelId: 'nemotron-3.5-lightning:30b',
+      temperature: 0.4,
       avatarColor: '#10b981',
     },
   ];
@@ -85,6 +87,7 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     webhookUrl: payload.webhookUrl,
+    dryRun: payload.dryRun === true,
   };
 
   state.workflows.unshift(newWorkflow);

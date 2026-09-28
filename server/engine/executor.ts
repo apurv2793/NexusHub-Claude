@@ -1,6 +1,29 @@
 import { GoogleGenAI } from '@google/genai';
 import type { AgentConfig, Workflow } from '../../src/types/index.ts';
 import { state } from '../state.ts';
+import { config } from '../config.ts';
+
+const DEFAULT_TIMEOUT_MS = 120000;
+
+async function fetchWithRetry(url: string, init: RequestInit, timeoutMs: number, maxRetries: number): Promise<globalThis.Response> {
+  let lastErr: any;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...init, signal: controller.signal });
+      clearTimeout(timeout);
+      return res;
+    } catch (err: any) {
+      clearTimeout(timeout);
+      lastErr = err;
+      if (attempt < maxRetries) {
+        await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastErr;
+}
 
 export async function executeAgentTurn(
   agent: AgentConfig,
@@ -37,92 +60,81 @@ Rules of Dialectic Reasoning:
   let responseText = '';
   let tokenCount = 350;
 
-  try {
-    // 1. OLLAMA Integration
-    if (provider.type === 'ollama') {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 12000);
-      try {
-        const res = await fetch(`${provider.baseUrl}/api/chat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: agent.modelId || provider.defaultModel,
-            messages: [
-              { role: 'system', content: systemInstructions },
-              { role: 'user', content: userPrompt },
-            ],
-            stream: false,
-            options: { temperature: agent.temperature },
-          }),
-          signal: controller.signal,
-        });
-        clearTimeout(timeout);
-        if (res.ok) {
-          const data = await res.json();
-          responseText = data?.message?.content || '';
-          tokenCount = data?.eval_count || 320;
-        } else {
-          throw new Error(`Ollama returned status ${res.status}`);
-        }
-      } catch (err: any) {
-        // Fallback to internal simulation with note
-        responseText = generateSyntheticArgument(agent, workflow, currentRoundNumber, err.message);
-      }
-    }
-    // 2. LM STUDIO or CUSTOM OPENAI Integration
-    else if (provider.type === 'lmstudio' || provider.type === 'custom_openai') {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 12000);
-      try {
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (provider.apiKey) headers['Authorization'] = `Bearer ${provider.apiKey}`;
+  const timeoutMs = agent.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const maxRetries = agent.maxRetries ?? 1;
+  const modelId = agent.modelId || provider.defaultModel;
 
-        const res = await fetch(`${provider.baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            model: agent.modelId || provider.defaultModel,
-            messages: [
-              { role: 'system', content: systemInstructions },
-              { role: 'user', content: userPrompt },
-            ],
-            temperature: agent.temperature,
-          }),
-          signal: controller.signal,
-        });
-        clearTimeout(timeout);
-        if (res.ok) {
-          const data = await res.json();
-          responseText = data?.choices?.[0]?.message?.content || '';
-          tokenCount = data?.usage?.total_tokens || 350;
-        } else {
-          throw new Error(`${provider.name} returned status ${res.status}`);
-        }
-      } catch (err: any) {
-        responseText = generateSyntheticArgument(agent, workflow, currentRoundNumber, err.message);
-      }
+  // Explicit dry-run: simulator provider OR workflow-level dryRun flag.
+  const isDryRun = provider.type === 'simulation' || workflow.dryRun === true;
+
+  try {
+    if (isDryRun) {
+      responseText = '[DRY-RUN] ' + generateSyntheticArgument(agent, workflow, currentRoundNumber);
+      tokenCount = Math.round(responseText.length / 4);
     }
-    // 3. GEMINI Integration via SDK
-    else if (provider.type === 'gemini' && process.env.GEMINI_API_KEY) {
-      try {
-        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-        const result = await ai.models.generateContent({
-          model: agent.modelId || 'gemini-3.8-flash',
-          contents: `${systemInstructions}\n\n${userPrompt}`,
-        });
-        responseText = result.text || '';
-        tokenCount = Math.round(responseText.length / 4);
-      } catch (err: any) {
-        responseText = generateSyntheticArgument(agent, workflow, currentRoundNumber, err.message);
-      }
+    // 1. OLLAMA Integration
+    else if (provider.type === 'ollama') {
+      const res = await fetchWithRetry(`${provider.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: modelId,
+          messages: [
+            { role: 'system', content: systemInstructions },
+            { role: 'user', content: userPrompt },
+          ],
+          stream: false,
+          options: { temperature: agent.temperature },
+        }),
+      }, timeoutMs, maxRetries);
+      if (!res.ok) throw new Error(`Ollama returned status ${res.status}`);
+      const data = await res.json();
+      responseText = data?.message?.content || '';
+      tokenCount = data?.eval_count || Math.round(responseText.length / 4);
     }
-    // 4. Built-in Autonomous Neural Sandbox Simulator
-    else {
-      responseText = generateSyntheticArgument(agent, workflow, currentRoundNumber);
+    // 2. LM STUDIO / CUSTOM OPENAI / KIMI (all OpenAI-compatible chat completions)
+    else if (provider.type === 'lmstudio' || provider.type === 'custom_openai' || provider.type === 'kimi') {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const key = provider.type === 'kimi' ? (provider.apiKey || config.kimi.apiKey) : provider.apiKey;
+      if (key) headers['Authorization'] = `Bearer ${key}`;
+      if (provider.type === 'kimi' && !key) throw new Error('Kimi provider selected but KIMI_API_KEY is not configured');
+
+      const res = await fetchWithRetry(`${provider.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: modelId || (provider.type === 'kimi' ? config.kimi.model : undefined),
+          messages: [
+            { role: 'system', content: systemInstructions },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: agent.temperature,
+        }),
+      }, timeoutMs, maxRetries);
+      if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
+      const data = await res.json();
+      responseText = data?.choices?.[0]?.message?.content || '';
+      tokenCount = data?.usage?.total_tokens || Math.round(responseText.length / 4);
+    }
+    // 3. GEMINI Integration via SDK (legacy, optional)
+    else if (provider.type === 'gemini' && (process.env.GEMINI_API_KEY || config.geminiApiKey)) {
+      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || config.geminiApiKey });
+      const result = await ai.models.generateContent({
+        model: modelId || 'gemini-3.8-flash',
+        contents: `${systemInstructions}\n\n${userPrompt}`,
+      });
+      responseText = result.text || '';
+      tokenCount = Math.round(responseText.length / 4);
+    } else {
+      throw new Error(`Provider "${provider.name}" (${provider.type}) is not reachable or not configured`);
     }
   } catch (err: any) {
-    responseText = generateSyntheticArgument(agent, workflow, currentRoundNumber, err.message);
+    // Honest failure: no silent synthetic content unless dry-run was explicit.
+    throw new Error(`Agent "${agent.name}" turn failed via ${provider.name}: ${err.message}`);
+  }
+
+  if (!responseText) {
+    throw new Error(`Agent "${agent.name}" produced empty response via ${provider.name} (model: ${modelId})`);
   }
 
   const executionTimeMs = Date.now() - startTime;

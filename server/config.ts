@@ -9,6 +9,12 @@ const __dirname = path.dirname(__filename);
 
 export const ROOT_DIR = path.resolve(__dirname, '..');
 
+function normalizeKimiBaseUrl(raw: string): string {
+  let u = raw.replace(/\/+$/, '');
+  if (!u.endsWith('/v1')) u += '/v1';
+  return u;
+}
+
 export const config = {
   port: process.env.PORT ? parseInt(process.env.PORT, 10) : 3000,
 
@@ -23,7 +29,7 @@ export const config = {
   /** Kimi advisory brain + participant provider (OpenAI-compatible coding endpoint). */
   kimi: {
     apiKey: process.env.KIMI_API_KEY || '',
-    baseUrl: process.env.KIMI_BASE_URL || 'https://agent-gw.kimi.com/coding/v1',
+    baseUrl: normalizeKimiBaseUrl(process.env.KIMI_BASE_URL || 'https://agent-gw.kimi.com/coding/v1'),
     model: process.env.KIMI_MODEL || 'k2d8-preview',
   },
 

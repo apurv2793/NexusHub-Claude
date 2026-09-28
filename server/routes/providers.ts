@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
+import { refreshProvider, refreshAllProviders } from '../services/providerService.ts';
 import type { ModelProvider } from '../../src/types/index.ts';
 
 export function registerProviderRoutes(app: Express) {
@@ -20,65 +21,29 @@ app.post('/api/v1/providers/:id/test', async (req: Request, res: Response) => {
     return;
   }
 
-  const start = Date.now();
-  try {
-    if (provider.type === 'ollama') {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 4000);
-      const pingRes = await fetch(`${provider.baseUrl}/api/tags`, { signal: controller.signal });
-      clearTimeout(timeout);
-      if (pingRes.ok) {
-        const data = await pingRes.json();
-        const models = Array.isArray(data?.models) ? data.models.map((m: any) => m.name) : [];
-        provider.status = 'online';
-        provider.latencyMs = Date.now() - start;
-        if (models.length > 0) provider.availableModels = models;
-        provider.lastChecked = new Date().toISOString();
-        res.json({ status: 'online', latencyMs: provider.latencyMs, availableModels: provider.availableModels });
-        return;
-      }
-    } else if (provider.type === 'lmstudio' || provider.type === 'custom_openai') {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 4000);
-      const headers: Record<string, string> = {};
-      if (provider.apiKey) headers['Authorization'] = `Bearer ${provider.apiKey}`;
-      const pingRes = await fetch(`${provider.baseUrl}/models`, { headers, signal: controller.signal });
-      clearTimeout(timeout);
-      if (pingRes.ok) {
-        const data = await pingRes.json();
-        const models = Array.isArray(data?.data) ? data.data.map((m: any) => m.id) : [];
-        provider.status = 'online';
-        provider.latencyMs = Date.now() - start;
-        if (models.length > 0) provider.availableModels = models;
-        provider.lastChecked = new Date().toISOString();
-        res.json({ status: 'online', latencyMs: provider.latencyMs, availableModels: provider.availableModels });
-        return;
-      }
-    } else if (provider.type === 'gemini') {
-      provider.status = process.env.GEMINI_API_KEY ? 'online' : 'offline';
-      provider.latencyMs = 85;
-      provider.lastChecked = new Date().toISOString();
-      res.json({ status: provider.status, latencyMs: provider.latencyMs, availableModels: provider.availableModels });
-      return;
-    } else if (provider.type === 'simulation') {
-      provider.status = 'online';
-      provider.latencyMs = 12;
-      provider.lastChecked = new Date().toISOString();
-      res.json({ status: 'online', latencyMs: 12, availableModels: provider.availableModels });
-      return;
-    }
-
-    throw new Error('Local server connection refused');
-  } catch (err: any) {
-    provider.status = 'offline';
-    provider.error = err.message || 'Connection refused. Ensure local daemon is running and CORS/port is open.';
-    provider.lastChecked = new Date().toISOString();
+  await refreshProvider(provider);
+  if (provider.status === 'online') {
+    res.json({
+      status: 'online',
+      latencyMs: provider.latencyMs,
+      availableModels: provider.availableModels,
+      capabilities: provider.capabilities,
+      loadedModelNames: provider.resources?.loadedModelNames ?? [],
+      vramUsedMb: provider.resources?.vramUsedMb ?? 0,
+    });
+  } else {
     res.json({
       status: 'offline',
       error: provider.error,
-      diagnostic: `Could not reach ${provider.baseUrl}. If running Ollama, ensure OLLAMA_ORIGINS="*" is set if connecting from a remote origin, or run Ollama locally.`,
+      diagnostic: `Could not reach ${provider.baseUrl}. Check the service is running and reachable over the network route (${provider.networkRoute ?? 'unknown'}).`,
     });
   }
+});
+
+// Refresh all providers on demand (the watchdog also does this every 30s)
+app.post('/api/v1/providers/refresh-all', async (req: Request, res: Response) => {
+  await refreshAllProviders();
+  res.json({ providers: state.providers, refreshedAt: new Date().toISOString() });
 });
 
 app.put('/api/v1/providers/:id', (req: Request, res: Response) => {
