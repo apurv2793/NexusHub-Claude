@@ -1,0 +1,381 @@
+export type ProviderType = 'ollama' | 'lmstudio' | 'custom_openai' | 'gemini' | 'simulation';
+
+export type DebateProtocol = 
+  | 'dialectic' 
+  | 'red_teaming' 
+  | 'task_decomposition' 
+  | 'delphi';
+
+export type WorkflowStatus = 
+  | 'pending' 
+  | 'running' 
+  | 'paused' 
+  | 'completed' 
+  | 'failed' 
+  | 'cancelled';
+
+export type ArgumentType = 'claim' | 'evidence' | 'rebuttal' | 'concession' | 'synthesis';
+
+export interface ProviderResourceMetrics {
+  vramUsedMb: number;
+  vramTotalMb: number;
+  ramUsedMb: number;
+  ramTotalMb: number;
+  cpuPercent: number;
+  gpuPercent: number;
+  loadedModelNames: string[];
+  contextLengthSupported: number;
+  inferenceSpeedTps: number;
+  temperatureC: number;
+}
+
+export interface TailscaleNode {
+  id: string;
+  name: string; // e.g. "rig-dual-4090", "mac-studio-ultra", "edge-mini-pc"
+  hostname: string; // e.g. "rig-dual-4090.tailnet.ts.net"
+  tailscaleIp: string; // e.g. "100.92.14.22"
+  os: 'linux' | 'darwin' | 'windows';
+  status: 'connected' | 'idle' | 'offline';
+  meshType: 'direct_p2p' | 'derp_relay';
+  pingMs: number;
+  lastSeen: string;
+  gpuName: string; // e.g. "2x NVIDIA RTX 4090 24GB", "Apple M2 Ultra Unified 192GB"
+  vramUsedMb: number;
+  vramTotalMb: number;
+  ramUsedMb: number;
+  ramTotalMb: number;
+  gpuPercent: number;
+  cpuPercent: number;
+  temperatureC: number;
+  powerWatts?: number;
+  tailscaleVersion?: string;
+  hostedProviderIds: string[];
+  hostedModels: string[];
+  derpRegion?: string;
+  directConnectionsCount?: number;
+}
+
+export interface ModelProvider {
+  id: string;
+  name: string;
+  type: ProviderType;
+  baseUrl: string;
+  apiKey?: string;
+  enabled: boolean;
+  status: 'online' | 'offline' | 'untested';
+  latencyMs?: number;
+  availableModels: string[];
+  defaultModel: string;
+  lastChecked?: string;
+  error?: string;
+  resources?: ProviderResourceMetrics;
+  tailscaleNodeId?: string;
+  tailscaleIp?: string;
+  tailscaleHostname?: string;
+  networkRoute?: 'local_loopback' | 'tailscale_direct' | 'tailscale_derp' | 'cloud_internet';
+}
+
+export interface AgentConfig {
+  id: string;
+  name: string;
+  role: string;
+  stance: 'proponent' | 'skeptic' | 'arbiter' | 'empiricist' | 'safety_auditor';
+  systemPrompt: string;
+  providerId: string;
+  modelId: string;
+  temperature: number;
+  avatarColor: string;
+}
+
+export interface ArgumentNode {
+  id: string;
+  type: ArgumentType;
+  title: string;
+  content: string;
+  confidence: number; // 0 - 100
+  keyAssertions: string[];
+  rebutsTurnId?: string;
+  concessions?: string[];
+}
+
+export interface ArgumentTurn {
+  id: string;
+  roundNumber: number;
+  agentId: string;
+  agentName: string;
+  agentRole: string;
+  avatarColor: string;
+  modelId: string;
+  providerType: ProviderType;
+  providerId?: string;
+  tailscaleNodeId?: string;
+  tailscaleNodeName?: string;
+  tailscaleIp?: string;
+  networkRoute?: 'local_loopback' | 'tailscale_direct' | 'tailscale_derp' | 'cloud_internet';
+  timestamp: string;
+  content: string;
+  argumentNode: ArgumentNode;
+  rawPrompt?: string;
+  rawResponse?: string;
+  executionTimeMs: number;
+  tokenCount?: number;
+}
+
+export interface PairwiseAgreement {
+  agentAId: string;
+  agentAName: string;
+  agentBId: string;
+  agentBName: string;
+  agreementScore: number; // 0 - 100
+  sharedPremises: string[];
+  contestedPoints: string[];
+}
+
+export interface DebateRound {
+  roundNumber: number;
+  title: string;
+  focusTopic: string;
+  turns: ArgumentTurn[];
+  roundConsensusScore: number; // 0 - 100
+  synthesisSummary?: string;
+}
+
+export interface ConsensusReport {
+  finalScore: number;
+  achieved: boolean;
+  status: 'reached' | 'partial' | 'impasse';
+  verdictSummary: string;
+  synthesisedSolution: string;
+  keyAgreements: string[];
+  unresolvedDissents: string[];
+  actionPlan: string[];
+}
+
+export interface WorkflowLog {
+  id: string;
+  timestamp: string;
+  level: 'info' | 'warn' | 'error' | 'debate';
+  source: string;
+  message: string;
+  payload?: any;
+}
+
+export interface Workflow {
+  id: string;
+  title: string;
+  taskDescription: string;
+  protocol: DebateProtocol;
+  status: WorkflowStatus;
+  agents: AgentConfig[];
+  rounds: DebateRound[];
+  maxRounds: number;
+  consensusThreshold: number; // 0 - 100, e.g. 80
+  currentRound: number;
+  consensusReport?: ConsensusReport;
+  logs: WorkflowLog[];
+  pairwiseAgreements: PairwiseAgreement[];
+  createdAt: string;
+  updatedAt: string;
+  webhookUrl?: string;
+  executionDurationMs?: number;
+}
+
+export interface CreateWorkflowPayload {
+  title: string;
+  taskDescription: string;
+  protocol: DebateProtocol;
+  agents: AgentConfig[];
+  maxRounds?: number;
+  consensusThreshold?: number;
+  webhookUrl?: string;
+  autoStart?: boolean;
+}
+
+export interface WorkflowStreamEvent {
+  type: 'workflow_started' | 'round_started' | 'turn_started' | 'turn_completed' | 'round_completed' | 'workflow_completed' | 'workflow_error' | 'log';
+  workflowId: string;
+  data: any;
+  timestamp: string;
+}
+
+export type ApiAuthType = 'none' | 'bearer' | 'api_key';
+
+export interface PublishedApi {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  workflowTemplateId: string;
+  version: string;
+  status: 'active' | 'paused' | 'deprecated';
+  authType: ApiAuthType;
+  apiKey?: string;
+  rateLimitPerMinute: number;
+  totalRequests: number;
+  successfulRequests: number;
+  failedRequests: number;
+  avgLatencyMs: number;
+  lastInvokedAt?: string;
+  createdAt: string;
+  webhookCallbackUrl?: string;
+  concurrencyLimit: number;
+  activeExecutions: number;
+  tags: string[];
+}
+
+export type RequestStatus = 'queued' | 'executing' | 'handoff' | 'completed' | 'failed' | 'cancelled';
+
+export interface RequestTimelineEvent {
+  id: string;
+  timestamp: string;
+  type: 'queued' | 'scheduled' | 'turn_execution' | 'agent_handoff' | 'mesh_transfer' | 'consensus' | 'completed' | 'failed';
+  label: string;
+  details?: string;
+  agentName?: string;
+  nodeName?: string;
+  offsetMs: number;
+  durationMs: number;
+  color?: string;
+}
+
+export interface RequestTimelineBreakdown {
+  queueWaitMs: number;
+  activeProcessingMs: number;
+  handoffLatencyMs: number;
+  totalDurationMs: number;
+  events: RequestTimelineEvent[];
+}
+
+export interface OrchestratorRequest {
+  id: string;
+  batchId?: string;
+  batchTaskId?: string;
+  apiId: string;
+  apiName: string;
+  workflowId?: string;
+  taskTitle: string;
+  customParameters?: Record<string, any>;
+  status: RequestStatus;
+  priority: 'low' | 'normal' | 'high' | 'critical';
+  queuedAt: string;
+  startedAt?: string;
+  completedAt?: string;
+  durationMs?: number;
+  queueWaitMs?: number;
+  activeProcessingMs?: number;
+  handoffLatencyMs?: number;
+  timelineBreakdown?: RequestTimelineBreakdown;
+  currentAgentIndex?: number;
+  currentAgentName?: string;
+  handoffCount: number;
+  totalTurnsEmitted: number;
+  consensusScore?: number;
+  error?: string;
+  callerIp?: string;
+  resultSummary?: string;
+  activeTailscaleNodeId?: string;
+  activeTailscaleNodeName?: string;
+  handoffRoutes?: Array<{
+    turnNumber: number;
+    fromNode: string;
+    toNode: string;
+    tailscaleLatencyMs: number;
+    routeType: 'tailscale_direct' | 'tailscale_derp' | 'local';
+    model: string;
+  }>;
+}
+
+// -------------------------------------------------------------
+// Batch Processing Queue Types
+// -------------------------------------------------------------
+
+export type BatchExecutionMode = 'concurrent' | 'sequential';
+export type BatchStatus = 'draft' | 'queued' | 'running' | 'completed' | 'partial_failure' | 'failed' | 'paused';
+export type BatchTaskStatus = 'pending' | 'waiting_dependency' | 'queued' | 'executing' | 'completed' | 'failed' | 'skipped';
+
+export interface BatchTask {
+  id: string;
+  taskTitle: string;
+  apiId: string;
+  apiName?: string;
+  priority: 'low' | 'normal' | 'high' | 'critical';
+  dependsOnTaskId?: string;
+  customParameters?: Record<string, any>;
+  status: BatchTaskStatus;
+  requestId?: string;
+  resultSummary?: string;
+  error?: string;
+  startedAt?: string;
+  completedAt?: string;
+  durationMs?: number;
+}
+
+export interface BatchJob {
+  id: string;
+  title: string;
+  description: string;
+  executionMode: BatchExecutionMode;
+  concurrencyLimit: number;
+  status: BatchStatus;
+  tasks: BatchTask[];
+  totalTasks: number;
+  completedTasks: number;
+  failedTasks: number;
+  createdAt: string;
+  startedAt?: string;
+  completedAt?: string;
+  durationMs?: number;
+  tags?: string[];
+}
+
+export type TemplateCategory = 'dialectic_debate' | 'consensus_seeking' | 'brainstorming' | 'red_teaming' | 'custom';
+
+export interface WorkflowTemplateNode {
+  id: string;
+  name: string;
+  role: string;
+  stance: 'proponent' | 'skeptic' | 'arbiter' | 'empiricist' | 'safety_auditor';
+  phase: string;
+  inputDescription: string;
+  outputDescription: string;
+  preferredModel: string;
+  color: string;
+  coordinates: { x: number; y: number };
+}
+
+export interface WorkflowTemplateEdge {
+  id: string;
+  fromNodeId: string;
+  toNodeId: string;
+  label: string;
+  type: 'thesis' | 'critique' | 'concession' | 'synthesis' | 'handoff';
+}
+
+export interface WorkflowTemplate {
+  id: string;
+  title: string;
+  category: TemplateCategory;
+  description: string;
+  detailedOverview: string;
+  protocol: DebateProtocol;
+  defaultRounds: number;
+  consensusThreshold: number;
+  agents: AgentConfig[];
+  nodes: WorkflowTemplateNode[];
+  edges: WorkflowTemplateEdge[];
+  exampleFlow: {
+    title: string;
+    sampleScenario: string;
+    sampleSteps: Array<{
+      stepNumber: number;
+      speaker: string;
+      role: string;
+      action: string;
+      previewContent: string;
+      argumentType: ArgumentType;
+    }>;
+  };
+  tags: string[];
+  createdAt: string;
+  isBuiltIn?: boolean;
+}

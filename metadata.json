@@ -1,0 +1,6 @@
+{
+  "name": "NexusDialectic - Local LLM Agent Orchestration & Consensus Engine",
+  "description": "Unified local LLM multi-agent orchestration platform for autonomous dialectic debate, structured argumentation, consensus synthesis, and real-time REST/SSE API integration across Ollama, LM Studio, and OpenAI-compatible endpoints.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
