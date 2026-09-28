@@ -885,7 +885,7 @@ export const SystemMonitorOverlay: React.FC<SystemMonitorOverlayProps> = ({
                 <div className="text-center pb-2">
                   <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 font-mono text-xs font-bold shadow-sm">
                     <Server className="h-4 w-4 text-indigo-400" />
-                    <span>NexusDialectic Orchestrator Gateway (Host Master)</span>
+                    <span>NexusHub Orchestrator Gateway (Host Master)</span>
                   </div>
                 </div>
 

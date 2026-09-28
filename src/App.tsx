@@ -545,7 +545,7 @@ export default function App() {
       <footer className="border-t border-slate-900 bg-slate-950/60 py-4 px-6 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-slate-400">NexusDialectic</span>
+            <span className="font-semibold text-slate-400">NexusHub</span>
             <span>·</span>
             <span>Autonomous Local LLM Agent Orchestration & Consensus Protocol</span>
           </div>

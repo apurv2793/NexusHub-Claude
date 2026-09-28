@@ -38,7 +38,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-700 text-white shadow-sm shadow-indigo-500/20">
               <Layers className="h-4 w-4" />
             </div>
-            <span>NexusDialectic</span>
+            <span>NexusHub</span>
           </a>
           <span className="text-slate-600 text-sm font-light hidden sm:inline">|</span>
           <span className="text-xs text-slate-400 font-mono hidden sm:inline">Local LLM Consensus Engine</span>

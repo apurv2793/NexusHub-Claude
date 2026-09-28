@@ -2286,7 +2286,7 @@ async function triggerWebhookNotification(workflow: Workflow) {
   try {
     await fetch(workflow.webhookUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-NexusDialectic-Event': 'workflow.completed' },
+      headers: { 'Content-Type': 'application/json', 'X-NexusHub-Event': 'workflow.completed' },
       body: JSON.stringify({
         event: 'workflow.completed',
         workflowId: workflow.id,
@@ -3913,7 +3913,7 @@ app.get('/api/v1/openapi.json', (req: Request, res: Response) => {
   const openApiDoc = {
     openapi: '3.0.3',
     info: {
-      title: 'NexusDialectic Local LLM Orchestration & Consensus API',
+      title: 'NexusHub Local LLM Orchestration & Consensus API',
       version: '1.0.0',
       description: 'REST and Real-time SSE API for triggering, orchestrating, and monitoring local multi-agent debates, structured argumentation, and consensus synthesis.',
     },
@@ -4005,7 +4005,7 @@ async function setupServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`NexusDialectic Server running on http://0.0.0.0:${PORT}`);
+    console.log(`NexusHub Server running on http://0.0.0.0:${PORT}`);
   });
 }
 
