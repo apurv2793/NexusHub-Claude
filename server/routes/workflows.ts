@@ -1,0 +1,208 @@
+import type { Express, Request, Response } from 'express';
+import { state } from '../state.ts';
+import type { AgentConfig, CreateWorkflowPayload, Workflow } from '../../src/types/index.ts';
+import { sseSubscribers, broadcastWorkflowEvent } from '../engine/sse.ts';
+import { runWorkflowExecution } from '../engine/orchestrator.ts';
+import { promoteWorkflowToTemplate } from '../services/templateService.ts';
+
+export function registerWorkflowRoutes(app: Express) {
+app.get('/api/v1/workflows', (req: Request, res: Response) => {
+  res.json({
+    workflows: state.workflows.map((w) => ({
+      ...w,
+      agentCount: (w.agents || []).length,
+      agents: w.agents || [],
+      rounds: w.rounds || [],
+      logs: w.logs || [],
+      pairwiseAgreements: w.pairwiseAgreements || [],
+    })),
+  });
+});
+
+app.post('/api/v1/workflows', (req: Request, res: Response) => {
+  const payload: CreateWorkflowPayload = req.body;
+  if (!payload.title || !payload.taskDescription) {
+    res.status(400).json({ error: 'title and taskDescription are required' });
+    return;
+  }
+
+  // Default panel: the real roster, all neutral contributors (owner policy:
+  // no roles until the user assigns them).
+  const defaultAgents: AgentConfig[] = [
+    {
+      id: `ag-alpha-${Date.now()}`,
+      name: 'Contributor Alpha',
+      role: 'Contributor-Debater',
+      stance: 'contributor',
+      systemPrompt: 'You are a rigorous contributor in a structured multi-agent debate. Ground every claim in domain mechanics and evidence; acknowledge and address prior arguments directly.',
+      providerId: 'ollama-419c',
+      modelId: 'qwen3.8:27b',
+      temperature: 0.6,
+      avatarColor: '#3b82f6',
+    },
+    {
+      id: `ag-beta-${Date.now()}`,
+      name: 'Contributor Beta',
+      role: 'Contributor-Debater',
+      stance: 'contributor',
+      systemPrompt: 'You are a rigorous contributor in a structured multi-agent debate. Stress-test claims, surface edge cases, and engage prior arguments on their merits.',
+      providerId: 'lmstudio-macbook',
+      modelId: 'poolside/laguna-s-2.1',
+      temperature: 0.5,
+      avatarColor: '#f97316',
+    },
+    {
+      id: `ag-gamma-${Date.now()}`,
+      name: 'Contributor Gamma',
+      role: 'Contributor-Debater',
+      stance: 'contributor',
+      systemPrompt: 'You are a rigorous contributor in a structured multi-agent debate. Synthesize where arguments converge; sharpen disagreements where they do not.',
+      providerId: 'ollama-419c',
+      modelId: 'nemotron-3.5-lightning:30b',
+      temperature: 0.4,
+      avatarColor: '#10b981',
+    },
+  ];
+
+  const newWorkflow: Workflow = {
+    id: `wf-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    title: payload.title,
+    taskDescription: payload.taskDescription,
+    protocol: payload.protocol || 'dialectic',
+    status: 'pending',
+    agents: payload.agents && payload.agents.length > 0 ? payload.agents : defaultAgents,
+    rounds: [],
+    maxRounds: payload.maxRounds || 3,
+    consensusThreshold: payload.consensusThreshold || 80,
+    currentRound: 1,
+    logs: [
+      {
+        id: `log-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        level: 'info',
+        source: 'API',
+        message: `Workflow "${payload.title}" created via REST API.`,
+      },
+    ],
+    pairwiseAgreements: [],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    webhookUrl: payload.webhookUrl,
+    dryRun: payload.dryRun === true,
+  };
+
+  state.workflows.unshift(newWorkflow);
+
+  if (payload.autoStart) {
+    newWorkflow.status = 'running';
+    runWorkflowExecution(newWorkflow.id);
+  }
+
+  res.status(201).json({ workflow: newWorkflow });
+});
+
+app.get('/api/v1/workflows/:id', (req: Request, res: Response) => {
+  const workflow = state.workflows.find((w) => w.id === req.params.id);
+  if (!workflow) {
+    res.status(404).json({ error: 'Workflow not found' });
+    return;
+  }
+  res.json({ workflow });
+});
+
+app.post('/api/v1/workflows/:id/start', (req: Request, res: Response) => {
+  const workflow = state.workflows.find((w) => w.id === req.params.id);
+  if (!workflow) {
+    res.status(404).json({ error: 'Workflow not found' });
+    return;
+  }
+  if (workflow.status === 'completed') {
+    // Reset rounds to restart
+    workflow.rounds = [];
+    workflow.currentRound = 1;
+    workflow.consensusReport = undefined;
+  }
+  workflow.status = 'running';
+  workflow.updatedAt = new Date().toISOString();
+  runWorkflowExecution(workflow.id);
+  res.json({ status: 'running', workflowId: workflow.id });
+});
+
+app.post('/api/v1/workflows/:id/pause', (req: Request, res: Response) => {
+  const workflow = state.workflows.find((w) => w.id === req.params.id);
+  if (!workflow) {
+    res.status(404).json({ error: 'Workflow not found' });
+    return;
+  }
+  workflow.status = 'paused';
+  res.json({ status: 'paused', workflowId: workflow.id });
+});
+
+app.post('/api/v1/workflows/:id/cancel', (req: Request, res: Response) => {
+  const workflow = state.workflows.find((w) => w.id === req.params.id);
+  if (!workflow) {
+    res.status(404).json({ error: 'Workflow not found' });
+    return;
+  }
+  workflow.status = 'cancelled';
+  res.json({ status: 'cancelled', workflowId: workflow.id });
+});
+
+app.delete('/api/v1/workflows/:id', (req: Request, res: Response) => {
+  const index = state.workflows.findIndex((w) => w.id === req.params.id);
+  if (index === -1) {
+    res.status(404).json({ error: 'Workflow not found' });
+    return;
+  }
+  state.workflows.splice(index, 1);
+  res.json({ success: true });
+});
+
+// Real-Time Server-Sent Events (SSE) Stream
+app.get('/api/v1/workflows/:id/stream', (req: Request, res: Response) => {
+  const { id } = req.params;
+  const workflow = state.workflows.find((w) => w.id === id);
+  if (!workflow) {
+    res.status(404).json({ error: 'Workflow not found' });
+    return;
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  if (!sseSubscribers.has(id)) {
+    sseSubscribers.set(id, new Set());
+  }
+  sseSubscribers.get(id)!.add(res);
+
+  // Send initial snapshot
+  res.write(`event: initial_state\ndata: ${JSON.stringify({ workflow })}\n\n`);
+
+  req.on('close', () => {
+    const subs = sseSubscribers.get(id);
+    if (subs) {
+      subs.delete(res);
+      if (subs.size === 0) sseSubscribers.delete(id);
+    }
+  });
+});
+
+
+// Promote a completed workflow into a new template version (feedback loop)
+app.post('/api/v1/workflows/:id/promote-to-template', (req: Request, res: Response) => {
+  const workflow = state.workflows.find((w) => w.id === req.params.id);
+  if (!workflow) {
+    res.status(404).json({ error: 'Workflow not found' });
+    return;
+  }
+  if (workflow.status !== 'completed') {
+    res.status(400).json({ error: 'Only completed workflows can be promoted to templates' });
+    return;
+  }
+  const template = promoteWorkflowToTemplate(workflow, req.body || {});
+  res.status(201).json({ template });
+});
+
+}

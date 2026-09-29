@@ -1,0 +1,80 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * NexusHub Control Room — dark-only ops console.
+ * Ink-black deck, hairline panel borders, cyan signal accent,
+ * status semantics: green ok / amber degraded / red fault / violet advisor.
+ */
+@layer base {
+  :root {
+    --background: 220 33% 4%;
+    --foreground: 210 25% 92%;
+    --card: 220 28% 7%;
+    --card-foreground: 210 25% 92%;
+    --popover: 220 28% 7%;
+    --popover-foreground: 210 25% 92%;
+    --primary: 187 92% 55%;
+    --primary-foreground: 220 33% 4%;
+    --secondary: 220 20% 12%;
+    --secondary-foreground: 210 25% 92%;
+    --muted: 220 20% 12%;
+    --muted-foreground: 215 15% 55%;
+    --accent: 220 20% 14%;
+    --accent-foreground: 187 92% 55%;
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 220 18% 15%;
+    --input: 220 18% 15%;
+    --ring: 187 92% 55%;
+    --radius: 0.5rem;
+    --sidebar-background: 220 30% 5%;
+    --sidebar-foreground: 210 25% 92%;
+    --sidebar-primary: 187 92% 55%;
+    --sidebar-primary-foreground: 220 33% 4%;
+    --sidebar-accent: 220 20% 12%;
+    --sidebar-accent-foreground: 210 25% 92%;
+    --sidebar-border: 220 18% 15%;
+    --sidebar-ring: 187 92% 55%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "tnum";
+  }
+}
+
+@layer components {
+  .nx-panel {
+    @apply bg-card border border-border rounded-lg;
+  }
+  .nx-label {
+    @apply text-[10px] uppercase tracking-[0.14em] text-muted-foreground font-medium;
+  }
+  .nx-mono {
+    font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  }
+  .nx-status-dot {
+    @apply inline-block w-2 h-2 rounded-full;
+  }
+}
+
+/* Pulsing signal dot for live states */
+@keyframes nx-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.nx-live {
+  animation: nx-pulse 1.6s ease-in-out infinite;
+}
+
+/* Thin scrollbars for the console */
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: hsl(220 18% 18%); border-radius: 4px; }
+*::-webkit-scrollbar-track { background: transparent; }
