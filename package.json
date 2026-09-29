@@ -10,7 +10,9 @@
     "start": "tsx server/index.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "boot": "bash scripts/start.sh",
+    "smoke": "bash scripts/smoke.sh"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
