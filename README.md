@@ -147,3 +147,11 @@ scripts/   start.sh (one-command boot), smoke.sh (11-check verification)
 data/      SQLite state (gitignored)
 src/       legacy prototype UI + shared types (types are canonical)
 ```
+
+## Desktop launcher
+
+A macOS app bundle lives at `~/Desktop/NexusHub.app` (icon: `assets/nexushub.icns`).
+Double-clicking it is idempotent: it boots the backend (:3000) and Control Room
+(:7100) if they aren't running — logs in `~/Library/Logs/NexusHub/` — then opens
+the UI in your default browser. If you move this repo, update `APP_ROOT` inside
+`NexusHub.app/Contents/MacOS/nexushub`.
