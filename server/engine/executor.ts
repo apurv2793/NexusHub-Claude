@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import type { AgentConfig, Workflow } from '../../src/types/index.ts';
 import { state } from '../state.ts';
 import { config } from '../config.ts';
+import { openAiBaseUrl } from '../services/providerService.ts';
 
 const DEFAULT_TIMEOUT_MS = 120000;
 
@@ -117,7 +118,7 @@ Rules of Dialectic Reasoning:
       if (key) headers['Authorization'] = `Bearer ${key}`;
       if (provider.type === 'kimi' && !key) throw new Error('Kimi provider selected but KIMI_API_KEY is not configured');
 
-      const res = await fetchWithRetry(`${provider.baseUrl}/chat/completions`, {
+      const res = await fetchWithRetry(`${openAiBaseUrl(provider.baseUrl)}/chat/completions`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -126,14 +127,34 @@ Rules of Dialectic Reasoning:
             { role: 'system', content: systemInstructions },
             { role: 'user', content: userPrompt },
           ],
+          max_tokens: 2048,
           // Kimi coding endpoint rejects temperature != 1
           ...(provider.type === 'kimi' ? {} : { temperature: agent.temperature }),
         }),
       }, timeoutMs, maxRetries);
-      if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
-      const data = await res.json();
-      responseText = data?.choices?.[0]?.message?.content || '';
-      tokenCount = data?.usage?.total_tokens || Math.round(responseText.length / 4);
+      const rawText = await res.text();
+      if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}: ${rawText.slice(0, 200)}`);
+      let data: any;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        throw new Error(`${provider.name} returned non-JSON body: ${rawText.slice(0, 200)}`);
+      }
+      if (!Array.isArray(data?.choices) || data.choices.length === 0) {
+        throw new Error(`${provider.name} returned no choices: ${rawText.slice(0, 300)}`);
+      }
+      const msg = data.choices[0].message;
+      responseText = msg?.content || '';
+      // Reasoning-model fallback (e.g. LM Studio laguna occasionally returns
+      // content="" with the payload in reasoning_content or truncated mid-turn).
+      if (!responseText && msg?.reasoning_content) responseText = msg.reasoning_content;
+      if (!responseText) {
+        const finish = data.choices[0].finish_reason;
+        throw new Error(
+          `empty completion (finish_reason=${finish ?? '?'}, usage=${JSON.stringify(data?.usage ?? null)})`,
+        );
+      }
+      tokenCount = data?.usage?.completion_tokens || data?.usage?.total_tokens || Math.round(responseText.length / 4);
     }
     // 3. GEMINI Integration via SDK (legacy, optional)
     else if (provider.type === 'gemini' && (process.env.GEMINI_API_KEY || config.geminiApiKey)) {

@@ -59,6 +59,13 @@ async function discoverOllama(baseUrl: string): Promise<DiscoveryResult> {
   return { online: true, latencyMs, models, capabilities: [...caps], loadedModelNames, vramUsedMb };
 }
 
+/** OpenAI-compatible servers mount the API under /v1; normalize bare hosts. */
+export function openAiBaseUrl(baseUrl: string): string {
+  let u = baseUrl.replace(/\/+$/, '');
+  if (!u.endsWith('/v1')) u += '/v1';
+  return u;
+}
+
 async function discoverOpenAICompatible(baseUrl: string, apiKey?: string): Promise<DiscoveryResult> {
   const headers: Record<string, string> = {};
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
@@ -66,7 +73,7 @@ async function discoverOpenAICompatible(baseUrl: string, apiKey?: string): Promi
   const timeout = setTimeout(() => controller.abort(), DISCOVERY_TIMEOUT_MS);
   const start = Date.now();
   try {
-    const res = await fetch(`${baseUrl}/models`, { headers, signal: controller.signal });
+    const res = await fetch(`${openAiBaseUrl(baseUrl)}/models`, { headers, signal: controller.signal });
     const latencyMs = Date.now() - start;
     if (!res.ok) throw new Error(`/models returned ${res.status}`);
     const data = await res.json();
