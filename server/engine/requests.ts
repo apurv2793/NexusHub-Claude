@@ -1,24 +1,27 @@
-import type { ArgumentTurn, DebateRound, OrchestratorRequest, PublishedApi, Workflow } from '../../src/types/index.ts';
+import type { OrchestratorRequest, PublishedApi, Workflow } from '../../src/types/index.ts';
 import { state } from '../state.ts';
-import { executeAgentTurn } from './executor.ts';
+import { runWorkflowExecution } from './orchestrator.ts';
 
+/**
+ * Executes an orchestrator request against a published API by cloning its
+ * template workflow and driving it through the REAL S2 engine
+ * (runWorkflowExecution): real provider turns, Laya referee scoring,
+ * pairwise agreement, Kimi judge report. No fabricated scores or latencies —
+ * every number on the request is derived from the actual run.
+ */
 export async function executeOrchestratedWorkflowRequest(
   request: OrchestratorRequest,
   api: PublishedApi,
-  template: Workflow
-) {
-  // Check concurrency
-  if (api.activeExecutions >= api.concurrencyLimit) {
-    // Keep queued for a moment to simulate queue wait
-    await new Promise((r) => setTimeout(r, 1200));
-  }
-
+  template: Workflow,
+  opts?: { dryRun?: boolean },
+): Promise<OrchestratorRequest> {
   api.activeExecutions += 1;
   request.status = 'executing';
   request.startedAt = new Date().toISOString();
-  request.queueWaitMs = Math.max(60, new Date(request.startedAt).getTime() - new Date(request.queuedAt).getTime());
-  request.activeProcessingMs = 0;
-  request.handoffLatencyMs = 0;
+  request.queueWaitMs = Math.max(
+    0,
+    new Date(request.startedAt).getTime() - new Date(request.queuedAt).getTime(),
+  );
 
   request.timelineBreakdown = {
     queueWaitMs: request.queueWaitMs,
@@ -30,8 +33,8 @@ export async function executeOrchestratedWorkflowRequest(
         id: `ev-q-${request.id}`,
         timestamp: request.queuedAt,
         type: 'queued',
-        label: `Enqueued in ${request.priority.toUpperCase()} Priority Queue`,
-        details: `Dispatched to API "${api.name}". Awaiting worker allocation.`,
+        label: `Enqueued in ${request.priority.toUpperCase()} priority queue`,
+        details: `Dispatched to API "${api.name}".`,
         offsetMs: 0,
         durationMs: request.queueWaitMs,
         color: request.priority === 'critical' ? '#ef4444' : request.priority === 'high' ? '#f59e0b' : '#6366f1',
@@ -39,24 +42,32 @@ export async function executeOrchestratedWorkflowRequest(
     ],
   };
 
+  // Caller input becomes the task; template description is the fallback.
+  const callerTask =
+    (request.customParameters?.task as string) ||
+    (request.customParameters?.prompt as string) ||
+    request.taskTitle;
+
   const clonedWorkflow: Workflow = {
     id: `wf-exec-${request.id}`,
     title: request.taskTitle,
-    taskDescription: template.taskDescription,
+    taskDescription: callerTask || template.taskDescription,
     protocol: template.protocol,
     status: 'running',
     agents: template.agents || [],
     rounds: [],
-    maxRounds: 2,
+    maxRounds: template.maxRounds || 3,
     consensusThreshold: template.consensusThreshold || 80,
     currentRound: 1,
+    dryRun: opts?.dryRun === true ? true : undefined,
+    templateId: template.templateId || template.id,
     logs: [
       {
         id: `log-${Date.now()}`,
         timestamp: new Date().toISOString(),
         level: 'info',
         source: 'RequestOrchestrator',
-        message: `Dispatched request ${request.id} for API "${api.name}". Starting handoff chain.`,
+        message: `Dispatched request ${request.id} for API "${api.name}" through the real workflow engine${opts?.dryRun ? ' (DRY-RUN)' : ''}.`,
       },
     ],
     pairwiseAgreements: [],
@@ -68,172 +79,91 @@ export async function executeOrchestratedWorkflowRequest(
   request.workflowId = clonedWorkflow.id;
 
   try {
-    const agents = clonedWorkflow.agents;
-    for (let roundNum = 1; roundNum <= clonedWorkflow.maxRounds; roundNum++) {
-      if ((request.status as string) === 'cancelled') break;
+    await runWorkflowExecution(clonedWorkflow.id);
 
-      const round: DebateRound = {
-        roundNumber: roundNum,
-        title: `Orchestrated Round ${roundNum}`,
-        focusTopic: `Structured Evaluation for ${request.taskTitle}`,
-        turns: [],
-        roundConsensusScore: 0,
+    // Await returns after the engine loop exits; re-read status (cancel/fail paths).
+    if ((request.status as string) === 'cancelled') {
+      clonedWorkflow.status = 'cancelled' as Workflow['status'];
+      clonedWorkflow.updatedAt = new Date().toISOString();
+    } else if (clonedWorkflow.status === 'completed' && clonedWorkflow.consensusReport) {
+      const report = clonedWorkflow.consensusReport;
+      request.status = 'completed';
+      request.consensusScore = report.finalScore;
+      request.resultSummary = report.verdictSummary;
+      request.resultPayload = {
+        synthesisedSolution: report.synthesisedSolution,
+        keyAgreements: report.keyAgreements,
+        unresolvedDissents: report.unresolvedDissents,
+        actionPlan: report.actionPlan,
+        scoringSource: report.scoringSource,
+        status: report.status,
       };
-      clonedWorkflow.rounds.push(round);
+      api.successfulRequests += 1;
+    } else {
+      request.status = 'failed';
+      request.error =
+        clonedWorkflow.logs.filter((l) => l.level === 'error').pop()?.message ||
+        'Workflow did not reach completion';
+      api.failedRequests += 1;
+    }
 
-      // Execute turns sequentially with coordinated handoffs between agents across Tailscale nodes
-      for (let agentIndex = 0; agentIndex < agents.length; agentIndex++) {
-        if ((request.status as string) === 'cancelled') break;
+    request.completedAt = new Date().toISOString();
+    request.durationMs = Date.now() - new Date(request.queuedAt).getTime();
+    request.totalTurnsEmitted = clonedWorkflow.rounds.reduce((n, r) => n + r.turns.length, 0);
+    request.activeProcessingMs = clonedWorkflow.rounds.reduce(
+      (n, r) => n + r.turns.reduce((m, t) => m + (t.executionTimeMs || 0), 0),
+      0,
+    );
+    api.avgLatencyMs = api.totalRequests > 0
+      ? Math.round(
+          (api.avgLatencyMs * (api.totalRequests - 1) + request.durationMs) / api.totalRequests,
+        )
+      : request.durationMs;
 
-        const currentAgent = agents[agentIndex];
-        const agentProvider = state.providers.find((p) => p.id === currentAgent.providerId);
-        const currentTsNode = state.tailscaleNodes.find((n) => n.id === agentProvider?.tailscaleNodeId);
-
-        request.currentAgentIndex = agentIndex;
-        request.currentAgentName = currentAgent.name;
-        request.activeTailscaleNodeId = currentTsNode?.id || 'local-host';
-        request.activeTailscaleNodeName = currentTsNode?.name || 'Localhost Engine';
-        request.status = 'executing';
-
-        const turnResult = await executeAgentTurn(currentAgent, clonedWorkflow, roundNum, round.focusTopic);
-        const turnExecTime = turnResult.executionTimeMs || 1500;
-        request.activeProcessingMs = (request.activeProcessingMs || 0) + turnExecTime;
-
-        if (request.timelineBreakdown) {
-          const currentOffset = Date.now() - new Date(request.queuedAt).getTime();
+    // Timeline rebuilt from the real turns that actually executed.
+    if (request.timelineBreakdown) {
+      for (const round of clonedWorkflow.rounds) {
+        for (const turn of round.turns) {
+          const offset = Math.max(
+            0,
+            new Date(turn.timestamp).getTime() - new Date(request.queuedAt).getTime(),
+          );
           request.timelineBreakdown.events.push({
-            id: `ev-turn-${roundNum}-${agentIndex}-${Date.now()}`,
-            timestamp: new Date().toISOString(),
+            id: `ev-turn-${turn.id}`,
+            timestamp: turn.timestamp,
             type: 'turn_execution',
-            label: `Turn ${request.totalTurnsEmitted + 1}: ${currentAgent.name} (${currentAgent.role})`,
-            agentName: currentAgent.name,
-            nodeName: currentTsNode?.name || 'Localhost Engine',
-            details: `Inference model ${currentAgent.modelId} on ${currentTsNode?.name || 'Localhost'} (${turnExecTime}ms)`,
-            offsetMs: currentOffset - turnExecTime,
-            durationMs: turnExecTime,
+            label: `Round ${round.roundNumber}: ${turn.agentName} (${turn.modelId})`,
+            agentName: turn.agentName,
+            nodeName: turn.tailscaleNodeName,
+            details: `${turn.tokenCount ?? '?'} tokens in ${turn.executionTimeMs ?? '?'}ms via ${turn.networkRoute ?? 'local'}`,
+            offsetMs: offset,
+            durationMs: turn.executionTimeMs || 0,
             color: '#6366f1',
           });
         }
-
-        const turn: ArgumentTurn = {
-          id: `turn-req-${roundNum}-${currentAgent.id}-${Date.now()}`,
-          roundNumber: roundNum,
-          agentId: currentAgent.id,
-          agentName: currentAgent.name,
-          agentRole: currentAgent.role,
-          avatarColor: currentAgent.avatarColor || '#6366f1',
-          modelId: currentAgent.modelId,
-          providerType: (agentProvider?.type || 'simulation') as any,
-          providerId: agentProvider?.id,
-          tailscaleNodeId: currentTsNode?.id,
-          tailscaleNodeName: currentTsNode?.name,
-          tailscaleIp: currentTsNode?.tailscaleIp || agentProvider?.tailscaleIp,
-          networkRoute: (currentTsNode?.meshType === 'derp_relay' ? 'tailscale_derp' : currentTsNode ? 'tailscale_direct' : agentProvider?.networkRoute || 'local_loopback') as any,
-          timestamp: new Date().toISOString(),
-          content: turnResult.content,
-          argumentNode: turnResult.argumentNode,
-          executionTimeMs: turnResult.executionTimeMs,
-          tokenCount: turnResult.tokenCount,
-        };
-
-        round.turns.push(turn);
-        request.totalTurnsEmitted += 1;
-
-        // Perform handoff to next agent across Tailscale nodes if not the last
-        if (agentIndex < agents.length - 1) {
-          const nextAgent = agents[agentIndex + 1];
-          const nextProvider = state.providers.find((p) => p.id === nextAgent.providerId);
-          const nextTsNode = state.tailscaleNodes.find((n) => n.id === nextProvider?.tailscaleNodeId);
-          const handoffLatency = (nextTsNode?.pingMs || 16) * 10 + 750;
-
-          if (!request.handoffRoutes) request.handoffRoutes = [];
-          request.handoffRoutes.push({
-            turnNumber: request.totalTurnsEmitted,
-            fromNode: currentTsNode?.name || 'Rig-4090-Ubuntu',
-            toNode: nextTsNode?.name || 'MacStudio-M2Ultra',
-            tailscaleLatencyMs: nextTsNode?.pingMs || 16,
-            routeType: nextTsNode?.meshType === 'derp_relay' ? 'tailscale_derp' : 'tailscale_direct',
-            model: nextAgent.modelId,
-          });
-
-          clonedWorkflow.logs.push({
-            id: `log-ts-${Date.now()}`,
-            timestamp: new Date().toISOString(),
-            level: 'info',
-            source: 'TailscaleMeshOrchestrator',
-            message: `Handoff turn to ${nextAgent.name} routed to Tailscale node "${nextTsNode?.name || 'Local Host'}" (${nextTsNode?.tailscaleIp || '127.0.0.1'}) over ${nextTsNode?.meshType === 'derp_relay' ? 'DERP Relay' : 'WireGuard Direct P2P'} (${nextTsNode?.pingMs || 15}ms).`,
-          });
-
-          request.status = 'handoff';
-          request.handoffCount += 1;
-          request.handoffLatencyMs = (request.handoffLatencyMs || 0) + handoffLatency;
-
-          if (request.timelineBreakdown) {
-            const currentOffset = Date.now() - new Date(request.queuedAt).getTime();
-            request.timelineBreakdown.events.push({
-              id: `ev-ho-${roundNum}-${agentIndex}-${Date.now()}`,
-              timestamp: new Date().toISOString(),
-              type: 'agent_handoff',
-              label: `WireGuard Mesh Handoff: ${currentTsNode?.name?.split(' ')[0] || 'Rig-4090'} ➔ ${nextTsNode?.name?.split(' ')[0] || 'MacStudio'}`,
-              nodeName: nextTsNode?.name || 'Peer Node',
-              details: `Context serialization & peer transmission (${nextTsNode?.pingMs || 16}ms WireGuard RTT)`,
-              offsetMs: currentOffset,
-              durationMs: handoffLatency,
-              color: '#a855f7',
-            });
-          }
-
-          // Pacing delay representing context handoff & cross-Tailscale serialization
-          await new Promise((r) => setTimeout(r, 1000));
-        }
       }
-
-      round.roundConsensusScore = roundNum === 1 ? 65 : 88;
-    }
-
-    request.status = 'completed';
-    request.completedAt = new Date().toISOString();
-    request.durationMs = Date.now() - new Date(request.queuedAt).getTime();
-    request.consensusScore = 88;
-    request.resultSummary = `Consensus achieved at 88% alignment across ${agents.length} agent handoffs.`;
-    api.successfulRequests += 1;
-    api.avgLatencyMs = Math.round((api.avgLatencyMs * (api.totalRequests - 1) + request.durationMs) / api.totalRequests);
-    clonedWorkflow.status = 'completed';
-
-    if (request.timelineBreakdown) {
-      request.timelineBreakdown.activeProcessingMs = request.activeProcessingMs || 0;
-      request.timelineBreakdown.handoffLatencyMs = request.handoffLatencyMs || 0;
+      request.timelineBreakdown.activeProcessingMs = request.activeProcessingMs;
       request.timelineBreakdown.totalDurationMs = request.durationMs;
       request.timelineBreakdown.events.push({
-        id: `ev-comp-${request.id}`,
+        id: `ev-end-${request.id}`,
         timestamp: request.completedAt,
-        type: 'completed',
-        label: `Completed: Consensus Ratified & Certified (Score: 88%)`,
+        type: request.status === 'completed' ? 'completed' : 'failed',
+        label:
+          request.status === 'completed'
+            ? `Completed: real consensus score ${request.consensusScore}% (${clonedWorkflow.consensusReport?.scoringSource ?? 'unavailable'})`
+            : `Failed: ${request.error}`,
         details: request.resultSummary,
         offsetMs: request.durationMs,
         durationMs: 0,
-        color: '#10b981',
+        color: request.status === 'completed' ? '#10b981' : '#ef4444',
       });
     }
   } catch (err: any) {
     request.status = 'failed';
-    request.error = err.message || 'Execution failed during agent handoff';
+    request.error = err.message || 'Execution failed';
     request.completedAt = new Date().toISOString();
     request.durationMs = Date.now() - new Date(request.queuedAt).getTime();
     api.failedRequests += 1;
-
-    if (request.timelineBreakdown) {
-      request.timelineBreakdown.totalDurationMs = request.durationMs;
-      request.timelineBreakdown.events.push({
-        id: `ev-fail-${request.id}`,
-        timestamp: request.completedAt,
-        type: 'failed',
-        label: `Execution Failed: ${request.error}`,
-        offsetMs: request.durationMs,
-        durationMs: 0,
-        color: '#ef4444',
-      });
-    }
   } finally {
     api.activeExecutions = Math.max(0, api.activeExecutions - 1);
   }
@@ -254,5 +184,6 @@ export async function executeOrchestratedWorkflowRequest(
       }
     }
   }
-}
 
+  return request;
+}

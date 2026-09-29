@@ -258,6 +258,27 @@ export interface PublishedApi {
   concurrencyLimit: number;
   activeExecutions: number;
   tags: string[];
+  /** Advisor-attached publish review (S3). */
+  reviewNotes?: string[];
+  openApiSnippet?: string;
+  /** Latest contract test runs (S4 rig), newest first. */
+  contractTests?: ContractTestResult[];
+}
+
+export interface ContractTestResult {
+  id: string;
+  title: string;
+  taskDescription: string;
+  passCriteria: string;
+  ranAt: string;
+  status: 'passed' | 'failed' | 'error';
+  /** Real consensus score of the dry-run, if it completed. */
+  consensusScore?: number;
+  durationMs?: number;
+  /** Judge verdict on whether the passCriteria held. */
+  judgeRationale?: string;
+  error?: string;
+  requestId?: string;
 }
 
 export type RequestStatus = 'queued' | 'executing' | 'handoff' | 'completed' | 'failed' | 'cancelled';
@@ -310,6 +331,15 @@ export interface OrchestratorRequest {
   error?: string;
   callerIp?: string;
   resultSummary?: string;
+  /** Structured consensus outcome of the real engine run (set on completion). */
+  resultPayload?: {
+    synthesisedSolution: string;
+    keyAgreements: string[];
+    unresolvedDissents: string[];
+    actionPlan: string[];
+    scoringSource?: 'laya' | 'judge_llm' | 'unavailable';
+    status: 'reached' | 'partial' | 'impasse';
+  };
   activeTailscaleNodeId?: string;
   activeTailscaleNodeName?: string;
   handoffRoutes?: Array<{

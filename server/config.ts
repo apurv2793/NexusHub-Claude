@@ -41,6 +41,18 @@ export const config = {
     baseUrl: process.env.LAYA_BASE_URL || 'http://127.0.0.1:8010',
   },
 
+  /** External API gateway (published workflow invocation). */
+  gateway: {
+    /** Max time the Anthropic-compatible /v1/messages endpoint waits for a workflow. */
+    syncTimeoutMs: process.env.GATEWAY_SYNC_TIMEOUT_MS
+      ? parseInt(process.env.GATEWAY_SYNC_TIMEOUT_MS, 10)
+      : 480_000,
+    /** Max time /v1/run/:slug?wait=true holds the connection before returning 202. */
+    waitTimeoutMs: process.env.GATEWAY_WAIT_TIMEOUT_MS
+      ? parseInt(process.env.GATEWAY_WAIT_TIMEOUT_MS, 10)
+      : 120_000,
+  },
+
   /** Local fleet endpoints (S1 wires full discovery). */
   fleet: {
     macbookOllama: process.env.OLLAMA_BASE_URL || 'http://localhost:11434',

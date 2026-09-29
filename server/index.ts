@@ -11,6 +11,7 @@ import { registerTemplateRoutes } from './routes/templates.ts';
 import { registerSystemRoutes } from './routes/system.ts';
 import { registerTailscaleRoutes } from './routes/tailscale.ts';
 import { registerAdvisorRoutes } from './routes/advisor.ts';
+import { registerGatewayRoutes } from './routes/gateway.ts';
 
 const app = express();
 
@@ -37,6 +38,7 @@ registerTemplateRoutes(app);
 registerSystemRoutes(app);
 registerTailscaleRoutes(app);
 registerAdvisorRoutes(app);
+registerGatewayRoutes(app);
 
 // Vite middleware (dev) or static build (prod)
 async function setupServer() {

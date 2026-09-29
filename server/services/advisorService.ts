@@ -20,7 +20,7 @@ import type {
 
 const KIMI_TIMEOUT_MS = 150000;
 
-async function kimiChat(system: string, user: string): Promise<string> {
+export async function kimiChat(system: string, user: string): Promise<string> {
   if (!config.kimi.apiKey) throw new Error('KIMI_API_KEY not configured');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), KIMI_TIMEOUT_MS);
@@ -46,7 +46,7 @@ async function kimiChat(system: string, user: string): Promise<string> {
   }
 }
 
-function extractJson(text: string): any {
+export function extractJson(text: string): any {
   const match = text.match(/```(?:json)?\s*([\s\S]*?)```/) || [null, text];
   const candidate = (match[1] || text).match(/\{[\s\S]*\}|\[[\s\S]*\]/);
   if (!candidate) throw new Error('No JSON found in Kimi response');
