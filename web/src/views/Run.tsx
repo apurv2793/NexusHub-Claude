@@ -10,6 +10,8 @@ export function Run({ workflowId, workflows, onSelect }: {
 }) {
   const [wf, setWf] = useState<Workflow | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [answer, setAnswer] = useState('');
+  const [responding, setResponding] = useState(false);
   const streamRef = useRef<EventSource | null>(null);
 
   // Load + poll or stream the selected workflow
@@ -85,6 +87,20 @@ export function Run({ workflowId, workflows, onSelect }: {
   const totalTokens = wf.rounds.reduce((n, r) => n + r.turns.reduce((m, t) => m + (t.tokenCount || 0), 0), 0);
   const totalTurns = wf.rounds.reduce((n, r) => n + r.turns.length, 0);
   const flagged = wf.rounds.flatMap((r) => r.turns).filter((t) => t.argumentNode?.quality && t.argumentNode.quality.flag !== 'clean');
+  const pendingClarification = (wf.clarifications || []).find((c) => !c.answer);
+  const answeredClarifications = (wf.clarifications || []).filter((c) => c.answer);
+
+  const respond = async (skip: boolean) => {
+    setResponding(true);
+    try {
+      await api.respondToWorkflow(wf.id, skip ? { skip: true } : { answer });
+      setAnswer('');
+      const { workflow } = await api.workflow(wf.id);
+      setWf(workflow);
+    } finally {
+      setResponding(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -119,6 +135,59 @@ export function Run({ workflowId, workflows, onSelect }: {
         </div>
         <p className="text-[12px] text-muted-foreground mt-3 border-t border-border/60 pt-3">{wf.taskDescription}</p>
       </Panel>
+
+      {wf.status === 'awaiting_input' && pendingClarification && (
+        <Panel title={`Agents need your input · round ${pendingClarification.roundNumber}`}>
+          <div className="space-y-1.5 mb-3">
+            {pendingClarification.questions.map((q, i) => (
+              <div key={i} className="flex gap-2 text-[13px] leading-relaxed">
+                <span className="text-amber-400 shrink-0 nx-mono text-[11px] mt-0.5">{q.agentName}:</span>
+                <span>{q.question}</span>
+              </div>
+            ))}
+          </div>
+          <textarea
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            rows={3}
+            placeholder="Answer for all agents — your reply becomes authoritative context for every subsequent turn…"
+            className="w-full bg-secondary/60 border border-amber-500/40 rounded-md px-3 py-2 text-sm outline-none focus:border-amber-400"
+          />
+          <div className="flex gap-2 mt-2">
+            <button
+              disabled={responding || !answer.trim()}
+              onClick={() => respond(false)}
+              className="px-4 py-2 text-[12px] rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 disabled:opacity-40"
+            >
+              {responding ? 'Resuming…' : '↩ Answer & resume'}
+            </button>
+            <button
+              disabled={responding}
+              onClick={() => respond(true)}
+              className="px-3 py-2 text-[12px] rounded-md bg-secondary border border-border hover:bg-accent disabled:opacity-40"
+              title="Agents proceed with the information they have"
+            >
+              Skip — proceed without answer
+            </button>
+          </div>
+        </Panel>
+      )}
+
+      {answeredClarifications.length > 0 && (
+        <Panel title={`Operator clarifications · ${answeredClarifications.length}`}>
+          <div className="space-y-3">
+            {answeredClarifications.map((c) => (
+              <div key={c.id} className="border border-border/60 rounded-lg p-3">
+                <div className="nx-label mb-1.5">after round {c.roundNumber}</div>
+                {c.questions.map((q, i) => (
+                  <div key={i} className="text-[12px] text-muted-foreground">Q ({q.agentName}): {q.question}</div>
+                ))}
+                <div className="text-[12px] text-foreground/90 mt-1.5 border-t border-border/40 pt-1.5">A: {c.answer}</div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
 
       {report && (
         <Panel title={`Consensus Report · ${report.status.toUpperCase()}`}>

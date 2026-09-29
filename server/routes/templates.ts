@@ -61,6 +61,9 @@ app.post('/api/v1/templates', (req: Request, res: Response) => {
     tags: payload.tags || ['Custom'],
     createdAt: new Date().toISOString(),
     isBuiltIn: false,
+    humanInLoop: payload.humanInLoop === true,
+    maxClarifications: payload.maxClarifications ?? 2,
+    serviceContract: payload.serviceContract,
   };
 
   state.templates.unshift(newTemplate);
@@ -326,6 +329,9 @@ app.post('/api/v1/templates/:id/instantiate', (req: Request, res: Response) => {
     updatedAt: new Date().toISOString(),
     templateId: template.id,
     dryRun: dryRun === true,
+    humanInLoop: template.humanInLoop === true,
+    maxClarifications: template.maxClarifications ?? 2,
+    clarifications: [],
   } as any;
   state.workflows.unshift(workflow);
   if (autoStart) {

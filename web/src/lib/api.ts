@@ -64,12 +64,21 @@ export interface ConsensusReport {
   scoringSource?: string;
 }
 
+export interface ClarificationExchange {
+  id: string;
+  roundNumber: number;
+  questions: Array<{ agentName: string; question: string }>;
+  answer?: string;
+  askedAt: string;
+  answeredAt?: string;
+}
+
 export interface Workflow {
   id: string;
   title: string;
   taskDescription: string;
   protocol: string;
-  status: 'pending' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled';
+  status: 'pending' | 'running' | 'paused' | 'awaiting_input' | 'completed' | 'failed' | 'cancelled';
   agents: AgentConfig[];
   rounds: Round[];
   maxRounds: number;
@@ -77,6 +86,9 @@ export interface Workflow {
   currentRound: number;
   consensusReport?: ConsensusReport;
   dryRun?: boolean;
+  humanInLoop?: boolean;
+  maxClarifications?: number;
+  clarifications?: ClarificationExchange[];
   createdAt: string;
   updatedAt: string;
 }
@@ -94,6 +106,9 @@ export interface Template {
   tags?: string[];
   isBuiltIn?: boolean;
   version?: number;
+  humanInLoop?: boolean;
+  maxClarifications?: number;
+  serviceContract?: { prerequisites: string[]; clarificationPolicy: string };
   stats?: { usageCount: number; successCount?: number; avgConsensusScore?: number; avgConsensus?: number | null; avgRounds?: number; lastUsedAt?: string };
 }
 
@@ -229,6 +244,8 @@ export const api = {
     req(`/api/v1/workflows/${id}/start`, { method: 'POST' }),
   cancelWorkflow: (id: string) =>
     req(`/api/v1/workflows/${id}/cancel`, { method: 'POST' }),
+  respondToWorkflow: (id: string, payload: { answer?: string; skip?: boolean }) =>
+    req<{ status: string; exchange: ClarificationExchange }>(`/api/v1/workflows/${id}/respond`, { method: 'POST', body: JSON.stringify(payload) }),
   templates: () => req<{ templates: Template[] }>('/api/v1/templates'),
   createTemplate: (payload: Partial<Template> & { title: string; description: string }) =>
     req<{ template: Template }>('/api/v1/templates', { method: 'POST', body: JSON.stringify(payload) }),

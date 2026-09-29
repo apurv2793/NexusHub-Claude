@@ -59,18 +59,32 @@ export async function executeAgentTurn(
   const stanceLine = agent.stance === 'contributor'
     ? 'Stance: CONTRIBUTOR — neutral debater with no assigned advocacy; argue purely on merit.'
     : `Stance: ${agent.stance.toUpperCase()}.`;
+
+  // HITL: previously answered operator clarifications become shared context.
+  const answered = (workflow.clarifications || []).filter((c) => c.answer);
+  const clarificationBlock = answered.length > 0
+    ? `\nOperator clarifications (authoritative — incorporate these into your reasoning):\n${answered
+        .map((c) => `Q: ${c.questions.map((q) => q.question).join(' / ')}\nA: ${c.answer}`)
+        .join('\n')}
+`
+    : '';
+
+  const hitlInstruction = workflow.humanInLoop
+    ? `\n5. If you genuinely lack information only the human operator can provide (scope, constraints, deadlines, environment facts), end your response with a "QUESTIONS_FOR_OPERATOR:" section — one question per line, each starting with "-". Ask only what materially changes your answer; omit the section entirely if you have nothing blocking.`
+    : '';
+
   const systemInstructions = `You are ${agent.name}, acting as ${agent.role}.
 ${stanceLine}
 Task Objective: ${workflow.taskDescription}
 Current Round: ${currentRoundNumber} of ${workflow.maxRounds}
 Round Focus: ${roundFocus}
 ${opts.promptModifier ? `Protocol Instruction: ${opts.promptModifier}` : ''}
-
+${clarificationBlock}
 Rules of Dialectic Reasoning:
 1. Ground your arguments in precise domain mechanics, structural trade-offs, and empirical edge cases.
 2. If previous agents raised valid objections, explicitly acknowledge them and either refute with counter-evidence or concede and synthesize.
 3. Conclude with 2 to 3 concise, high-impact bulleted assertions.
-4. Keep response under 280 words, dense, professional, and free of fluff.`;
+4. Keep response under 280 words, dense, professional, and free of fluff.${hitlInstruction}`;
 
   const userPrompt = previousTurnsContext.length > 0
     ? `Here are the latest arguments in this debate:\n${previousTurnsContext}\n\nDeliver your structured argument for Round ${currentRoundNumber}.`

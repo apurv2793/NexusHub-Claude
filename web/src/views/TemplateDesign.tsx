@@ -117,6 +117,7 @@ export function TemplateDesign({
                   <div className="flex gap-1 shrink-0">
                     <span className="text-[10px] nx-mono px-1.5 py-0.5 rounded bg-secondary text-muted-foreground">{t.protocol}</span>
                     {t.isBuiltIn && <span className="text-[10px] nx-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400">built-in</span>}
+                    {t.humanInLoop && <span className="text-[10px] nx-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300" title="Agents can ask the operator clarifying questions between rounds">HITL</span>}
                     {(t.version ?? 1) > 1 && <span className="text-[10px] nx-mono px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-400">v{t.version}</span>}
                   </div>
                 </div>
@@ -185,6 +186,8 @@ function TemplateForm({ template, onClose, onSaved }: {
   const [protocol, setProtocol] = useState(template?.protocol || 'dialectic');
   const [rounds, setRounds] = useState(template?.defaultRounds ?? 3);
   const [threshold, setThreshold] = useState(template?.consensusThreshold ?? 80);
+  const [hitl, setHitl] = useState(template?.humanInLoop === true);
+  const [maxClar, setMaxClar] = useState(template?.maxClarifications ?? 2);
   const [agents, setAgents] = useState<AgentConfig[]>(template?.agents || []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -197,6 +200,8 @@ function TemplateForm({ template, onClose, onSaved }: {
         title, description, category: category as Template['category'],
         protocol, defaultRounds: rounds, consensusThreshold: threshold,
         agents: agents.map((a) => ({ ...a, stance: 'contributor' })), // owner-locked
+        humanInLoop: hitl,
+        maxClarifications: maxClar,
       };
       if (isEdit) await api.updateTemplate(template!.id, payload);
       else await api.createTemplate(payload as any);
@@ -243,6 +248,18 @@ function TemplateForm({ template, onClose, onSaved }: {
             <span className="nx-label">Consensus %</span>
             <input type="number" min={5} max={100} value={threshold} onChange={(e) => setThreshold(+e.target.value)} className="mt-1 w-full bg-secondary/60 border border-border rounded-md px-3 py-2 text-sm outline-none" />
           </label>
+        </div>
+        <div className="flex items-center gap-3 md:col-span-2">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" checked={hitl} onChange={(e) => setHitl(e.target.checked)} className="accent-amber-400" />
+            <span className="text-[12px]">Human-in-the-loop — agents may ask the operator clarifying questions between rounds</span>
+          </label>
+          {hitl && (
+            <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+              max exchanges
+              <input type="number" min={1} max={5} value={maxClar} onChange={(e) => setMaxClar(+e.target.value)} className="w-14 bg-secondary/60 border border-border rounded-md px-2 py-1 text-[12px] outline-none" />
+            </label>
+          )}
         </div>
       </div>
 

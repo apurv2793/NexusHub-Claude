@@ -10,6 +10,7 @@ export type WorkflowStatus =
   | 'pending' 
   | 'running' 
   | 'paused' 
+  | 'awaiting_input'
   | 'completed' 
   | 'failed' 
   | 'cancelled';
@@ -187,6 +188,17 @@ export interface WorkflowLog {
   payload?: any;
 }
 
+export interface ClarificationExchange {
+  id: string;
+  roundNumber: number;
+  /** Questions the agents (or Kimi coordinator) directed at the human operator. */
+  questions: Array<{ agentName: string; question: string }>;
+  /** The operator's answer; absent while awaiting input. */
+  answer?: string;
+  askedAt: string;
+  answeredAt?: string;
+}
+
 export interface Workflow {
   id: string;
   title: string;
@@ -213,6 +225,15 @@ export interface Workflow {
    * Without this flag, provider failures surface as errors — never silent fakes.
    */
   dryRun?: boolean;
+  /**
+   * Human-in-the-loop: agents may end a turn with a QUESTIONS_FOR_OPERATOR
+   * section. After the round, the workflow pauses in 'awaiting_input' until the
+   * operator answers via POST /workflows/:id/respond. Answers are injected into
+   * every subsequent turn's context. Bounded by maxClarifications.
+   */
+  humanInLoop?: boolean;
+  maxClarifications?: number;
+  clarifications?: ClarificationExchange[];
 }
 
 export interface CreateWorkflowPayload {
@@ -226,10 +247,13 @@ export interface CreateWorkflowPayload {
   autoStart?: boolean;
   /** Explicit opt-in: run all turns on the local simulator, visibly labeled. */
   dryRun?: boolean;
+  /** Human-in-the-loop clarification rounds (see Workflow.humanInLoop). */
+  humanInLoop?: boolean;
+  maxClarifications?: number;
 }
 
 export interface WorkflowStreamEvent {
-  type: 'workflow_started' | 'round_started' | 'turn_started' | 'turn_completed' | 'round_completed' | 'workflow_completed' | 'workflow_error' | 'log';
+  type: 'workflow_started' | 'round_started' | 'turn_started' | 'turn_completed' | 'round_completed' | 'clarification_requested' | 'clarification_answered' | 'workflow_completed' | 'workflow_error' | 'log';
   workflowId: string;
   data: any;
   timestamp: string;
@@ -263,6 +287,9 @@ export interface PublishedApi {
   openApiSnippet?: string;
   /** Latest contract test runs (S4 rig), newest first. */
   contractTests?: ContractTestResult[];
+  /** Input contract for consumers (carried from the template's serviceContract). */
+  prerequisites?: string[];
+  clarificationPolicy?: string;
 }
 
 export interface ContractTestResult {
@@ -492,5 +519,16 @@ export interface WorkflowTemplate {
     avgConsensusScore: number;
     avgRounds: number;
     lastUsedAt?: string;
+  };
+  /** Templates can carry the human-in-the-loop clarification behavior. */
+  humanInLoop?: boolean;
+  maxClarifications?: number;
+  /**
+   * Service contract for consumers when this template is published as an API:
+   * what callers must supply up front and how clarification exchanges work.
+   */
+  serviceContract?: {
+    prerequisites: string[];
+    clarificationPolicy: string;
   };
 }

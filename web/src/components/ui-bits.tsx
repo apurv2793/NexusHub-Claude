@@ -52,6 +52,7 @@ const statusTone: Record<string, string> = {
   pending: 'bg-zinc-500',
   queued: 'bg-zinc-500',
   paused: 'bg-amber-400',
+  awaiting_input: 'bg-amber-400 nx-live',
   partial: 'bg-amber-400',
   degraded: 'bg-amber-400',
   failed: 'bg-red-400',

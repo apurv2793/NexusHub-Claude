@@ -17,13 +17,15 @@ app.get('/api/v1/published-apis', (req: Request, res: Response) => {
 
 // Publish a new API based on a workflow structure
 app.post('/api/v1/published-apis', (req: Request, res: Response) => {
-  const { name, slug, description, workflowTemplateId, authType, rateLimitPerMinute, concurrencyLimit, tags } = req.body;
+  const { name, slug, description, workflowTemplateId, authType, rateLimitPerMinute, concurrencyLimit, tags, prerequisites, clarificationPolicy } = req.body;
   if (!name || !workflowTemplateId) {
     res.status(400).json({ error: 'name and workflowTemplateId are required' });
     return;
   }
 
   const template = state.workflows.find((w) => w.id === workflowTemplateId);
+  const sourceTemplate = state.templates.find((t) => t.id === workflowTemplateId)
+    || state.templates.find((t) => t.id === (template as any)?.templateId);
   const cleanSlug = (slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-')).replace(/^-|-$/g, '');
 
   const newApi: PublishedApi = {
@@ -45,6 +47,8 @@ app.post('/api/v1/published-apis', (req: Request, res: Response) => {
     concurrencyLimit: concurrencyLimit || 3,
     activeExecutions: 0,
     tags: tags || ['Custom', 'Agentic'],
+    prerequisites: prerequisites || sourceTemplate?.serviceContract?.prerequisites,
+    clarificationPolicy: clarificationPolicy || sourceTemplate?.serviceContract?.clarificationPolicy,
   };
 
   state.publishedApis.unshift(newApi);

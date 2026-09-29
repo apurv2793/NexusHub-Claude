@@ -1,4 +1,4 @@
-import type { AgentConfig, ArgumentTurn, ConsensusReport, PairwiseAgreement, Workflow } from '../../src/types/index.ts';
+import type { AgentConfig, ArgumentTurn, ClarificationExchange, ConsensusReport, PairwiseAgreement, Workflow } from '../../src/types/index.ts';
 import { state } from '../state.ts';
 import { config } from '../config.ts';
 import { broadcastWorkflowEvent } from './sse.ts';
@@ -167,6 +167,44 @@ export async function runWorkflowExecution(workflowId: string) {
         timestamp: new Date().toISOString(),
         data: { round: currentRound, pairwiseAgreements: workflow.pairwiseAgreements },
       });
+
+      // ---- Human-in-the-loop: pause for operator clarification ----
+      // Agents (incl. the Kimi coordinator) may end turns with a
+      // QUESTIONS_FOR_OPERATOR section. If any were raised this round and we
+      // still have clarification budget, park the workflow in awaiting_input.
+      if (workflow.humanInLoop && roundNum < workflow.maxRounds) {
+        const questions = extractOperatorQuestions(currentRound.turns);
+        const askedSoFar = (workflow.clarifications || []).length;
+        const budget = workflow.maxClarifications ?? 2;
+        if (questions.length > 0 && askedSoFar < budget) {
+          const exchange: ClarificationExchange = {
+            id: `clar-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+            roundNumber: roundNum,
+            questions,
+            askedAt: new Date().toISOString(),
+          };
+          (workflow.clarifications ||= []).push(exchange);
+          workflow.status = 'awaiting_input';
+          workflow.currentRound = roundNum + 1; // resume into the next round
+          workflow.updatedAt = new Date().toISOString();
+
+          workflow.logs.push({
+            id: `log-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            level: 'info',
+            source: 'Orchestrator',
+            message: `Awaiting operator input: ${questions.length} clarifying question(s) raised in round ${roundNum}. Reply via POST /workflows/${workflowId}/respond.`,
+          });
+
+          broadcastWorkflowEvent(workflowId, {
+            type: 'clarification_requested',
+            workflowId,
+            timestamp: new Date().toISOString(),
+            data: { exchange },
+          } as any);
+          return; // execution resumes when the operator answers
+        }
+      }
 
       // ---- Termination: threshold, protocol-specific early stop, or max rounds ----
       const thresholdReached = roundScore.source !== 'unavailable' && roundScore.score >= workflow.consensusThreshold;
@@ -358,6 +396,23 @@ async function compileConsensusReport(
   } catch {
     return fallbackReport();
   }
+}
+
+// -------------------------------------------------------------
+// Extract QUESTIONS_FOR_OPERATOR sections from a round's turns.
+// The marker line starts the section; each "- " line is one question.
+// -------------------------------------------------------------
+export function extractOperatorQuestions(turns: ArgumentTurn[]): Array<{ agentName: string; question: string }> {
+  const out: Array<{ agentName: string; question: string }> = [];
+  for (const t of turns) {
+    const m = t.content.match(/QUESTIONS_FOR_OPERATOR:([\s\S]*?)(?:\n\s*\n(?!\s*-)|$)/i);
+    if (!m) continue;
+    for (const line of m[1].split('\n')) {
+      const q = line.replace(/^\s*[-*•]\s*/, '').trim();
+      if (q.length > 8) out.push({ agentName: t.agentName, question: q });
+    }
+  }
+  return out.slice(0, 6); // bound the Q&A payload
 }
 
 export async function triggerWebhookNotification(workflow: Workflow) {

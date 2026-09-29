@@ -89,6 +89,9 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
     updatedAt: new Date().toISOString(),
     webhookUrl: payload.webhookUrl,
     dryRun: payload.dryRun === true,
+    humanInLoop: payload.humanInLoop === true,
+    maxClarifications: payload.maxClarifications ?? 2,
+    clarifications: [],
   };
 
   state.workflows.unshift(newWorkflow);
@@ -146,6 +149,59 @@ app.post('/api/v1/workflows/:id/cancel', (req: Request, res: Response) => {
   }
   workflow.status = 'cancelled';
   res.json({ status: 'cancelled', workflowId: workflow.id });
+});
+
+// Operator answers (or declines) the agents' clarifying questions.
+// Resumes execution; the answer becomes authoritative context for all agents.
+app.post('/api/v1/workflows/:id/respond', (req: Request, res: Response) => {
+  const workflow = state.workflows.find((w) => w.id === req.params.id);
+  if (!workflow) {
+    res.status(404).json({ error: 'Workflow not found' });
+    return;
+  }
+  if (workflow.status !== 'awaiting_input') {
+    res.status(409).json({ error: `Workflow is ${workflow.status}, not awaiting input` });
+    return;
+  }
+  const pending = (workflow.clarifications || []).find((c) => !c.answer);
+  if (!pending) {
+    res.status(409).json({ error: 'No pending clarification exchange' });
+    return;
+  }
+
+  const skipped = req.body?.skip === true;
+  const answer = skipped ? '' : String(req.body?.answer || '').trim();
+  if (!skipped && !answer) {
+    res.status(400).json({ error: 'answer is required (or pass skip: true)' });
+    return;
+  }
+
+  pending.answer = skipped
+    ? '(operator declined to answer — proceed with the information available)'
+    : answer;
+  pending.answeredAt = new Date().toISOString();
+  workflow.status = 'running';
+  workflow.updatedAt = new Date().toISOString();
+
+  workflow.logs.push({
+    id: `log-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    level: 'info',
+    source: 'Operator',
+    message: skipped
+      ? `Operator skipped clarification for round ${pending.roundNumber}; resuming.`
+      : `Operator answered ${pending.questions.length} question(s) from round ${pending.roundNumber}; resuming.`,
+  } as any);
+
+  broadcastWorkflowEvent(workflow.id, {
+    type: 'clarification_answered',
+    workflowId: workflow.id,
+    timestamp: new Date().toISOString(),
+    data: { exchange: pending },
+  } as any);
+
+  runWorkflowExecution(workflow.id);
+  res.json({ status: 'running', workflowId: workflow.id, exchange: pending });
 });
 
 app.delete('/api/v1/workflows/:id', (req: Request, res: Response) => {
