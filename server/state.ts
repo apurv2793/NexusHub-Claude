@@ -9,6 +9,7 @@ import {
 } from './seed.ts';
 import { loadCollection, replaceCollection, getMeta, setMeta } from './db.ts';
 import type {
+  AdvisorSession,
   ModelProvider,
   Workflow,
   PublishedApi,
@@ -47,6 +48,7 @@ export const state = {
   batchJobs: loadOrSeed<BatchJob>('batch_jobs', initialBatchJobs),
   templates: loadOrSeed<WorkflowTemplate>('templates', initialTemplates),
   tailscaleNodes: loadOrSeed<TailscaleNode>('tailscale_nodes', initialTailscaleNodes),
+  advisorSessions: loadOrSeed<AdvisorSession>('advisor_sessions', []),
 };
 
 if (isFreshSeed) {

@@ -367,6 +367,44 @@ export interface BatchJob {
 
 export type TemplateCategory = 'dialectic_debate' | 'consensus_seeking' | 'brainstorming' | 'red_teaming' | 'custom';
 
+// -------------------------------------------------------------
+// Kimi Advisory Brain
+// -------------------------------------------------------------
+
+export type AdvisorKind = 'design' | 'refine' | 'testgen' | 'publish_review';
+
+export type SuggestionAction =
+  | { type: 'create_workflow_draft'; draft: CreateWorkflowPayload }
+  | { type: 'update_agent'; agentId: string; changes: Partial<AgentConfig> }
+  | { type: 'add_agent'; agent: AgentConfig }
+  | { type: 'remove_agent'; agentId: string }
+  | { type: 'update_workflow_settings'; changes: { maxRounds?: number; consensusThreshold?: number; protocol?: DebateProtocol } }
+  | { type: 'create_template'; template: Partial<WorkflowTemplate> }
+  | { type: 'test_cases'; cases: Array<{ title: string; taskDescription: string; passCriteria: string }> }
+  | { type: 'publish_notes'; notes: string[]; openApiSnippet?: string };
+
+export interface AdvisorSuggestion {
+  id: string;
+  title: string;
+  rationale: string;
+  action: SuggestionAction;
+  status: 'pending' | 'accepted' | 'rejected';
+}
+
+export interface AdvisorSession {
+  id: string;
+  kind: AdvisorKind;
+  subjectId?: string; // workflowId / templateId / apiId depending on kind
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  prompt: string; // the user's goal/context
+  suggestions: AdvisorSuggestion[];
+  rawResponse?: string;
+  modelUsed?: string;
+  createdAt: string;
+  completedAt?: string;
+  error?: string;
+}
+
 export interface WorkflowTemplateNode {
   id: string;
   name: string;

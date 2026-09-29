@@ -20,6 +20,7 @@ const COLLECTIONS = [
   'batch_jobs',
   'templates',
   'tailscale_nodes',
+  'advisor_sessions',
 ] as const;
 
 export type CollectionName = (typeof COLLECTIONS)[number];
