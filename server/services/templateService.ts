@@ -57,6 +57,9 @@ export function promoteWorkflowToTemplate(
     isBuiltIn: false,
     version: (parent?.version ?? 1) + 1,
     parentVersionId: parent?.id,
+    humanInLoop: parent?.humanInLoop === true,
+    maxClarifications: parent?.maxClarifications ?? 2,
+    serviceContract: parent?.serviceContract,
     stats: { usageCount: 0, successCount: 0, avgConsensusScore: 0, avgRounds: 0 },
   };
 

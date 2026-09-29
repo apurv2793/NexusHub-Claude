@@ -217,6 +217,72 @@ Rules: base every suggestion on evidence in the transcript/scores; only use prov
   return session;
 }
 
+// ---------------------------------------------------------------
+// 2b. Template evolution: accumulated run stats → improved next version
+// ---------------------------------------------------------------
+
+export async function runTemplateRefinement(templateId: string): Promise<AdvisorSession> {
+  const template = state.templates.find((t) => t.id === templateId);
+  const session = newSession('refine', `Refine template ${templateId}`, templateId);
+  if (!template) {
+    failSession(session, new Error('Template not found'));
+    return session;
+  }
+  try {
+    const stats = template.stats ?? { usageCount: 0, successCount: 0, avgConsensusScore: 0, avgRounds: 0 };
+    const recentRuns = state.workflows
+      .filter((w) => w.templateId === templateId && w.status === 'completed')
+      .slice(0, 5)
+      .map((w) => ({
+        title: w.title,
+        score: w.consensusReport?.finalScore ?? null,
+        rounds: w.currentRound,
+        achieved: w.consensusReport?.achieved ?? false,
+        clarifications: (w.clarifications || []).length,
+        dissents: w.consensusReport?.unresolvedDissents ?? [],
+      }));
+
+    const system = `You are the NexusHub template optimizer. A workflow template has accumulated real run outcomes. Propose the NEXT VERSION that reaches consensus in fewer rounds and/or at a higher score.
+${JSON_INSTRUCTION}
+Schema: { "suggestions": [{ "title": string, "rationale": string, "action": { "type": "create_template", "template": { "title": string, "description": string, "category": string, "protocol": "dialectic"|"red_teaming"|"task_decomposition"|"delphi", "defaultRounds": number, "consensusThreshold": number, "agents": [{ "name": string, "role": string, "stance": "contributor", "systemPrompt": string, "providerId": string, "modelId": string, "temperature": number }] } } }] }
+Rules: ground every change in the stats/runs below (e.g. convergence stalls → sharpen prompts or adjust threshold; early consensus → fewer rounds). Keep the same fleet providers/models unless a swap is clearly justified by the evidence. stance must be "contributor". Preserve humanInLoop behavior — do not remove clarification affordances. Exactly 1 suggestion.`;
+    const user = `${fleetContext()}\n\nTEMPLATE: "${template.title}" v${template.version ?? 1} (protocol ${template.protocol}, threshold ${template.consensusThreshold}%, defaultRounds ${template.defaultRounds}, humanInLoop ${template.humanInLoop === true})
+LIFETIME STATS: ${stats.usageCount} runs, ${stats.successCount} reached consensus, avg score ${stats.avgConsensusScore}%, avg rounds ${stats.avgRounds}
+CURRENT AGENTS:
+${template.agents.map((a) => `- ${a.name} (${a.providerId}/${a.modelId}, temp ${a.temperature}): ${a.role}`).join('\n')}
+RECENT RUNS:
+${recentRuns.length > 0 ? JSON.stringify(recentRuns, null, 1) : '(no completed runs yet — propose conservative hardening only)'}`;
+
+    const raw = await kimiChat(system, user);
+    const parsed = extractJson(raw);
+
+    const suggestions: AdvisorSuggestion[] = (parsed.suggestions || []).slice(0, 1).map((s: any) => {
+      const t = s.action?.template;
+      if (!t || s.action?.type !== 'create_template') return null;
+      return {
+        id: sid(),
+        title: String(s.title || `v${(template.version ?? 1) + 1} proposal`),
+        rationale: String(s.rationale || ''),
+        status: 'pending' as const,
+        action: {
+          type: 'create_template',
+          template: {
+            ...t,
+            title: String(t.title || `${template.title} v${(template.version ?? 1) + 1}`),
+            humanInLoop: template.humanInLoop === true,
+            maxClarifications: template.maxClarifications ?? 2,
+          },
+        } as SuggestionAction,
+      };
+    }).filter(Boolean) as AdvisorSuggestion[];
+
+    finishSession(session, raw, suggestions);
+  } catch (err) {
+    failSession(session, err);
+  }
+  return session;
+}
+
 function normalizeAction(raw: any): SuggestionAction | null {
   if (!raw?.type) return null;
   switch (raw.type) {

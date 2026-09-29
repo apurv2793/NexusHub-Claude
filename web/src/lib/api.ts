@@ -273,6 +273,8 @@ export const api = {
     req<{ session: AdvisorSession }>('/api/v1/advisor/design', { method: 'POST', body: JSON.stringify({ goal }) }),
   advisorRefine: (workflowId: string) =>
     req<{ session: AdvisorSession }>('/api/v1/advisor/refine', { method: 'POST', body: JSON.stringify({ workflowId }) }),
+  advisorRefineTemplate: (templateId: string) =>
+    req<{ session: AdvisorSession }>('/api/v1/advisor/refine-template', { method: 'POST', body: JSON.stringify({ templateId }) }),
   advisorTestgen: (subjectId: string, count = 3) =>
     req<{ session: AdvisorSession }>('/api/v1/advisor/testgen', { method: 'POST', body: JSON.stringify({ subjectId, count }) }),
   advisorPublishReview: (apiId: string) =>

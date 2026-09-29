@@ -75,6 +75,16 @@ export default function App() {
     }
   };
 
+  const refineTemplate = async (templateId: string) => {
+    setDockOpen(true);
+    try {
+      await api.advisorRefineTemplate(templateId);
+      refresh();
+    } catch {
+      /* dock surfaces the error via session state */
+    }
+  };
+
   return (
     <div className="h-screen flex overflow-hidden">
       {/* Nav rail */}
@@ -131,7 +141,7 @@ export default function App() {
         {/* Workspace */}
         <main className="flex-1 overflow-y-auto p-4">
           {view === 'build' && <Build workflows={workflows} templates={templates} onRefresh={refresh} onOpenRun={openRun} />}
-          {view === 'templates' && <TemplateDesign templates={templates} onRefresh={refresh} onOpenRun={openRun} onAskAdvisor={askAdvisor} />}
+          {view === 'templates' && <TemplateDesign templates={templates} onRefresh={refresh} onOpenRun={openRun} onAskAdvisor={askAdvisor} onRefineTemplate={refineTemplate} />}
           {view === 'designer' && <Designer providers={providers} onOpenRun={openRun} onSaved={refresh} />}
           {view === 'models' && <Repository />}
           {view === 'run' && <Run workflowId={runId} workflows={workflows} onSelect={setRunId} />}

@@ -5,6 +5,7 @@ import {
   runDesignAdvisory,
   runPublishReview,
   runRefinement,
+  runTemplateRefinement,
   runTestGeneration,
 } from '../services/advisorService.ts';
 
@@ -57,6 +58,21 @@ export function registerAdvisorRoutes(app: Express) {
       return;
     }
     const session = await runRefinement(workflowId);
+    res.status(session.status === 'failed' ? 502 : 200).json({ session });
+  });
+
+  // Template evolution advisory: template stats -> next-version suggestion
+  app.post('/api/v1/advisor/refine-template', async (req: Request, res: Response) => {
+    const templateId = req.body?.templateId;
+    if (!templateId || typeof templateId !== 'string') {
+      res.status(400).json({ error: 'templateId (string) is required' });
+      return;
+    }
+    if (!state.templates.some((t) => t.id === templateId)) {
+      res.status(404).json({ error: 'Template not found' });
+      return;
+    }
+    const session = await runTemplateRefinement(templateId);
     res.status(session.status === 'failed' ? 502 : 200).json({ session });
   });
 

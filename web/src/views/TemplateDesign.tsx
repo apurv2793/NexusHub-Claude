@@ -15,11 +15,13 @@ export function TemplateDesign({
   onRefresh,
   onOpenRun,
   onAskAdvisor,
+  onRefineTemplate,
 }: {
   templates: Template[];
   onRefresh: () => void;
   onOpenRun: (id: string) => void;
   onAskAdvisor: (goal: string) => void;
+  onRefineTemplate: (id: string) => void;
 }) {
   const [editing, setEditing] = useState<Template | null>(null);
   const [creating, setCreating] = useState(false);
@@ -147,11 +149,11 @@ export function TemplateDesign({
                     Edit
                   </button>
                   <button
-                    onClick={() => onAskAdvisor(`Improve this workflow template based on its design intent: "${t.title}" — ${t.description}`)}
+                    onClick={() => onRefineTemplate(t.id)}
                     className="text-[11px] px-2.5 py-1 rounded bg-violet-500/10 text-violet-300 border border-violet-500/30 hover:bg-violet-500/20"
-                    title="Ask the Advisor to refine this template"
+                    title="Kimi analyzes this template's real run stats and proposes an improved next version (fewer rounds / higher consensus) — accept in the Advisor dock"
                   >
-                    ◈ Refine
+                    ◈ Evolve
                   </button>
                   {!t.isBuiltIn && (
                     <button
