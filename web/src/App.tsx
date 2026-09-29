@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type AdvisorSession, type PublishedApi, type SystemMonitor, type Template, type Workflow } from './lib/api';
+import { api, type AdvisorSession, type Provider, type PublishedApi, type SystemMonitor, type Template, type Workflow } from './lib/api';
 import { Build } from './views/Build';
 import { Run } from './views/Run';
 import { Publish } from './views/Publish';
+import { TemplateDesign } from './views/TemplateDesign';
+import { Designer } from './views/Designer';
+import { Repository } from './views/Repository';
 import { AdvisorDock } from './views/AdvisorDock';
 import { StatusBadge } from './components/ui-bits';
 
-type View = 'build' | 'run' | 'publish';
+type View = 'build' | 'templates' | 'designer' | 'models' | 'run' | 'publish';
 
 const NAV: Array<{ id: View; label: string; icon: string }> = [
   { id: 'build', label: 'Build', icon: '⌘' },
+  { id: 'templates', label: 'Design', icon: '✎' },
+  { id: 'designer', label: 'Canvas', icon: '◉' },
+  { id: 'models', label: 'Models', icon: '▦' },
   { id: 'run', label: 'Run', icon: '▶' },
   { id: 'publish', label: 'Publish', icon: '⇪' },
 ];
@@ -23,22 +29,25 @@ export default function App() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [apis, setApis] = useState<PublishedApi[]>([]);
   const [sessions, setSessions] = useState<AdvisorSession[]>([]);
+  const [providers, setProviders] = useState<Provider[]>([]);
   const [backendDown, setBackendDown] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [m, w, t, a, s] = await Promise.all([
+      const [m, w, t, a, s, p] = await Promise.all([
         api.monitor(),
         api.workflows(),
         api.templates(),
         api.publishedApis(),
         api.advisorSessions(),
+        api.providers(),
       ]);
       setMonitor(m);
       setWorkflows(w.workflows);
       setTemplates(t.templates);
       setApis(a.apis);
       setSessions(s.sessions);
+      setProviders(p.providers);
       setBackendDown(false);
     } catch {
       setBackendDown(true);
@@ -54,6 +63,16 @@ export default function App() {
   const openRun = (id: string) => {
     setRunId(id);
     setView('run');
+  };
+
+  const askAdvisor = async (goal: string) => {
+    setDockOpen(true);
+    try {
+      await api.advisorDesign(goal);
+      refresh();
+    } catch {
+      /* dock surfaces the error via session state */
+    }
   };
 
   return (
@@ -112,6 +131,9 @@ export default function App() {
         {/* Workspace */}
         <main className="flex-1 overflow-y-auto p-4">
           {view === 'build' && <Build workflows={workflows} templates={templates} onRefresh={refresh} onOpenRun={openRun} />}
+          {view === 'templates' && <TemplateDesign templates={templates} onRefresh={refresh} onOpenRun={openRun} onAskAdvisor={askAdvisor} />}
+          {view === 'designer' && <Designer providers={providers} onOpenRun={openRun} onSaved={refresh} />}
+          {view === 'models' && <Repository />}
           {view === 'run' && <Run workflowId={runId} workflows={workflows} onSelect={setRunId} />}
           {view === 'publish' && <Publish apis={apis} workflows={workflows} onRefresh={refresh} />}
         </main>

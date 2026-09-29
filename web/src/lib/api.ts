@@ -21,6 +21,7 @@ export interface AgentConfig {
   modelId: string;
   temperature: number;
   avatarColor?: string;
+  systemPrompt?: string;
 }
 
 export interface Turn {
@@ -85,9 +86,55 @@ export interface Template {
   title: string;
   category: string;
   description: string;
+  detailedOverview?: string;
   protocol: string;
+  defaultRounds?: number;
+  consensusThreshold?: number;
   agents: AgentConfig[];
-  stats?: { usageCount: number; avgConsensus: number | null; lastUsedAt?: string };
+  tags?: string[];
+  isBuiltIn?: boolean;
+  version?: number;
+  stats?: { usageCount: number; successCount?: number; avgConsensusScore?: number; avgConsensus?: number | null; avgRounds?: number; lastUsedAt?: string };
+}
+
+export interface CatalogNode {
+  id: string;
+  name: string;
+  status: string;
+  os: string;
+  gpuName: string;
+  vramTotalMb: number;
+  vramUsedMb: number;
+  ramTotalMb: number;
+  pingMs: number;
+  meshType: string;
+  hostedModels: string[];
+  hostedProviderIds: string[];
+  endpoints: Record<string, string>;
+  measurable: boolean;
+  freeMb: number | null;
+  capacityNote?: string;
+}
+
+export interface CatalogModel {
+  tag: string;
+  family: string;
+  paramsB: number;
+  quant: string;
+  approxSizeMb: number;
+  strengths: string[];
+  kind: 'chat' | 'embedding' | 'reasoning' | 'code';
+  sizeIsApproximate: boolean;
+  alreadyDeployed: boolean;
+  fit: Array<{ nodeId: string; nodeName: string; fits: boolean | null; reason?: string }>;
+  pullCommand: string;
+}
+
+export interface CatalogResponse {
+  nodes: CatalogNode[];
+  deployed: Array<{ nodeId: string; nodeName: string; model: string }>;
+  catalog: CatalogModel[];
+  generatedAt: string;
 }
 
 export interface PublishedApi {
@@ -183,6 +230,21 @@ export const api = {
   cancelWorkflow: (id: string) =>
     req(`/api/v1/workflows/${id}/cancel`, { method: 'POST' }),
   templates: () => req<{ templates: Template[] }>('/api/v1/templates'),
+  createTemplate: (payload: Partial<Template> & { title: string; description: string }) =>
+    req<{ template: Template }>('/api/v1/templates', { method: 'POST', body: JSON.stringify(payload) }),
+  updateTemplate: (id: string, payload: Partial<Template>) =>
+    req<{ template: Template }>(`/api/v1/templates/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteTemplate: (id: string) =>
+    req(`/api/v1/templates/${id}`, { method: 'DELETE' }),
+  instantiateTemplate: (id: string, payload?: { taskDescription?: string; title?: string; autoStart?: boolean }) =>
+    req<{ workflow: Workflow }>(`/api/v1/templates/${id}/instantiate`, { method: 'POST', body: JSON.stringify(payload || {}) }),
+  generateTemplateFromPrompt: (prompt: string) =>
+    req<{ template: Template }>('/api/v1/templates/generate-from-prompt', { method: 'POST', body: JSON.stringify({ prompt }) }),
+  createWorkflow: (payload: {
+    title: string; taskDescription: string; protocol: string;
+    agents: AgentConfig[]; maxRounds: number; consensusThreshold: number; autoStart?: boolean;
+  }) => req<{ workflow: Workflow }>('/api/v1/workflows', { method: 'POST', body: JSON.stringify(payload) }),
+  catalogModels: () => req<CatalogResponse>('/api/v1/catalog/models'),
   publishedApis: () => req<{ apis: PublishedApi[] }>('/api/v1/published-apis'),
   publishApi: (payload: { name: string; slug?: string; workflowTemplateId: string }) =>
     req<{ api: PublishedApi }>('/api/v1/published-apis', { method: 'POST', body: JSON.stringify(payload) }),

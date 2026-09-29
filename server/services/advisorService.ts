@@ -4,8 +4,10 @@ import { PROTOCOLS } from '../engine/protocols.ts';
 import type {
   AdvisorSession,
   AdvisorSuggestion,
+  AgentConfig,
   SuggestionAction,
   Workflow,
+  WorkflowTemplate,
   PublishedApi,
 } from '../../src/types/index.ts';
 
@@ -418,7 +420,44 @@ export function applySuggestion(
       return { applied: `review attached to API ${api.slug}` };
     }
     case 'create_template': {
-      throw new Error('create_template application is not implemented yet');
+      const t = action.template;
+      if (!t.title) throw new Error('create_template requires a title');
+      const agents: AgentConfig[] = (t.agents || []).map((a: any, i: number) => ({
+        id: a.id || `ag-tpl-${Date.now()}-${i}`,
+        name: String(a.name || `Agent ${i + 1}`),
+        role: String(a.role || 'Contributor-Debater'),
+        stance: 'contributor' as const, // owner-locked: contributors/debaters until roles assigned
+        systemPrompt: String(a.systemPrompt || ''),
+        providerId: String(a.providerId || 'simulation-dryrun'),
+        modelId: String(a.modelId || ''),
+        temperature: typeof a.temperature === 'number' ? a.temperature : 0.5,
+        avatarColor: a.avatarColor || a.color || '#22d3ee',
+      }));
+      const template: WorkflowTemplate = {
+        id: `template-adv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        title: String(t.title),
+        category: t.category || 'custom',
+        description: String(t.description || t.title),
+        detailedOverview: String(t.detailedOverview || t.description || t.title),
+        protocol: t.protocol || 'dialectic',
+        defaultRounds: typeof t.defaultRounds === 'number' ? t.defaultRounds : 3,
+        consensusThreshold: normalizeThreshold(t.consensusThreshold),
+        agents,
+        nodes: t.nodes || [],
+        edges: t.edges || [],
+        exampleFlow: t.exampleFlow || {
+          title: String(t.title),
+          sampleScenario: String(t.description || ''),
+          sampleSteps: [],
+        },
+        tags: t.tags || ['Advisor', 'Custom'],
+        createdAt: new Date().toISOString(),
+        isBuiltIn: false,
+        version: 1,
+        stats: { usageCount: 0, successCount: 0, avgConsensusScore: 0, avgRounds: 0 },
+      };
+      state.templates.unshift(template);
+      return { applied: `template ${template.id} created` };
     }
     default:
       throw new Error('Unknown suggestion action');
