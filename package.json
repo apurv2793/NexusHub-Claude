@@ -1,21 +1,25 @@
 {
-  "name": "react-example",
+  "name": "nexushub",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.0.0",
+  "description": "NexusHub - Local LLM multi-agent workflow studio with Kimi advisory brain and Laya referee",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "tsx server/index.ts",
     "build": "vite build",
-    "start": "tsx server.ts",
+    "start": "tsx server/index.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "boot": "bash scripts/start.sh",
+    "smoke": "bash scripts/smoke.sh"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/d3": "^7.4.3",
     "@vitejs/plugin-react": "^6.1.1",
+    "better-sqlite3": "^12.4.1",
     "d3": "^7.9.0",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
@@ -27,6 +31,7 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

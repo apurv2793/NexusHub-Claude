@@ -6,3 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+data/
+services/laya/.venv/
+services/laya/logs/
+services/laya/laya-serve.log

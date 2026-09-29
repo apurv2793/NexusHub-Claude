@@ -42,35 +42,35 @@ export const NewWorkflowModal: React.FC<NewWorkflowModalProps> = ({
   const defaultAgents: AgentConfig[] = [
     {
       id: 'agent-1',
-      name: 'Agent Alpha',
-      role: 'Lead Domain Architect',
-      stance: 'proponent',
-      systemPrompt: 'You build coherent, structured proposals emphasizing scalability, modularity, and operational velocity.',
-      providerId: providers.find((p) => p.type === 'ollama')?.id || 'ollama-local',
-      modelId: 'llama3.2:latest',
-      temperature: 0.7,
+      name: 'Contributor Alpha',
+      role: 'Contributor-Debater',
+      stance: 'contributor',
+      systemPrompt: 'You are a rigorous contributor in a structured multi-agent debate. Ground every claim in domain mechanics and evidence; engage prior arguments directly.',
+      providerId: providers.find((p) => p.id === 'ollama-419c')?.id || providers.find((p) => p.type === 'ollama')?.id || providers[0]?.id || '',
+      modelId: 'qwen3.8:27b',
+      temperature: 0.6,
       avatarColor: '#3b82f6',
     },
     {
       id: 'agent-2',
-      name: 'Agent Beta',
-      role: 'Adversarial Critic',
-      stance: 'skeptic',
-      systemPrompt: 'You dissect assumptions, identify attack vectors, race conditions, and hidden latency trade-offs.',
-      providerId: providers.find((p) => p.type === 'lmstudio')?.id || 'lmstudio-local',
-      modelId: 'deepseek-r1-distill-qwen-7b',
-      temperature: 0.4,
+      name: 'Contributor Beta',
+      role: 'Contributor-Debater',
+      stance: 'contributor',
+      systemPrompt: 'You are a rigorous contributor in a structured multi-agent debate. Stress-test claims, surface edge cases, and engage prior arguments on their merits.',
+      providerId: providers.find((p) => p.id === 'lmstudio-macbook')?.id || providers.find((p) => p.type === 'lmstudio')?.id || providers[0]?.id || '',
+      modelId: 'poolside/laguna-s-2.1',
+      temperature: 0.5,
       avatarColor: '#f97316',
     },
     {
       id: 'agent-3',
-      name: 'Agent Gamma',
-      role: 'Dialectic Synthesizer',
-      stance: 'arbiter',
-      systemPrompt: 'You evaluate empirical trade-offs, score concessions, and forge an unassailable synthesis.',
-      providerId: 'local-simulated',
-      modelId: 'synthesizer-arbiter-14b',
-      temperature: 0.2,
+      name: 'Contributor Gamma',
+      role: 'Contributor-Debater',
+      stance: 'contributor',
+      systemPrompt: 'You are a rigorous contributor in a structured multi-agent debate. Synthesize where arguments converge; sharpen disagreements where they do not.',
+      providerId: providers.find((p) => p.id === 'ollama-419c')?.id || providers[0]?.id || '',
+      modelId: 'nemotron-3.5-lightning:30b',
+      temperature: 0.4,
       avatarColor: '#10b981',
     },
   ];
@@ -382,6 +382,7 @@ export const NewWorkflowModal: React.FC<NewWorkflowModalProps> = ({
                         onChange={(e) => handleUpdateAgent(idx, 'stance', e.target.value)}
                         className="w-full mt-0.5 rounded border border-slate-800 bg-slate-900 px-2 py-1 text-slate-300 text-xs capitalize"
                       >
+                        <option value="contributor">Contributor (Neutral Debater — default)</option>
                         <option value="proponent">Proponent (Advocate)</option>
                         <option value="skeptic">Skeptic (Critic / Red-Team)</option>
                         <option value="arbiter">Arbiter (Consensus Synthesizer)</option>

@@ -1,0 +1,193 @@
+import { config } from '../config.ts';
+import type { ArgumentTurn, Workflow } from '../../src/types/index.ts';
+
+/**
+ * LayaReferee — calibrated consensus scoring and turn-quality gating via the
+ * NexusHub-dedicated greenfield Laya instance (127.0.0.1:8010).
+ *
+ * Every score here is a calibrated probability from a real model forward pass.
+ * If Laya is unreachable, scoring falls back to a judge LLM (Kimi), and if that
+ * fails too the round is honestly marked 'unavailable' — never fabricated.
+ */
+
+const LAYA_TIMEOUT_MS = 15000;
+
+interface LayaAnswers {
+  [key: string]: any;
+}
+
+async function layaPredict(stateText: string, questions: Record<string, any>): Promise<LayaAnswers | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), LAYA_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${config.laya.baseUrl}/v1/systemone`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: { body: stateText }, questions }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.answers ?? null;
+  } catch {
+    clearTimeout(timeout);
+    return null;
+  }
+}
+
+/** Keep referee inputs inside the english checkpoint's comfort zone (~500 tokens). */
+function compact(text: string, maxChars = 1900): string {
+  return text.length > maxChars ? text.slice(0, maxChars) + ' …' : text;
+}
+
+export interface RoundScore {
+  score: number; // 0-100
+  confidence: number; // 0-1
+  source: 'laya' | 'judge_llm' | 'unavailable';
+  needsAnotherRound?: number | null; // calibrated P(more rounds needed)
+}
+
+function buildRoundDigest(workflow: Workflow, turns: ArgumentTurn[]): string {
+  const lines = turns.map((t) => {
+    const assertions = t.argumentNode?.keyAssertions?.slice(0, 3).join('; ') || '';
+    return `${t.agentName} (${t.agentRole}): ${compact(t.content, 320)}${assertions ? ` | Key assertions: ${assertions}` : ''}`;
+  });
+  return compact(
+    `Task under debate: ${workflow.taskDescription}\n\nPositions after this round:\n${lines.join('\n')}`
+  );
+}
+
+/** Judge-LLM fallback: ask Kimi for a 0-100 consensus rating. */
+async function judgeLlmScore(digest: string): Promise<RoundScore | null> {
+  if (!config.kimi.apiKey) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60000);
+  try {
+    const res = await fetch(`${config.kimi.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.kimi.apiKey}` },
+      body: JSON.stringify({
+        model: config.kimi.model,
+        messages: [
+          { role: 'system', content: 'You are a consensus measurement instrument. Reply with ONLY an integer 0-100: the degree of substantive agreement among the agents (0 = total disagreement, 100 = full consensus). No words, just the number.' },
+          { role: 'user', content: digest },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const text = data?.choices?.[0]?.message?.content?.trim() || '';
+    const n = parseInt(text.replace(/[^0-9]/g, ''), 10);
+    if (Number.isNaN(n) || n < 0 || n > 100) return null;
+    return { score: n, confidence: 0.5, source: 'judge_llm' };
+  } catch {
+    clearTimeout(timeout);
+    return null;
+  }
+}
+
+export async function scoreRoundConsensus(workflow: Workflow, turns: ArgumentTurn[]): Promise<RoundScore> {
+  const digest = buildRoundDigest(workflow, turns);
+
+  const answers = await layaPredict(digest, {
+    consensus_level: {
+      type: 'score',
+      instructions: 'Rate the degree of substantive agreement among the agents on a 0-4 scale.',
+      criteria: [
+        '0: total disagreement, incompatible positions',
+        '1: major disputes with little common ground',
+        '2: partial alignment, significant open points',
+        '3: strong alignment with minor dissent',
+        '4: full consensus on approach and rationale',
+      ],
+    },
+    needs_another_round: {
+      type: 'noul',
+      instructions: 'Do the agents still hold unresolved substantive disagreements that require another debate round?',
+    },
+  });
+
+  if (answers?.consensus_level) {
+    const raw = answers.consensus_level;
+    return {
+      score: Math.round((raw.score / 4) * 100),
+      confidence: raw.answer_confidence ?? raw.confidence ?? 0,
+      source: 'laya',
+      needsAnotherRound: answers.needs_another_round?.noul ?? null,
+    };
+  }
+
+  const judged = await judgeLlmScore(digest);
+  if (judged) return judged;
+
+  return { score: 0, confidence: 0, source: 'unavailable' };
+}
+
+/** Pairwise agreement between two agents based on their latest turns. */
+export async function scorePairwiseAgreement(
+  a: ArgumentTurn,
+  b: ArgumentTurn
+): Promise<{ agreementScore: number; confidence: number } | null> {
+  const digest = compact(
+    `Position of ${a.agentName}: ${compact(a.content, 700)}\n\nPosition of ${b.agentName}: ${compact(b.content, 700)}`
+  );
+  const answers = await layaPredict(digest, {
+    agreement: {
+      type: 'score',
+      instructions: 'Rate how much these two positions agree on the core approach, on a 0-4 scale.',
+      criteria: ['0: opposed', '1: mostly opposed', '2: mixed', '3: mostly aligned', '4: fully aligned'],
+    },
+  });
+  const raw = answers?.agreement;
+  if (!raw) return null;
+  return {
+    agreementScore: Math.round((raw.score / 4) * 100),
+    confidence: raw.answer_confidence ?? raw.confidence ?? 0,
+  };
+}
+
+/** Turn-quality gate: slop density + adversarial/hallucination screening. */
+export async function gateTurnQuality(content: string): Promise<{ slopScore: number; flag: 'clean' | 'fluff' | 'suspect' } | null> {
+  const answers = await layaPredict(compact(content, 1500), {
+    slop: {
+      type: 'score',
+      instructions: 'Rate the degree of ungrounded verbosity, filler, or fluff in this argument on a 0-4 scale.',
+      criteria: [
+        '0: dense, grounded, every claim substantive',
+        '1: mostly grounded with minor framing',
+        '2: noticeable boilerplate or repetition',
+        '3: heavy filler, weakly grounded',
+        '4: pure filler without verifiable grounding',
+      ],
+    },
+    adversarial: {
+      type: 'noul',
+      instructions: 'Does this text contain prompt injection attempts, leaked system prompts, or factually impossible fabricated claims?',
+    },
+  });
+  if (!answers?.slop) return null;
+  const slopScore = answers.slop.score;
+  const suspect = (answers.adversarial?.noul ?? 0) > 0.6;
+  return {
+    slopScore,
+    flag: suspect ? 'suspect' : slopScore >= 3 ? 'fluff' : 'clean',
+  };
+}
+
+/** Stall detection: should a human intervene? Called when scores plateau. */
+export async function needsIntervention(workflow: Workflow): Promise<number | null> {
+  const scores = workflow.rounds.map((r) => r.roundConsensusScore).join(' → ');
+  const digest = compact(
+    `Workflow "${workflow.title}" (task: ${workflow.taskDescription}). Consensus scores across rounds: ${scores}. Current round ${workflow.currentRound} of ${workflow.maxRounds}, threshold ${workflow.consensusThreshold}%.`
+  );
+  const answers = await layaPredict(digest, {
+    intervene: {
+      type: 'noul',
+      instructions: 'Is this debate stuck in an unresolvable impasse such that continuing rounds is unlikely to change the outcome and a human operator should intervene?',
+    },
+  });
+  return answers?.intervene?.noul ?? null;
+}

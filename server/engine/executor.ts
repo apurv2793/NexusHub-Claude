@@ -1,0 +1,270 @@
+import { GoogleGenAI } from '@google/genai';
+import type { AgentConfig, Workflow } from '../../src/types/index.ts';
+import { state } from '../state.ts';
+import { config } from '../config.ts';
+import { openAiBaseUrl } from '../services/providerService.ts';
+
+const DEFAULT_TIMEOUT_MS = 120000;
+
+async function fetchWithRetry(url: string, init: RequestInit, timeoutMs: number, maxRetries: number): Promise<globalThis.Response> {
+  let lastErr: any;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...init, signal: controller.signal });
+      clearTimeout(timeout);
+      return res;
+    } catch (err: any) {
+      clearTimeout(timeout);
+      lastErr = err;
+      if (attempt < maxRetries) {
+        await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastErr;
+}
+
+export interface TurnOptions {
+  /** Delphi mode: peer turns are anonymized (stable pseudonyms per workflow). */
+  anonymize?: boolean;
+  /** Protocol-specific instruction appended to the system prompt. */
+  promptModifier?: string;
+}
+
+export async function executeAgentTurn(
+  agent: AgentConfig,
+  workflow: Workflow,
+  currentRoundNumber: number,
+  roundFocus: string,
+  opts: TurnOptions = {}
+): Promise<{ content: string; argumentNode: any; tokenCount: number; executionTimeMs: number }> {
+  const startTime = Date.now();
+  const provider = state.providers.find((p) => p.id === agent.providerId) || state.providers[0];
+
+  // Assemble contextual dialectic prompt (anonymized for Delphi protocols)
+  const pseudonym = (agentId: string) => {
+    const idx = workflow.agents.findIndex((a) => a.id === agentId);
+    return `Participant ${String.fromCharCode(65 + (idx >= 0 ? idx : 0))}`;
+  };
+  const previousTurnsContext = workflow.rounds
+    .flatMap((r) => r.turns)
+    .slice(-6)
+    .map((t) => opts.anonymize
+      ? `[${pseudonym(t.agentId)}]: ${t.content}`
+      : `[${t.agentRole} - ${t.agentName}]: ${t.content}`)
+    .join('\n\n');
+
+  const stanceLine = agent.stance === 'contributor'
+    ? 'Stance: CONTRIBUTOR — neutral debater with no assigned advocacy; argue purely on merit.'
+    : `Stance: ${agent.stance.toUpperCase()}.`;
+  const systemInstructions = `You are ${agent.name}, acting as ${agent.role}.
+${stanceLine}
+Task Objective: ${workflow.taskDescription}
+Current Round: ${currentRoundNumber} of ${workflow.maxRounds}
+Round Focus: ${roundFocus}
+${opts.promptModifier ? `Protocol Instruction: ${opts.promptModifier}` : ''}
+
+Rules of Dialectic Reasoning:
+1. Ground your arguments in precise domain mechanics, structural trade-offs, and empirical edge cases.
+2. If previous agents raised valid objections, explicitly acknowledge them and either refute with counter-evidence or concede and synthesize.
+3. Conclude with 2 to 3 concise, high-impact bulleted assertions.
+4. Keep response under 280 words, dense, professional, and free of fluff.`;
+
+  const userPrompt = previousTurnsContext.length > 0
+    ? `Here are the latest arguments in this debate:\n${previousTurnsContext}\n\nDeliver your structured argument for Round ${currentRoundNumber}.`
+    : `Open the structured debate with your initial thesis and core technical assertions.`;
+
+  let responseText = '';
+  let tokenCount = 350;
+
+  const timeoutMs = agent.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const maxRetries = agent.maxRetries ?? 1;
+  const modelId = agent.modelId || provider.defaultModel;
+
+  // Explicit dry-run: simulator provider OR workflow-level dryRun flag.
+  const isDryRun = provider.type === 'simulation' || workflow.dryRun === true;
+
+  try {
+    if (isDryRun) {
+      responseText = '[DRY-RUN] ' + generateSyntheticArgument(agent, workflow, currentRoundNumber);
+      tokenCount = Math.round(responseText.length / 4);
+    }
+    // 1. OLLAMA Integration
+    else if (provider.type === 'ollama') {
+      const res = await fetchWithRetry(`${provider.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: modelId,
+          messages: [
+            { role: 'system', content: systemInstructions },
+            { role: 'user', content: userPrompt },
+          ],
+          stream: false,
+          options: { temperature: agent.temperature },
+        }),
+      }, timeoutMs, maxRetries);
+      if (!res.ok) throw new Error(`Ollama returned status ${res.status}`);
+      const data = await res.json();
+      responseText = data?.message?.content || '';
+      tokenCount = data?.eval_count || Math.round(responseText.length / 4);
+    }
+    // 2. LM STUDIO / CUSTOM OPENAI / KIMI (all OpenAI-compatible chat completions)
+    else if (provider.type === 'lmstudio' || provider.type === 'custom_openai' || provider.type === 'kimi') {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const key = provider.type === 'kimi' ? (provider.apiKey || config.kimi.apiKey) : provider.apiKey;
+      if (key) headers['Authorization'] = `Bearer ${key}`;
+      if (provider.type === 'kimi' && !key) throw new Error('Kimi provider selected but KIMI_API_KEY is not configured');
+
+      const res = await fetchWithRetry(`${openAiBaseUrl(provider.baseUrl)}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: modelId || (provider.type === 'kimi' ? config.kimi.model : undefined),
+          messages: [
+            { role: 'system', content: systemInstructions },
+            { role: 'user', content: userPrompt },
+          ],
+          max_tokens: 2048,
+          // Kimi coding endpoint rejects temperature != 1
+          ...(provider.type === 'kimi' ? {} : { temperature: agent.temperature }),
+        }),
+      }, timeoutMs, maxRetries);
+      const rawText = await res.text();
+      if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}: ${rawText.slice(0, 200)}`);
+      let data: any;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        throw new Error(`${provider.name} returned non-JSON body: ${rawText.slice(0, 200)}`);
+      }
+      if (!Array.isArray(data?.choices) || data.choices.length === 0) {
+        throw new Error(`${provider.name} returned no choices: ${rawText.slice(0, 300)}`);
+      }
+      const msg = data.choices[0].message;
+      responseText = msg?.content || '';
+      // Reasoning-model fallback (e.g. LM Studio laguna occasionally returns
+      // content="" with the payload in reasoning_content or truncated mid-turn).
+      if (!responseText && msg?.reasoning_content) responseText = msg.reasoning_content;
+      if (!responseText) {
+        const finish = data.choices[0].finish_reason;
+        throw new Error(
+          `empty completion (finish_reason=${finish ?? '?'}, usage=${JSON.stringify(data?.usage ?? null)})`,
+        );
+      }
+      tokenCount = data?.usage?.completion_tokens || data?.usage?.total_tokens || Math.round(responseText.length / 4);
+    }
+    // 3. GEMINI Integration via SDK (legacy, optional)
+    else if (provider.type === 'gemini' && (process.env.GEMINI_API_KEY || config.geminiApiKey)) {
+      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || config.geminiApiKey });
+      const result = await ai.models.generateContent({
+        model: modelId || 'gemini-3.8-flash',
+        contents: `${systemInstructions}\n\n${userPrompt}`,
+      });
+      responseText = result.text || '';
+      tokenCount = Math.round(responseText.length / 4);
+    } else {
+      throw new Error(`Provider "${provider.name}" (${provider.type}) is not reachable or not configured`);
+    }
+  } catch (err: any) {
+    // Honest failure: no silent synthetic content unless dry-run was explicit.
+    throw new Error(`Agent "${agent.name}" turn failed via ${provider.name}: ${err.message}`);
+  }
+
+  if (!responseText) {
+    throw new Error(`Agent "${agent.name}" produced empty response via ${provider.name} (model: ${modelId})`);
+  }
+
+  const executionTimeMs = Date.now() - startTime;
+
+  // Extract structured argument metadata from the response
+  const argumentNode = parseArgumentStructure(responseText, agent, currentRoundNumber);
+
+  return {
+    content: responseText,
+    argumentNode,
+    tokenCount,
+    executionTimeMs,
+  };
+}
+
+export function parseArgumentStructure(text: string, agent: AgentConfig, roundNumber: number) {
+  // Determine argument type based on agent stance and round
+  let type: 'claim' | 'evidence' | 'rebuttal' | 'concession' | 'synthesis' = 'claim';
+  if (agent.stance === 'arbiter') {
+    type = 'synthesis';
+  } else if (agent.stance === 'skeptic') {
+    type = roundNumber > 1 && text.toLowerCase().includes('concede') ? 'concession' : 'rebuttal';
+  } else if (roundNumber > 1) {
+    type = text.toLowerCase().includes('concede') || text.toLowerCase().includes('accept') ? 'concession' : 'evidence';
+  }
+
+  // Extract bullet points or sentences as key assertions
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const bulletLines = lines.filter((l) => l.startsWith('-') || l.startsWith('*') || /^\d+\./.test(l));
+  const keyAssertions = bulletLines.length >= 2
+    ? bulletLines.slice(0, 3).map((l) => l.replace(/^[-*]|\d+\.\s*/, '').trim())
+    : [
+        `${agent.role} asserts primary constraint validation under operational load`,
+        `Formal proof verification required for dialectic convergence`,
+      ];
+
+  const titleWords = lines[0]?.replace(/[#*_-]/g, '').slice(0, 60) || `${agent.role} Analysis`;
+
+  return {
+    id: `arg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    type,
+    title: titleWords.length > 10 ? titleWords : `${agent.name}: Dialectic Evaluation`,
+    content: text.slice(0, 220) + (text.length > 220 ? '...' : ''),
+    confidence: Math.min(98, Math.max(72, Math.floor(82 + (agent.stance === 'arbiter' ? 12 : 5) - Math.random() * 8))),
+    keyAssertions,
+  };
+}
+
+export function generateSyntheticArgument(agent: AgentConfig, workflow: Workflow, round: number, fallbackReason?: string): string {
+  const task = workflow.taskDescription;
+  if (agent.stance === 'proponent') {
+    if (round === 1) {
+      return `For "${workflow.title}", our primary objective requires modular decentralization. By decoupling the execution components, we eliminate critical single-thread bottlenecks and maximize throughput.
+
+Key structural advantages:
+- Autonomous fault isolation preventing cascading failures across subdomains.
+- High horizontal scalability allowing specialized resources to scale independently.
+- Minimized cognitive complexity per bounded context, accelerating release velocity.`;
+    } else {
+      return `Refining my position in response to the counter-arguments: While synchronous coupling introduces latency penalties, adopting a transactional outbox with event streaming resolves the consistency dilemma.
+
+Key concessions and hardened assertions:
+- Concede that multi-phase network round trips must be avoided on critical execution paths.
+- Local ACID guarantees remain strictly isolated inside the transaction engine.
+- Asynchronous reconciliation safely handles audit, logging, and downstream propagation.`;
+    }
+  } else if (agent.stance === 'skeptic') {
+    if (round === 1) {
+      return `Scrutinizing the proposal: The proposed architecture understates distributed failure modes and hidden operational overhead. Network partitioning and eventual consistency traps will degrade determinism under peak load.
+
+Primary vulnerability vectors:
+- IPC network serialization overhead adds non-trivial p99 tail latency.
+- Unhandled edge cases in asynchronous state reconciliation risk data drift.
+- Multi-service operational burden significantly increases debugging complexity for engineering teams.`;
+    } else {
+      return `Evaluating the proponent's revised architecture: The shift towards local transactional boundaries with an asynchronous CDC pipeline adequately addresses the p99 latency constraint.
+
+Refined assessment:
+- Acceptance granted under the condition that outbox processing is strictly non-blocking.
+- Formal invariant checks must be enforced at the boundary interfaces.
+- Verified telemetry shows the hybrid model satisfies both throughput and fault-isolation requirements.`;
+    }
+  } else if (agent.stance === 'arbiter') {
+    return `Arbitration Analysis for Round ${round}: Both perspectives have converged upon the fundamental trade-off boundary. The debate has successfully filtered unviable extremes in favor of an optimized hybrid architecture.
+
+Consensus Synthesis:
+- Structural consensus certified: The system will implement localized transactional invariants for high-frequency operations.
+- Operational decoupling verified: Downstream reporting and auxiliary tasks will leverage asynchronous event streams.
+- Zero-drift guarantee established through deterministic partition sharding and automated reconciliation.`;
+  }
+
+  return `Empirical review of ${workflow.title}: Verified quantitative bounds and operational benchmarks confirm that the proposed hybrid solution satisfies all SLA requirements.`;
+}
