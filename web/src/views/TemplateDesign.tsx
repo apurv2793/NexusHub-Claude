@@ -26,6 +26,8 @@ export function TemplateDesign({
   const [editing, setEditing] = useState<Template | null>(null);
   const [creating, setCreating] = useState(false);
   const [prompt, setPrompt] = useState('');
+  const [instTarget, setInstTarget] = useState<Template | null>(null);
+  const [instTask, setInstTask] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,10 +44,19 @@ export function TemplateDesign({
     }
   };
 
-  const instantiate = (t: Template) =>
-    run(`inst-${t.id}`, async () => {
-      const taskDescription = window.prompt('Task for this run:', t.description) || t.description;
-      const { workflow } = await api.instantiateTemplate(t.id, { taskDescription, autoStart: false });
+  const openInstantiate = (t: Template) => {
+    setInstTarget(t);
+    setInstTask('');
+  };
+
+  const instantiate = (autoStart: boolean) =>
+    run(`inst-${instTarget!.id}`, async () => {
+      const { workflow } = await api.instantiateTemplate(instTarget!.id, {
+        taskDescription: instTask.trim(),
+        autoStart,
+      });
+      setInstTarget(null);
+      setInstTask('');
       onOpenRun(workflow.id);
     });
 
@@ -107,6 +118,43 @@ export function TemplateDesign({
         />
       )}
 
+      {instTarget && (
+        <Panel title={`New ${instTarget.title} run`}>
+          <div className="space-y-2.5">
+            <div className="text-[11px] text-muted-foreground">
+              {instTarget.agents.map((a) => a.name).join(' · ')} — paste the requirement below. The agents will evaluate, plan and converge; they may pause to ask you clarifying questions.
+            </div>
+            <textarea
+              value={instTask}
+              onChange={(e) => setInstTask(e.target.value)}
+              rows={5}
+              autoFocus
+              placeholder="Describe the requirement to evaluate and plan for — goal, scope, constraints, deadline, definition of done…"
+              className="w-full bg-secondary/60 border border-border rounded-md px-3 py-2 text-sm outline-none focus:border-cyan-500/50"
+            />
+            <div className="flex gap-2">
+              <button
+                disabled={busy === `inst-${instTarget.id}` || !instTask.trim()}
+                onClick={() => instantiate(true)}
+                className="px-4 py-2 text-[12px] rounded-md bg-cyan-500/15 text-cyan-400 border border-cyan-500/40 hover:bg-cyan-500/25 disabled:opacity-40"
+              >
+                {busy === `inst-${instTarget.id}` ? 'Starting…' : '▶ Create & run'}
+              </button>
+              <button
+                disabled={busy === `inst-${instTarget.id}` || !instTask.trim()}
+                onClick={() => instantiate(false)}
+                className="px-3 py-2 text-[12px] rounded-md bg-secondary border border-border hover:bg-accent disabled:opacity-40"
+              >
+                Save as draft
+              </button>
+              <button onClick={() => setInstTarget(null)} className="px-3 py-2 text-[12px] rounded-md text-muted-foreground hover:text-foreground">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </Panel>
+      )}
+
       <Panel title={`Template Library · ${templates.length}`}>
         {templates.length === 0 ? (
           <Empty>No templates yet — generate one above or ask the Advisor.</Empty>
@@ -137,10 +185,10 @@ export function TemplateDesign({
                 <div className="flex items-center gap-1.5 mt-3">
                   <button
                     disabled={busy === `inst-${t.id}`}
-                    onClick={() => instantiate(t)}
+                    onClick={() => openInstantiate(t)}
                     className="text-[11px] px-2.5 py-1 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 hover:bg-cyan-500/20 disabled:opacity-40"
                   >
-                    {busy === `inst-${t.id}` ? 'Creating…' : '▶ Instantiate'}
+                    ▶ Instantiate
                   </button>
                   <button
                     onClick={() => setEditing(t)}
