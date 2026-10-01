@@ -1613,6 +1613,123 @@ export const initialTemplates: WorkflowTemplate[] = [
   },
 ];
 
+// Think Tank contributor prompt — identical for all three fleet agents
+// (owner decision: no differentiation; every contributor carries plan
+// evaluation, delivery approach, and coverage & risk together).
+const THINK_TANK_CONTRIBUTOR_PROMPT =
+  "You are a planning contributor in the Think Tank, carrying the full duty equally with your peers: (1) plan evaluation — feasibility, sequencing, effort drivers, measurable acceptance criteria; (2) delivery approach — phasing, milestones, rollout strategy, dependencies, operational readiness; (3) coverage & risk — map the plan against the task scope, enumerate what is NOT covered, surface failure modes and edge cases. Engage peers' arguments directly on their merits; concede where theirs is stronger, defend where yours reduces risk. Converge only when approach AND coverage are mutually agreed by all. If facts only the operator can provide are missing (deadlines, environments, constraints, capacity), ask via QUESTIONS_FOR_OPERATOR.";
+
+// Canonical Think Tank service template — preloaded on fresh installs.
+// (Existing local DBs keep their runtime copy; seed_version intentionally
+// not bumped so live history is preserved.)
+export const thinkTankTemplate: WorkflowTemplate = {
+  id: 'template-think-tank',
+  title: 'Think Tank',
+  category: 'consensus_seeking',
+  description: 'Laguna, Ornith and Qwen3.8-27B — three equal planning contributors — evaluate the task, shape the delivery approach, and guard coverage & risk together, converging on a mutually agreed plan. Any contributor (or the Kimi coordinator) may pause the run to ask the operator clarifying questions. Kimi CLI orchestrates the rounds and final-validates approach, coverage and universal agreement.',
+  detailedOverview: 'Think Tank is a human-in-the-loop consensus service. Three undifferentiated fleet contributors — Laguna (MacBook LM Studio), Ornith and Qwen3.8-fixed (419c Ollama) — each carry the full planning duty: plan evaluation, delivery approach, and coverage & risk. They debate under the delphi protocol until the measured consensus reaches 85% (target: converge in ≤4 rounds, improving over time via run-outcome stats and advisor-driven version proposals). Between rounds, any agent may raise QUESTIONS_FOR_OPERATOR; the run pauses in awaiting_input until the operator answers or skips, and the answer becomes authoritative context for all agents. Kimi CLI coordinates the discussion, may also ask the operator questions, and validates the final output: agreed approach, explicit scope coverage, and sign-off from every contributor.',
+  protocol: 'delphi',
+  defaultRounds: 4,
+  consensusThreshold: 85,
+  isBuiltIn: true,
+  humanInLoop: true,
+  maxClarifications: 3,
+  version: 1,
+  tags: ['Think Tank', 'Planning', 'HITL', 'Fleet-wide', 'Kimi-coordinated'],
+  createdAt: new Date().toISOString(),
+  agents: [
+    {
+      id: 'ag-laguna',
+      name: 'Laguna',
+      role: 'Planning Contributor',
+      stance: 'contributor',
+      systemPrompt: THINK_TANK_CONTRIBUTOR_PROMPT,
+      providerId: 'lmstudio-macbook',
+      modelId: 'poolside/laguna-s-2.1',
+      temperature: 0.5,
+      avatarColor: '#f97316',
+    },
+    {
+      id: 'ag-ornith',
+      name: 'Ornith',
+      role: 'Planning Contributor',
+      stance: 'contributor',
+      systemPrompt: THINK_TANK_CONTRIBUTOR_PROMPT,
+      providerId: 'ollama-419c',
+      modelId: 'ornith-1.5:35b',
+      temperature: 0.5,
+      avatarColor: '#34d399',
+    },
+    {
+      id: 'ag-qwen',
+      name: 'Qwen',
+      role: 'Planning Contributor',
+      stance: 'contributor',
+      systemPrompt: THINK_TANK_CONTRIBUTOR_PROMPT,
+      providerId: 'ollama-419c',
+      modelId: 'qwen3.8-fixed:27b',
+      temperature: 0.5,
+      avatarColor: '#60a5fa',
+    },
+    {
+      id: 'ag-kimi',
+      name: 'Kimi',
+      role: 'Orchestrator & Final Validator',
+      stance: 'contributor',
+      systemPrompt: 'You are Kimi, the orchestrating coordinator and final validator of this Think Tank debate. Each round: synthesize where contributors converge, surface unresolved gaps between them, and steer the next round toward closure. You may also ask the operator clarifying questions via QUESTIONS_FOR_OPERATOR when coordination is blocked by missing facts. In the final round, validate the output: does the plan have (a) mutually agreed approach, (b) explicit coverage of the task scope, (c) sign-off from every contributor? State VALIDATED or list what remains unresolved.',
+      providerId: 'kimi-cloud',
+      modelId: 'k2d8-preview',
+      temperature: 1,
+      avatarColor: '#a78bfa',
+    },
+  ],
+  nodes: [],
+  edges: [],
+  exampleFlow: {
+    title: 'Think Tank Delivery Planning',
+    sampleScenario: 'Evaluate a requirement and converge on a mutually agreed delivery plan with explicit approach and scope coverage.',
+    sampleSteps: [
+      {
+        stepNumber: 1,
+        speaker: 'Laguna',
+        role: 'Planning Contributor',
+        action: 'Opens plan evaluation',
+        previewContent: 'Frames feasibility, sequencing and measurable acceptance criteria; raises operator questions if the brief is under-specified.',
+        argumentType: 'claim',
+      },
+      {
+        stepNumber: 2,
+        speaker: 'Ornith & Qwen',
+        role: 'Planning Contributors',
+        action: 'Challenge and extend',
+        previewContent: 'Stress-test the delivery approach and enumerate uncovered scope and failure modes.',
+        argumentType: 'rebuttal',
+      },
+      {
+        stepNumber: 3,
+        speaker: 'Kimi',
+        role: 'Orchestrator & Final Validator',
+        action: 'Validates consensus',
+        previewContent: 'VALIDATED: approach mutually agreed, coverage explicit, all contributors signed off.',
+        argumentType: 'synthesis',
+      },
+    ],
+  },
+  stats: { usageCount: 0, successCount: 0, avgConsensusScore: 0, avgRounds: 0 },
+  serviceContract: {
+    prerequisites: [
+      'taskDescription must state the goal, the scope boundary (what is in/out), and the definition of done — vague briefs trigger clarification rounds',
+      'Provide known constraints up front (deadline, budget, environments, team capacity) to minimize clarification pauses',
+      "Caller must handle workflow status 'awaiting_input': poll GET /workflows/:id or subscribe to SSE /workflows/:id/stream for 'clarification_requested' events",
+      'Caller answers via POST /workflows/:id/respond with {answer} or {skip:true}; the workflow resumes automatically',
+      'Set webhookUrl at creation to receive workflow.completed notifications with the final consensus score',
+    ],
+    clarificationPolicy: 'Bounded to maxClarifications (default 3) exchanges, only between rounds, never mid-turn. Operator may skip any exchange; agents then proceed with available information. Answers are injected as authoritative context into all subsequent turns.',
+  },
+};
+
+initialTemplates.unshift(thinkTankTemplate);
+
 
 // -------------------------------------------------------------
 // Provider Model Call Dispatcher
