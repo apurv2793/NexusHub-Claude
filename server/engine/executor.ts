@@ -74,7 +74,7 @@ export async function executeAgentTurn(
     : '';
 
   const systemInstructions = `You are ${agent.name}, acting as ${agent.role}.
-${stanceLine}
+${agent.systemPrompt ? `Agent Instructions: ${agent.systemPrompt}\n` : ''}${stanceLine}
 Task Objective: ${workflow.taskDescription}
 Current Round: ${currentRoundNumber} of ${workflow.maxRounds}
 Round Focus: ${roundFocus}

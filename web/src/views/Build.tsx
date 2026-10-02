@@ -81,8 +81,8 @@ export function Build({
                   <Stat label="Uses" value={t.stats?.usageCount ?? 0} />
                   <Stat
                     label="Avg consensus"
-                    value={t.stats?.avgConsensus != null ? `${Math.round(t.stats.avgConsensus)}%` : '—'}
-                    tone={t.stats?.avgConsensus != null && t.stats.avgConsensus >= 70 ? 'ok' : 'default'}
+                    value={t.stats?.avgConsensusScore != null && (t.stats?.usageCount ?? 0) > 0 ? `${Math.round(t.stats.avgConsensusScore)}%` : '—'}
+                    tone={(t.stats?.usageCount ?? 0) > 0 && (t.stats?.avgConsensusScore ?? 0) >= 70 ? 'ok' : 'default'}
                   />
                   <Stat label="Agents" value={t.agents?.length ?? 0} />
                 </div>

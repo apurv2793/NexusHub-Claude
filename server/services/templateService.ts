@@ -11,6 +11,8 @@ import type { Workflow, WorkflowTemplate } from '../../src/types/index.ts';
 
 export function recordWorkflowOutcome(workflow: Workflow): void {
   if (!workflow.templateId) return;
+  // Dry-runs are simulated — they must never feed a template's evolution stats.
+  if (workflow.dryRun) return;
   const template = state.templates.find((t) => t.id === workflow.templateId);
   if (!template) return;
 

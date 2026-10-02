@@ -158,8 +158,8 @@ export interface DebateRound {
   turns: ArgumentTurn[];
   roundConsensusScore: number; // 0 - 100
   synthesisSummary?: string;
-  /** Who produced the score: calibrated Laya referee, judge LLM, or unscored. */
-  scoringSource?: 'laya' | 'judge_llm' | 'unavailable';
+  /** Who produced the score: calibrated Laya referee, judge LLM, dry-run (intentionally unscored), or unscored. */
+  scoringSource?: 'laya' | 'judge_llm' | 'unavailable' | 'dry_run';
   /** Laya answer_confidence for the consensus score (0-1), when source is laya. */
   scoringConfidence?: number;
 }
@@ -174,9 +174,9 @@ export interface ConsensusReport {
   unresolvedDissents: string[];
   actionPlan: string[];
   /** Who measured the final score. */
-  scoringSource?: 'laya' | 'judge_llm' | 'unavailable';
+  scoringSource?: 'laya' | 'judge_llm' | 'unavailable' | 'dry_run';
   /** How the report text was produced. */
-  generationMethod?: 'kimi_judge' | 'extraction_fallback';
+  generationMethod?: 'kimi_judge' | 'extraction_fallback' | 'dry_run';
 }
 
 export interface WorkflowLog {
@@ -364,7 +364,8 @@ export interface OrchestratorRequest {
     keyAgreements: string[];
     unresolvedDissents: string[];
     actionPlan: string[];
-    scoringSource?: 'laya' | 'judge_llm' | 'unavailable';
+    scoringSource?: 'laya' | 'judge_llm' | 'unavailable' | 'dry_run';
+    generationMethod?: 'kimi_judge' | 'extraction_fallback' | 'dry_run';
     status: 'reached' | 'partial' | 'impasse';
   };
   activeTailscaleNodeId?: string;

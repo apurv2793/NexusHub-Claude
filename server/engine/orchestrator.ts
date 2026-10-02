@@ -138,13 +138,19 @@ export async function runWorkflowExecution(workflowId: string) {
 
       if (workflow.status !== 'running') break;
 
-      // ---- Real consensus scoring via Laya referee (judge-LLM fallback) ----
-      const roundScore = await scoreRoundConsensus(workflow, currentRound.turns);
+      // ---- Consensus scoring via Laya referee (judge-LLM fallback) ----
+      // Dry-runs never call real judges: scoring is skipped and honestly
+      // labeled 'dry_run' instead of measuring synthetic content with Kimi.
+      const roundScore: { score: number; source: 'laya' | 'judge_llm' | 'unavailable' | 'dry_run'; confidence: number } = workflow.dryRun
+        ? { score: 0, source: 'dry_run', confidence: 0 }
+        : await scoreRoundConsensus(workflow, currentRound.turns);
       currentRound.roundConsensusScore = roundScore.score;
       currentRound.scoringSource = roundScore.source;
       currentRound.scoringConfidence = roundScore.confidence;
       currentRound.synthesisSummary =
-        roundScore.source === 'unavailable'
+        roundScore.source === 'dry_run'
+          ? `Round ${roundNum} completed (dry-run — consensus intentionally not scored).`
+          : roundScore.source === 'unavailable'
           ? `Round ${roundNum} completed but consensus could not be scored (referee and judge unreachable).`
           : `Round ${roundNum}: ${roundScore.score}% measured agreement (scored by ${roundScore.source === 'laya' ? 'Laya referee' : 'judge LLM'}, confidence ${(roundScore.confidence * 100).toFixed(0)}%).`;
       scoreHistory.push(roundScore.score);
@@ -321,6 +327,21 @@ async function compileConsensusReport(
   roundScore: { score: number; source: string },
   interventionP: number | null
 ): Promise<ConsensusReport> {
+  // Dry-runs never call the judge — report is honest about what happened.
+  if (workflow.dryRun) {
+    return {
+      finalScore: 0,
+      achieved: false,
+      status: 'partial',
+      verdictSummary: `Dry-run completed ${workflow.currentRound} round(s) on the local simulator. Consensus was intentionally not measured and no real model was consulted for this report.`,
+      synthesisedSolution: '(dry-run — no synthesis; turns were simulated)',
+      keyAgreements: [],
+      unresolvedDissents: [],
+      actionPlan: [],
+      scoringSource: 'dry_run',
+      generationMethod: 'dry_run',
+    } as ConsensusReport;
+  }
   const achieved = roundScore.source !== 'unavailable' && roundScore.score >= workflow.consensusThreshold;
   const status: ConsensusReport['status'] =
     roundScore.source === 'unavailable' ? 'impasse' : achieved ? 'reached' : roundScore.score >= 65 ? 'partial' : 'impasse';

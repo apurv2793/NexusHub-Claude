@@ -155,6 +155,20 @@ export function registerGatewayRoutes(app: Express) {
       if (finished.status !== 'completed' || !finished.resultPayload) {
         throw new GatewayError(502, finished.error || 'Workflow failed to produce a consensus.', 'api_error');
       }
+      // Never ship a placeholder as a successful answer (honesty contract).
+      const rp = finished.resultPayload;
+      if (
+        !rp.synthesisedSolution ||
+        rp.synthesisedSolution.startsWith('(no synthesis') ||
+        rp.generationMethod === 'extraction_fallback'
+      ) {
+        throw new GatewayError(
+          502,
+          `No validated synthesis available (report method: ${rp.generationMethod ?? 'unknown'}, scoring: ${rp.scoringSource ?? 'unknown'}). The debate ran but the judge could not produce a verified consensus — retry or inspect the workflow transcript.`,
+          'api_error',
+        );
+      }
+      const isDryRun = rp.generationMethod === 'dry_run';
 
       const workflow = state.workflows.find((w) => w.id === finished.workflowId);
       const outputTokens =
@@ -162,9 +176,9 @@ export function registerGatewayRoutes(app: Express) {
       const inputTokens = Math.ceil(task.length / 4); // documented estimate; providers don't report prompt tokens uniformly
 
       const dissentNote =
-        finished.resultPayload.unresolvedDissents.length > 0
-          ? `\n\nUnresolved dissents (${finished.resultPayload.unresolvedDissents.length}):\n` +
-            finished.resultPayload.unresolvedDissents.map((d) => `- ${d}`).join('\n')
+        rp.unresolvedDissents.length > 0
+          ? `\n\nUnresolved dissents (${rp.unresolvedDissents.length}):\n` +
+            rp.unresolvedDissents.map((d) => `- ${d}`).join('\n')
           : '';
 
       res.json({
@@ -172,15 +186,16 @@ export function registerGatewayRoutes(app: Express) {
         type: 'message',
         role: 'assistant',
         model: api.slug,
-        content: [{ type: 'text', text: `${finished.resultPayload.synthesisedSolution}${dissentNote}` }],
+        content: [{ type: 'text', text: `${isDryRun ? '[DRY-RUN — simulated turns, consensus not measured]\n\n' : ''}${rp.synthesisedSolution}${dissentNote}` }],
         stop_reason: 'end_turn',
         stop_sequence: null,
         usage: { input_tokens: inputTokens, output_tokens: outputTokens },
         nexushub: {
           request_id: finished.id,
           consensus_score: finished.consensusScore,
-          consensus_status: finished.resultPayload.status,
-          scoring_source: finished.resultPayload.scoringSource,
+          consensus_status: rp.status,
+          scoring_source: rp.scoringSource,
+          dry_run: isDryRun,
           duration_ms: finished.durationMs,
           agents: workflow?.agents.length ?? 0,
           rounds: workflow?.rounds.length ?? 0,

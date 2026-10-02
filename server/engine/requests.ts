@@ -96,6 +96,7 @@ export async function executeOrchestratedWorkflowRequest(
         unresolvedDissents: report.unresolvedDissents,
         actionPlan: report.actionPlan,
         scoringSource: report.scoringSource,
+        generationMethod: report.generationMethod,
         status: report.status,
       };
       api.successfulRequests += 1;

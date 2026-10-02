@@ -37,12 +37,16 @@ export function Run({ workflowId, workflows, onSelect }: {
     let poll: ReturnType<typeof setInterval> | undefined;
     load().then((workflow) => {
       if (stopped || !workflow) return;
-      if (workflow.status === 'running') {
+      if (workflow.status === 'running' || workflow.status === 'awaiting_input') {
         const es = new EventSource(`/api/v1/workflows/${workflowId}/stream`);
-        es.onmessage = () => load();
+        // Server emits NAMED events (sse.ts) — onmessage only catches unnamed
+        // ones, so subscribe to each event type explicitly.
+        for (const type of ['round_started', 'turn_started', 'turn_completed', 'round_completed', 'clarification_requested', 'clarification_answered', 'workflow_completed', 'workflow_error']) {
+          es.addEventListener(type, () => load());
+        }
         es.onerror = () => { es.close(); };
         streamRef.current = es;
-        poll = setInterval(load, 4000); // belt and braces alongside SSE
+        poll = setInterval(load, 15000); // slow safety poll alongside SSE
       } else {
         poll = setInterval(load, 8000);
       }
