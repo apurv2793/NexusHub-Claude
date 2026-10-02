@@ -1647,6 +1647,8 @@ export const thinkTankTemplate: WorkflowTemplate = {
       providerId: 'lmstudio-macbook',
       modelId: 'poolside/laguna-s-2.1',
       temperature: 0.5,
+      timeoutMs: 300000,
+      maxRetries: 1,
       avatarColor: '#f97316',
     },
     {
@@ -1658,6 +1660,8 @@ export const thinkTankTemplate: WorkflowTemplate = {
       providerId: 'ollama-419c',
       modelId: 'ornith-1.5:35b',
       temperature: 0.5,
+      timeoutMs: 300000,
+      maxRetries: 1,
       avatarColor: '#34d399',
     },
     {
@@ -1669,6 +1673,8 @@ export const thinkTankTemplate: WorkflowTemplate = {
       providerId: 'ollama-419c',
       modelId: 'qwen3.8-fixed:27b',
       temperature: 0.5,
+      timeoutMs: 300000,
+      maxRetries: 1,
       avatarColor: '#60a5fa',
     },
     {
@@ -1680,6 +1686,8 @@ export const thinkTankTemplate: WorkflowTemplate = {
       providerId: 'kimi-cloud',
       modelId: 'k2d8-preview',
       temperature: 1,
+      timeoutMs: 180000,
+      maxRetries: 1,
       avatarColor: '#a78bfa',
     },
   ],
@@ -1729,6 +1737,50 @@ export const thinkTankTemplate: WorkflowTemplate = {
 };
 
 initialTemplates.unshift(thinkTankTemplate);
+
+// Code Review Panel contributor prompt — identical for all three fleet
+// reviewers (same equal-standing principle as Think Tank).
+const CODE_REVIEWER_PROMPT =
+  'You are a code reviewer on a panel auditing real changes to the NexusHub codebase. Hunt only for material findings: correctness bugs, regressions, race conditions, resource leaks, security issues, broken type/API contracts, and honesty-contract violations (fabricated stats, statuses, or measurements presented as real). Ground EVERY finding in the actual diff — quote the exact line(s) and name the file. No style nitpicks, no speculative refactors, no praise. Engage your fellow reviewers\' findings directly: confirm with evidence, refute with counter-evidence, or concede. If the diff lacks context you genuinely need (callers, type definitions, surrounding code), ask via QUESTIONS_FOR_OPERATOR — the operator has the full repository and can paste the missing code.';
+
+// Canonical Code Review Panel template — adversarial fleet review of a diff,
+// Kimi coordinates and issues the ship verdict. Preloaded on fresh installs.
+export const codeReviewPanelTemplate: WorkflowTemplate = {
+  id: 'template-code-review-panel',
+  title: 'Code Review Panel',
+  category: 'custom',
+  description: 'Adversarial code review of a diff by the local fleet: Laguna, Ornith and Qwen hunt for bugs, regressions and honesty violations with equal standing; Kimi coordinates, validates each finding against the quoted diff lines, and issues the ship/no-ship verdict.',
+  detailedOverview: 'Red-teaming protocol: round 1 each reviewer independently attacks the diff; round 2 they cross-examine each other\'s findings (confirm with evidence / refute / concede). Kimi dedupes, rejects ungrounded findings, ranks severity (blocker / should-fix / minor), and delivers SHIP / SHIP-WITH-FIXES / DO-NOT-SHIP. Reviewers can ask the operator for missing code context (HITL clarifications) — the operator pastes callers, types, or surrounding code from the repository.',
+  protocol: 'red_teaming',
+  defaultRounds: 2,
+  consensusThreshold: 80,
+  isBuiltIn: true,
+  humanInLoop: true,
+  maxClarifications: 3,
+  version: 1,
+  tags: ['Code Review', 'Red-Team', 'Fleet', 'Kimi-coordinated'],
+  createdAt: new Date().toISOString(),
+  agents: [
+    { id: 'ag-laguna', name: 'Laguna', role: 'Code Reviewer', stance: 'contributor', systemPrompt: CODE_REVIEWER_PROMPT, providerId: 'lmstudio-macbook', modelId: 'poolside/laguna-s-2.1', temperature: 0.3, timeoutMs: 300000, maxRetries: 1, avatarColor: '#f97316' },
+    { id: 'ag-ornith', name: 'Ornith', role: 'Code Reviewer', stance: 'contributor', systemPrompt: CODE_REVIEWER_PROMPT, providerId: 'ollama-419c', modelId: 'ornith-1.5:35b', temperature: 0.3, timeoutMs: 300000, maxRetries: 1, avatarColor: '#34d399' },
+    { id: 'ag-qwen', name: 'Qwen', role: 'Code Reviewer', stance: 'contributor', systemPrompt: CODE_REVIEWER_PROMPT, providerId: 'ollama-419c', modelId: 'qwen3.8-fixed:27b', temperature: 0.3, timeoutMs: 300000, maxRetries: 1, avatarColor: '#60a5fa' },
+    { id: 'ag-kimi', name: 'Kimi', role: 'Review Coordinator & Final Validator', stance: 'contributor', systemPrompt: 'You are the review coordinator and final validator of a code-review panel auditing changes to the NexusHub codebase. Deduplicate the reviewers\' findings, verify each one against the actual diff (reject anything not grounded in a quoted line), rank by severity (blocker / should-fix / minor), and deliver the final verdict: SHIP, SHIP-WITH-FIXES, or DO-NOT-SHIP, with the minimal set of fixes required. You may ask the operator for missing code context via QUESTIONS_FOR_OPERATOR. Be strict: an unverified or ungrounded finding does not make the report.', providerId: 'kimi-cloud', modelId: 'k2d8-preview', temperature: 1, timeoutMs: 180000, maxRetries: 1, avatarColor: '#a78bfa' },
+  ],
+  nodes: [],
+  edges: [],
+  exampleFlow: {
+    title: 'Adversarial Diff Review',
+    sampleScenario: 'Review a code change: independent attack, cross-examination, validated verdict.',
+    sampleSteps: [
+      { stepNumber: 1, speaker: 'Laguna', role: 'Code Reviewer', action: 'Independent attack', previewContent: 'Finds a race condition candidate, quotes the exact hunk lines.', argumentType: 'claim' },
+      { stepNumber: 2, speaker: 'Ornith & Qwen', role: 'Code Reviewers', action: 'Cross-examination', previewContent: 'One finding refuted with counter-evidence from the diff; one confirmed and sharpened.', argumentType: 'rebuttal' },
+      { stepNumber: 3, speaker: 'Kimi', role: 'Review Coordinator', action: 'Verdict', previewContent: 'SHIP-WITH-FIXES: one should-fix remains — see ranked findings.', argumentType: 'synthesis' },
+    ],
+  },
+  stats: { usageCount: 0, successCount: 0, avgConsensusScore: 0, avgRounds: 0 },
+};
+
+initialTemplates.unshift(codeReviewPanelTemplate);
 
 
 // -------------------------------------------------------------
