@@ -1,4 +1,4 @@
-import type { OrchestratorRequest, PublishedApi, Workflow } from '../../src/types/index.ts';
+import type { OrchestratorRequest, PublishedApi, Workflow } from '../../shared/types.ts';
 import { state } from '../state.ts';
 import { runWorkflowExecution } from './orchestrator.ts';
 import { uid } from '../util.ts';
@@ -177,6 +177,9 @@ export async function executeOrchestratedWorkflowRequest(
     api.failedRequests += 1;
   } finally {
     api.activeExecutions = Math.max(0, api.activeExecutions - 1);
+    // Trim again now that this request is terminal: the start-of-run pass
+    // cannot drop a burst that is still executing, which left the log over cap.
+    enforceRetention();
   }
 
   // Update associated batch task if part of a batch

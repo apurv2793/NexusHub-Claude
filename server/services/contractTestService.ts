@@ -1,4 +1,4 @@
-import type { ContractTestResult, PublishedApi } from '../../src/types/index.ts';
+import type { ContractTestResult, PublishedApi } from '../../shared/types.ts';
 import { state } from '../state.ts';
 import { dispatchApiRequest } from './apiGateway.ts';
 import { extractJson, kimiChat } from './advisorService.ts';

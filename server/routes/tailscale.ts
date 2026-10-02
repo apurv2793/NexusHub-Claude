@@ -1,8 +1,9 @@
 import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
-import type { TailscaleNode } from '../../src/types/index.ts';
-import { openAiBaseUrl } from '../services/providerService.ts';
+import type { TailscaleNode } from '../../shared/types.ts';
+import { keyFor, openAiBaseUrl, redactProvider } from '../services/providerService.ts';
 import { uid } from '../util.ts';
+import { assertIp } from '../net.ts';
 
 // -------------------------------------------------------------
 // Real telemetry helpers — nothing here is invented. If a metric
@@ -83,6 +84,13 @@ app.post('/api/v1/tailscale/nodes', (req: Request, res: Response) => {
   const { name, hostname, tailscaleIp, os, gpuName, vramTotalMb, ramTotalMb, hostedModels, derpRegion } = req.body;
   if (!name || !tailscaleIp) {
     res.status(400).json({ error: 'name and tailscaleIp are required' });
+    return;
+  }
+  // The IP is interpolated into probe URLs — it must be a literal IP address.
+  try {
+    assertIp(tailscaleIp);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
     return;
   }
 
@@ -376,7 +384,7 @@ app.post('/api/v1/system/benchmark', async (req: Request, res: Response) => {
     }
 
     // OpenAI-compatible (LM Studio, custom, kimi): timed chat completion.
-    const key = provider.type === 'kimi' ? (provider.apiKey || process.env.KIMI_API_KEY) : provider.apiKey;
+    const key = keyFor(provider);
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (key) headers['Authorization'] = `Bearer ${key}`;
     const controller = new AbortController();
@@ -467,7 +475,7 @@ app.post('/api/v1/system/providers/:id/unload', async (req: Request, res: Respon
       message: loaded.length > 0
         ? `Unloaded ${loaded.length} model(s) on ${provider.name}; VRAM now ${vramAfterMb}MB (measured).`
         : `No models were loaded on ${provider.name} — nothing to unload.`,
-      provider,
+      provider: redactProvider(provider),
     });
   } catch (err: any) {
     res.status(502).json({

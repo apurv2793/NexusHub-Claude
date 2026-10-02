@@ -1,5 +1,5 @@
 import type { Response } from 'express';
-import type { WorkflowStreamEvent } from '../../src/types/index.ts';
+import type { WorkflowStreamEvent } from '../../shared/types.ts';
 
 // Subscribers for workflow SSE streams
 export const sseSubscribers = new Map<string, Set<Response>>();

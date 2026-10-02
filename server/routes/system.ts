@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
+import { redactProvider } from '../services/providerService.ts';
 
 export function registerSystemRoutes(app: Express) {
 // -------------------------------------------------------------
@@ -66,7 +67,7 @@ app.get('/api/v1/system/monitor', (req: Request, res: Response) => {
       usedMeshRamMb: state.tailscaleNodes.reduce((acc, n) => acc + n.ramUsedMb, 0),
       nodes: state.tailscaleNodes,
     },
-    providers: state.providers,
+    providers: state.providers.map(redactProvider),
   });
 });
 

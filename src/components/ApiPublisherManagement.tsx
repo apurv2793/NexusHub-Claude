@@ -61,14 +61,12 @@ export const ApiPublisherManagement: React.FC<ApiPublisherManagementProps> = ({
   };
 
   const handleCopyCurl = (api: PublishedApi) => {
-    const curl = `curl -X POST "${currentHost}/api/v1/orchestrator/dispatch" \\
+    const curl = `curl -X POST "${currentHost}/v1/run/${api.slug}" \\
   -H "Content-Type: application/json" \\
-  -H "X-API-Key: ${api.apiKey || 'YOUR_KEY'}" \\
+  -H "x-api-key: YOUR_KEY" \\
   -d '{
-    "apiId": "${api.id}",
-    "taskTitle": "Autonomous Dialectic Analysis Task",
-    "priority": "high",
-    "customParameters": { "depth": "rigorous", "verifyInvariants": true }
+    "task": "Your question or task for the agent panel",
+    "priority": "high"
   }'`;
     navigator.clipboard.writeText(curl);
     setCopiedCurlId(api.id);
@@ -290,7 +288,7 @@ export const ApiPublisherManagement: React.FC<ApiPublisherManagementProps> = ({
                   <Shield className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                   <span className="text-slate-400 font-mono text-[11px]">API Key:</span>
                   <span className="font-mono text-slate-300 text-xs bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
-                    {api.apiKey ? `${api.apiKey.slice(0, 10)}••••••••••••` : 'None'}
+                    {api.apiKeyPrefix || 'None — rotate a key in the Control Room'}
                   </span>
                   {api.apiKey && (
                     <button
@@ -343,14 +341,12 @@ export const ApiPublisherManagement: React.FC<ApiPublisherManagementProps> = ({
                     </button>
                   </div>
                   <pre className="p-3 bg-slate-900 rounded font-mono text-xs text-slate-300 overflow-x-auto leading-relaxed">
-{`curl -X POST "${currentHost}/api/v1/orchestrator/dispatch" \\
+{`curl -X POST "${currentHost}/v1/run/${api.slug}" \\
   -H "Content-Type: application/json" \\
-  -H "X-API-Key: ${api.apiKey || 'YOUR_KEY'}" \\
+  -H "x-api-key: YOUR_KEY" \\
   -d '{
-    "apiId": "${api.id}",
-    "taskTitle": "Autonomous Dialectic Analysis Task",
-    "priority": "high",
-    "customParameters": { "depth": "rigorous", "verifyInvariants": true }
+    "task": "Your question or task for the agent panel",
+    "priority": "high"
   }'`}
                   </pre>
                 </div>

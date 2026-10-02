@@ -26,6 +26,16 @@ function intEnv(name: string, fallback: number): number {
 export const config = {
   port: intEnv('PORT', 3000),
 
+  /**
+   * Interface to listen on. Loopback by default — the management API must not
+   * be reachable from the network unless an admin token is also configured
+   * (set HOST to the machine's Tailscale IP to share with a closed team).
+   */
+  host: process.env.HOST || '127.0.0.1',
+
+  /** Admin token guarding every /api/* route. Empty = open (loopback only). */
+  adminToken: process.env.NEXUSHUB_ADMIN_TOKEN || '',
+
   /** SQLite database file (all platform state lives here). */
   dbPath: process.env.NEXUSHUB_DB || path.join(ROOT_DIR, 'data', 'nexushub.db'),
 

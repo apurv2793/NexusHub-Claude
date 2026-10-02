@@ -1,4 +1,4 @@
-import type { AgentConfig, ArgumentTurn, ClarificationExchange, ConsensusReport, PairwiseAgreement, Workflow } from '../../src/types/index.ts';
+import type { AgentConfig, ArgumentTurn, ClarificationExchange, ConsensusReport, PairwiseAgreement, Workflow } from '../../shared/types.ts';
 import { state } from '../state.ts';
 import { broadcastWorkflowEvent } from './sse.ts';
 import { executeAgentTurn } from './executor.ts';
@@ -12,6 +12,7 @@ import {
 import { kimiComplete } from '../services/kimiCli.ts';
 import { recordWorkflowOutcome } from '../services/templateService.ts';
 import { uid } from '../util.ts';
+import { assertWebhookUrl } from '../net.ts';
 
 // -------------------------------------------------------------
 // Workflow Execution Orchestrator (v2)
@@ -268,7 +269,7 @@ export async function runWorkflowExecution(workflowId: string) {
         recordWorkflowOutcome(workflow);
 
         if (workflow.webhookUrl) {
-          triggerWebhookNotification(workflow);
+          void triggerWebhookNotification(workflow); // fire-and-forget; it catches its own errors
         }
         break;
       }
@@ -446,8 +447,11 @@ export function extractOperatorQuestions(turns: ArgumentTurn[]): Array<{ agentNa
 export async function triggerWebhookNotification(workflow: Workflow) {
   if (!workflow.webhookUrl) return;
   try {
-    await fetch(workflow.webhookUrl, {
+    // Re-validated at send time (stored URLs predate the guard) and bounded:
+    // a slow receiver must not hold the run open.
+    await fetch(assertWebhookUrl(workflow.webhookUrl), {
       method: 'POST',
+      signal: AbortSignal.timeout(10_000),
       headers: { 'Content-Type': 'application/json', 'X-NexusHub-Event': 'workflow.completed' },
       body: JSON.stringify({
         event: 'workflow.completed',

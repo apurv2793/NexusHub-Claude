@@ -205,7 +205,8 @@ export function TemplateDesign({
                   </button>
                   {!t.isBuiltIn && (
                     <button
-                      onClick={() => run(`del-${t.id}`, async () => { await api.deleteTemplate(t.id); })}
+                      aria-label={`Delete template ${t.title}`}
+                      onClick={() => { if (window.confirm(`Delete template "${t.title}"? This cannot be undone.`)) run(`del-${t.id}`, async () => { await api.deleteTemplate(t.id); }); }}
                       className="text-[11px] px-2 py-1 rounded text-red-400/70 hover:text-red-400 hover:bg-red-500/10 ml-auto"
                     >
                       ✕
@@ -326,11 +327,11 @@ function TemplateForm({ template, onClose, onSaved }: {
         <div className="space-y-2">
           {agents.map((a, i) => (
             <div key={a.id} className="flex gap-2 items-center">
-              <input value={a.name} onChange={(e) => setAgent(i, { name: e.target.value })} placeholder="name" className="w-36 bg-secondary/60 border border-border rounded-md px-2.5 py-1.5 text-[12px] outline-none" />
-              <input value={a.role} onChange={(e) => setAgent(i, { role: e.target.value })} placeholder="role label" className="flex-1 bg-secondary/60 border border-border rounded-md px-2.5 py-1.5 text-[12px] outline-none" />
-              <input value={a.modelId} onChange={(e) => setAgent(i, { modelId: e.target.value })} placeholder="model id" className="w-44 bg-secondary/60 border border-border rounded-md px-2.5 py-1.5 text-[12px] outline-none nx-mono" />
-              <input type="number" step={0.1} min={0} max={1} value={a.temperature} onChange={(e) => setAgent(i, { temperature: +e.target.value })} className="w-16 bg-secondary/60 border border-border rounded-md px-2 py-1.5 text-[12px] outline-none" title="temperature" />
-              <button onClick={() => setAgents((p) => p.filter((_, j) => j !== i))} className="text-red-400/70 hover:text-red-400 px-1">✕</button>
+              <input value={a.name} onChange={(e) => setAgent(i, { name: e.target.value })} placeholder="name" aria-label={`Agent ${i + 1} name`} className="w-36 bg-secondary/60 border border-border rounded-md px-2.5 py-1.5 text-[12px] outline-none" />
+              <input value={a.role} onChange={(e) => setAgent(i, { role: e.target.value })} placeholder="role label" aria-label={`Agent ${i + 1} role`} className="flex-1 bg-secondary/60 border border-border rounded-md px-2.5 py-1.5 text-[12px] outline-none" />
+              <input value={a.modelId} onChange={(e) => setAgent(i, { modelId: e.target.value })} placeholder="model id" aria-label={`Agent ${i + 1} model id`} className="w-44 bg-secondary/60 border border-border rounded-md px-2.5 py-1.5 text-[12px] outline-none nx-mono" />
+              <input type="number" step={0.1} min={0} max={1} value={a.temperature} onChange={(e) => setAgent(i, { temperature: +e.target.value })} className="w-16 bg-secondary/60 border border-border rounded-md px-2 py-1.5 text-[12px] outline-none" title="temperature" aria-label={`Agent ${i + 1} temperature`} />
+              <button onClick={() => setAgents((p) => p.filter((_, j) => j !== i))} aria-label={`Remove agent ${i + 1}`} className="text-red-400/70 hover:text-red-400 px-1">✕</button>
             </div>
           ))}
           {agents.length === 0 && <div className="text-[11px] text-muted-foreground">No agents — the template inherits a roster at instantiate time.</div>}

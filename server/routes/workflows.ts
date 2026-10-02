@@ -1,10 +1,17 @@
 import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
-import type { AgentConfig, CreateWorkflowPayload, Workflow } from '../../src/types/index.ts';
+import type { AgentConfig, CreateWorkflowPayload, Workflow } from '../../shared/types.ts';
 import { sseSubscribers, broadcastWorkflowEvent } from '../engine/sse.ts';
 import { runWorkflowExecution, abortWorkflowExecution, isWorkflowExecuting } from '../engine/orchestrator.ts';
 import { promoteWorkflowToTemplate } from '../services/templateService.ts';
 import { uid } from '../util.ts';
+import { assertWebhookUrl } from '../net.ts';
+
+/** Bound a numeric input; the UI's min/max are only hints, this is the gate. */
+function clamp(value: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+}
 
 export function registerWorkflowRoutes(app: Express) {
 app.get('/api/v1/workflows', (req: Request, res: Response) => {
@@ -25,6 +32,14 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
   if (!payload.title || !payload.taskDescription) {
     res.status(400).json({ error: 'title and taskDescription are required' });
     return;
+  }
+  if (payload.webhookUrl) {
+    try {
+      payload.webhookUrl = assertWebhookUrl(payload.webhookUrl);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
   }
 
   // Default panel: the real roster, all neutral contributors (owner policy:
@@ -73,8 +88,8 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
     status: 'pending',
     agents: payload.agents && payload.agents.length > 0 ? payload.agents : defaultAgents,
     rounds: [],
-    maxRounds: payload.maxRounds || 3,
-    consensusThreshold: payload.consensusThreshold || 80,
+    maxRounds: clamp(payload.maxRounds, 1, 10, 3),
+    consensusThreshold: clamp(payload.consensusThreshold, 5, 100, 80),
     currentRound: 1,
     logs: [
       {

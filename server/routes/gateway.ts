@@ -2,13 +2,18 @@ import type { Express, Request, Response } from 'express';
 import { config } from '../config.ts';
 import { state } from '../state.ts';
 import {
+  assertNotThrottled,
   authenticate,
   dispatchApiRequest,
+  keyMatches,
+  noteAuthFailure,
+  presentedKey,
   findApiBySlug,
   GatewayError,
   waitForRequest,
 } from '../services/apiGateway.ts';
-import type { OrchestratorRequest, PublishedApi } from '../../src/types/index.ts';
+import type { OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
+import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 
 // -------------------------------------------------------------
 // External-facing gateway (the "published" surface of NexusHub):
@@ -121,6 +126,12 @@ export function registerGatewayRoutes(app: Express) {
       }
       authenticate(req, api);
 
+      // Honest contract: token streaming is not implemented, so say so instead
+      // of silently returning a non-streamed body to a client expecting SSE.
+      if (req.body?.stream === true) {
+        throw new GatewayError(400, 'stream: true is not supported by this endpoint yet. Send stream: false (or omit it).');
+      }
+
       const messages = Array.isArray(req.body?.messages) ? req.body.messages : [];
       if (messages.length === 0) throw new GatewayError(400, 'Body must include a non-empty "messages" array.');
 
@@ -141,6 +152,15 @@ export function registerGatewayRoutes(app: Express) {
         callerIp: req.ip,
         // NexusHub extension header (not part of the Anthropic spec) for cheap integration tests.
         dryRun: req.get('x-nexushub-dry-run') === 'true',
+      });
+
+      // The caller is holding this connection for the answer. If they hang up
+      // before it arrives, stop the run — nobody is left to receive it.
+      res.on('close', () => {
+        if (!res.writableEnded && (request.status === 'queued' || request.status === 'executing')) {
+          request.status = 'cancelled';
+          if (request.workflowId) abortWorkflowExecution(request.workflowId);
+        }
       });
 
       const finished = await waitForRequest(done, config.gateway.syncTimeoutMs);
@@ -209,8 +229,24 @@ export function registerGatewayRoutes(app: Express) {
   // ---- Anthropic-style model discovery over published APIs ----
   app.get('/v1/models', (req: Request, res: Response) => {
     // Auth: any valid key works; unauthenticated callers see only ids/status.
-    const anyKey = req.get('x-api-key') || req.get('authorization')?.replace(/^Bearer\s+/i, '');
-    const authed = state.publishedApis.some((a) => a.apiKey && a.apiKey === anyKey);
+    // Wrong keys count toward the failed-auth throttle so this endpoint
+    // cannot be used to test keys at full speed.
+    const anyKey = presentedKey(req);
+    let authed = false;
+    if (anyKey) {
+      try {
+        assertNotThrottled(req);
+      } catch (err) {
+        gatewayError(res, err, true);
+        return;
+      }
+      authed = state.publishedApis.some((a) => keyMatches(a, anyKey));
+      if (!authed) {
+        noteAuthFailure(req);
+        gatewayError(res, new GatewayError(401, 'Invalid API key.', 'authentication_error'), true);
+        return;
+      }
+    }
     const data = state.publishedApis
       .filter((a) => a.status === 'active')
       .map((a) => ({

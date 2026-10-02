@@ -5,8 +5,9 @@ models, refine them with a Kimi advisory brain, judge consensus with a calibrate
 Laya referee, and publish the results as tested, authenticated APIs — callable from
 plain HTTP **or any Anthropic SDK**.
 
-> v2 is a ground-up refinement of the original AI-Studio prototype. See
-> `../PLAN.md` for the subsystem roadmap and `../MODELS.md` for the fleet roster.
+> v2 is a ground-up refinement of the original AI-Studio prototype. The audit
+> that drove the current hardening pass, and what is still open, is in
+> [`docs/AUDIT-HANDOFF.md`](docs/AUDIT-HANDOFF.md).
 
 ## Status — all subsystems verified live
 
@@ -18,23 +19,53 @@ plain HTTP **or any Anthropic SDK**.
       human-gated suggestions
 - [x] **S4 — API publishing**: enforced auth/rate/concurrency, Anthropic-compatible
       export, contract test rig, OpenAPI export
-- [x] **S5 — Control Room UI**: Build / Run / Publish workspaces + Advisor dock
+- [x] **S5 — Control Room UI**: Build / Design / Canvas / Models / Run / Publish
+      workspaces + Advisor dock
 - [x] **S6 — Packaging**: one-command boot, smoke suite, this README
 
 ## Quick start
 
 ```bash
-cp .env.example .env   # fill in KIMI_API_KEY
+cp .env.example .env   # defaults work as-is; see "Security" before changing HOST
 ./scripts/start.sh     # backend :3000 + Control Room UI :7100
 ```
 
 Open http://localhost:7100/ — the UI proxies API calls to the backend.
 
-Verify the whole stack end-to-end (11 checks, uses one cheap dry-run):
+Kimi runs through your local **Kimi Code CLI** login (`kimi` on your PATH or
+`KIMI_CLI_PATH`) — no API key is needed or stored. `KIMI_API_KEY` is only an
+optional fallback for machines without the CLI.
+
+Verify a running stack end-to-end (publishes a throwaway dry-run API, checks auth
+for real, cleans up after itself; nothing is skipped):
 
 ```bash
 ./scripts/smoke.sh
 ```
+
+Run the automated test suite (boots its own server on a temp database; fully
+offline — no model, Laya, or Kimi calls):
+
+```bash
+npm test
+```
+
+## Security
+
+- **The server listens on `127.0.0.1` only** by default. The management API
+  (`/api/*`) can create, change, and delete everything, so it must not be
+  reachable from the network without a login.
+- **To share with a closed team**, set `HOST` to this machine's Tailscale IP and
+  set `NEXUSHUB_ADMIN_TOKEN` (`openssl rand -hex 32`). The server refuses to start
+  on a non-loopback address without a token. The Control Room asks for the token
+  once and keeps an HttpOnly session cookie.
+- **Published-API keys** are generated from the OS random source, stored only as
+  SHA-256 hashes, and shown exactly once (on publish or *Rotate key*). Repeated
+  bad keys from one address are throttled.
+- **Provider keys** are write-only: they are never returned by any endpoint.
+- **Outbound URLs** (provider endpoints, node IPs, webhooks) are validated.
+  Providers may live on loopback, the tailnet (`100.64.0.0/10`), the Kimi host,
+  or hosts listed in `ALLOWED_PROVIDER_HOSTS`.
 
 ## Architecture
 
@@ -104,8 +135,10 @@ GET  /v1/run/<slug>/requests/<id>      # poll status/result
 GET  /api/v1/published-apis/<id>/openapi.json
 ```
 
-Auth, rate limits, and concurrency caps are enforced for real (401/429). API keys
-are shown once in the Publish workspace (*Show key*).
+Auth, rate limits, and concurrency caps are enforced for real (401/429). The API
+key is shown **once**, when you publish — copy it then. If it is lost, use *Rotate
+key* (the old key stops working immediately). *Pause* takes an API offline without
+deleting it.
 
 ### Anthropic-compatible export
 
@@ -135,23 +168,31 @@ persist on the API record.
 
 ## Configuration
 
-All via `.env` (see `.env.example`): fleet endpoints, Kimi brain credentials/model,
-Laya referee URL, gateway timeouts, DB path, persistence interval.
+All via `.env` (see `.env.example`): listen address and admin token, Kimi CLI
+path/model, Laya referee URL, allowed provider hosts, gateway timeouts, DB path,
+persistence interval.
+
+`NODE_ENV=production npm start` serves the built Control Room (`npm run build` →
+`web/dist`) from the backend port, so a single process serves UI and API.
 
 ## Repo layout
 
 ```
 server/    backend (modular Express; engine/, services/, routes/)
+shared/    types shared by the backend and the UIs (canonical)
 web/       Control Room UI (React + TS + Vite + Tailwind)
-scripts/   start.sh (one-command boot), smoke.sh (11-check verification)
+tests/     automated tests (node:test via tsx; `npm test`)
+scripts/   start.sh (one-command boot), smoke.sh (end-to-end check of a running stack)
+docs/      audit handoff: what was fixed, how it is tested, what is open
 data/      SQLite state (gitignored)
-src/       legacy prototype UI + shared types (types are canonical)
+src/       legacy prototype UI — still served on :3000 in dev; scheduled for
+           removal once its remaining screens are ported (see docs/AUDIT-HANDOFF.md)
 ```
 
 ## Desktop launcher
 
-A macOS app bundle lives at `~/Desktop/NexusHub.app` (icon: `assets/nexushub.icns`).
-Double-clicking it is idempotent: it boots the backend (:3000) and Control Room
+A macOS app bundle can live at `~/Desktop/NexusHub.app` (icon: `assets/nexushub.icns`).
+The bundle itself is not part of this repo — only its icon is. Double-clicking it is idempotent: it boots the backend (:3000) and Control Room
 (:7100) if they aren't running — logs in `~/Library/Logs/NexusHub/` — then opens
 the UI in your default browser. If you move this repo, update `APP_ROOT` inside
 `NexusHub.app/Contents/MacOS/nexushub`.

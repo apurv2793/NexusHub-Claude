@@ -1,6 +1,6 @@
 import { state } from '../state.ts';
 import { uid } from '../util.ts';
-import type { Workflow, WorkflowTemplate } from '../../src/types/index.ts';
+import type { Workflow, WorkflowTemplate } from '../../shared/types.ts';
 
 /**
  * Template feedback loop — templates learn from real run outcomes.

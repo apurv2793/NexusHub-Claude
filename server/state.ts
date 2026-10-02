@@ -17,7 +17,7 @@ import type {
   WorkflowTemplate,
   TailscaleNode,
   BatchJob,
-} from '../src/types/index.ts';
+} from '../shared/types.ts';
 
 /**
  * Seed-once + additive-upgrade gate:

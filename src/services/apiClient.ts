@@ -116,7 +116,11 @@ export function subscribeToWorkflowStream(
     eventSource.addEventListener(type, (e: any) => {
       try {
         const parsed = JSON.parse(e.data);
-        onEvent({ type: type as any, workflowId, data: parsed, timestamp: new Date().toISOString() });
+        // Engine events arrive as complete { type, workflowId, timestamp, data }
+        // objects — pass them through. Only the bare initial_state snapshot
+        // needs wrapping. (Re-wrapping everything hid event.data.turn one
+        // level too deep, so live turns never rendered.)
+        onEvent(parsed?.type ? parsed : { type: type as any, workflowId, data: parsed, timestamp: new Date().toISOString() });
       } catch (err) {
         console.error(`Error parsing SSE event ${type}`, err);
       }

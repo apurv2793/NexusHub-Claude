@@ -1,6 +1,6 @@
 import { state } from '../state.ts';
 import { config } from '../config.ts';
-import { uid } from '../util.ts';
+import { pick, uid } from '../util.ts';
 import { kimiComplete } from './kimiCli.ts';
 import { PROTOCOLS } from '../engine/protocols.ts';
 import type {
@@ -11,7 +11,7 @@ import type {
   Workflow,
   WorkflowTemplate,
   PublishedApi,
-} from '../../src/types/index.ts';
+} from '../../shared/types.ts';
 
 /**
  * AdvisorService — the Kimi brain of NexusHub.
@@ -410,7 +410,8 @@ export function applySuggestion(
       const wf = state.workflows.find((w) => w.id === session.subjectId);
       const agent = wf?.agents.find((a) => a.id === action.agentId);
       if (!agent) throw new Error(`Agent ${action.agentId} not found in subject workflow`);
-      Object.assign(agent, action.changes);
+      // Only the fields the advisor schema documents — the keys come from an LLM.
+      Object.assign(agent, pick<AgentConfig>(action.changes, ['systemPrompt', 'temperature', 'modelId', 'providerId', 'stance']));
       return { applied: `agent ${action.agentId} updated` };
     }
     case 'add_agent': {
@@ -428,7 +429,7 @@ export function applySuggestion(
     case 'update_workflow_settings': {
       const wf = state.workflows.find((w) => w.id === session.subjectId);
       if (!wf) throw new Error('Subject workflow not found');
-      Object.assign(wf, action.changes);
+      Object.assign(wf, pick<Workflow>(action.changes, ['maxRounds', 'consensusThreshold', 'protocol']));
       wf.updatedAt = new Date().toISOString();
       return { applied: `workflow settings updated` };
     }

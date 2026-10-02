@@ -1,4 +1,4 @@
-import type { Workflow } from '../../src/types/index.ts';
+import type { Workflow } from '../../shared/types.ts';
 
 /**
  * Protocol drivers — each debate protocol gets genuinely distinct round

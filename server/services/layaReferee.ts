@@ -1,6 +1,6 @@
 import { config } from '../config.ts';
 import { kimiComplete } from './kimiCli.ts';
-import type { ArgumentTurn, Workflow } from '../../src/types/index.ts';
+import type { ArgumentTurn, Workflow } from '../../shared/types.ts';
 
 /**
  * LayaReferee — calibrated consensus scoring and turn-quality gating via the

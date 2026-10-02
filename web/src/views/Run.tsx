@@ -16,24 +16,25 @@ export function Run({ workflowId, workflows, onSelect }: {
 
   // Load + poll or stream the selected workflow
   useEffect(() => {
-    if (!workflowId) {
-      setWf(null);
-      return;
-    }
+    // Switching runs: drop the previous run and any stale error first.
+    setWf(null);
+    setError(null);
+    if (!workflowId) return;
     let stopped = false;
     const load = async () => {
       try {
         const { workflow } = await api.workflow(workflowId);
-        if (!stopped) setWf(workflow);
+        if (!stopped) {
+          setWf(workflow);
+          setError(null); // a later successful poll clears an earlier failure
+        }
         return workflow;
       } catch (e) {
         if (!stopped) setError(e instanceof Error ? e.message : 'load failed');
         return null;
       }
     };
-    load();
-
-    // SSE for live runs; fallback polling every 4s
+    // SSE for live runs, plus a slow safety poll
     let poll: ReturnType<typeof setInterval> | undefined;
     load().then((workflow) => {
       if (stopped || !workflow) return;
@@ -83,8 +84,9 @@ export function Run({ workflowId, workflows, onSelect }: {
     );
   }
 
-  if (error) return <Panel title="Run Monitor"><Empty>{error}</Empty></Panel>;
-  if (!wf) return <Panel title="Run Monitor"><Empty>Loading…</Empty></Panel>;
+  // One failed poll must not blank a run that is already on screen — the
+  // error shows as a banner and clears on the next successful load.
+  if (!wf) return <Panel title="Run Monitor"><Empty>{error ?? 'Loading…'}</Empty></Panel>;
 
   const latestScore = wf.rounds.length > 0 ? wf.rounds[wf.rounds.length - 1].roundConsensusScore : null;
   const report = wf.consensusReport;
@@ -101,6 +103,8 @@ export function Run({ workflowId, workflows, onSelect }: {
       setAnswer('');
       const { workflow } = await api.workflow(wf.id);
       setWf(workflow);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'could not send the response');
     } finally {
       setResponding(false);
     }
@@ -108,6 +112,7 @@ export function Run({ workflowId, workflows, onSelect }: {
 
   return (
     <div className="space-y-4">
+      {error && <div role="alert" className="text-[12px] text-red-400">Problem reaching the backend: {error}</div>}
       <Panel
         title={wf.title}
         right={
@@ -115,7 +120,7 @@ export function Run({ workflowId, workflows, onSelect }: {
             <StatusBadge status={wf.status} />
             {wf.status === 'running' && (
               <button
-                onClick={() => api.cancelWorkflow(wf.id)}
+                onClick={() => api.cancelWorkflow(wf.id).catch((e) => setError(e instanceof Error ? e.message : 'cancel failed'))}
                 className="text-[11px] px-2 py-0.5 rounded bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20"
               >
                 Cancel

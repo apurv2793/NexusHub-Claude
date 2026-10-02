@@ -1,0 +1,22 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm ci --legacy-peer-deps --prefix web
+      # Type-check backend, shared types, legacy UI, and tests (strict).
+      - run: npm run lint
+      # Type-check + build the Control Room.
+      - run: npm run build
+      # Boots the real server on a temp database; fully offline.
+      - run: npm test

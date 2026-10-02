@@ -11,7 +11,9 @@ export function Publish({ apis, workflows, onRefresh }: {
   const [showNew, setShowNew] = useState(false);
   const [newName, setNewName] = useState('');
   const [newWf, setNewWf] = useState('');
-  const [showKey, setShowKey] = useState<string | null>(null);
+  // The plaintext key exists only in the create/rotate response — held here
+  // until dismissed, then gone for good.
+  const [freshKey, setFreshKey] = useState<{ apiId: string; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const runTests = async (id: string) => {
@@ -31,13 +33,36 @@ export function Publish({ apis, workflows, onRefresh }: {
     if (!newName || !newWf) return;
     setError(null);
     try {
-      await api.publishApi({ name: newName, workflowTemplateId: newWf });
+      const created = await api.publishApi({ name: newName, workflowTemplateId: newWf });
+      setFreshKey({ apiId: created.api.id, key: created.apiKey });
       setShowNew(false);
       setNewName('');
       setNewWf('');
       onRefresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'publish failed');
+    }
+  };
+
+  const rotateKey = async (a: PublishedApi) => {
+    if (a.hasKey && !window.confirm(`Rotate the key for "${a.name}"? The current key stops working immediately.`)) return;
+    setError(null);
+    try {
+      const rotated = await api.rotateApiKey(a.id);
+      setFreshKey({ apiId: a.id, key: rotated.apiKey });
+      onRefresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'key rotation failed');
+    }
+  };
+
+  const setStatus = async (a: PublishedApi, status: 'active' | 'paused') => {
+    setError(null);
+    try {
+      await api.updateApi(a.id, { status });
+      onRefresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'status change failed');
     }
   };
 
@@ -96,10 +121,16 @@ export function Publish({ apis, workflows, onRefresh }: {
                     </div>
                     <div className="flex gap-2">
                       <button
-                        onClick={() => setShowKey(showKey === a.id ? null : a.id)}
+                        onClick={() => rotateKey(a)}
                         className="text-[11px] px-2.5 py-1 rounded bg-secondary border border-border hover:border-cyan-500/40"
                       >
-                        {showKey === a.id ? 'Hide key' : 'Show key'}
+                        {a.hasKey ? 'Rotate key' : 'Create key'}
+                      </button>
+                      <button
+                        onClick={() => setStatus(a, a.status === 'active' ? 'paused' : 'active')}
+                        className="text-[11px] px-2.5 py-1 rounded bg-secondary border border-border hover:border-cyan-500/40"
+                      >
+                        {a.status === 'active' ? 'Pause' : 'Resume'}
                       </button>
                       <button
                         disabled={testing === a.id}
@@ -119,8 +150,22 @@ export function Publish({ apis, workflows, onRefresh }: {
                     </div>
                   </div>
 
-                  {showKey === a.id && (
-                    <div className="mt-2.5 p-2 rounded bg-secondary nx-mono text-[12px] text-amber-300 select-all break-all">{a.apiKey}</div>
+                  {freshKey?.apiId === a.id ? (
+                    <div role="status" className="mt-2.5 p-2 rounded bg-secondary border border-amber-500/40">
+                      <div className="flex items-center justify-between gap-3 text-[11px] text-amber-200">
+                        <span>Copy this key now — it will not be shown again.</span>
+                        <button onClick={() => setFreshKey(null)} className="underline hover:text-amber-100">I've saved it</button>
+                      </div>
+                      <div className="mt-1.5 nx-mono text-[12px] text-amber-300 select-all break-all">{freshKey.key}</div>
+                    </div>
+                  ) : (
+                    <div className="mt-2 text-[11px] nx-mono text-muted-foreground">
+                      {a.authType === 'none'
+                        ? 'no key required (authType: none)'
+                        : a.hasKey
+                          ? `key ${a.apiKeyPrefix ?? 'set'}`
+                          : 'no key yet — callers are rejected until you create one'}
+                    </div>
                   )}
 
                   <div className="grid grid-cols-2 md:grid-cols-5 gap-x-6 gap-y-2 mt-3 pt-3 border-t border-border/60">

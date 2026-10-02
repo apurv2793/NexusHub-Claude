@@ -1,0 +1,549 @@
+export type ProviderType = 'ollama' | 'lmstudio' | 'custom_openai' | 'gemini' | 'kimi' | 'simulation';
+
+export type DebateProtocol = 
+  | 'dialectic' 
+  | 'red_teaming' 
+  | 'task_decomposition' 
+  | 'delphi';
+
+export type WorkflowStatus = 
+  | 'pending' 
+  | 'running' 
+  | 'paused' 
+  | 'awaiting_input'
+  | 'completed' 
+  | 'failed' 
+  | 'cancelled';
+
+export type ArgumentType = 'claim' | 'evidence' | 'rebuttal' | 'concession' | 'synthesis';
+
+export interface ProviderResourceMetrics {
+  vramUsedMb: number;
+  vramTotalMb: number;
+  ramUsedMb: number;
+  ramTotalMb: number;
+  cpuPercent: number;
+  gpuPercent: number;
+  loadedModelNames: string[];
+  contextLengthSupported: number;
+  inferenceSpeedTps: number;
+  temperatureC: number;
+}
+
+export interface TailscaleNode {
+  id: string;
+  name: string; // e.g. "rig-dual-4090", "mac-studio-ultra", "edge-mini-pc"
+  hostname: string; // e.g. "rig-dual-4090.tailnet.ts.net"
+  tailscaleIp: string; // e.g. "100.92.14.22"
+  os: 'linux' | 'darwin' | 'windows';
+  status: 'connected' | 'idle' | 'offline';
+  meshType: 'direct_p2p' | 'derp_relay';
+  pingMs: number;
+  lastSeen: string;
+  gpuName: string; // e.g. "2x NVIDIA RTX 4090 24GB", "Apple M2 Ultra Unified 192GB"
+  vramUsedMb: number;
+  vramTotalMb: number;
+  ramUsedMb: number;
+  ramTotalMb: number;
+  gpuPercent: number;
+  cpuPercent: number;
+  temperatureC: number;
+  powerWatts?: number;
+  tailscaleVersion?: string;
+  hostedProviderIds: string[];
+  hostedModels: string[];
+  derpRegion?: string;
+  directConnectionsCount?: number;
+  /** Real service endpoints reachable on this node (ollama, lmstudio, laya...). */
+  endpoints?: Record<string, string>;
+}
+
+export interface ModelProvider {
+  id: string;
+  name: string;
+  type: ProviderType;
+  baseUrl: string;
+  apiKey?: string;
+  enabled: boolean;
+  status: 'online' | 'offline' | 'untested';
+  latencyMs?: number;
+  availableModels: string[];
+  defaultModel: string;
+  lastChecked?: string;
+  error?: string;
+  resources?: ProviderResourceMetrics;
+  /** Capabilities reported by discovery: completion, tools, thinking, vision, embedding. */
+  capabilities?: string[];
+  tailscaleNodeId?: string;
+  tailscaleIp?: string;
+  tailscaleHostname?: string;
+  networkRoute?: 'local_loopback' | 'tailscale_direct' | 'tailscale_derp' | 'cloud_internet';
+}
+
+export interface AgentConfig {
+  id: string;
+  name: string;
+  role: string;
+  /**
+   * Neutral 'contributor' is the default for every agent (including Kimi) —
+   * a pure debater with no advocacy/adjudication duty. The richer stances stay
+   * available for explicit assignment by the user.
+   */
+  stance: 'contributor' | 'proponent' | 'skeptic' | 'arbiter' | 'empiricist' | 'safety_auditor';
+  systemPrompt: string;
+  providerId: string;
+  modelId: string;
+  temperature: number;
+  avatarColor: string;
+  /** Per-call inference timeout override (ms). Default: 120000. */
+  timeoutMs?: number;
+  /** Inference retry attempts on network/timeout failure. Default: 1. */
+  maxRetries?: number;
+}
+
+export interface ArgumentNode {
+  id: string;
+  type: ArgumentType;
+  title: string;
+  content: string;
+  /**
+   * 0-100. CONTRACT CHANGE (Wave 3): always 0 = "not scored" — the executor no
+   * longer fabricates confidence. Per-turn quality signal comes from the Laya
+   * turn gate (`quality` below) when the referee is reachable. Consumers must
+   * treat 0 as "unscored", not as "zero confidence in the claim".
+   */
+  confidence: number;
+  keyAssertions: string[];
+  rebutsTurnId?: string;
+  concessions?: string[];
+  /** Laya turn-quality gate result, when the referee is reachable. */
+  quality?: {
+    slopScore: number; // 0-4 (0 = dense, 4 = pure filler)
+    flag: 'clean' | 'fluff' | 'suspect';
+    source: 'laya';
+  };
+}
+
+export interface ArgumentTurn {
+  id: string;
+  roundNumber: number;
+  agentId: string;
+  agentName: string;
+  agentRole: string;
+  avatarColor: string;
+  modelId: string;
+  providerType: ProviderType;
+  providerId?: string;
+  tailscaleNodeId?: string;
+  tailscaleNodeName?: string;
+  tailscaleIp?: string;
+  networkRoute?: 'local_loopback' | 'tailscale_direct' | 'tailscale_derp' | 'cloud_internet';
+  timestamp: string;
+  content: string;
+  argumentNode: ArgumentNode;
+  rawPrompt?: string;
+  rawResponse?: string;
+  executionTimeMs: number;
+  tokenCount?: number;
+}
+
+export interface PairwiseAgreement {
+  agentAId: string;
+  agentAName: string;
+  agentBId: string;
+  agentBName: string;
+  agreementScore: number; // 0 - 100
+  sharedPremises: string[];
+  contestedPoints: string[];
+}
+
+export interface DebateRound {
+  roundNumber: number;
+  title: string;
+  focusTopic: string;
+  turns: ArgumentTurn[];
+  roundConsensusScore: number; // 0 - 100
+  synthesisSummary?: string;
+  /** Who produced the score: calibrated Laya referee, judge LLM, dry-run (intentionally unscored), or unscored. */
+  scoringSource?: 'laya' | 'judge_llm' | 'unavailable' | 'dry_run';
+  /** Laya answer_confidence for the consensus score (0-1), when source is laya. */
+  scoringConfidence?: number;
+}
+
+export interface ConsensusReport {
+  finalScore: number;
+  achieved: boolean;
+  status: 'reached' | 'partial' | 'impasse';
+  verdictSummary: string;
+  synthesisedSolution: string;
+  keyAgreements: string[];
+  unresolvedDissents: string[];
+  actionPlan: string[];
+  /** Who measured the final score. */
+  scoringSource?: 'laya' | 'judge_llm' | 'unavailable' | 'dry_run';
+  /** How the report text was produced. */
+  generationMethod?: 'kimi_judge' | 'extraction_fallback' | 'dry_run';
+}
+
+export interface WorkflowLog {
+  id: string;
+  timestamp: string;
+  level: 'info' | 'warn' | 'error' | 'debate';
+  source: string;
+  message: string;
+  payload?: any;
+}
+
+export interface ClarificationExchange {
+  id: string;
+  roundNumber: number;
+  /** Questions the agents (or Kimi coordinator) directed at the human operator. */
+  questions: Array<{ agentName: string; question: string }>;
+  /** The operator's answer; absent while awaiting input. */
+  answer?: string;
+  askedAt: string;
+  answeredAt?: string;
+}
+
+export interface Workflow {
+  id: string;
+  title: string;
+  taskDescription: string;
+  protocol: DebateProtocol;
+  status: WorkflowStatus;
+  agents: AgentConfig[];
+  rounds: DebateRound[];
+  maxRounds: number;
+  consensusThreshold: number; // 0 - 100, e.g. 80
+  currentRound: number;
+  consensusReport?: ConsensusReport;
+  logs: WorkflowLog[];
+  pairwiseAgreements: PairwiseAgreement[];
+  createdAt: string;
+  updatedAt: string;
+  webhookUrl?: string;
+  executionDurationMs?: number;
+  /** Source template this workflow was instantiated from, if any. */
+  templateId?: string;
+  /**
+   * Explicit opt-in dry-run: turns are generated by the local simulator instead
+   * of real model calls, and every dry-run artifact is visibly labeled.
+   * Without this flag, provider failures surface as errors — never silent fakes.
+   */
+  dryRun?: boolean;
+  /**
+   * Human-in-the-loop: agents may end a turn with a QUESTIONS_FOR_OPERATOR
+   * section. After the round, the workflow pauses in 'awaiting_input' until the
+   * operator answers via POST /workflows/:id/respond. Answers are injected into
+   * every subsequent turn's context. Bounded by maxClarifications.
+   */
+  humanInLoop?: boolean;
+  maxClarifications?: number;
+  clarifications?: ClarificationExchange[];
+}
+
+export interface CreateWorkflowPayload {
+  title: string;
+  taskDescription: string;
+  protocol: DebateProtocol;
+  agents: AgentConfig[];
+  maxRounds?: number;
+  consensusThreshold?: number;
+  webhookUrl?: string;
+  autoStart?: boolean;
+  /** Explicit opt-in: run all turns on the local simulator, visibly labeled. */
+  dryRun?: boolean;
+  /** Human-in-the-loop clarification rounds (see Workflow.humanInLoop). */
+  humanInLoop?: boolean;
+  maxClarifications?: number;
+}
+
+export interface WorkflowStreamEvent {
+  type: 'workflow_started' | 'round_started' | 'turn_started' | 'turn_completed' | 'round_completed' | 'clarification_requested' | 'clarification_answered' | 'workflow_completed' | 'workflow_error' | 'log';
+  workflowId: string;
+  data: any;
+  timestamp: string;
+}
+
+export type ApiAuthType = 'none' | 'bearer' | 'api_key';
+
+export interface PublishedApi {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  workflowTemplateId: string;
+  version: string;
+  status: 'active' | 'paused' | 'deprecated';
+  authType: ApiAuthType;
+  /**
+   * Plaintext gateway key. Present ONLY in the create / rotate-key response
+   * (shown once) — never stored and never returned by list/get.
+   */
+  apiKey?: string;
+  /** SHA-256 of the gateway key (server-side only; stripped from responses). */
+  apiKeyHash?: string;
+  /** First characters of the key, for display ("nx_live_AbCd…"). */
+  apiKeyPrefix?: string;
+  rateLimitPerMinute: number;
+  totalRequests: number;
+  successfulRequests: number;
+  failedRequests: number;
+  avgLatencyMs: number;
+  lastInvokedAt?: string;
+  createdAt: string;
+  webhookCallbackUrl?: string;
+  concurrencyLimit: number;
+  activeExecutions: number;
+  tags: string[];
+  /** Advisor-attached publish review (S3). */
+  reviewNotes?: string[];
+  openApiSnippet?: string;
+  /** Latest contract test runs (S4 rig), newest first. */
+  contractTests?: ContractTestResult[];
+  /** Input contract for consumers (carried from the template's serviceContract). */
+  prerequisites?: string[];
+  clarificationPolicy?: string;
+}
+
+export interface ContractTestResult {
+  id: string;
+  title: string;
+  taskDescription: string;
+  passCriteria: string;
+  ranAt: string;
+  status: 'passed' | 'failed' | 'error';
+  /** Real consensus score of the dry-run, if it completed. */
+  consensusScore?: number;
+  durationMs?: number;
+  /** Judge verdict on whether the passCriteria held. */
+  judgeRationale?: string;
+  error?: string;
+  requestId?: string;
+}
+
+export type RequestStatus = 'queued' | 'executing' | 'handoff' | 'completed' | 'failed' | 'cancelled';
+
+export interface RequestTimelineEvent {
+  id: string;
+  timestamp: string;
+  type: 'queued' | 'scheduled' | 'turn_execution' | 'agent_handoff' | 'mesh_transfer' | 'consensus' | 'completed' | 'failed';
+  label: string;
+  details?: string;
+  agentName?: string;
+  nodeName?: string;
+  offsetMs: number;
+  durationMs: number;
+  color?: string;
+}
+
+export interface RequestTimelineBreakdown {
+  queueWaitMs: number;
+  activeProcessingMs: number;
+  handoffLatencyMs: number;
+  totalDurationMs: number;
+  events: RequestTimelineEvent[];
+}
+
+export interface OrchestratorRequest {
+  id: string;
+  batchId?: string;
+  batchTaskId?: string;
+  apiId: string;
+  apiName: string;
+  workflowId?: string;
+  taskTitle: string;
+  customParameters?: Record<string, any>;
+  status: RequestStatus;
+  priority: 'low' | 'normal' | 'high' | 'critical';
+  queuedAt: string;
+  startedAt?: string;
+  completedAt?: string;
+  durationMs?: number;
+  queueWaitMs?: number;
+  activeProcessingMs?: number;
+  handoffLatencyMs?: number;
+  timelineBreakdown?: RequestTimelineBreakdown;
+  currentAgentIndex?: number;
+  currentAgentName?: string;
+  handoffCount: number;
+  totalTurnsEmitted: number;
+  consensusScore?: number;
+  error?: string;
+  callerIp?: string;
+  resultSummary?: string;
+  /** Structured consensus outcome of the real engine run (set on completion). */
+  resultPayload?: {
+    synthesisedSolution: string;
+    keyAgreements: string[];
+    unresolvedDissents: string[];
+    actionPlan: string[];
+    scoringSource?: 'laya' | 'judge_llm' | 'unavailable' | 'dry_run';
+    generationMethod?: 'kimi_judge' | 'extraction_fallback' | 'dry_run';
+    status: 'reached' | 'partial' | 'impasse';
+  };
+  activeTailscaleNodeId?: string;
+  activeTailscaleNodeName?: string;
+  handoffRoutes?: Array<{
+    turnNumber: number;
+    fromNode: string;
+    toNode: string;
+    tailscaleLatencyMs: number;
+    routeType: 'tailscale_direct' | 'tailscale_derp' | 'local';
+    model: string;
+  }>;
+}
+
+// -------------------------------------------------------------
+// Batch Processing Queue Types
+// -------------------------------------------------------------
+
+export type BatchExecutionMode = 'concurrent' | 'sequential';
+export type BatchStatus = 'draft' | 'queued' | 'running' | 'completed' | 'partial_failure' | 'failed' | 'paused';
+export type BatchTaskStatus = 'pending' | 'waiting_dependency' | 'queued' | 'executing' | 'completed' | 'failed' | 'skipped';
+
+export interface BatchTask {
+  id: string;
+  taskTitle: string;
+  apiId: string;
+  apiName?: string;
+  priority: 'low' | 'normal' | 'high' | 'critical';
+  dependsOnTaskId?: string;
+  customParameters?: Record<string, any>;
+  status: BatchTaskStatus;
+  requestId?: string;
+  resultSummary?: string;
+  error?: string;
+  startedAt?: string;
+  completedAt?: string;
+  durationMs?: number;
+}
+
+export interface BatchJob {
+  id: string;
+  title: string;
+  description: string;
+  executionMode: BatchExecutionMode;
+  concurrencyLimit: number;
+  status: BatchStatus;
+  tasks: BatchTask[];
+  totalTasks: number;
+  completedTasks: number;
+  failedTasks: number;
+  createdAt: string;
+  startedAt?: string;
+  completedAt?: string;
+  durationMs?: number;
+  tags?: string[];
+}
+
+export type TemplateCategory = 'dialectic_debate' | 'consensus_seeking' | 'brainstorming' | 'red_teaming' | 'custom';
+
+// -------------------------------------------------------------
+// Kimi Advisory Brain
+// -------------------------------------------------------------
+
+export type AdvisorKind = 'design' | 'refine' | 'testgen' | 'publish_review';
+
+export type SuggestionAction =
+  | { type: 'create_workflow_draft'; draft: CreateWorkflowPayload }
+  | { type: 'update_agent'; agentId: string; changes: Partial<AgentConfig> }
+  | { type: 'add_agent'; agent: AgentConfig }
+  | { type: 'remove_agent'; agentId: string }
+  | { type: 'update_workflow_settings'; changes: { maxRounds?: number; consensusThreshold?: number; protocol?: DebateProtocol } }
+  | { type: 'create_template'; template: Partial<WorkflowTemplate> }
+  | { type: 'test_cases'; cases: Array<{ title: string; taskDescription: string; passCriteria: string }> }
+  | { type: 'publish_notes'; notes: string[]; openApiSnippet?: string };
+
+export interface AdvisorSuggestion {
+  id: string;
+  title: string;
+  rationale: string;
+  action: SuggestionAction;
+  status: 'pending' | 'accepted' | 'rejected';
+}
+
+export interface AdvisorSession {
+  id: string;
+  kind: AdvisorKind;
+  subjectId?: string; // workflowId / templateId / apiId depending on kind
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  prompt: string; // the user's goal/context
+  suggestions: AdvisorSuggestion[];
+  rawResponse?: string;
+  modelUsed?: string;
+  createdAt: string;
+  completedAt?: string;
+  error?: string;
+}
+
+export interface WorkflowTemplateNode {
+  id: string;
+  name: string;
+  role: string;
+  stance: 'contributor' | 'proponent' | 'skeptic' | 'arbiter' | 'empiricist' | 'safety_auditor';
+  phase: string;
+  inputDescription: string;
+  outputDescription: string;
+  preferredModel: string;
+  color: string;
+  coordinates: { x: number; y: number };
+}
+
+export interface WorkflowTemplateEdge {
+  id: string;
+  fromNodeId: string;
+  toNodeId: string;
+  label: string;
+  type: 'thesis' | 'critique' | 'concession' | 'synthesis' | 'handoff';
+}
+
+export interface WorkflowTemplate {
+  id: string;
+  title: string;
+  category: TemplateCategory;
+  description: string;
+  detailedOverview: string;
+  protocol: DebateProtocol;
+  defaultRounds: number;
+  consensusThreshold: number;
+  agents: AgentConfig[];
+  nodes: WorkflowTemplateNode[];
+  edges: WorkflowTemplateEdge[];
+  exampleFlow: {
+    title: string;
+    sampleScenario: string;
+    sampleSteps: Array<{
+      stepNumber: number;
+      speaker: string;
+      role: string;
+      action: string;
+      previewContent: string;
+      argumentType: ArgumentType;
+    }>;
+  };
+  tags: string[];
+  createdAt: string;
+  isBuiltIn?: boolean;
+  /** Template versioning & run-outcome feedback (self-improving library). */
+  version?: number;
+  parentVersionId?: string;
+  stats?: {
+    usageCount: number;
+    successCount: number; // runs that reached consensus threshold
+    avgConsensusScore: number;
+    avgRounds: number;
+    lastUsedAt?: string;
+  };
+  /** Templates can carry the human-in-the-loop clarification behavior. */
+  humanInLoop?: boolean;
+  maxClarifications?: number;
+  /**
+   * Service contract for consumers when this template is published as an API:
+   * what callers must supply up front and how clarification exchanges work.
+   */
+  serviceContract?: {
+    prerequisites: string[];
+    clarificationPolicy: string;
+  };
+}

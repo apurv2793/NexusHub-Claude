@@ -2,7 +2,7 @@
 import type {
   ModelProvider, Workflow, PublishedApi, OrchestratorRequest,
   WorkflowTemplate, TailscaleNode, BatchJob,
-} from '../src/types/index.ts';
+} from '../shared/types.ts';
 import { config } from './config.ts';
 
 const kimiConfig = config.kimi;
@@ -439,7 +439,7 @@ export const initialPublishedApis: PublishedApi[] = [
     version: '1.2.0',
     status: 'active',
     authType: 'api_key',
-    apiKey: 'nx_live_948f2c31e78041a9bc49',
+    // No key ships in seed data — rotate one via POST /published-apis/:id/rotate-key.
     rateLimitPerMinute: 60,
     totalRequests: 28,
     successfulRequests: 26,
@@ -461,7 +461,6 @@ export const initialPublishedApis: PublishedApi[] = [
     version: '1.0.0',
     status: 'active',
     authType: 'bearer',
-    apiKey: 'nx_live_83b10ea98d752c00fa81',
     rateLimitPerMinute: 30,
     totalRequests: 14,
     successfulRequests: 14,

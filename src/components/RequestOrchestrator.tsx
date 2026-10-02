@@ -242,6 +242,7 @@ export const RequestOrchestrator: React.FC<RequestOrchestratorProps> = ({
         executionMode: newBatchMode,
         concurrencyLimit: newBatchConcurrency,
         tasks: newBatchTasks.map((t) => ({
+          id: t.id, // lets the server resolve dependsOnTaskId references
           taskTitle: t.taskTitle,
           apiId: t.apiId,
           priority: t.priority,

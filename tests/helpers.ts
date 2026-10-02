@@ -1,0 +1,204 @@
+import { spawn, type ChildProcess } from 'child_process';
+import fs from 'fs';
+import http from 'http';
+import type { AddressInfo } from 'net';
+import os from 'os';
+import path from 'path';
+
+// ---------------------------------------------------------------
+// Test harness: boots the REAL server (tsx server/index.ts) on a
+// throwaway SQLite file and talks to it over HTTP. No mocks of our
+// own code — external services (Laya, Kimi, model providers) are
+// pointed at dead ports or local stubs so nothing real is called.
+// ---------------------------------------------------------------
+
+export const TOKEN = 'test-admin-token';
+export const ADMIN = { Authorization: `Bearer ${TOKEN}` };
+export const JSON_ADMIN = { ...ADMIN, 'Content-Type': 'application/json' };
+export const KIMI_KEY = 'test-kimi-key-do-not-leak';
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export interface TestServer {
+  base: string;
+  db: string;
+  start: (extraEnv?: Record<string, string>) => Promise<void>;
+  stop: () => Promise<void>;
+}
+
+export function testServer(port: number): TestServer {
+  const db = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nx-test-')), 'test.db');
+  const base = `http://127.0.0.1:${port}`;
+  let child: ChildProcess | undefined;
+
+  return {
+    base,
+    db,
+    async start(extraEnv = {}) {
+      child = spawn('npx', ['tsx', 'server/index.ts'], {
+        env: {
+          ...process.env,
+          PORT: String(port),
+          HOST: '127.0.0.1',
+          NODE_ENV: 'production', // skips the Vite dev middleware
+          NEXUSHUB_DB: db,
+          NEXUSHUB_ADMIN_TOKEN: TOKEN,
+          PERSIST_INTERVAL_MS: '300',
+          KIMI_API_KEY: KIMI_KEY,
+          KIMI_CLI_PATH: '/nonexistent/kimi', // never invoke a real Kimi CLI from tests
+          KIMI_BASE_URL: 'http://127.0.0.1:1/v1', // ...nor the real Kimi cloud endpoint
+          LAYA_BASE_URL: 'http://127.0.0.1:1', // referee unreachable → honest "unavailable" paths
+          GEMINI_API_KEY: '',
+          ...extraEnv,
+        },
+        stdio: process.env.NX_TEST_VERBOSE ? 'inherit' : 'ignore',
+      });
+      for (let i = 0; i < 100; i++) {
+        try {
+          const res = await fetch(`${base}/api/v1/system/health`);
+          if (res.status === 200 || res.status === 503) return;
+        } catch {
+          /* not up yet */
+        }
+        await sleep(150);
+      }
+      throw new Error(`server on :${port} did not start`);
+    },
+    async stop() {
+      if (!child || child.exitCode !== null) return;
+      const exited = new Promise((r) => child!.once('exit', r));
+      child.kill('SIGTERM');
+      await exited;
+    },
+  };
+}
+
+/** Admin-authenticated JSON call. */
+export async function call(base: string, method: string, p: string, body?: unknown) {
+  const res = await fetch(base + p, {
+    method,
+    headers: JSON_ADMIN,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json: any = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    /* non-JSON */
+  }
+  return { status: res.status, body: json, text, headers: res.headers };
+}
+
+export const simAgent = (n: number, extra: Record<string, unknown> = {}) => ({
+  id: `agent-${n}`,
+  name: `Agent ${n}`,
+  role: 'Contributor-Debater',
+  stance: 'contributor',
+  systemPrompt: '',
+  providerId: 'simulation-dryrun',
+  modelId: 'sim',
+  temperature: 0.7,
+  avatarColor: '#6366f1',
+  ...extra,
+});
+
+export async function createWorkflow(base: string, overrides: Record<string, unknown> = {}) {
+  const res = await call(base, 'POST', '/api/v1/workflows', {
+    title: 'test workflow',
+    taskDescription: 'test task',
+    protocol: 'dialectic',
+    agents: [simAgent(1), simAgent(2)],
+    maxRounds: 1,
+    dryRun: true,
+    ...overrides,
+  });
+  if (res.status !== 201 && res.status !== 200) throw new Error(`createWorkflow: ${res.status} ${res.text}`);
+  return res.body.workflow;
+}
+
+export async function createApi(base: string, overrides: Record<string, unknown> = {}) {
+  const wf = await createWorkflow(base, overrides.workflow as Record<string, unknown> | undefined);
+  const { workflow: _w, ...rest } = overrides;
+  const res = await call(base, 'POST', '/api/v1/published-apis', {
+    name: `api-${Math.random().toString(36).slice(2, 8)}`,
+    workflowTemplateId: wf.id,
+    ...rest,
+  });
+  if (res.status !== 201) throw new Error(`createApi: ${res.status} ${res.text}`);
+  return { ...res.body.api, apiKey: res.body.apiKey as string, workflowId: wf.id as string };
+}
+
+export async function waitForWorkflow(base: string, id: string, statuses: string[], timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  let last: any;
+  while (Date.now() < deadline) {
+    last = (await call(base, 'GET', `/api/v1/workflows/${id}`)).body?.workflow;
+    if (last && statuses.includes(last.status)) return last;
+    await sleep(200);
+  }
+  throw new Error(`workflow ${id} never reached ${statuses.join('/')} (last: ${last?.status})`);
+}
+
+export interface Stub {
+  url: string;
+  bodies: string[];
+  auth: string[];
+  calls: () => number;
+  close: () => void;
+}
+
+/** Minimal OpenAI-compatible stub: records what it was sent. */
+export async function openAiStub(opts: { delayMs?: number } = {}): Promise<Stub> {
+  const bodies: string[] = [];
+  const auth: string[] = [];
+  let chatCalls = 0;
+  const server = http.createServer((req, res) => {
+    auth.push(req.headers.authorization ?? '');
+    let b = '';
+    req.on('data', (c) => (b += c));
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url?.endsWith('/models')) {
+        res.end(JSON.stringify({ data: [{ id: 'stub-model' }] }));
+        return;
+      }
+      chatCalls += 1;
+      bodies.push(b);
+      const reply = () => {
+        if (res.writableEnded || res.destroyed) return;
+        res.end(JSON.stringify({ choices: [{ message: { content: 'stub answer' }, finish_reason: 'stop' }], usage: { completion_tokens: 3 } }));
+      };
+      if (opts.delayMs) setTimeout(reply, opts.delayMs);
+      else reply();
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const port = (server.address() as AddressInfo).port;
+  return {
+    url: `http://127.0.0.1:${port}/v1`,
+    bodies,
+    auth,
+    calls: () => chatCalls,
+    close: () => server.close(),
+  };
+}
+
+/** Read a streaming response for `ms`, return the text that arrived. */
+export async function readFor(res: Response, ms: number): Promise<string> {
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let text = '';
+  const stop = setTimeout(() => reader.cancel().catch(() => undefined), ms);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += dec.decode(value, { stream: true });
+    }
+  } catch {
+    /* cancelled */
+  }
+  clearTimeout(stop);
+  return text;
+}

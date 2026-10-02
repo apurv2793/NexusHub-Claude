@@ -1,9 +1,14 @@
 import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
 import { runWorkflowExecution } from '../engine/orchestrator.ts';
-import type { AgentConfig, WorkflowTemplate, WorkflowTemplateEdge, WorkflowTemplateNode } from '../../src/types/index.ts';
-import { GoogleGenAI } from '@google/genai';
-import { uid } from '../util.ts';
+import type { AgentConfig, WorkflowTemplate, WorkflowTemplateEdge, WorkflowTemplateNode } from '../../shared/types.ts';
+import { pick, uid } from '../util.ts';
+
+/** Fields an operator may edit on a template. id, isBuiltIn, stats, and version lineage are server-owned. */
+const TEMPLATE_EDITABLE = [
+  'title', 'category', 'description', 'detailedOverview', 'protocol', 'defaultRounds',
+  'consensusThreshold', 'agents', 'nodes', 'edges', 'exampleFlow', 'tags', 'serviceContract',
+] as const satisfies readonly (keyof WorkflowTemplate)[];
 
 export function registerTemplateRoutes(app: Express) {
 // -------------------------------------------------------------
@@ -79,7 +84,7 @@ app.put('/api/v1/templates/:id', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Template not found' });
     return;
   }
-  state.templates[index] = { ...state.templates[index], ...req.body, id };
+  Object.assign(state.templates[index], pick<WorkflowTemplate>(req.body, TEMPLATE_EDITABLE));
   res.json({ template: state.templates[index] });
 });
 

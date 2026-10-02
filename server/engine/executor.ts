@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import type { AgentConfig, Workflow } from '../../src/types/index.ts';
+import type { AgentConfig, Workflow } from '../../shared/types.ts';
 import { state } from '../state.ts';
 import { config } from '../config.ts';
 import { openAiBaseUrl } from '../services/providerService.ts';

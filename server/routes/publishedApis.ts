@@ -1,10 +1,24 @@
 import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
-import type { OrchestratorRequest, PublishedApi } from '../../src/types/index.ts';
+import type { OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
 import { executeOrchestratedWorkflowRequest } from '../engine/requests.ts';
 import { findAcceptedTestCases, runContractTests } from '../services/contractTestService.ts';
 import { config } from '../config.ts';
-import { uid } from '../util.ts';
+import { pick, uid } from '../util.ts';
+import { generateApiKey, keyPrefix, sha256 } from '../auth.ts';
+import { abortWorkflowExecution } from '../engine/orchestrator.ts';
+
+/** Never send key material to a client. */
+export function redactApi(api: PublishedApi) {
+  const { apiKey: _plain, apiKeyHash, ...rest } = api;
+  return { ...rest, hasKey: Boolean(apiKeyHash) };
+}
+
+/** Fields an operator may change after publishing. Everything else (id, key hash, counters) is server-owned. */
+const API_EDITABLE = [
+  'name', 'description', 'status', 'authType', 'rateLimitPerMinute', 'concurrencyLimit',
+  'tags', 'webhookCallbackUrl', 'prerequisites', 'clarificationPolicy', 'reviewNotes', 'version',
+] as const satisfies readonly (keyof PublishedApi)[];
 
 export function registerPublishedApiRoutes(app: Express) {
 // -------------------------------------------------------------
@@ -13,7 +27,7 @@ export function registerPublishedApiRoutes(app: Express) {
 
 // List published APIs
 app.get('/api/v1/published-apis', (req: Request, res: Response) => {
-  res.json({ apis: state.publishedApis });
+  res.json({ apis: state.publishedApis.map(redactApi) });
 });
 
 // Publish a new API based on a workflow structure
@@ -37,6 +51,7 @@ app.post('/api/v1/published-apis', (req: Request, res: Response) => {
     return;
   }
 
+  const apiKey = generateApiKey();
   const newApi: PublishedApi = {
     id: uid('api'),
     name,
@@ -46,7 +61,8 @@ app.post('/api/v1/published-apis', (req: Request, res: Response) => {
     version: '1.0.0',
     status: 'active',
     authType: authType || 'api_key',
-    apiKey: `nx_live_${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 10)}`,
+    apiKeyHash: sha256(apiKey),
+    apiKeyPrefix: keyPrefix(apiKey),
     rateLimitPerMinute: rateLimitPerMinute || 60,
     totalRequests: 0,
     successfulRequests: 0,
@@ -61,7 +77,8 @@ app.post('/api/v1/published-apis', (req: Request, res: Response) => {
   };
 
   state.publishedApis.unshift(newApi);
-  res.status(201).json({ api: newApi });
+  // The plaintext key is returned exactly once, here. Only its hash is stored.
+  res.status(201).json({ api: { ...redactApi(newApi), apiKey }, apiKey });
 });
 
 // Update published API
@@ -72,8 +89,34 @@ app.put('/api/v1/published-apis/:id', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Published API not found' });
     return;
   }
-  state.publishedApis[index] = { ...state.publishedApis[index], ...req.body };
-  res.json({ api: state.publishedApis[index] });
+  const api = state.publishedApis[index];
+  const changes = pick<PublishedApi>(req.body, API_EDITABLE);
+  if (changes.status && !['active', 'paused', 'deprecated'].includes(changes.status)) {
+    res.status(400).json({ error: 'status must be active, paused, or deprecated' });
+    return;
+  }
+  if (changes.authType && !['api_key', 'bearer', 'none'].includes(changes.authType)) {
+    res.status(400).json({ error: 'authType must be api_key, bearer, or none' });
+    return;
+  }
+  // Mutate in place: in-flight executions hold a reference to this object
+  // (activeExecutions is decremented on it), so it must not be replaced.
+  Object.assign(api, changes);
+  res.json({ api: redactApi(api) });
+});
+
+// Rotate the gateway key: the old key stops working immediately; the new one
+// is returned once.
+app.post('/api/v1/published-apis/:id/rotate-key', (req: Request, res: Response) => {
+  const api = state.publishedApis.find((a) => a.id === req.params.id);
+  if (!api) {
+    res.status(404).json({ error: 'Published API not found' });
+    return;
+  }
+  const apiKey = generateApiKey();
+  api.apiKeyHash = sha256(apiKey);
+  api.apiKeyPrefix = keyPrefix(apiKey);
+  res.json({ api: redactApi(api), apiKey });
 });
 
 // Delete published API
@@ -95,14 +138,20 @@ app.get('/api/v1/orchestrator/requests', (req: Request, res: Response) => {
 
 // Dispatch / trigger a request to a published API
 app.post('/api/v1/orchestrator/dispatch', async (req: Request, res: Response) => {
-  const { apiId, taskTitle, customParameters, priority } = req.body;
+  const { apiId, taskTitle, customParameters, priority } = req.body || {};
   const api = state.publishedApis.find((a) => a.id === apiId);
   if (!api) {
     res.status(404).json({ error: 'Published API not found' });
     return;
   }
 
-  const templateWorkflow = state.workflows.find((w) => w.id === api.workflowTemplateId) || state.workflows[0];
+  // No silent fallback to "the first workflow": running the wrong thing quietly
+  // is worse than failing loudly.
+  const templateWorkflow = state.workflows.find((w) => w.id === api.workflowTemplateId);
+  if (!templateWorkflow) {
+    res.status(409).json({ error: `Backing workflow ${api.workflowTemplateId} no longer exists` });
+    return;
+  }
 
   const newRequest: OrchestratorRequest = {
     id: uid('req'),
@@ -123,7 +172,8 @@ app.post('/api/v1/orchestrator/dispatch', async (req: Request, res: Response) =>
   api.lastInvokedAt = new Date().toISOString();
 
   // Trigger autonomous orchestrated execution with agent handoff
-  executeOrchestratedWorkflowRequest(newRequest, api, templateWorkflow);
+  executeOrchestratedWorkflowRequest(newRequest, api, templateWorkflow)
+    .catch((err) => console.error('[dispatch]', err));
 
   res.status(202).json({ request: newRequest });
 });
@@ -136,8 +186,15 @@ app.post('/api/v1/orchestrator/requests/:id/cancel', (req: Request, res: Respons
     res.status(404).json({ error: 'Request not found' });
     return;
   }
+  if (request.status !== 'queued' && request.status !== 'executing') {
+    res.status(409).json({ error: `Request is already ${request.status}` });
+    return;
+  }
+  // Mark first (the request engine reads this after its run returns), then
+  // abort the live workflow loop so the in-flight model call actually stops.
   request.status = 'cancelled';
-  res.json({ request });
+  const aborted = request.workflowId ? abortWorkflowExecution(request.workflowId) : false;
+  res.json({ request, aborted });
 });
 
 // Contract test rig: list accepted cases + last results

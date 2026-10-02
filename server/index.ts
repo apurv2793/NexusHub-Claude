@@ -1,8 +1,9 @@
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import path from 'path';
 import { config, ROOT_DIR } from './config.ts';
-import { startPersistence } from './store.ts';
+import { getPersistenceHealth, startPersistence } from './store.ts';
 import { state } from './state.ts';
+import { isLoopbackHost, keyPrefix, registerAuthRoutes, requireAdmin, sha256 } from './auth.ts';
 import { startProviderWatchdog } from './services/providerService.ts';
 import { registerProviderRoutes } from './routes/providers.ts';
 import { registerWorkflowRoutes } from './routes/workflows.ts';
@@ -15,14 +16,31 @@ import { registerAdvisorRoutes } from './routes/advisor.ts';
 import { registerGatewayRoutes } from './routes/gateway.ts';
 import { registerCatalogRoutes } from './routes/catalog.ts';
 
+// S1: the management API is unauthenticated without a token, so it may only
+// be exposed beyond this machine when one is configured.
+if (!isLoopbackHost(config.host) && !config.adminToken) {
+  console.error(
+    `Refusing to start: HOST=${config.host} exposes the management API to the network, ` +
+      'but NEXUSHUB_ADMIN_TOKEN is not set. Set a token (openssl rand -hex 32) or use HOST=127.0.0.1.',
+  );
+  process.exit(1);
+}
+
+// C7: a stray rejected promise (fire-and-forget batch/dispatch) must be logged,
+// not allowed to terminate the process.
+process.on('unhandledRejection', (err) => {
+  console.error('[unhandledRejection]', err);
+});
+
 const app = express();
 
 app.use(express.json({ limit: '1mb' }));
 
-// CORS headers for external microservices using the API
-app.use((req, res, next) => {
+// CORS is for the PUBLISHED surface only (/v1/*: external callers with an API
+// key). The management API (/api/*) is same-origin — no cross-site access.
+app.use('/v1', (req, res, next) => {
   res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Api-Key');
   if (req.method === 'OPTIONS') {
     res.sendStatus(200);
@@ -30,6 +48,20 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+// Public: liveness + persistence health (no secrets). Registered before the
+// admin gate so scripts and monitors can reach it without a token.
+app.get('/api/v1/system/health', (_req: Request, res: Response) => {
+  const persistence = getPersistenceHealth();
+  res.status(persistence.lastPersistError ? 503 : 200).json({
+    status: persistence.lastPersistError ? 'degraded' : 'ok',
+    version: '2.0.0',
+    persistence,
+  });
+});
+registerAuthRoutes(app);
+
+app.use('/api', requireAdmin);
 
 // Domain routes (modularized from the original server.ts monolith)
 registerProviderRoutes(app);
@@ -43,16 +75,59 @@ registerAdvisorRoutes(app);
 registerGatewayRoutes(app);
 registerCatalogRoutes(app);
 
+// Unknown API paths are JSON 404s — never the SPA page (which made a missing
+// route look like a 200 to scripts).
+app.use(['/api', '/v1'], (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+// Last-resort error handler: malformed JSON bodies and thrown route errors
+// return a JSON error instead of an HTML stack trace.
+app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  const status = typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+  if (status >= 500) console.error('[http]', err);
+  res.status(status).json({ error: status >= 500 ? 'Internal server error' : err.message || 'Bad request' });
+});
+
+/** Gateway keys published in the public repo's old seed data — never valid. */
+const PUBLIC_SEED_KEYS = new Set(['nx_live_948f2c31e78041a9bc49', 'nx_live_83b10ea98d752c00fa81']);
+
+/**
+ * S3 migration: keys are stored as SHA-256 hashes, never plaintext. Existing
+ * plaintext keys are hashed in place (they keep working); the two keys that
+ * shipped in public seed data are revoked — rotate to get a fresh one.
+ */
+function migrateApiKeys(): void {
+  for (const api of state.publishedApis) {
+    const legacy = (api as any).apiKey as string | undefined;
+    if (legacy === undefined) continue;
+    if (legacy && !PUBLIC_SEED_KEYS.has(legacy)) {
+      api.apiKeyHash = sha256(legacy);
+      api.apiKeyPrefix = keyPrefix(legacy);
+    } else if (legacy) {
+      console.warn(`[auth] revoked publicly-known seed key on API "${api.slug}" — rotate its key to re-enable callers`);
+    }
+    delete (api as any).apiKey;
+  }
+}
+
 // Vite middleware (dev) or static build (prod)
 async function setupServer() {
   // C8: activeExecutions counts in-memory slots — after a restart nothing is
   // executing, so reset persisted counters to zero instead of trusting them.
   for (const api of state.publishedApis) api.activeExecutions = 0;
+  migrateApiKeys();
 
   startPersistence();
   startProviderWatchdog(30000);
 
   if (process.env.NODE_ENV !== 'production') {
+    // Dev: legacy prototype UI (root src/) via Vite middleware. The Control
+    // Room (web/) runs on its own dev server (:7100) and proxies here.
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -60,16 +135,18 @@ async function setupServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(ROOT_DIR, 'dist');
+    // Prod: serve the built Control Room (npm run build → web/dist).
+    const distPath = path.resolve(ROOT_DIR, 'web', 'dist');
     app.use(express.static(distPath));
     app.get('*', (req: Request, res: Response) => {
       res.sendFile(path.resolve(distPath, 'index.html'));
     });
   }
 
-  app.listen(config.port, '0.0.0.0', () => {
-    console.log(`NexusHub v2 server running on http://0.0.0.0:${config.port}`);
+  app.listen(config.port, config.host, () => {
+    console.log(`NexusHub v2 server running on http://${config.host}:${config.port}`);
     console.log(`SQLite state: ${config.dbPath}`);
+    console.log(`Management API auth: ${config.adminToken ? 'admin token required' : 'open (loopback only)'}`);
   });
 }
 

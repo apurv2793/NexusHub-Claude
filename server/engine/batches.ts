@@ -1,4 +1,4 @@
-import type { BatchJob, OrchestratorRequest } from '../../src/types/index.ts';
+import type { BatchJob, BatchTask, OrchestratorRequest, PublishedApi, Workflow } from '../../shared/types.ts';
 import { state } from '../state.ts';
 import { executeOrchestratedWorkflowRequest } from './requests.ts';
 import { uid } from '../util.ts';
@@ -7,7 +7,43 @@ import { uid } from '../util.ts';
 // Batch Processing Execution Engine
 // -------------------------------------------------------------
 
+// One execution loop per batch. A paused batch whose loop is still awaiting a
+// task must not be entered a second time by /start.
+const inFlight = new Set<string>();
+
+export function isBatchExecuting(batchId: string): boolean {
+  return inFlight.has(batchId);
+}
+
+/**
+ * Resolve a task's API and backing workflow. No "first one in the list"
+ * fallback — running the wrong API quietly is worse than failing the task.
+ */
+function resolveTarget(task: BatchTask): { api: PublishedApi; templateWorkflow: Workflow } | string {
+  const api = state.publishedApis.find((a) => a.id === task.apiId);
+  if (!api) return `Published API "${task.apiId}" no longer exists`;
+  const templateWorkflow = state.workflows.find((w) => w.id === api.workflowTemplateId);
+  if (!templateWorkflow) return `Backing workflow "${api.workflowTemplateId}" of API "${api.name}" no longer exists`;
+  return { api, templateWorkflow };
+}
+
+function failTask(task: BatchTask, error: string): void {
+  task.status = 'failed';
+  task.error = error;
+  task.completedAt = new Date().toISOString();
+}
+
 export async function executeBatchJob(batch: BatchJob) {
+  if (inFlight.has(batch.id)) return;
+  inFlight.add(batch.id);
+  try {
+    await runBatch(batch);
+  } finally {
+    inFlight.delete(batch.id);
+  }
+}
+
+async function runBatch(batch: BatchJob) {
   batch.status = 'running';
   batch.startedAt = new Date().toISOString();
 
@@ -15,23 +51,31 @@ export async function executeBatchJob(batch: BatchJob) {
     for (let i = 0; i < batch.tasks.length; i++) {
       if ((batch.status as string) === 'paused' || (batch.status as string) === 'cancelled') break;
       const task = batch.tasks[i];
+      // Resuming a paused batch: do not re-run what already finished.
+      if (task.status === 'completed' || task.status === 'failed' || task.status === 'skipped') continue;
 
       // Check priority dependency
       if (task.dependsOnTaskId) {
         const depTask = batch.tasks.find((t) => t.id === task.dependsOnTaskId);
-        if (depTask && depTask.status !== 'completed') {
+        if (!depTask || depTask.status !== 'completed') {
           task.status = 'skipped';
-          task.error = `Prerequisite task "${depTask.taskTitle}" did not succeed (status: ${depTask.status})`;
-          batch.failedTasks += 1;
+          task.error = depTask
+            ? `Prerequisite task "${depTask.taskTitle}" did not succeed (status: ${depTask.status})`
+            : `Prerequisite task "${task.dependsOnTaskId}" does not exist in this batch`;
           continue;
         }
       }
 
+      const target = resolveTarget(task);
+      if (typeof target === 'string') {
+        failTask(task, target);
+        continue;
+      }
+      const { api, templateWorkflow } = target;
+
       task.status = 'executing';
       task.startedAt = new Date().toISOString();
 
-      const api = state.publishedApis.find((a) => a.id === task.apiId) || state.publishedApis[0];
-      const templateWorkflow = state.workflows.find((w) => w.id === api.workflowTemplateId) || state.workflows[0];
       const reqId = uid('req-seq');
       const newRequest: OrchestratorRequest = {
         id: reqId,
@@ -80,7 +124,10 @@ export async function executeBatchJob(batch: BatchJob) {
         if (t.status === 'waiting_dependency' || t.status === 'pending') {
           if (t.dependsOnTaskId) {
             const parent = batch.tasks.find((p) => p.id === t.dependsOnTaskId);
-            if (parent && (parent.status === 'failed' || parent.status === 'skipped')) {
+            if (!parent) {
+              t.status = 'skipped';
+              t.error = `Prerequisite task "${t.dependsOnTaskId}" does not exist in this batch`;
+            } else if (parent.status === 'failed' || parent.status === 'skipped') {
               t.status = 'skipped';
               t.error = `Prerequisite task "${parent.taskTitle}" failed or was skipped`;
             }
@@ -101,15 +148,32 @@ export async function executeBatchJob(batch: BatchJob) {
       // Sort ready tasks by priority
       readyTasks.sort((a, b) => (priorityWeight[b.priority] || 0) - (priorityWeight[a.priority] || 0));
 
+      // Deadlock guard: nothing running and nothing can start (e.g. a
+      // dependency cycle) — the remaining tasks can never become ready.
+      if (activeRunningCount === 0 && readyTasks.length === 0) {
+        for (const t of batch.tasks) {
+          if (t.status === 'pending' || t.status === 'waiting_dependency') {
+            t.status = 'skipped';
+            t.error = 'Unsatisfiable dependency (cycle or prerequisite that can never complete)';
+          }
+        }
+        break;
+      }
+
       const availableSlots = concurrency - activeRunningCount;
       if (availableSlots > 0 && readyTasks.length > 0) {
         const toLaunch = readyTasks.slice(0, availableSlots);
         for (const task of toLaunch) {
+          const target = resolveTarget(task);
+          if (typeof target === 'string') {
+            failTask(task, target);
+            continue;
+          }
+          const { api, templateWorkflow } = target;
+
           task.status = 'executing';
           task.startedAt = new Date().toISOString();
 
-          const api = state.publishedApis.find((a) => a.id === task.apiId) || state.publishedApis[0];
-          const templateWorkflow = state.workflows.find((w) => w.id === api.workflowTemplateId) || state.workflows[0];
           const reqId = uid('req-cnc');
           const newRequest: OrchestratorRequest = {
             id: reqId,
@@ -138,7 +202,7 @@ export async function executeBatchJob(batch: BatchJob) {
             task.error = newRequest.error;
             task.completedAt = newRequest.completedAt;
             task.durationMs = newRequest.durationMs;
-          });
+          }).catch((err) => failTask(task, err?.message || 'Execution failed'));
         }
       }
 

@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
 # NexusHub v2 — one-command boot.
-# Starts the backend (engine + gateway + advisor, :3000) and the Control Room
-# webapp (:7100, proxying to the backend). Ctrl-C stops both.
+# Starts the backend (engine + gateway + advisor) and the Control Room webapp
+# (:7100, proxying to the backend). Ctrl-C stops both; if either dies, both stop.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-ROOT="$(pwd)"
+
+if [ -f .env ]; then set -a; . ./.env; set +a; else
+  echo "NOTE: no .env — using defaults (copy .env.example to .env to customise)."
+fi
+export PORT="${PORT:-3000}"
+WEB_PORT=7100
+
+# Fail early and clearly instead of leaving a half-started stack behind.
+for p in "$PORT" "$WEB_PORT"; do
+  if lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "ERROR: port $p is already in use. Stop whatever is using it (lsof -i :$p) and retry."
+    exit 1
+  fi
+done
 
 if [ ! -d node_modules ]; then
   echo "Installing backend dependencies…"
@@ -16,25 +29,29 @@ if [ ! -d web/node_modules ]; then
   (cd web && npm install --no-audit --no-fund --legacy-peer-deps)
 fi
 
-if [ ! -f .env ]; then
-  echo "WARNING: .env missing — KIMI_API_KEY is required for the advisor brain."
-  echo "         Copy .env.example to .env and fill it in."
+if ! curl -sf -m 2 "${LAYA_BASE_URL:-http://127.0.0.1:8010}/health" >/dev/null 2>&1; then
+  echo "NOTE: Laya referee not reachable at ${LAYA_BASE_URL:-http://127.0.0.1:8010} — consensus scoring will"
+  echo "      fall back to the Kimi judge (labelled as such). Start Laya separately for calibrated scores."
 fi
 
-echo "Starting NexusHub backend on :3000 …"
+# Trap first, then launch: Ctrl-C (or one process dying) takes down the whole
+# process group, so no orphaned node process is left holding a port.
+trap 'trap - EXIT INT TERM; kill 0 2>/dev/null || true' EXIT INT TERM
+
+echo "Starting NexusHub backend on :$PORT …"
 npx tsx server/index.ts &
 BACKEND_PID=$!
 
-echo "Starting Control Room UI on :7100 …"
+echo "Starting Control Room UI on :$WEB_PORT …"
 (cd web && npm run dev) &
 WEB_PID=$!
 
-trap 'kill $BACKEND_PID $WEB_PID 2>/dev/null || true' EXIT INT TERM
-
 echo ""
-echo "  NexusHub Control Room: http://localhost:7100/"
-echo "  Backend API:           http://localhost:3000/api/v1/system/health"
+echo "  NexusHub Control Room: http://localhost:$WEB_PORT/"
+echo "  Backend health:        http://localhost:$PORT/api/v1/system/health"
 echo "  Press Ctrl-C to stop."
 echo ""
 
-wait
+# Exit as soon as EITHER process stops (bash 3.2 on macOS has no `wait -n`).
+while kill -0 "$BACKEND_PID" 2>/dev/null && kill -0 "$WEB_PID" 2>/dev/null; do sleep 1; done
+echo "A NexusHub process exited — shutting the other one down."

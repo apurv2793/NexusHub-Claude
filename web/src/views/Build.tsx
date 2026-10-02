@@ -14,13 +14,17 @@ export function Build({
   onOpenRun: (id: string) => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const start = async (id: string) => {
     setBusy(id);
+    setError(null);
     try {
       await api.startWorkflow(id);
       onRefresh();
       onOpenRun(id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'could not start the workflow');
     } finally {
       setBusy(null);
     }
@@ -28,6 +32,7 @@ export function Build({
 
   return (
     <div className="space-y-4">
+      {error && <div role="alert" className="text-[12px] text-red-400">Could not start: {error}</div>}
       <Panel title={`Workflows · ${workflows.length}`}>
         {workflows.length === 0 ? (
           <Empty>No workflows yet. Ask the Advisor to design one from a goal →</Empty>

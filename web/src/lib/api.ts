@@ -161,7 +161,9 @@ export interface PublishedApi {
   version: string;
   status: 'active' | 'paused' | 'deprecated';
   authType: 'none' | 'bearer' | 'api_key';
-  apiKey?: string;
+  /** Keys are never listed — only a display prefix and whether one is set. */
+  apiKeyPrefix?: string;
+  hasKey?: boolean;
   rateLimitPerMinute: number;
   totalRequests: number;
   successfulRequests: number;
@@ -223,12 +225,37 @@ export interface SystemMonitor {
   [k: string]: any;
 }
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
+/**
+ * When the backend has an admin token configured, the first 401 asks for it
+ * once and exchanges it for an HttpOnly session cookie (the token itself is
+ * never stored in the page).
+ * ponytail: window.prompt is the whole login UI — swap for a real dialog
+ * when per-person tokens (team-lite) land.
+ */
+let loginInFlight: Promise<boolean> | null = null;
+function login(): Promise<boolean> {
+  loginInFlight ??= (async () => {
+    const token = window.prompt('NexusHub admin token');
+    if (!token) return false;
+    const res = await fetch('/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    });
+    return res.ok;
+  })().finally(() => { loginInFlight = null; });
+  return loginInFlight;
+}
+
+async function req<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json' },
     ...init,
   });
   const body = await res.json().catch(() => ({}));
+  if (res.status === 401 && body?.code === 'admin_auth_required' && !retried && (await login())) {
+    return req<T>(path, init, true);
+  }
   if (!res.ok) {
     throw new Error(body?.error?.message || body?.error || `HTTP ${res.status}`);
   }
@@ -264,7 +291,11 @@ export const api = {
   catalogModels: () => req<CatalogResponse>('/api/v1/catalog/models'),
   publishedApis: () => req<{ apis: PublishedApi[] }>('/api/v1/published-apis'),
   publishApi: (payload: { name: string; slug?: string; workflowTemplateId: string }) =>
-    req<{ api: PublishedApi }>('/api/v1/published-apis', { method: 'POST', body: JSON.stringify(payload) }),
+    req<{ api: PublishedApi; apiKey: string }>('/api/v1/published-apis', { method: 'POST', body: JSON.stringify(payload) }),
+  updateApi: (id: string, payload: Partial<Pick<PublishedApi, 'name' | 'description' | 'status' | 'rateLimitPerMinute' | 'concurrencyLimit'>>) =>
+    req<{ api: PublishedApi }>(`/api/v1/published-apis/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  rotateApiKey: (id: string) =>
+    req<{ api: PublishedApi; apiKey: string }>(`/api/v1/published-apis/${id}/rotate-key`, { method: 'POST' }),
   runContractTests: (id: string) =>
     req<{ casesFound: number; passed: number; failed: number; errored: number; results: ContractTestResult[] }>(
       `/api/v1/published-apis/${id}/contract-tests/run`, { method: 'POST' }),

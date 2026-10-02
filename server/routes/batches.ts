@@ -1,7 +1,7 @@
 import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
-import type { BatchJob } from '../../src/types/index.ts';
-import { executeBatchJob } from '../engine/batches.ts';
+import type { BatchJob } from '../../shared/types.ts';
+import { executeBatchJob, isBatchExecuting } from '../engine/batches.ts';
 import { uid } from '../util.ts';
 
 export function registerBatchRoutes(app: Express) {
@@ -22,6 +22,28 @@ app.post('/api/v1/orchestrator/batches', (req: Request, res: Response) => {
     return;
   }
 
+  // Every task must name a real published API — no fallback to "the first one".
+  for (const [idx, t] of tasks.entries()) {
+    if (!state.publishedApis.some((a) => a.id === t?.apiId)) {
+      res.status(400).json({ error: `Task #${idx + 1}: apiId "${t?.apiId}" is not a published API` });
+      return;
+    }
+  }
+  // Tasks reference each other by client-supplied id (or 1-based position);
+  // ids are remapped to server ids below, and unknown references rejected.
+  const taskIds = tasks.map(() => uid('btask'));
+  const refToId = new Map<string, string>();
+  tasks.forEach((t: any, idx: number) => {
+    if (t?.id) refToId.set(String(t.id), taskIds[idx]);
+    refToId.set(String(idx + 1), taskIds[idx]);
+  });
+  for (const [idx, t] of tasks.entries()) {
+    if (t?.dependsOnTaskId && !refToId.has(String(t.dependsOnTaskId))) {
+      res.status(400).json({ error: `Task #${idx + 1}: dependsOnTaskId "${t.dependsOnTaskId}" does not match any task in this batch` });
+      return;
+    }
+  }
+
   const newBatch: BatchJob = {
     id: uid('batch'),
     title,
@@ -35,14 +57,14 @@ app.post('/api/v1/orchestrator/batches', (req: Request, res: Response) => {
     createdAt: new Date().toISOString(),
     tags: tags || ['Custom-Batch'],
     tasks: tasks.map((t: any, idx: number) => {
-      const api = state.publishedApis.find((a) => a.id === t.apiId) || state.publishedApis[0];
+      const api = state.publishedApis.find((a) => a.id === t.apiId)!;
       return {
-        id: uid('btask'),
+        id: taskIds[idx],
         taskTitle: t.taskTitle || `Task #${idx + 1}`,
-        apiId: api ? api.id : 'api-arch-rfc',
-        apiName: api ? api.name : 'Distributed Ledger Consensus Endpoint',
+        apiId: api.id,
+        apiName: api.name,
         priority: t.priority || 'normal',
-        dependsOnTaskId: t.dependsOnTaskId || undefined,
+        dependsOnTaskId: t.dependsOnTaskId ? refToId.get(String(t.dependsOnTaskId)) : undefined,
         customParameters: t.customParameters || {},
         status: t.dependsOnTaskId ? 'waiting_dependency' : 'pending',
       };
@@ -62,8 +84,10 @@ app.post('/api/v1/orchestrator/batches/:id/start', (req: Request, res: Response)
     return;
   }
 
-  if (batch.status === 'running') {
-    res.status(400).json({ error: 'Batch job is already running' });
+  // The in-flight set is the truth: a paused batch can still have a live loop
+  // awaiting its current task.
+  if (batch.status === 'running' || isBatchExecuting(batch.id)) {
+    res.status(409).json({ error: 'Batch job is already running (or still finishing its current task after a pause)' });
     return;
   }
 
@@ -82,7 +106,7 @@ app.post('/api/v1/orchestrator/batches/:id/start', (req: Request, res: Response)
     batch.failedTasks = 0;
   }
 
-  executeBatchJob(batch);
+  executeBatchJob(batch).catch((err) => console.error('[batch]', err));
   res.json({ batch, message: `Batch ${batch.id} started execution` });
 });
 

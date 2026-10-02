@@ -1,8 +1,15 @@
 import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
-import { uid } from '../util.ts';
-import { refreshProvider, refreshAllProviders } from '../services/providerService.ts';
-import type { ModelProvider } from '../../src/types/index.ts';
+import { pick, uid } from '../util.ts';
+import { assertProviderUrl } from '../net.ts';
+import { redactProvider, refreshProvider, refreshAllProviders } from '../services/providerService.ts';
+
+/** Fields a caller may set on a provider. id, status, and measured resources are server-owned. */
+const PROVIDER_EDITABLE = [
+  'name', 'type', 'baseUrl', 'apiKey', 'enabled', 'defaultModel', 'availableModels',
+  'tailscaleNodeId', 'networkRoute',
+] as const satisfies readonly (keyof ModelProvider)[];
+import type { ModelProvider } from '../../shared/types.ts';
 
 export function registerProviderRoutes(app: Express) {
 // -------------------------------------------------------------
@@ -11,7 +18,7 @@ export function registerProviderRoutes(app: Express) {
 
 // Providers API
 app.get('/api/v1/providers', (req: Request, res: Response) => {
-  res.json({ providers: state.providers });
+  res.json({ providers: state.providers.map(redactProvider) });
 });
 
 app.post('/api/v1/providers/:id/test', async (req: Request, res: Response) => {
@@ -44,7 +51,7 @@ app.post('/api/v1/providers/:id/test', async (req: Request, res: Response) => {
 // Refresh all providers on demand (the watchdog also does this every 30s)
 app.post('/api/v1/providers/refresh-all', async (req: Request, res: Response) => {
   await refreshAllProviders();
-  res.json({ providers: state.providers, refreshedAt: new Date().toISOString() });
+  res.json({ providers: state.providers.map(redactProvider), refreshedAt: new Date().toISOString() });
 });
 
 app.put('/api/v1/providers/:id', (req: Request, res: Response) => {
@@ -55,7 +62,18 @@ app.put('/api/v1/providers/:id', (req: Request, res: Response) => {
     return;
   }
 
-  const updates = req.body;
+  const updates: Partial<ModelProvider> = pick<ModelProvider>(req.body, PROVIDER_EDITABLE);
+  // Keys are never sent to the client, so an edit form posts an empty key
+  // when it was not changed: treat empty as "keep the stored key".
+  if (!updates.apiKey) delete updates.apiKey;
+  if (updates.baseUrl !== undefined) {
+    try {
+      updates.baseUrl = assertProviderUrl(updates.baseUrl);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+  }
   if (updates.tailscaleNodeId) {
     const node = state.tailscaleNodes.find((n) => n.id === updates.tailscaleNodeId);
     if (node) {
@@ -68,18 +86,25 @@ app.put('/api/v1/providers/:id', (req: Request, res: Response) => {
     }
   }
 
-  state.providers[index] = { ...state.providers[index], ...updates };
-  res.json({ provider: state.providers[index] });
+  Object.assign(state.providers[index], updates);
+  res.json({ provider: redactProvider(state.providers[index]) });
 });
 
 app.post('/api/v1/providers', (req: Request, res: Response) => {
-  const payload = req.body;
+  const payload = req.body || {};
   if (!payload.name || !payload.baseUrl) {
     res.status(400).json({ error: 'name and baseUrl are required' });
     return;
   }
+  let baseUrl: string;
+  try {
+    baseUrl = assertProviderUrl(payload.baseUrl);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+    return;
+  }
 
-  const newId = payload.id || uid('prov');
+  const newId = uid('prov'); // server-assigned: a client-chosen id could collide with an existing provider
   let tsIp = payload.tailscaleIp;
   let tsHostname = payload.tailscaleHostname;
   let networkRoute = payload.networkRoute || 'local_loopback';
@@ -100,7 +125,7 @@ app.post('/api/v1/providers', (req: Request, res: Response) => {
     id: newId,
     name: payload.name,
     type: payload.type || 'ollama',
-    baseUrl: payload.baseUrl,
+    baseUrl,
     apiKey: payload.apiKey,
     enabled: true,
     // Honesty: nothing is measured until the watchdog (or /providers/:id/test)
@@ -112,7 +137,7 @@ app.post('/api/v1/providers', (req: Request, res: Response) => {
     tailscaleIp: tsIp,
     tailscaleHostname: tsHostname,
     networkRoute,
-    resources: payload.resources || {
+    resources: {
       vramUsedMb: 0,
       vramTotalMb: 0,
       ramUsedMb: 0,
@@ -127,7 +152,7 @@ app.post('/api/v1/providers', (req: Request, res: Response) => {
   };
 
   state.providers.push(newProvider);
-  res.status(201).json({ provider: newProvider });
+  res.status(201).json({ provider: redactProvider(newProvider) });
 });
 
 app.delete('/api/v1/providers/:id', (req: Request, res: Response) => {

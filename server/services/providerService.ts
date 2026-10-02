@@ -1,7 +1,7 @@
 import { state } from '../state.ts';
 import { config } from '../config.ts';
 import { probeKimiCli } from './kimiCli.ts';
-import type { ModelProvider } from '../../src/types/index.ts';
+import type { ModelProvider } from '../../shared/types.ts';
 
 /**
  * ProviderService — live discovery and health for the real fleet.
@@ -86,6 +86,27 @@ async function discoverOpenAICompatible(baseUrl: string, apiKey?: string): Promi
   }
 }
 
+/** Never send a provider's API key to a client. */
+export function redactProvider(provider: ModelProvider) {
+  const { apiKey, ...rest } = provider;
+  return { ...rest, hasApiKey: Boolean(apiKey) };
+}
+
+/**
+ * Credential to present to a provider's endpoint. The env KIMI_API_KEY is
+ * only ever sent to the configured Kimi host — a provider whose baseUrl was
+ * pointed elsewhere gets its own stored key (or none), never the env key.
+ */
+export function keyFor(provider: ModelProvider): string | undefined {
+  if (provider.apiKey) return provider.apiKey;
+  if (provider.type !== 'kimi' || !config.kimi.apiKey) return undefined;
+  try {
+    return new URL(provider.baseUrl).origin === new URL(config.kimi.baseUrl).origin ? config.kimi.apiKey : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function discoverProvider(provider: ModelProvider): Promise<DiscoveryResult> {
   if (provider.type === 'simulation') {
     return { online: true, latencyMs: 0, models: provider.availableModels, capabilities: ['completion'], loadedModelNames: [] };
@@ -105,8 +126,9 @@ export async function discoverProvider(provider: ModelProvider): Promise<Discove
         };
       }
       // Fallback: cloud endpoint, only meaningful when a key exists.
-      if (provider.apiKey || process.env.KIMI_API_KEY) {
-        return await discoverOpenAICompatible(provider.baseUrl, provider.apiKey || process.env.KIMI_API_KEY);
+      const key = keyFor(provider);
+      if (key) {
+        return await discoverOpenAICompatible(provider.baseUrl, key);
       }
       return { online: false, models: [], capabilities: [], loadedModelNames: [], error: `CLI unavailable (${probe.error || 'not installed'}) and no API key fallback` };
     }

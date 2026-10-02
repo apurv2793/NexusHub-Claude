@@ -1,0 +1,132 @@
+# Audit handoff — branch `audit/remaining-fixes`
+
+**For:** Kimi (validation + integration) · **Base:** `f3a2be5` (main) · **Date:** 2026-10-02
+
+This branch closes the items that were still open after audit Waves 1–3. It is
+**not merged**. Validate it, then integrate.
+
+## Validate in three commands
+
+```bash
+npm install --legacy-peer-deps && npm install --legacy-peer-deps --prefix web
+npm run lint && npm run build      # strict type-check (server, shared, legacy UI, tests) + Control Room build
+npm test                           # 37 tests, ~40s, boots its own server on a temp DB, fully offline
+```
+
+Then, against a running stack (`./scripts/start.sh`): `./scripts/smoke.sh` (14 checks; 13 without an admin token).
+
+### What was verified here, and what was not
+
+| Verified | How |
+|---|---|
+| Type-check (strict), Control Room build, legacy UI build | `npm run lint`, `npm run build`, `npm run build:legacy` — all clean |
+| 37 automated tests | `npm test` — all pass |
+| Smoke script | Run live against a temp server with and without a token (14/14, 13/13); exits non-zero with the backend down |
+| Production mode serves the Control Room | Booted with `NODE_ENV=production`, fetched `/` and a deep link |
+| Publish screen: key shown once, Rotate, Pause/Resume | Clicked through in a browser against a temp server |
+
+**Not verified — please check before merging:**
+
+1. **No real fleet run.** Tests are offline by design (simulator + local stubs). Run one real workflow (e.g. Think Tank) end-to-end with Ollama / LM Studio / Kimi CLI / Laya.
+2. **Admin-token login prompt in the browser** (`window.prompt` on first 401) — the server side is tested, the prompt itself was not clicked through.
+3. **Legacy UI (`src/`, :3000)** — only type-checked and built; not exercised in a browser.
+4. **`scripts/start.sh`** — syntax-checked only (`bash -n`); not run end-to-end.
+5. **Template "Evolve" flow** — `PUT /templates/:id` now ignores `isBuiltIn`, `stats`, `version`, `parentVersionId`. Confirm nothing relied on setting those through PUT.
+6. **CI workflow** — written, never executed on GitHub.
+
+## Behaviour changes to know before integrating
+
+| # | Change | Who is affected |
+|---|---|---|
+| 1 | Server listens on `127.0.0.1` by default (was `0.0.0.0`). Set `HOST` to expose it; a non-loopback `HOST` **requires** `NEXUSHUB_ADMIN_TOKEN` or the server exits. | Anything reaching :3000 from another machine |
+| 2 | With a token set, every `/api/*` call needs `Authorization: Bearer <token>` (or the login cookie). `/api/v1/system/health` and `/api/v1/auth/*` stay public. | Scripts, launcher app, external tools calling `/api` |
+| 3 | No CORS headers on `/api/*` any more (still `*` on `/v1/*`). | Browser pages on other origins |
+| 4 | Published-API keys are stored as SHA-256 (`apiKeyHash`, `apiKeyPrefix`). List/get never return a key. `POST /published-apis` and the new `POST /published-apis/:id/rotate-key` return `{ api, apiKey }` — the only time the key is visible. | UI, smoke script, anything that read `apis[].apiKey` |
+| 5 | Existing plaintext keys are hashed at boot and keep working. The two keys that were in public seed data (`nx_live_948f…`, `nx_live_83b1…`) are **revoked**: those APIs reject callers until a key is rotated. | Callers of the two seeded demo APIs |
+| 6 | Provider responses carry `hasApiKey` instead of `apiKey`. `POST /providers` ignores client `id` and `resources`; `PUT` accepts only name/type/baseUrl/apiKey/enabled/defaultModel/availableModels/tailscaleNodeId/networkRoute. Empty `apiKey` on PUT = keep the stored key. | Provider forms |
+| 7 | Provider `baseUrl` must be loopback, tailnet (`100.64.0.0/10`), the Kimi host, or in `ALLOWED_PROVIDER_HOSTS`. Node `tailscaleIp` must be a literal IP. Webhook URLs to private/loopback addresses are refused unless allowlisted. | **A provider on a LAN address (192.168.x / 10.x) now needs `ALLOWED_PROVIDER_HOSTS`** |
+| 8 | The env `KIMI_API_KEY` is only sent to `KIMI_BASE_URL`'s host. | Kimi cloud fallback with a re-pointed provider |
+| 9 | Batches: every task needs a real `apiId` (400 otherwise); `dependsOnTaskId` must reference another task's client `id` or 1-based position (400 otherwise) and is remapped to the server id. Starting a batch whose loop is still alive → 409 (was 400). | Batch creators (legacy UI now sends task ids) |
+| 10 | No more "fall back to the first API / workflow": dispatch and batch tasks fail explicitly when their target is gone. | — |
+| 11 | `/v1/run`: invalid `priority` → 400. `/v1/messages`: `stream: true` → 400; a client hang-up cancels the run. `/v1/models` with a wrong key → 401 (was a 200 public view). 10 failed auths/min per IP → 429. | Gateway clients |
+| 12 | `POST /orchestrator/requests/:id/cancel` aborts the live run; cancelling a finished request → 409. | — |
+| 13 | Unknown `/api/*` and `/v1/*` paths → JSON 404 (was the SPA page with 200). Malformed JSON → JSON 400. | Scripts that relied on a 200 |
+| 14 | `npm run build` builds `web/`; production serves `web/dist`. Legacy build is `npm run build:legacy`. | Deploy/launcher scripts |
+| 15 | Types moved to `shared/types.ts` (`src/types/index.ts` re-exports). Root `server.ts`, `bun.lock`, `web/src/pages/Home.tsx`, `web/src/App.css`, `web/template-info.md` deleted. | Imports, lockfile users |
+| 16 | Workflow `maxRounds` clamped to 1–10 and `consensusThreshold` to 5–100 on create. | — |
+| 17 | The legacy UI on :3000 has no login prompt: with an admin token set, use the Control Room. | Legacy UI users |
+
+## Item-by-item
+
+Status: ✅ fixed + tested · 🟡 partly done · 🟢 fixed, checked by hand/type-check only · ⏸ deferred (needs a decision) · ➖ not done
+
+### Security
+
+| ID | Status | What changed | Proof |
+|---|---|---|---|
+| S1 no login / open network | ✅ | `server/auth.ts` (admin gate, cookie login, constant-time compare); `server/index.ts` (loopback default, boot refusal, CORS only on `/v1`); `server/config.ts` | `tests/security.test.ts` — 5× `S1:` |
+| S2 provider + Kimi key exposure | ✅ | `redactProvider`, `keyFor` in `services/providerService.ts`; applied in `routes/providers.ts`, `routes/system.ts`, `routes/tailscale.ts` | 2× `S2:` (stub server asserts what is on the wire) |
+| S3 weak / exposed gateway keys | ✅ | `generateApiKey` (24 random bytes), hash storage, boot migration + revocation of leaked seed keys, rotate endpoint, per-IP failed-auth throttle; seed keys removed | 3× `S3:` + migration assertions in `tests/persistence.test.ts` + `static: S3` |
+| S4 server fetches any URL | ✅ | `server/net.ts`; enforced in provider create/update, node create, workflow create, webhook send (also 10s timeout) | 3× `S4:` |
+| S5 mass assignment | ✅ | `pick()` in `server/util.ts`; whitelists on API, provider, template PUT and on advisor-applied changes | `S5:` |
+
+### Correctness
+
+| ID | Status | What changed | Proof |
+|---|---|---|---|
+| C1 systemPrompt | ✅ (Wave 1) | — | `C1:` — stub provider asserts the prompt arrives |
+| C2 fabricated telemetry | ✅ (Wave 2, server) | — | `static: C2` (no `Math.random` in server code). Hardcoded strings remain in legacy `src/` |
+| C3 Control Room stream | ✅ (Wave 1) | — | `C3:` (server emits named events) + `static: C3` |
+| C4 legacy stream double-wrap | 🟢 | `src/services/apiClient.ts` passes engine events through | type-check only |
+| C5 legacy UI cannot answer clarifications | ➖ | Not fixed — the Control Room has this; goes away when `src/` is retired | — |
+| C6 wrong stats field | ✅ (Wave 1) | — | `static: C6` |
+| C7 slot leak / crash | ✅ | `unhandledRejection` handler, Express error handler, `.catch` on fire-and-forget dispatch/batch, priority validated at the gateway | 2× `C7:`, `O4: malformed JSON` |
+| C8 stale busy counter | ✅ | Wave 2 reset + API PUT now mutates in place | restart assertion in `D2 + C8 + S3` |
+| C9 double run | ✅ | Workflows (Wave 2) + batch in-flight guard; sequential resume skips finished tasks | `C9:`, 409 assertion in `C10: a valid dependent batch` |
+| C10 batch engine | ✅ | Creation-time validation, deadlock guard, explicit failure instead of first-item fallbacks | 3× `C10:` |
+| C11 cancel | ✅ | Request cancel aborts the run; `/v1/messages` hang-up aborts | 2× `C11:` (slow stub; call count must not grow) |
+| C12 placeholder as success | ✅ (Wave 1/2) | `/v1/messages` already returns 502 for placeholder/extraction-fallback reports | covered by existing gateway code; no new test |
+| C13 legacy copy-curl | 🟢 | Points at `/v1/run/<slug>` with a `YOUR_KEY` placeholder | type-check only |
+| C14 hidden errors (Control Room) | 🟢 | `Promise.allSettled` + queued refresh + hidden-tab pause (`App.tsx`); Run view recovers from a failed poll, resets on switch, surfaces respond/cancel errors; Build and advisor errors shown | browser check of Publish; rest by type-check |
+| C14 hidden errors (legacy `src/`) | ➖ | Not done | — |
+| C15 small items | ✅ / ➖ | Done: `stream:true` → 400, dead Gemini import removed, retention also trims on completion, numeric clamps. **Open:** `max_tokens` ignored on `/v1/messages`; "generate-from-prompt" is keyword matching labelled "AI Synthesized" | `C15:`, `D3:` |
+
+### Data
+
+| ID | Status | Proof |
+|---|---|---|
+| D1 duplicate ids | ✅ (Wave 3) + provider ids now server-assigned | `D1:` — 40 concurrent dispatches, all unique, all in SQLite |
+| D2 seed wipe / corrupt row | ✅ (Wave 3) | `D2 + C8 + S3` — restart with older seed version + corrupt row |
+| D3 unbounded growth | ✅ (Wave 3) + trims on completion (a burst used to stay over the cap) | `D3:` — 550 dispatches → ≤ 500 requests, ≤ 100 clones |
+
+### Operations
+
+| ID | Status | What changed |
+|---|---|---|
+| O1 dead `server.ts` | ✅ | Deleted (`static: O1`) |
+| O2 two front-ends | 🟡 partial | Done: shared types moved out of `src/`, `npm run build` builds the Control Room, production serves it (`static: O2`, checked live). **Deferred ⏸:** deleting `src/` — see decisions |
+| O3 unused UI kit + libraries | ⏸ | Only dead files removed and package renamed. See decisions |
+| O4 false-passing smoke test | ✅ | Real `/api/v1/system/health` (public, 503 when persistence fails); smoke script rewritten: own throwaway API, exact 401s, no skips, cleans up (`O4:` tests + live runs) |
+| O5 `start.sh` | 🟢 | Port checks, `.env`/`PORT` honoured, trap before launch + process-group kill, exits when either process dies, Laya reachability note, `strictPort`. Syntax-checked only |
+| O6 docs / project basics | 🟡 | README + `.env.example` rewritten to match reality; CI workflow added. **Open:** no LICENSE (repo is private by choice), no Dockerfile, tailnet IPs still hardcoded in `server/seed.ts` |
+| O7 TypeScript | ✅ | `strict: true` (passes with zero errors), AI-Studio leftovers removed, server no longer imports from `src/` (`static: O7`). **Open:** one shared tsconfig still applies DOM libs to server code; ~36 `any` in server |
+| O8 accessibility / validation | 🟡 | Done: keyboard focus ring for all controls, labels on agent inputs and ✕ buttons, delete confirmation, `aria-current`, server-side numeric clamps. **Open:** canvas nodes are mouse-only, 9–11px text, fixed rails on phones, no URL routes (view lost on reload) |
+
+## Decisions needed from the owner
+
+1. **Retire the legacy UI (`src/`)?** It is still the only place to manage providers, batches, fleet nodes, analytics and report export. Options: port those screens to the Control Room first (recommended), or keep both. Until then `src/` stays and dev mode still serves it on :3000.
+2. **shadcn components (`web/src/components/ui/`, 53 files, ~40 libraries):** adopt them (they would fix most remaining accessibility gaps and replace `window.prompt` / `window.confirm`), or delete them and the libraries.
+
+## Known limits left in place (marked `ponytail:` in code)
+
+- **Login UI is `window.prompt`** (`web/src/lib/api.ts`) — replace with a dialog when per-person tokens land.
+- **URL guard checks literal hosts only** (`server/net.ts`) — a hostname that resolves to a private address is not caught. Upgrade: resolve and re-check before each fetch.
+- **IPv6 literals are refused** for webhooks unless allowlisted.
+
+## Other open items
+
+- `web` ESLint reports 10 errors (`no-explicit-any`, two unused args) that pre-date this branch — not part of CI yet.
+- `--legacy-peer-deps` is still required to install (root install fails with ERESOLVE without it).
+- Kimi CLI prompt is passed as a command-line argument (`server/services/kimiCli.ts:92`) — very large prompts can hit the OS argument-size limit; stdin would avoid it.
+- Persistence is still "whole table rewrite every 3s" (Stage 1 work).
+- Team-lite (named tokens, owner/member roles, audit log) is not started; `server/auth.ts` is the place to extend.
