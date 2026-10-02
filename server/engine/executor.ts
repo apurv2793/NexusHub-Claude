@@ -13,10 +13,18 @@ async function fetchWithRetry(url: string, init: RequestInit, timeoutMs: number,
     if (outerSignal?.aborted) throw new DOMException('Workflow cancelled', 'AbortError');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
-    // Cancel propagates into the in-flight HTTP call.
-    const signal = outerSignal
-      ? (typeof AbortSignal.any === 'function' ? AbortSignal.any([controller.signal, outerSignal]) : controller.signal)
-      : controller.signal;
+    // Cancel propagates into the in-flight HTTP call. AbortSignal.any needs
+    // Node >= 20.3; on older runtimes fall back to a manual listener so the
+    // workflow cancel is never silently dropped (found by Code Review Panel).
+    let signal = controller.signal;
+    if (outerSignal) {
+      if (typeof AbortSignal.any === 'function') {
+        signal = AbortSignal.any([controller.signal, outerSignal]);
+      } else {
+        if (outerSignal.aborted) controller.abort();
+        else outerSignal.addEventListener('abort', () => controller.abort(), { once: true });
+      }
+    }
     try {
       const res = await fetch(url, { ...init, signal });
       clearTimeout(timeout);
@@ -189,8 +197,15 @@ Rules of Dialectic Reasoning:
       const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || config.geminiApiKey });
       // The SDK exposes no per-call timeout; race it against the agent timeout
       // and the workflow cancel signal so a hung call can't block the executor.
+      // NOTE (verified by Code Review Panel): the TURN is bounded at timeoutMs,
+      // but the abandoned SDK request lives on until the SDK's own internal
+      // timeout — bounded behaviour for the workflow, best-effort teardown for
+      // the socket. Logged loudly so lingering calls are visible.
       const result = await new Promise<any>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`Gemini timed out after ${timeoutMs}ms`)), timeoutMs);
+        const timer = setTimeout(() => {
+          console.warn(`[executor] Gemini call abandoned after ${timeoutMs}ms (SDK request may linger until its internal timeout)`);
+          reject(new Error(`Gemini timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
         const onAbort = () => { clearTimeout(timer); reject(new DOMException('Workflow cancelled', 'AbortError')); };
         opts.signal?.addEventListener('abort', onAbort, { once: true });
         ai.models.generateContent({

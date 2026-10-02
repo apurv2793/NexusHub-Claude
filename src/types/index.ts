@@ -106,7 +106,13 @@ export interface ArgumentNode {
   type: ArgumentType;
   title: string;
   content: string;
-  confidence: number; // 0 - 100
+  /**
+   * 0-100. CONTRACT CHANGE (Wave 3): always 0 = "not scored" — the executor no
+   * longer fabricates confidence. Per-turn quality signal comes from the Laya
+   * turn gate (`quality` below) when the referee is reachable. Consumers must
+   * treat 0 as "unscored", not as "zero confidence in the claim".
+   */
+  confidence: number;
   keyAssertions: string[];
   rebutsTurnId?: string;
   concessions?: string[];
