@@ -39,6 +39,18 @@ export const config = {
     model: process.env.KIMI_MODEL || 'k2d8-preview',
   },
 
+  /**
+   * Local Kimi Code CLI — the PREFERRED Kimi transport. Uses the user's own
+   * CLI login (oauth), so no API key is stored anywhere. The cloud endpoint
+   * above is only a fallback for machines without the CLI installed.
+   */
+  kimiCli: {
+    path: process.env.KIMI_CLI_PATH || '~/.local/bin/kimi',
+    timeoutMs: intEnv('KIMI_CLI_TIMEOUT_MS', 180000),
+    /** Model alias for `kimi -m`; empty = the CLI's configured default model. */
+    model: process.env.KIMI_CLI_MODEL || '',
+  },
+
   /** Gemini (legacy provider from the prototype, optional). */
   geminiApiKey: process.env.GEMINI_API_KEY || '',
 

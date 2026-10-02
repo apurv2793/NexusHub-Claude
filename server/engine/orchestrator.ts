@@ -1,6 +1,5 @@
 import type { AgentConfig, ArgumentTurn, ClarificationExchange, ConsensusReport, PairwiseAgreement, Workflow } from '../../src/types/index.ts';
 import { state } from '../state.ts';
-import { config } from '../config.ts';
 import { broadcastWorkflowEvent } from './sse.ts';
 import { executeAgentTurn } from './executor.ts';
 import { getProtocolDriver } from './protocols.ts';
@@ -10,6 +9,7 @@ import {
   gateTurnQuality,
   needsIntervention,
 } from '../services/layaReferee.ts';
+import { kimiComplete } from '../services/kimiCli.ts';
 import { recordWorkflowOutcome } from '../services/templateService.ts';
 import { uid } from '../util.ts';
 
@@ -400,31 +400,12 @@ async function compileConsensusReport(
     } as ConsensusReport;
   };
 
-  if (!config.kimi.apiKey) return fallbackReport();
-
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 90000);
-    const res = await fetch(`${config.kimi.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.kimi.apiKey}` },
-      body: JSON.stringify({
-        model: config.kimi.model,
-        messages: [
-          {
-            role: 'system',
-            content:
-              'You are the consensus reporter for a multi-agent debate engine. Given the task and transcript, produce a JSON object with exactly these keys: verdictSummary (1-2 sentences), synthesisedSolution (the converged solution, 1 paragraph), keyAgreements (array of 2-5 strings, only agreements actually present in the transcript), unresolvedDissents (array of strings, empty if none), actionPlan (array of 2-4 concrete next steps). Output ONLY valid JSON.',
-          },
-          { role: 'user', content: `Task: ${workflow.taskDescription}\n\nMeasured consensus score: ${roundScore.score}%\n\nTranscript:\n${transcript}` },
-        ],
-      }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-    if (!res.ok) return fallbackReport();
-    const data = await res.json();
-    const text = data?.choices?.[0]?.message?.content || '';
+    const text = await kimiComplete(
+      'You are the consensus reporter for a multi-agent debate engine. Given the task and transcript, produce a JSON object with exactly these keys: verdictSummary (1-2 sentences), synthesisedSolution (the converged solution, 1 paragraph), keyAgreements (array of 2-5 strings, only agreements actually present in the transcript), unresolvedDissents (array of strings, empty if none), actionPlan (array of 2-4 concrete next steps). Output ONLY valid JSON.',
+      `Task: ${workflow.taskDescription}\n\nMeasured consensus score: ${roundScore.score}%\n\nTranscript:\n${transcript}`,
+      { timeoutMs: 90000 },
+    );
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return fallbackReport();
     const parsed = JSON.parse(jsonMatch[0]);

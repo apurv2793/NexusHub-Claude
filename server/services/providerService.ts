@@ -1,4 +1,6 @@
 import { state } from '../state.ts';
+import { config } from '../config.ts';
+import { probeKimiCli } from './kimiCli.ts';
 import type { ModelProvider } from '../../src/types/index.ts';
 
 /**
@@ -90,9 +92,26 @@ export async function discoverProvider(provider: ModelProvider): Promise<Discove
   }
   try {
     if (provider.type === 'ollama') return await discoverOllama(provider.baseUrl);
-    // lmstudio, custom_openai, kimi, gemini all speak /models (OpenAI-compatible)
-    const key = provider.type === 'kimi' ? (provider.apiKey || process.env.KIMI_API_KEY) : provider.apiKey;
-    return await discoverOpenAICompatible(provider.baseUrl, key);
+    if (provider.type === 'kimi') {
+      // Preferred transport: local Kimi CLI (user's login, no API key).
+      const probe = await probeKimiCli();
+      if (probe.available) {
+        return {
+          online: true,
+          latencyMs: probe.latencyMs,
+          models: [config.kimiCli.model || 'kimi-code/k3 (cli default)'],
+          capabilities: ['completion'],
+          loadedModelNames: [],
+        };
+      }
+      // Fallback: cloud endpoint, only meaningful when a key exists.
+      if (provider.apiKey || process.env.KIMI_API_KEY) {
+        return await discoverOpenAICompatible(provider.baseUrl, provider.apiKey || process.env.KIMI_API_KEY);
+      }
+      return { online: false, models: [], capabilities: [], loadedModelNames: [], error: `CLI unavailable (${probe.error || 'not installed'}) and no API key fallback` };
+    }
+    // lmstudio, custom_openai, gemini all speak /models (OpenAI-compatible)
+    return await discoverOpenAICompatible(provider.baseUrl, provider.apiKey);
   } catch (err: any) {
     return {
       online: false,

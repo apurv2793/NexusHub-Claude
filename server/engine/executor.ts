@@ -3,6 +3,7 @@ import type { AgentConfig, Workflow } from '../../src/types/index.ts';
 import { state } from '../state.ts';
 import { config } from '../config.ts';
 import { openAiBaseUrl } from '../services/providerService.ts';
+import { kimiComplete } from '../services/kimiCli.ts';
 import { uid } from '../util.ts';
 
 const DEFAULT_TIMEOUT_MS = 120000;
@@ -146,25 +147,32 @@ Rules of Dialectic Reasoning:
       responseText = data?.message?.content || '';
       tokenCount = data?.eval_count || Math.round(responseText.length / 4);
     }
-    // 2. LM STUDIO / CUSTOM OPENAI / KIMI (all OpenAI-compatible chat completions)
-    else if (provider.type === 'lmstudio' || provider.type === 'custom_openai' || provider.type === 'kimi') {
+    // 2. KIMI — via the local Kimi Code CLI (user's own login, no API key);
+    //    cloud API fallback lives inside kimiComplete.
+    else if (provider.type === 'kimi') {
+      responseText = await kimiComplete(systemInstructions, userPrompt, {
+        timeoutMs,
+        signal: opts.signal,
+      });
+      // The CLI reports no token usage — estimate honestly from text length.
+      tokenCount = Math.round(responseText.length / 4);
+    }
+    // 3. LM STUDIO / CUSTOM OPENAI (OpenAI-compatible chat completions)
+    else if (provider.type === 'lmstudio' || provider.type === 'custom_openai') {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      const key = provider.type === 'kimi' ? (provider.apiKey || config.kimi.apiKey) : provider.apiKey;
-      if (key) headers['Authorization'] = `Bearer ${key}`;
-      if (provider.type === 'kimi' && !key) throw new Error('Kimi provider selected but KIMI_API_KEY is not configured');
+      if (provider.apiKey) headers['Authorization'] = `Bearer ${provider.apiKey}`;
 
       const res = await fetchWithRetry(`${openAiBaseUrl(provider.baseUrl)}/chat/completions`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          model: modelId || (provider.type === 'kimi' ? config.kimi.model : undefined),
+          model: modelId,
           messages: [
             { role: 'system', content: systemInstructions },
             { role: 'user', content: userPrompt },
           ],
           max_tokens: 2048,
-          // Kimi coding endpoint rejects temperature != 1
-          ...(provider.type === 'kimi' ? {} : { temperature: agent.temperature }),
+          temperature: agent.temperature,
         }),
       }, timeoutMs, maxRetries, opts.signal);
       const rawText = await res.text();
@@ -191,7 +199,7 @@ Rules of Dialectic Reasoning:
       }
       tokenCount = data?.usage?.completion_tokens || data?.usage?.total_tokens || Math.round(responseText.length / 4);
     }
-    // 3. GEMINI Integration via SDK (legacy, optional)
+    // 4. GEMINI Integration via SDK (legacy, optional)
     else if (provider.type === 'gemini' && (process.env.GEMINI_API_KEY || config.geminiApiKey)) {
       if (opts.signal?.aborted) throw new DOMException('Workflow cancelled', 'AbortError');
       const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || config.geminiApiKey });

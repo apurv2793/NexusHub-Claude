@@ -1,6 +1,7 @@
 import { state } from '../state.ts';
 import { config } from '../config.ts';
 import { uid } from '../util.ts';
+import { kimiComplete } from './kimiCli.ts';
 import { PROTOCOLS } from '../engine/protocols.ts';
 import type {
   AdvisorSession,
@@ -24,29 +25,8 @@ import type {
 const KIMI_TIMEOUT_MS = 150000;
 
 export async function kimiChat(system: string, user: string): Promise<string> {
-  if (!config.kimi.apiKey) throw new Error('KIMI_API_KEY not configured');
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), KIMI_TIMEOUT_MS);
-  try {
-    const res = await fetch(`${config.kimi.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.kimi.apiKey}` },
-      // Kimi coding endpoint rejects temperature != 1 — omit it.
-      body: JSON.stringify({
-        model: config.kimi.model,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
-      }),
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`Kimi returned ${res.status}: ${(await res.text()).slice(0, 200)}`);
-    const data = await res.json();
-    return data?.choices?.[0]?.message?.content || '';
-  } finally {
-    clearTimeout(timeout);
-  }
+  // Transport policy lives in kimiCli.ts: local CLI first, cloud fallback.
+  return kimiComplete(system, user, { timeoutMs: KIMI_TIMEOUT_MS });
 }
 
 export function extractJson(text: string): any {
@@ -101,7 +81,7 @@ function finishSession(session: AdvisorSession, raw: string, suggestions: Adviso
   session.suggestions = suggestions;
   session.status = 'completed';
   session.completedAt = new Date().toISOString();
-  session.modelUsed = config.kimi.model;
+  session.modelUsed = config.kimiCli.model || 'kimi-code/k3 (cli default)';
 }
 
 function failSession(session: AdvisorSession, err: any): void {

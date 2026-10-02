@@ -1,4 +1,5 @@
 import { config } from '../config.ts';
+import { kimiComplete } from './kimiCli.ts';
 import type { ArgumentTurn, Workflow } from '../../src/types/index.ts';
 
 /**
@@ -72,26 +73,14 @@ function buildRoundDigest(workflow: Workflow, turns: ArgumentTurn[]): string {
 
 /** Judge-LLM fallback: ask Kimi for a 0-100 consensus rating. */
 async function judgeLlmScore(digest: string): Promise<RoundScore | null> {
-  if (!config.kimi.apiKey) return null;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 60000);
   try {
-    const res = await fetch(`${config.kimi.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.kimi.apiKey}` },
-      body: JSON.stringify({
-        model: config.kimi.model,
-        messages: [
-          { role: 'system', content: 'You are a consensus measurement instrument. Reply with ONLY an integer 0-100: the degree of substantive agreement among the agents (0 = total disagreement, 100 = full consensus). No words, just the number.' },
-          { role: 'user', content: digest },
-        ],
-      }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-    if (!res.ok) return null;
-    const data = await res.json();
-    const text = data?.choices?.[0]?.message?.content?.trim() || '';
+    const text = (
+      await kimiComplete(
+        'You are a consensus measurement instrument. Reply with ONLY an integer 0-100: the degree of substantive agreement among the agents (0 = total disagreement, 100 = full consensus). No words, just the number.',
+        digest,
+        { timeoutMs: 60000 },
+      )
+    ).trim();
     // First standalone integer wins: "85/100" → 85, "Score: 72." → 72.
     // (Stripping all non-digits would fuse "85/100" into 85100 and be dropped.)
     const m = text.match(/\d{1,3}/);
@@ -99,7 +88,6 @@ async function judgeLlmScore(digest: string): Promise<RoundScore | null> {
     if (Number.isNaN(n) || n < 0 || n > 100) return null;
     return { score: n, confidence: 0.5, source: 'judge_llm' };
   } catch {
-    clearTimeout(timeout);
     return null;
   }
 }
