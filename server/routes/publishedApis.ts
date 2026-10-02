@@ -27,6 +27,14 @@ app.post('/api/v1/published-apis', (req: Request, res: Response) => {
   const sourceTemplate = state.templates.find((t) => t.id === workflowTemplateId)
     || state.templates.find((t) => t.id === (template as any)?.templateId);
   const cleanSlug = (slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-')).replace(/^-|-$/g, '');
+  if (!cleanSlug) {
+    res.status(400).json({ error: 'slug is empty after sanitization — pass an explicit slug' });
+    return;
+  }
+  if (state.publishedApis.some((a) => a.slug === cleanSlug)) {
+    res.status(409).json({ error: `Slug "${cleanSlug}" is already in use by another published API` });
+    return;
+  }
 
   const newApi: PublishedApi = {
     id: `api-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,

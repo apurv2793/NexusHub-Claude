@@ -17,9 +17,29 @@ import { recordWorkflowOutcome } from '../services/templateService.ts';
 // Protocol-driven rounds, Laya-refereed consensus, honest reports.
 // -------------------------------------------------------------
 
+// One execution loop per workflow, ever. Double-starts are dropped here;
+// abort controllers make cancel immediate (in-flight model call included).
+const inFlight = new Set<string>();
+const abortControllers = new Map<string, AbortController>();
+
+export function abortWorkflowExecution(workflowId: string): boolean {
+  const controller = abortControllers.get(workflowId);
+  if (!controller) return false;
+  controller.abort();
+  return true;
+}
+
+export function isWorkflowExecuting(workflowId: string): boolean {
+  return inFlight.has(workflowId);
+}
+
 export async function runWorkflowExecution(workflowId: string) {
   const workflow = state.workflows.find((w) => w.id === workflowId);
   if (!workflow || workflow.status !== 'running') return;
+  if (inFlight.has(workflowId)) return; // already running — refuse a second loop
+  inFlight.add(workflowId);
+  const controller = new AbortController();
+  abortControllers.set(workflowId, controller);
 
   const startTime = Date.now();
   const driver = getProtocolDriver(workflow.protocol);
@@ -60,7 +80,7 @@ export async function runWorkflowExecution(workflowId: string) {
 
       // Execute turns for all agents
       for (const agent of workflow.agents) {
-        if (workflow.status !== 'running') break;
+        if (workflow.status !== 'running' || controller.signal.aborted) break;
 
         broadcastWorkflowEvent(workflowId, {
           type: 'turn_started',
@@ -72,6 +92,7 @@ export async function runWorkflowExecution(workflowId: string) {
         const turnResult = await executeAgentTurn(agent, workflow, roundNum, currentRound.focusTopic, {
           anonymize: driver.anonymizeContext,
           promptModifier,
+          signal: controller.signal,
         });
 
         const provider = state.providers.find((p) => p.id === agent.providerId);
@@ -131,9 +152,6 @@ export async function runWorkflowExecution(workflowId: string) {
           timestamp: new Date().toISOString(),
           data: { turn },
         });
-
-        // Pacing delay (skipped in dry-run to keep tests fast)
-        if (!workflow.dryRun) await new Promise((resolve) => setTimeout(resolve, 1400));
       }
 
       if (workflow.status !== 'running') break;
@@ -218,9 +236,10 @@ export async function runWorkflowExecution(workflowId: string) {
       const maxedOut = roundNum >= workflow.maxRounds;
 
       if (thresholdReached || protocolStop || maxedOut) {
-        // Stall check on unscored/failed convergence
+        // Stall check on unscored/failed convergence (skipped for dry-runs:
+        // they must not call the referee/judge at all)
         let interventionP: number | null = null;
-        if (!thresholdReached) {
+        if (!thresholdReached && !workflow.dryRun) {
           interventionP = await needsIntervention(workflow);
         }
 
@@ -257,21 +276,27 @@ export async function runWorkflowExecution(workflowId: string) {
       workflow.updatedAt = new Date().toISOString();
     }
   } catch (err: any) {
-    workflow.status = 'failed';
+    const aborted = controller.signal.aborted || err?.name === 'AbortError';
+    workflow.status = aborted ? 'cancelled' : 'failed';
     workflow.logs.push({
       id: `log-${Date.now()}`,
       timestamp: new Date().toISOString(),
-      level: 'error',
+      level: aborted ? 'warn' : 'error',
       source: 'Orchestrator',
-      message: `Workflow halted with error: ${err.message}`,
+      message: aborted
+        ? 'Workflow cancelled — in-flight model call aborted.'
+        : `Workflow halted with error: ${err.message}`,
     });
 
     broadcastWorkflowEvent(workflowId, {
       type: 'workflow_error',
       workflowId,
       timestamp: new Date().toISOString(),
-      data: { error: err.message },
+      data: { error: aborted ? 'cancelled' : err.message },
     });
+  } finally {
+    inFlight.delete(workflowId);
+    abortControllers.delete(workflowId);
   }
 }
 

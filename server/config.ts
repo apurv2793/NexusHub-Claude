@@ -15,16 +15,22 @@ function normalizeKimiBaseUrl(raw: string): string {
   return u;
 }
 
+/** parseInt with NaN fallback — a junk env value must not poison the config. */
+function intEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const n = parseInt(raw, 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export const config = {
-  port: process.env.PORT ? parseInt(process.env.PORT, 10) : 3000,
+  port: intEnv('PORT', 3000),
 
   /** SQLite database file (all platform state lives here). */
   dbPath: process.env.NEXUSHUB_DB || path.join(ROOT_DIR, 'data', 'nexushub.db'),
 
   /** How often dirty collections are snapshotted to SQLite (ms). */
-  persistIntervalMs: process.env.PERSIST_INTERVAL_MS
-    ? parseInt(process.env.PERSIST_INTERVAL_MS, 10)
-    : 3000,
+  persistIntervalMs: intEnv('PERSIST_INTERVAL_MS', 3000),
 
   /** Kimi advisory brain + participant provider (OpenAI-compatible coding endpoint). */
   kimi: {
@@ -44,19 +50,8 @@ export const config = {
   /** External API gateway (published workflow invocation). */
   gateway: {
     /** Max time the Anthropic-compatible /v1/messages endpoint waits for a workflow. */
-    syncTimeoutMs: process.env.GATEWAY_SYNC_TIMEOUT_MS
-      ? parseInt(process.env.GATEWAY_SYNC_TIMEOUT_MS, 10)
-      : 480_000,
+    syncTimeoutMs: intEnv('GATEWAY_SYNC_TIMEOUT_MS', 480_000),
     /** Max time /v1/run/:slug?wait=true holds the connection before returning 202. */
-    waitTimeoutMs: process.env.GATEWAY_WAIT_TIMEOUT_MS
-      ? parseInt(process.env.GATEWAY_WAIT_TIMEOUT_MS, 10)
-      : 120_000,
-  },
-
-  /** Local fleet endpoints (S1 wires full discovery). */
-  fleet: {
-    macbookOllama: process.env.OLLAMA_BASE_URL || 'http://localhost:11434',
-    macbookLmStudio: process.env.LMSTUDIO_BASE_URL || 'http://localhost:1234',
-    edge419c: process.env.EDGE419C_BASE_URL || 'http://100.96.87.0:11434',
+    waitTimeoutMs: intEnv('GATEWAY_WAIT_TIMEOUT_MS', 120_000),
   },
 } as const;

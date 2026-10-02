@@ -1,6 +1,71 @@
 import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
 import type { TailscaleNode } from '../../src/types/index.ts';
+import { openAiBaseUrl } from '../services/providerService.ts';
+
+// -------------------------------------------------------------
+// Real telemetry helpers — nothing here is invented. If a metric
+// cannot be measured remotely, it stays 0 and is listed under
+// `unmeasurable` in the response.
+// -------------------------------------------------------------
+
+const PROBE_TIMEOUT_MS = 8000;
+
+function nodeOllamaUrl(node: TailscaleNode): string {
+  return node.endpoints?.ollama || `http://${node.tailscaleIp}:11434`;
+}
+
+async function timedGet(url: string, timeoutMs = PROBE_TIMEOUT_MS): Promise<{ res: globalThis.Response; latencyMs: number }> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const start = Date.now();
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    return { res, latencyMs: Date.now() - start };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Probe a node for real telemetry: ping, installed models (/api/tags),
+ * loaded models + true VRAM footprint (/api/ps). GPU/CPU/temperature/RAM
+ * are not exposed by Ollama/LM Studio and are left untouched (0 = unknown).
+ */
+async function probeNode(node: TailscaleNode): Promise<{ measured: string[]; error?: string }> {
+  const measured: string[] = [];
+  const target = node.endpoints?.ollama || node.endpoints?.lmstudio || `http://${node.tailscaleIp}:11434`;
+  const isOllama = !target.includes(':1234');
+  const probePath = isOllama ? '/api/tags' : '/v1/models';
+
+  const { res, latencyMs } = await timedGet(target + probePath);
+  if (!res.ok) throw new Error(`${target}${probePath} returned ${res.status}`);
+  node.pingMs = latencyMs;
+  node.status = 'connected';
+  node.lastSeen = new Date().toISOString();
+  measured.push('pingMs', 'status');
+
+  const data = await res.json();
+  if (isOllama) {
+    node.hostedModels = (data.models || []).map((m: any) => m.name);
+    measured.push('hostedModels');
+    try {
+      const ps = await timedGet(`${target}/api/ps`, 4000);
+      if (ps.res.ok) {
+        const psData = await ps.res.json();
+        const vramBytes = (psData.models || []).reduce((acc: number, m: any) => acc + (m.size_vram || 0), 0);
+        node.vramUsedMb = Math.round(vramBytes / (1024 * 1024));
+        measured.push('vramUsedMb');
+      }
+    } catch {
+      /* /api/ps is best-effort */
+    }
+  } else {
+    node.hostedModels = (data.data || []).map((m: any) => m.id);
+    measured.push('hostedModels');
+  }
+  return { measured };
+}
 
 export function registerTailscaleRoutes(app: Express) {
 // -------------------------------------------------------------
@@ -26,26 +91,29 @@ app.post('/api/v1/tailscale/nodes', (req: Request, res: Response) => {
     hostname: hostname || `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.tailnet.ts.net`,
     tailscaleIp,
     os: os || 'linux',
-    status: 'connected',
+    // Not yet probed — idle until /refresh or /ping measures the node.
+    status: 'idle',
     meshType: 'direct_p2p',
-    pingMs: Math.round(12 + Math.random() * 15),
+    pingMs: 0, // 0 = not measured
     lastSeen: new Date().toISOString(),
-    gpuName: gpuName || 'NVIDIA GPU (24GB VRAM)',
-    vramUsedMb: Math.round((vramTotalMb || 24576) * 0.3),
-    vramTotalMb: vramTotalMb || 24576,
-    ramUsedMb: Math.round((ramTotalMb || 32768) * 0.4),
-    ramTotalMb: ramTotalMb || 32768,
-    gpuPercent: 35,
-    cpuPercent: 18,
-    temperatureC: 56,
+    gpuName: gpuName || 'Unknown GPU',
+    vramUsedMb: 0,
+    vramTotalMb: vramTotalMb || 0,
+    ramUsedMb: 0,
+    ramTotalMb: ramTotalMb || 0,
+    gpuPercent: 0, // not remotely measurable
+    cpuPercent: 0,
+    temperatureC: 0,
     hostedProviderIds: [],
-    hostedModels: hostedModels && hostedModels.length > 0 ? hostedModels : ['llama3.2:latest', 'qwen2.5:7b'],
-    derpRegion: derpRegion || 'Frankfurt (fra-1)',
-    directConnectionsCount: 4,
+    hostedModels: hostedModels || [],
+    derpRegion,
   };
 
   state.tailscaleNodes.push(newNode);
-  res.status(201).json({ node: newNode });
+  res.status(201).json({
+    node: newNode,
+    note: 'Telemetry not measured yet — POST /api/v1/tailscale/nodes/:id/refresh to probe the node for real values.',
+  });
 });
 
 // Ping Tailscale machine over WireGuard mesh
@@ -100,8 +168,8 @@ app.delete('/api/v1/tailscale/nodes/:id', (req: Request, res: Response) => {
   res.json({ success: true });
 });
 
-// Refresh hardware stats for a specific Tailscale node
-app.post('/api/v1/tailscale/nodes/:id/refresh', (req: Request, res: Response) => {
+// Refresh hardware stats for a specific Tailscale node (real probe)
+app.post('/api/v1/tailscale/nodes/:id/refresh', async (req: Request, res: Response) => {
   const { id } = req.params;
   const node = state.tailscaleNodes.find((n) => n.id === id);
   if (!node) {
@@ -109,118 +177,304 @@ app.post('/api/v1/tailscale/nodes/:id/refresh', (req: Request, res: Response) =>
     return;
   }
 
-  // Update hardware stats
-  const vramDrift = (Math.random() - 0.5) * 400;
-  const ramDrift = (Math.random() - 0.5) * 500;
-  node.vramUsedMb = Math.round(Math.max(2048, Math.min(node.vramTotalMb - 1024, node.vramUsedMb + vramDrift)));
-  node.ramUsedMb = Math.round(Math.max(4096, Math.min(node.ramTotalMb - 2048, node.ramUsedMb + ramDrift)));
-  node.gpuPercent = Math.round(Math.max(15, Math.min(95, node.gpuPercent + (Math.random() - 0.5) * 8)));
-  node.cpuPercent = Math.round(Math.max(12, Math.min(85, node.cpuPercent + (Math.random() - 0.5) * 6)));
-  node.temperatureC = Math.round(Math.max(45, Math.min(78, node.temperatureC + (Math.random() - 0.5) * 3)));
-  node.pingMs = Math.round(Math.max(9, node.pingMs + (Math.random() - 0.5) * 3));
-  node.lastSeen = new Date().toISOString();
-
-  res.json({ node });
-});
-
-// Run benchmark on a specific Tailscale node
-app.post('/api/v1/tailscale/nodes/:id/benchmark', (req: Request, res: Response) => {
-  const { id } = req.params;
-  const node = state.tailscaleNodes.find((n) => n.id === id);
-  if (!node) {
-    res.status(404).json({ error: 'Tailscale node not found' });
-    return;
-  }
-
-  const latency = node.meshType === 'derp_relay' ? Math.round(28 + Math.random() * 20) : Math.round(12 + Math.random() * 10);
-  const tps = Math.round(38 + Math.random() * 32);
-
-  node.pingMs = latency;
-  node.lastSeen = new Date().toISOString();
-
-  res.json({
-    nodeId: node.id,
-    name: node.name,
-    latencyMs: latency,
-    inferenceSpeedTps: tps,
-    message: `Benchmarked ${node.name}: ${tps} tok/s throughput over ${node.meshType === 'derp_relay' ? 'DERP Relay' : 'WireGuard Direct P2P'} (${latency}ms RTT).`,
-  });
-});
-
-// Purge VRAM on a specific Tailscale node
-app.post('/api/v1/tailscale/nodes/:id/purge-vram', (req: Request, res: Response) => {
-  const { id } = req.params;
-  const node = state.tailscaleNodes.find((n) => n.id === id);
-  if (!node) {
-    res.status(404).json({ error: 'Tailscale node not found' });
-    return;
-  }
-
-  // Release 60% of used VRAM on this box
-  node.vramUsedMb = Math.round(node.vramUsedMb * 0.4);
-  node.gpuPercent = Math.max(10, Math.round(node.gpuPercent * 0.3));
-
-  // Also purge linked state.providers on this node
-  state.providers
-    .filter((p) => p.tailscaleNodeId === id && p.resources)
-    .forEach((p) => {
-      if (p.resources) {
-        p.resources.vramUsedMb = Math.round(p.resources.vramUsedMb * 0.4);
-        p.resources.loadedModelNames = [];
-      }
+  try {
+    const { measured } = await probeNode(node);
+    res.json({
+      node,
+      measured,
+      unmeasurable: ['gpuPercent', 'cpuPercent', 'temperatureC', 'ramUsedMb'],
+      message: `Measured ${measured.join(', ')} on ${node.name}. GPU/CPU/temperature/RAM are not exposed remotely and were left unchanged.`,
     });
-
-  res.json({
-    success: true,
-    message: `VRAM cache cleared on Tailscale unit "${node.name}" (${node.tailscaleIp}). Memory headroom restored.`,
-    node,
-  });
+  } catch (err: any) {
+    node.status = 'offline';
+    res.status(502).json({
+      node,
+      measured: [],
+      error: err.name === 'AbortError' ? `timeout after ${PROBE_TIMEOUT_MS}ms` : err.message,
+      message: `Node ${node.name} unreachable — no telemetry updated.`,
+    });
+  }
 });
 
-// Run synthetic benchmark on provider
+// Run a REAL micro-benchmark on a Tailscale node (Ollama only):
+// a short timed generation whose eval_count/eval_duration give true tok/s.
+app.post('/api/v1/tailscale/nodes/:id/benchmark', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const node = state.tailscaleNodes.find((n) => n.id === id);
+  if (!node) {
+    res.status(404).json({ error: 'Tailscale node not found' });
+    return;
+  }
+
+  const ollama = node.endpoints?.ollama || `http://${node.tailscaleIp}:11434`;
+  const model = req.body?.model || node.hostedModels[0];
+  if (!model) {
+    res.status(400).json({ error: 'No model known on this node — refresh the node first or pass { model } in the body.' });
+    return;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 120000);
+  const start = Date.now();
+  try {
+    const gen = await fetch(`${ollama}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, prompt: 'Say hello in one short sentence.', stream: false, options: { num_predict: 32 } }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (!gen.ok) throw new Error(`Ollama /api/generate returned ${gen.status}`);
+    const data = await gen.json();
+    const latencyMs = Date.now() - start;
+    const evalCount = data.eval_count || 0;
+    const evalDurationS = (data.eval_duration || 0) / 1e9;
+    const tps = evalDurationS > 0 ? Math.round((evalCount / evalDurationS) * 10) / 10 : null;
+
+    node.pingMs = latencyMs;
+    node.lastSeen = new Date().toISOString();
+    node.status = 'connected';
+
+    res.json({
+      nodeId: node.id,
+      name: node.name,
+      model,
+      measured: true,
+      latencyMs,
+      inferenceSpeedTps: tps,
+      message: tps !== null
+        ? `Measured on ${node.name}: ${tps} tok/s (${evalCount} tokens in ${evalDurationS.toFixed(1)}s), ${latencyMs}ms total RTT.`
+        : `Generation succeeded on ${node.name} in ${latencyMs}ms but Ollama did not report eval timing — tok/s unavailable.`,
+    });
+  } catch (err: any) {
+    clearTimeout(timeout);
+    node.status = 'offline';
+    res.status(502).json({
+      nodeId: node.id,
+      name: node.name,
+      measured: false,
+      error: err.name === 'AbortError' ? 'benchmark timed out after 120s' : err.message,
+      message: `Benchmark failed on ${node.name} — no synthetic numbers substituted.`,
+    });
+  }
+});
+
+// Purge VRAM on a specific Tailscale node — really unload models via Ollama
+// (keep_alive: 0), then re-measure. Honest error on non-Ollama/unreachable nodes.
+app.post('/api/v1/tailscale/nodes/:id/purge-vram', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const node = state.tailscaleNodes.find((n) => n.id === id);
+  if (!node) {
+    res.status(404).json({ error: 'Tailscale node not found' });
+    return;
+  }
+
+  const ollama = node.endpoints?.ollama || `http://${node.tailscaleIp}:11434`;
+  try {
+    const ps = await timedGet(`${ollama}/api/ps`, 6000);
+    if (!ps.res.ok) throw new Error(`/api/ps returned ${ps.res.status}`);
+    const psData = await ps.res.json();
+    const loaded: string[] = (psData.models || []).map((m: any) => m.name);
+    const beforeMb = Math.round((psData.models || []).reduce((acc: number, m: any) => acc + (m.size_vram || 0), 0) / (1024 * 1024));
+
+    if (loaded.length === 0) {
+      node.vramUsedMb = 0;
+      res.json({ success: true, message: `No models currently loaded on ${node.name} — nothing to purge.`, node, unloadedModels: [] });
+      return;
+    }
+
+    for (const model of loaded) {
+      await fetch(`${ollama}/api/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, keep_alive: 0 }),
+      });
+    }
+
+    // Re-measure after unload
+    const after = await timedGet(`${ollama}/api/ps`, 6000);
+    const afterData = after.res.ok ? await after.res.json() : { models: [] };
+    node.vramUsedMb = Math.round((afterData.models || []).reduce((acc: number, m: any) => acc + (m.size_vram || 0), 0) / (1024 * 1024));
+    node.lastSeen = new Date().toISOString();
+
+    state.providers
+      .filter((p) => p.tailscaleNodeId === id && p.resources)
+      .forEach((p) => {
+        if (p.resources) {
+          p.resources.vramUsedMb = node.vramUsedMb;
+          p.resources.loadedModelNames = (afterData.models || []).map((m: any) => m.name);
+        }
+      });
+
+    res.json({
+      success: true,
+      unloadedModels: loaded,
+      vramBeforeMb: beforeMb,
+      vramAfterMb: node.vramUsedMb,
+      message: `Unloaded ${loaded.length} model(s) on ${node.name}: VRAM ${beforeMb}MB → ${node.vramUsedMb}MB (measured).`,
+      node,
+    });
+  } catch (err: any) {
+    res.status(502).json({
+      success: false,
+      error: err.name === 'AbortError' ? 'timeout' : err.message,
+      message: `Could not purge VRAM on ${node.name} — Ollama unreachable. No state was changed.`,
+    });
+  }
+});
+
+// Real benchmark on a provider: measures latency always; measures true tok/s
+// via a tiny timed generation on Ollama and OpenAI-compatible providers.
 app.post('/api/v1/system/benchmark', async (req: Request, res: Response) => {
   const { providerId } = req.body;
-  const provider = state.providers.find((p) => p.id === providerId) || state.providers[0];
-
-  const syntheticLatency = Math.round(12 + Math.random() * 25);
-  const syntheticTps = Math.round(35 + Math.random() * 30);
-
-  if (provider.resources) {
-    provider.latencyMs = syntheticLatency;
-    provider.resources.inferenceSpeedTps = syntheticTps;
+  const provider = state.providers.find((p) => p.id === providerId);
+  if (!provider) {
+    res.status(404).json({ error: `Provider "${providerId}" not found` });
+    return;
+  }
+  if (provider.type === 'simulation') {
+    res.status(400).json({ error: 'Simulation provider has no real endpoint to benchmark.' });
+    return;
   }
 
-  res.json({
-    providerId: provider.id,
-    providerName: provider.name,
-    testedAt: new Date().toISOString(),
-    latencyMs: syntheticLatency,
-    inferenceSpeedTps: syntheticTps,
-    status: 'healthy',
-    message: `Benchmark completed: ${syntheticTps} tokens/sec at ${syntheticLatency}ms time-to-first-token.`,
-  });
+  const model = req.body?.model || provider.defaultModel || provider.availableModels[0];
+  const testedAt = new Date().toISOString();
+
+  try {
+    if (provider.type === 'ollama') {
+      if (!model) throw new Error('no model known — run a provider test first');
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 120000);
+      const start = Date.now();
+      const gen = await fetch(`${provider.baseUrl}/api/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, prompt: 'Say hello in one short sentence.', stream: false, options: { num_predict: 32 } }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (!gen.ok) throw new Error(`/api/generate returned ${gen.status}`);
+      const data = await gen.json();
+      const latencyMs = Date.now() - start;
+      const evalDurationS = (data.eval_duration || 0) / 1e9;
+      const tps = evalDurationS > 0 ? Math.round(((data.eval_count || 0) / evalDurationS) * 10) / 10 : null;
+
+      provider.latencyMs = latencyMs;
+      provider.status = 'online';
+      provider.lastChecked = testedAt;
+      if (provider.resources && tps !== null) provider.resources.inferenceSpeedTps = tps;
+
+      res.json({
+        providerId: provider.id, providerName: provider.name, testedAt, measured: true,
+        latencyMs, inferenceSpeedTps: tps, model, status: 'healthy',
+        message: tps !== null
+          ? `Measured: ${tps} tok/s on ${model}, ${latencyMs}ms total.`
+          : `Generation succeeded in ${latencyMs}ms; Ollama did not report eval timing.`,
+      });
+      return;
+    }
+
+    // OpenAI-compatible (LM Studio, custom, kimi): timed chat completion.
+    const key = provider.type === 'kimi' ? (provider.apiKey || process.env.KIMI_API_KEY) : provider.apiKey;
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (key) headers['Authorization'] = `Bearer ${key}`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 120000);
+    const start = Date.now();
+    const r = await fetch(`${openAiBaseUrl(provider.baseUrl)}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: model || undefined,
+        messages: [{ role: 'user', content: 'Say hello in one short sentence.' }],
+        max_tokens: 32,
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (!r.ok) throw new Error(`chat/completions returned ${r.status}`);
+    const data = await r.json();
+    const latencyMs = Date.now() - start;
+    const completionTokens = data?.usage?.completion_tokens;
+    const tps = completionTokens ? Math.round((completionTokens / (latencyMs / 1000)) * 10) / 10 : null;
+
+    provider.latencyMs = latencyMs;
+    provider.status = 'online';
+    provider.lastChecked = testedAt;
+    if (provider.resources && tps !== null) provider.resources.inferenceSpeedTps = tps;
+
+    res.json({
+      providerId: provider.id, providerName: provider.name, testedAt, measured: true,
+      latencyMs, inferenceSpeedTps: tps, model, status: 'healthy',
+      message: tps !== null
+        ? `Measured: ~${tps} tok/s (${completionTokens} tokens in ${(latencyMs / 1000).toFixed(1)}s wall clock).`
+        : `Completion succeeded in ${latencyMs}ms; provider did not report token usage — tok/s unavailable.`,
+    });
+  } catch (err: any) {
+    provider.status = 'offline';
+    provider.error = err.message;
+    provider.lastChecked = testedAt;
+    res.status(502).json({
+      providerId: provider.id, providerName: provider.name, testedAt, measured: false,
+      status: 'unreachable',
+      error: err.name === 'AbortError' ? 'benchmark timed out after 120s' : err.message,
+      message: `Benchmark failed for ${provider.name} — no synthetic numbers substituted.`,
+    });
+  }
 });
 
-// Unload models to free VRAM
-app.post('/api/v1/system/providers/:id/unload', (req: Request, res: Response) => {
+// Unload models to free VRAM — real Ollama unload (keep_alive: 0).
+app.post('/api/v1/system/providers/:id/unload', async (req: Request, res: Response) => {
   const { id } = req.params;
   const provider = state.providers.find((p) => p.id === id);
   if (!provider) {
     res.status(404).json({ error: 'Provider not found' });
     return;
   }
-
-  if (provider.resources) {
-    // Release 60% of used VRAM
-    provider.resources.vramUsedMb = Math.round(provider.resources.vramUsedMb * 0.4);
-    provider.resources.loadedModelNames = [];
+  if (provider.type !== 'ollama') {
+    res.status(422).json({ error: `Model unload is only supported for Ollama providers (got ${provider.type}).` });
+    return;
   }
 
-  res.json({
-    success: true,
-    message: `VRAM cache cleared on ${provider.name}. Available headroom restored.`,
-    provider,
-  });
+  try {
+    const ps = await timedGet(`${provider.baseUrl}/api/ps`, 6000);
+    if (!ps.res.ok) throw new Error(`/api/ps returned ${ps.res.status}`);
+    const psData = await ps.res.json();
+    const loaded: string[] = (psData.models || []).map((m: any) => m.name);
+
+    for (const model of loaded) {
+      await fetch(`${provider.baseUrl}/api/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, keep_alive: 0 }),
+      });
+    }
+
+    const after = await timedGet(`${provider.baseUrl}/api/ps`, 6000);
+    const afterData = after.res.ok ? await after.res.json() : { models: [] };
+    const vramAfterMb = Math.round((afterData.models || []).reduce((acc: number, m: any) => acc + (m.size_vram || 0), 0) / (1024 * 1024));
+
+    if (provider.resources) {
+      provider.resources.vramUsedMb = vramAfterMb;
+      provider.resources.loadedModelNames = (afterData.models || []).map((m: any) => m.name);
+    }
+
+    res.json({
+      success: true,
+      unloadedModels: loaded,
+      vramAfterMb,
+      message: loaded.length > 0
+        ? `Unloaded ${loaded.length} model(s) on ${provider.name}; VRAM now ${vramAfterMb}MB (measured).`
+        : `No models were loaded on ${provider.name} — nothing to unload.`,
+      provider,
+    });
+  } catch (err: any) {
+    res.status(502).json({
+      success: false,
+      error: err.name === 'AbortError' ? 'timeout' : err.message,
+      message: `Unload failed on ${provider.name} — Ollama unreachable. No state was changed.`,
+    });
+  }
 });
 
 // OpenAPI 3.0 Specification

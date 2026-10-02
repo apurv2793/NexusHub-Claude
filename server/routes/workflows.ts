@@ -2,7 +2,7 @@ import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
 import type { AgentConfig, CreateWorkflowPayload, Workflow } from '../../src/types/index.ts';
 import { sseSubscribers, broadcastWorkflowEvent } from '../engine/sse.ts';
-import { runWorkflowExecution } from '../engine/orchestrator.ts';
+import { runWorkflowExecution, abortWorkflowExecution, isWorkflowExecuting } from '../engine/orchestrator.ts';
 import { promoteWorkflowToTemplate } from '../services/templateService.ts';
 
 export function registerWorkflowRoutes(app: Express) {
@@ -119,6 +119,12 @@ app.post('/api/v1/workflows/:id/start', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Workflow not found' });
     return;
   }
+  // Double-start guard: reject if an execution loop is already live for this
+  // workflow (status can lie after a crash; the in-flight set cannot).
+  if (workflow.status === 'running' || workflow.status === 'awaiting_input' || isWorkflowExecuting(workflow.id)) {
+    res.status(409).json({ error: `Workflow is already ${workflow.status}` });
+    return;
+  }
   if (workflow.status === 'completed') {
     // Reset rounds to restart
     workflow.rounds = [];
@@ -147,8 +153,12 @@ app.post('/api/v1/workflows/:id/cancel', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Workflow not found' });
     return;
   }
+  // Abort the live execution loop (in-flight provider call included) — setting
+  // the status alone left the loop running to completion.
+  const wasExecuting = abortWorkflowExecution(workflow.id);
   workflow.status = 'cancelled';
-  res.json({ status: 'cancelled', workflowId: workflow.id });
+  workflow.updatedAt = new Date().toISOString();
+  res.json({ status: 'cancelled', workflowId: workflow.id, aborted: wasExecuting });
 });
 
 // Operator answers (or declines) the agents' clarifying questions.

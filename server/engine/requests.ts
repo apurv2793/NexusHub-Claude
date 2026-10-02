@@ -15,70 +15,75 @@ export async function executeOrchestratedWorkflowRequest(
   template: Workflow,
   opts?: { dryRun?: boolean },
 ): Promise<OrchestratorRequest> {
-  api.activeExecutions += 1;
-  request.status = 'executing';
-  request.startedAt = new Date().toISOString();
-  request.queueWaitMs = Math.max(
-    0,
-    new Date(request.startedAt).getTime() - new Date(request.queuedAt).getTime(),
-  );
-
-  request.timelineBreakdown = {
-    queueWaitMs: request.queueWaitMs,
-    activeProcessingMs: 0,
-    handoffLatencyMs: 0,
-    totalDurationMs: request.queueWaitMs,
-    events: [
-      {
-        id: `ev-q-${request.id}`,
-        timestamp: request.queuedAt,
-        type: 'queued',
-        label: `Enqueued in ${request.priority.toUpperCase()} priority queue`,
-        details: `Dispatched to API "${api.name}".`,
-        offsetMs: 0,
-        durationMs: request.queueWaitMs,
-        color: request.priority === 'critical' ? '#ef4444' : request.priority === 'high' ? '#f59e0b' : '#6366f1',
-      },
-    ],
-  };
-
-  // Caller input becomes the task; template description is the fallback.
-  const callerTask =
-    (request.customParameters?.task as string) ||
-    (request.customParameters?.prompt as string) ||
-    request.taskTitle;
-
-  const clonedWorkflow: Workflow = {
-    id: `wf-exec-${request.id}`,
-    title: request.taskTitle,
-    taskDescription: callerTask || template.taskDescription,
-    protocol: template.protocol,
-    status: 'running',
-    agents: template.agents || [],
-    rounds: [],
-    maxRounds: template.maxRounds || 3,
-    consensusThreshold: template.consensusThreshold || 80,
-    currentRound: 1,
-    dryRun: opts?.dryRun === true ? true : undefined,
-    templateId: template.templateId || template.id,
-    logs: [
-      {
-        id: `log-${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        level: 'info',
-        source: 'RequestOrchestrator',
-        message: `Dispatched request ${request.id} for API "${api.name}" through the real workflow engine${opts?.dryRun ? ' (DRY-RUN)' : ''}.`,
-      },
-    ],
-    pairwiseAgreements: [],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-
-  state.workflows.unshift(clonedWorkflow);
-  request.workflowId = clonedWorkflow.id;
-
   try {
+    // Slot acquisition and ALL setup live inside the try so a malformed
+    // request can never leak a concurrency slot (the finally always runs).
+    api.activeExecutions += 1;
+    const priority = typeof request.priority === 'string' ? request.priority : 'normal';
+    request.priority = priority as OrchestratorRequest['priority'];
+    request.status = 'executing';
+    request.startedAt = new Date().toISOString();
+    request.queueWaitMs = Math.max(
+      0,
+      new Date(request.startedAt).getTime() - new Date(request.queuedAt).getTime(),
+    );
+
+    request.timelineBreakdown = {
+      queueWaitMs: request.queueWaitMs,
+      activeProcessingMs: 0,
+      handoffLatencyMs: 0,
+      totalDurationMs: request.queueWaitMs,
+      events: [
+        {
+          id: `ev-q-${request.id}`,
+          timestamp: request.queuedAt,
+          type: 'queued',
+          label: `Enqueued in ${priority.toUpperCase()} priority queue`,
+          details: `Dispatched to API "${api.name}".`,
+          offsetMs: 0,
+          durationMs: request.queueWaitMs,
+          color: priority === 'critical' ? '#ef4444' : priority === 'high' ? '#f59e0b' : '#6366f1',
+        },
+      ],
+    };
+
+    // Caller input becomes the task; template description is the fallback.
+    const callerTask =
+      (request.customParameters?.task as string) ||
+      (request.customParameters?.prompt as string) ||
+      request.taskTitle;
+
+    const clonedWorkflow: Workflow = {
+      id: `wf-exec-${request.id}`,
+      title: request.taskTitle,
+      taskDescription: callerTask || template.taskDescription,
+      protocol: template.protocol,
+      status: 'running',
+      agents: template.agents || [],
+      rounds: [],
+      maxRounds: template.maxRounds || 3,
+      consensusThreshold: template.consensusThreshold || 80,
+      currentRound: 1,
+      dryRun: opts?.dryRun === true ? true : undefined,
+      templateId: template.templateId || template.id,
+      humanInLoop: false, // gateway callers are async — clarification pauses are UI-driven only
+      logs: [
+        {
+          id: `log-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          level: 'info',
+          source: 'RequestOrchestrator',
+          message: `Dispatched request ${request.id} for API "${api.name}" through the real workflow engine${opts?.dryRun ? ' (DRY-RUN)' : ''}.`,
+        },
+      ],
+      pairwiseAgreements: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    state.workflows.unshift(clonedWorkflow);
+    request.workflowId = clonedWorkflow.id;
+
     await runWorkflowExecution(clonedWorkflow.id);
 
     // Await returns after the engine loop exits; re-read status (cancel/fail paths).

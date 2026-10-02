@@ -41,6 +41,18 @@ function compact(text: string, maxChars = 1900): string {
   return text.length > maxChars ? text.slice(0, maxChars) + ' …' : text;
 }
 
+/** Clamp a model-reported 0-4 score into range — the checkpoint can misbehave. */
+function clamp04(v: any): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(4, n)) : 0;
+}
+
+/** Clamp a model-reported probability into 0-1. */
+function clamp01(v: any): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
+}
+
 export interface RoundScore {
   score: number; // 0-100
   confidence: number; // 0-1
@@ -80,7 +92,10 @@ async function judgeLlmScore(digest: string): Promise<RoundScore | null> {
     if (!res.ok) return null;
     const data = await res.json();
     const text = data?.choices?.[0]?.message?.content?.trim() || '';
-    const n = parseInt(text.replace(/[^0-9]/g, ''), 10);
+    // First standalone integer wins: "85/100" → 85, "Score: 72." → 72.
+    // (Stripping all non-digits would fuse "85/100" into 85100 and be dropped.)
+    const m = text.match(/\d{1,3}/);
+    const n = m ? parseInt(m[0], 10) : NaN;
     if (Number.isNaN(n) || n < 0 || n > 100) return null;
     return { score: n, confidence: 0.5, source: 'judge_llm' };
   } catch {
@@ -113,10 +128,10 @@ export async function scoreRoundConsensus(workflow: Workflow, turns: ArgumentTur
   if (answers?.consensus_level) {
     const raw = answers.consensus_level;
     return {
-      score: Math.round((raw.score / 4) * 100),
-      confidence: raw.answer_confidence ?? raw.confidence ?? 0,
+      score: Math.round((clamp04(raw.score) / 4) * 100),
+      confidence: clamp01(raw.answer_confidence ?? raw.confidence ?? 0),
       source: 'laya',
-      needsAnotherRound: answers.needs_another_round?.noul ?? null,
+      needsAnotherRound: answers.needs_another_round?.noul != null ? clamp01(answers.needs_another_round.noul) : null,
     };
   }
 
@@ -144,8 +159,8 @@ export async function scorePairwiseAgreement(
   const raw = answers?.agreement;
   if (!raw) return null;
   return {
-    agreementScore: Math.round((raw.score / 4) * 100),
-    confidence: raw.answer_confidence ?? raw.confidence ?? 0,
+    agreementScore: Math.round((clamp04(raw.score) / 4) * 100),
+    confidence: clamp01(raw.answer_confidence ?? raw.confidence ?? 0),
   };
 }
 
@@ -169,8 +184,8 @@ export async function gateTurnQuality(content: string): Promise<{ slopScore: num
     },
   });
   if (!answers?.slop) return null;
-  const slopScore = answers.slop.score;
-  const suspect = (answers.adversarial?.noul ?? 0) > 0.6;
+  const slopScore = clamp04(answers.slop.score);
+  const suspect = clamp01(answers.adversarial?.noul ?? 0) > 0.6;
   return {
     slopScore,
     flag: suspect ? 'suspect' : slopScore >= 3 ? 'fluff' : 'clean',
@@ -189,5 +204,5 @@ export async function needsIntervention(workflow: Workflow): Promise<number | nu
       instructions: 'Is this debate stuck in an unresolvable impasse such that continuing rounds is unlikely to change the outcome and a human operator should intervene?',
     },
   });
-  return answers?.intervene?.noul ?? null;
+  return answers?.intervene?.noul != null ? clamp01(answers.intervene.noul) : null;
 }

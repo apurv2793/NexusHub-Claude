@@ -66,7 +66,7 @@ export function Repository() {
                 </div>
               )}
               <div className="flex gap-5">
-                <Stat label="Ping" value={`${n.pingMs}ms`} />
+                <Stat label="Ping" value={n.pingMs > 0 ? `${n.pingMs}ms` : '—'} />
                 <Stat label="Mesh" value={n.meshType === 'direct_p2p' ? 'P2P' : 'DERP'} />
                 <Stat label="Models" value={n.hostedModels.length} />
               </div>

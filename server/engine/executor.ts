@@ -6,18 +6,24 @@ import { openAiBaseUrl } from '../services/providerService.ts';
 
 const DEFAULT_TIMEOUT_MS = 120000;
 
-async function fetchWithRetry(url: string, init: RequestInit, timeoutMs: number, maxRetries: number): Promise<globalThis.Response> {
+async function fetchWithRetry(url: string, init: RequestInit, timeoutMs: number, maxRetries: number, outerSignal?: AbortSignal): Promise<globalThis.Response> {
   let lastErr: any;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (outerSignal?.aborted) throw new DOMException('Workflow cancelled', 'AbortError');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    // Cancel propagates into the in-flight HTTP call.
+    const signal = outerSignal
+      ? (typeof AbortSignal.any === 'function' ? AbortSignal.any([controller.signal, outerSignal]) : controller.signal)
+      : controller.signal;
     try {
-      const res = await fetch(url, { ...init, signal: controller.signal });
+      const res = await fetch(url, { ...init, signal });
       clearTimeout(timeout);
       return res;
     } catch (err: any) {
       clearTimeout(timeout);
       lastErr = err;
+      if (outerSignal?.aborted) throw err; // cancel is not retryable
       if (attempt < maxRetries) {
         await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
       }
@@ -31,6 +37,8 @@ export interface TurnOptions {
   anonymize?: boolean;
   /** Protocol-specific instruction appended to the system prompt. */
   promptModifier?: string;
+  /** Workflow-level cancel signal — aborts the in-flight provider call. */
+  signal?: AbortSignal;
 }
 
 export async function executeAgentTurn(
@@ -41,7 +49,11 @@ export async function executeAgentTurn(
   opts: TurnOptions = {}
 ): Promise<{ content: string; argumentNode: any; tokenCount: number; executionTimeMs: number }> {
   const startTime = Date.now();
-  const provider = state.providers.find((p) => p.id === agent.providerId) || state.providers[0];
+  const provider = state.providers.find((p) => p.id === agent.providerId);
+  if (!provider) {
+    // Loud failure instead of silently falling back to an arbitrary provider.
+    throw new Error(`Agent "${agent.name}" references unknown providerId "${agent.providerId}"`);
+  }
 
   // Assemble contextual dialectic prompt (anonymized for Delphi protocols)
   const pseudonym = (agentId: string) => {
@@ -119,7 +131,7 @@ Rules of Dialectic Reasoning:
           stream: false,
           options: { temperature: agent.temperature },
         }),
-      }, timeoutMs, maxRetries);
+      }, timeoutMs, maxRetries, opts.signal);
       if (!res.ok) throw new Error(`Ollama returned status ${res.status}`);
       const data = await res.json();
       responseText = data?.message?.content || '';
@@ -145,7 +157,7 @@ Rules of Dialectic Reasoning:
           // Kimi coding endpoint rejects temperature != 1
           ...(provider.type === 'kimi' ? {} : { temperature: agent.temperature }),
         }),
-      }, timeoutMs, maxRetries);
+      }, timeoutMs, maxRetries, opts.signal);
       const rawText = await res.text();
       if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}: ${rawText.slice(0, 200)}`);
       let data: any;
@@ -172,10 +184,21 @@ Rules of Dialectic Reasoning:
     }
     // 3. GEMINI Integration via SDK (legacy, optional)
     else if (provider.type === 'gemini' && (process.env.GEMINI_API_KEY || config.geminiApiKey)) {
+      if (opts.signal?.aborted) throw new DOMException('Workflow cancelled', 'AbortError');
       const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || config.geminiApiKey });
-      const result = await ai.models.generateContent({
-        model: modelId || 'gemini-3.8-flash',
-        contents: `${systemInstructions}\n\n${userPrompt}`,
+      // The SDK exposes no per-call timeout; race it against the agent timeout
+      // and the workflow cancel signal so a hung call can't block the executor.
+      const result = await new Promise<any>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`Gemini timed out after ${timeoutMs}ms`)), timeoutMs);
+        const onAbort = () => { clearTimeout(timer); reject(new DOMException('Workflow cancelled', 'AbortError')); };
+        opts.signal?.addEventListener('abort', onAbort, { once: true });
+        ai.models.generateContent({
+          model: modelId || 'gemini-3.8-flash',
+          contents: `${systemInstructions}\n\n${userPrompt}`,
+        }).then(
+          (r) => { clearTimeout(timer); opts.signal?.removeEventListener('abort', onAbort); resolve(r); },
+          (e) => { clearTimeout(timer); opts.signal?.removeEventListener('abort', onAbort); reject(e); },
+        );
       });
       responseText = result.text || '';
       tokenCount = Math.round(responseText.length / 4);

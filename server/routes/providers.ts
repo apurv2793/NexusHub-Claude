@@ -102,27 +102,26 @@ app.post('/api/v1/providers', (req: Request, res: Response) => {
     baseUrl: payload.baseUrl,
     apiKey: payload.apiKey,
     enabled: true,
-    status: 'online',
-    latencyMs: payload.latencyMs || 15,
-    availableModels: payload.availableModels && payload.availableModels.length > 0
-      ? payload.availableModels
-      : ['llama3.2:latest', 'qwen2.5:7b'],
-    defaultModel: payload.defaultModel || (payload.availableModels && payload.availableModels[0]) || 'llama3.2:latest',
+    // Honesty: nothing is measured until the watchdog (or /providers/:id/test)
+    // actually probes the endpoint. No invented models, latency, or resources.
+    status: 'untested',
+    availableModels: payload.availableModels || [],
+    defaultModel: payload.defaultModel || (payload.availableModels && payload.availableModels[0]) || '',
     tailscaleNodeId: payload.tailscaleNodeId,
     tailscaleIp: tsIp,
     tailscaleHostname: tsHostname,
     networkRoute,
     resources: payload.resources || {
-      vramUsedMb: 6144,
-      vramTotalMb: 24576,
-      ramUsedMb: 14200,
-      ramTotalMb: 32768,
-      cpuPercent: 22,
-      gpuPercent: 45,
-      loadedModelNames: payload.availableModels ? [payload.availableModels[0]] : ['llama3.2:latest'],
-      contextLengthSupported: 32768,
-      inferenceSpeedTps: 42.5,
-      temperatureC: 58,
+      vramUsedMb: 0,
+      vramTotalMb: 0,
+      ramUsedMb: 0,
+      ramTotalMb: 0,
+      cpuPercent: 0,
+      gpuPercent: 0,
+      loadedModelNames: [],
+      contextLengthSupported: 0,
+      inferenceSpeedTps: 0,
+      temperatureC: 0,
     },
   };
 
