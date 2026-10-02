@@ -4,6 +4,7 @@ import type { AgentConfig, CreateWorkflowPayload, Workflow } from '../../src/typ
 import { sseSubscribers, broadcastWorkflowEvent } from '../engine/sse.ts';
 import { runWorkflowExecution, abortWorkflowExecution, isWorkflowExecuting } from '../engine/orchestrator.ts';
 import { promoteWorkflowToTemplate } from '../services/templateService.ts';
+import { uid } from '../util.ts';
 
 export function registerWorkflowRoutes(app: Express) {
 app.get('/api/v1/workflows', (req: Request, res: Response) => {
@@ -30,7 +31,7 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
   // no roles until the user assigns them).
   const defaultAgents: AgentConfig[] = [
     {
-      id: `ag-alpha-${Date.now()}`,
+      id: uid('ag-alpha'),
       name: 'Contributor Alpha',
       role: 'Contributor-Debater',
       stance: 'contributor',
@@ -41,7 +42,7 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
       avatarColor: '#3b82f6',
     },
     {
-      id: `ag-beta-${Date.now()}`,
+      id: uid('ag-beta'),
       name: 'Contributor Beta',
       role: 'Contributor-Debater',
       stance: 'contributor',
@@ -52,7 +53,7 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
       avatarColor: '#f97316',
     },
     {
-      id: `ag-gamma-${Date.now()}`,
+      id: uid('ag-gamma'),
       name: 'Contributor Gamma',
       role: 'Contributor-Debater',
       stance: 'contributor',
@@ -65,7 +66,7 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
   ];
 
   const newWorkflow: Workflow = {
-    id: `wf-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    id: uid('wf'),
     title: payload.title,
     taskDescription: payload.taskDescription,
     protocol: payload.protocol || 'dialectic',
@@ -77,7 +78,7 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
     currentRound: 1,
     logs: [
       {
-        id: `log-${Date.now()}`,
+        id: uid('log'),
         timestamp: new Date().toISOString(),
         level: 'info',
         source: 'API',
@@ -194,7 +195,7 @@ app.post('/api/v1/workflows/:id/respond', (req: Request, res: Response) => {
   workflow.updatedAt = new Date().toISOString();
 
   workflow.logs.push({
-    id: `log-${Date.now()}`,
+    id: uid('log'),
     timestamp: new Date().toISOString(),
     level: 'info',
     source: 'Operator',

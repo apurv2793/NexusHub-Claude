@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
+import { uid } from '../util.ts';
 import { refreshProvider, refreshAllProviders } from '../services/providerService.ts';
 import type { ModelProvider } from '../../src/types/index.ts';
 
@@ -78,7 +79,7 @@ app.post('/api/v1/providers', (req: Request, res: Response) => {
     return;
   }
 
-  const newId = payload.id || `prov-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+  const newId = payload.id || uid('prov');
   let tsIp = payload.tailscaleIp;
   let tsHostname = payload.tailscaleHostname;
   let networkRoute = payload.networkRoute || 'local_loopback';

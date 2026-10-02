@@ -26,6 +26,13 @@ const COLLECTION_MAP: Array<[CollectionName, () => Array<{ id: string }>]> = [
 
 const lastHashes = new Map<CollectionName, string>();
 
+/** Observability for the /system/health endpoint: did persistence work? */
+let lastPersistAt: string | null = null;
+let lastPersistError: string | null = null;
+export function getPersistenceHealth() {
+  return { lastPersistAt, lastPersistError };
+}
+
 export function flushDirtyCollections(force = false): void {
   for (const [name, get] of COLLECTION_MAP) {
     const items = get();
@@ -36,6 +43,8 @@ export function flushDirtyCollections(force = false): void {
       lastHashes.set(name, hash);
     }
   }
+  lastPersistAt = new Date().toISOString();
+  lastPersistError = null;
 }
 
 function simpleHash(s: string): number {
@@ -52,7 +61,8 @@ export function startPersistence(): void {
   timer = setInterval(() => {
     try {
       flushDirtyCollections();
-    } catch (err) {
+    } catch (err: any) {
+      lastPersistError = err?.message || String(err);
       console.error('[persistence] snapshot failed:', err);
     }
   }, config.persistIntervalMs);

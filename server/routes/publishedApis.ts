@@ -4,6 +4,7 @@ import type { OrchestratorRequest, PublishedApi } from '../../src/types/index.ts
 import { executeOrchestratedWorkflowRequest } from '../engine/requests.ts';
 import { findAcceptedTestCases, runContractTests } from '../services/contractTestService.ts';
 import { config } from '../config.ts';
+import { uid } from '../util.ts';
 
 export function registerPublishedApiRoutes(app: Express) {
 // -------------------------------------------------------------
@@ -37,7 +38,7 @@ app.post('/api/v1/published-apis', (req: Request, res: Response) => {
   }
 
   const newApi: PublishedApi = {
-    id: `api-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    id: uid('api'),
     name,
     slug: cleanSlug,
     description: description || template?.taskDescription || 'Published agentic consensus API endpoint',
@@ -104,7 +105,7 @@ app.post('/api/v1/orchestrator/dispatch', async (req: Request, res: Response) =>
   const templateWorkflow = state.workflows.find((w) => w.id === api.workflowTemplateId) || state.workflows[0];
 
   const newRequest: OrchestratorRequest = {
-    id: `req-${Date.now().toString().slice(-5)}`,
+    id: uid('req'),
     apiId: api.id,
     apiName: api.name,
     taskTitle: taskTitle || `Execution: ${api.name}`,

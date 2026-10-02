@@ -2,6 +2,7 @@ import type { ContractTestResult, PublishedApi } from '../../src/types/index.ts'
 import { state } from '../state.ts';
 import { dispatchApiRequest } from './apiGateway.ts';
 import { extractJson, kimiChat } from './advisorService.ts';
+import { uid } from '../util.ts';
 
 // ---------------------------------------------------------------
 // Contract test rig: runs the advisor's accepted adversarial test
@@ -77,7 +78,7 @@ export async function runContractTests(apiId: string): Promise<{
   for (const test of cases) {
     const startedAt = Date.now();
     const result: ContractTestResult = {
-      id: `ct-${startedAt}-${Math.random().toString(36).substring(2, 6)}`,
+      id: uid('ct'),
       title: test.title,
       taskDescription: test.taskDescription,
       passCriteria: test.passCriteria,

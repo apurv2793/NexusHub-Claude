@@ -2,6 +2,7 @@ import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
 import type { TailscaleNode } from '../../src/types/index.ts';
 import { openAiBaseUrl } from '../services/providerService.ts';
+import { uid } from '../util.ts';
 
 // -------------------------------------------------------------
 // Real telemetry helpers — nothing here is invented. If a metric
@@ -86,7 +87,7 @@ app.post('/api/v1/tailscale/nodes', (req: Request, res: Response) => {
   }
 
   const newNode: TailscaleNode = {
-    id: `ts-box-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    id: uid('ts-box'),
     name,
     hostname: hostname || `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.tailnet.ts.net`,
     tailscaleIp,

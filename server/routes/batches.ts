@@ -2,6 +2,7 @@ import type { Express, Request, Response } from 'express';
 import { state } from '../state.ts';
 import type { BatchJob } from '../../src/types/index.ts';
 import { executeBatchJob } from '../engine/batches.ts';
+import { uid } from '../util.ts';
 
 export function registerBatchRoutes(app: Express) {
 // -------------------------------------------------------------
@@ -22,7 +23,7 @@ app.post('/api/v1/orchestrator/batches', (req: Request, res: Response) => {
   }
 
   const newBatch: BatchJob = {
-    id: `batch-${Date.now().toString().slice(-6)}`,
+    id: uid('batch'),
     title,
     description: description || 'User-defined multi-agent orchestrated batch job',
     executionMode: executionMode === 'concurrent' ? 'concurrent' : 'sequential',
@@ -36,7 +37,7 @@ app.post('/api/v1/orchestrator/batches', (req: Request, res: Response) => {
     tasks: tasks.map((t: any, idx: number) => {
       const api = state.publishedApis.find((a) => a.id === t.apiId) || state.publishedApis[0];
       return {
-        id: `btask-${idx + 1}-${Date.now().toString().slice(-4)}`,
+        id: uid('btask'),
         taskTitle: t.taskTitle || `Task #${idx + 1}`,
         apiId: api ? api.id : 'api-arch-rfc',
         apiName: api ? api.name : 'Distributed Ledger Consensus Endpoint',

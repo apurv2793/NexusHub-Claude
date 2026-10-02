@@ -1,5 +1,6 @@
 import { state } from '../state.ts';
 import { config } from '../config.ts';
+import { uid } from '../util.ts';
 import { PROTOCOLS } from '../engine/protocols.ts';
 import type {
   AdvisorSession,
@@ -81,7 +82,7 @@ const JSON_INSTRUCTION =
 
 function newSession(kind: AdvisorSession['kind'], prompt: string, subjectId?: string): AdvisorSession {
   const session: AdvisorSession = {
-    id: `adv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    id: uid('adv'),
     kind,
     subjectId,
     status: 'running',
@@ -94,7 +95,9 @@ function newSession(kind: AdvisorSession['kind'], prompt: string, subjectId?: st
 }
 
 function finishSession(session: AdvisorSession, raw: string, suggestions: AdvisorSuggestion[]): void {
-  session.rawResponse = raw;
+  // D3: raw model output is dropped after parsing — it only bloats the
+  // persisted snapshot; the parsed suggestions are the durable artifact.
+  session.rawResponse = undefined;
   session.suggestions = suggestions;
   session.status = 'completed';
   session.completedAt = new Date().toISOString();
@@ -134,7 +137,7 @@ Rules: only use providerIds and modelIds from the fleet list below; stance must 
     const parsed = extractJson(raw);
 
     const agents = (parsed.agents || []).map((a: any, i: number) => ({
-      id: `ag-adv-${Date.now()}-${i}`,
+      id: uid('ag-adv'),
       name: String(a.name || `Agent ${i + 1}`),
       role: String(a.role || 'Contributor-Debater'),
       stance: 'contributor' as const, // owner-locked: no assigned roles until explicitly set
@@ -292,7 +295,7 @@ function normalizeAction(raw: any): SuggestionAction | null {
       return {
         type: 'add_agent',
         agent: {
-          id: `ag-adv-${Date.now()}`,
+          id: uid('ag-adv'),
           name: String(raw.agent?.name || 'Advisor Agent'),
           role: String(raw.agent?.role || 'Contributor-Debater'),
           stance: 'contributor' as const, // owner-locked until roles are explicitly assigned
@@ -404,7 +407,7 @@ export function applySuggestion(
   switch (action.type) {
     case 'create_workflow_draft': {
       const wf = {
-        id: `wf-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        id: uid('wf'),
         title: action.draft.title,
         taskDescription: action.draft.taskDescription,
         protocol: action.draft.protocol,
@@ -414,7 +417,7 @@ export function applySuggestion(
         maxRounds: action.draft.maxRounds || 3,
         consensusThreshold: action.draft.consensusThreshold || 80,
         currentRound: 1,
-        logs: [{ id: `log-${Date.now()}`, timestamp: new Date().toISOString(), level: 'info', source: 'Advisor', message: `Created from advisory session ${session.id}` }],
+        logs: [{ id: uid('log'), timestamp: new Date().toISOString(), level: 'info', source: 'Advisor', message: `Created from advisory session ${session.id}` }],
         pairwiseAgreements: [],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -457,7 +460,7 @@ export function applySuggestion(
       let created = 0;
       for (const c of action.cases) {
         state.workflows.unshift({
-          id: `wf-test-${Date.now()}-${created}`,
+          id: uid('wf-test'),
           title: `[TEST] ${c.title}`,
           taskDescription: `${c.taskDescription}\n\nPass criteria: ${c.passCriteria}`,
           protocol,
@@ -467,7 +470,7 @@ export function applySuggestion(
           maxRounds: source?.maxRounds ?? template?.defaultRounds ?? 2,
           consensusThreshold: source?.consensusThreshold ?? template?.consensusThreshold ?? 80,
           currentRound: 1,
-          logs: [{ id: `log-${Date.now()}-${created}`, timestamp: new Date().toISOString(), level: 'info', source: 'Advisor', message: 'Adversarial test case (dry-run)' }],
+          logs: [{ id: uid('log'), timestamp: new Date().toISOString(), level: 'info', source: 'Advisor', message: 'Adversarial test case (dry-run)' }],
           pairwiseAgreements: [],
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
@@ -489,7 +492,7 @@ export function applySuggestion(
       const t = action.template;
       if (!t.title) throw new Error('create_template requires a title');
       const agents: AgentConfig[] = (t.agents || []).map((a: any, i: number) => ({
-        id: a.id || `ag-tpl-${Date.now()}-${i}`,
+        id: a.id || uid('ag-tpl'),
         name: String(a.name || `Agent ${i + 1}`),
         role: String(a.role || 'Contributor-Debater'),
         stance: 'contributor' as const, // owner-locked: contributors/debaters until roles assigned
@@ -500,7 +503,7 @@ export function applySuggestion(
         avatarColor: a.avatarColor || a.color || '#22d3ee',
       }));
       const template: WorkflowTemplate = {
-        id: `template-adv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        id: uid('template-adv'),
         title: String(t.title),
         category: t.category || 'custom',
         description: String(t.description || t.title),

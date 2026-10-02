@@ -3,6 +3,7 @@ import type { AgentConfig, Workflow } from '../../src/types/index.ts';
 import { state } from '../state.ts';
 import { config } from '../config.ts';
 import { openAiBaseUrl } from '../services/providerService.ts';
+import { uid } from '../util.ts';
 
 const DEFAULT_TIMEOUT_MS = 120000;
 
@@ -251,11 +252,12 @@ export function parseArgumentStructure(text: string, agent: AgentConfig, roundNu
   const titleWords = lines[0]?.replace(/[#*_-]/g, '').slice(0, 60) || `${agent.role} Analysis`;
 
   return {
-    id: `arg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    id: uid('arg'),
     type,
     title: titleWords.length > 10 ? titleWords : `${agent.name}: Dialectic Evaluation`,
     content: text.slice(0, 220) + (text.length > 220 ? '...' : ''),
-    confidence: Math.min(98, Math.max(72, Math.floor(82 + (agent.stance === 'arbiter' ? 12 : 5) - Math.random() * 8))),
+    // Not scored — real per-turn quality comes from the Laya gate, never fabricated here.
+    confidence: 0,
     keyAssertions,
   };
 }

@@ -20,19 +20,27 @@ import type {
 } from '../src/types/index.ts';
 
 /**
- * Seed version gate: bump when seed structure changes materially.
- * v2 = real fleet roster (419c + MacBook + Kimi), contributor stances.
- * On version change, collections are re-seeded from code (demo data only).
+ * Seed-once + additive-upgrade gate:
+ *  - First boot (seed_version never set): collections are seeded from code.
+ *  - seed_version bump: new seed items are ADDED (by id) to existing
+ *    collections — user data is never deleted or overwritten by an upgrade.
+ *  - Same version: collections load exactly as persisted, even if the user
+ *    deliberately emptied one (an empty collection stays empty).
  */
 const SEED_VERSION = '2';
-const isFreshSeed = getMeta('seed_version') !== SEED_VERSION;
+const previousSeedVersion = getMeta('seed_version');
+const seedChanged = previousSeedVersion !== SEED_VERSION;
 
 function loadOrSeed<T extends { id: string }>(name: Parameters<typeof loadCollection>[0], seed: T[]): T[] {
-  if (!isFreshSeed) {
-    const existing = loadCollection<T>(name);
-    if (existing) return existing;
+  const existing = loadCollection<T>(name) ?? [];
+  if (!seedChanged) return existing;
+  // Additive merge: add seed items whose ids are absent; keep everything else.
+  const ids = new Set(existing.map((e) => e.id));
+  const additions = seed.filter((s) => !ids.has(s.id)).map((s) => ({ ...s }));
+  if (additions.length > 0) {
+    console.log(`[state] ${name}: +${additions.length} seed item(s) added (upgrade merge)`);
   }
-  return seed.map((s) => ({ ...s }));
+  return [...existing, ...additions];
 }
 
 /**
@@ -51,7 +59,11 @@ export const state = {
   advisorSessions: loadOrSeed<AdvisorSession>('advisor_sessions', []),
 };
 
-if (isFreshSeed) {
+if (seedChanged) {
   setMeta('seed_version', SEED_VERSION);
-  console.log(`[state] seeded collections at version ${SEED_VERSION} (real fleet roster)`);
+  console.log(
+    previousSeedVersion === null
+      ? `[state] first boot — seeded collections at version ${SEED_VERSION}`
+      : `[state] seed upgrade ${previousSeedVersion} → ${SEED_VERSION} (additive only, user data preserved)`,
+  );
 }

@@ -38,14 +38,25 @@ for (const c of COLLECTIONS) {
 export function loadCollection<T extends { id: string }>(name: CollectionName): T[] | null {
   const rows = db.prepare(`SELECT data FROM ${name}`).all() as Array<{ data: string }>;
   if (rows.length === 0) return null;
-  return rows.map((r) => JSON.parse(r.data) as T);
+  const out: T[] = [];
+  for (const r of rows) {
+    try {
+      out.push(JSON.parse(r.data) as T);
+    } catch {
+      // One corrupt row must not take down the whole collection — skip it loudly.
+      console.error(`[db] skipping corrupt row in ${name} (unparseable JSON)`);
+    }
+  }
+  return out;
 }
 
 export function replaceCollection(name: CollectionName, items: Array<{ id: string }>): void {
   const now = new Date().toISOString();
   const tx = db.transaction(() => {
     db.prepare(`DELETE FROM ${name}`).run();
-    const stmt = db.prepare(`INSERT INTO ${name} (id, data, updated_at) VALUES (?, ?, ?)`);
+    // OR REPLACE: a duplicate id inside one snapshot overwrites instead of
+    // aborting the transaction and silently losing the whole collection write.
+    const stmt = db.prepare(`INSERT OR REPLACE INTO ${name} (id, data, updated_at) VALUES (?, ?, ?)`);
     for (const item of items) stmt.run(item.id, JSON.stringify(item), now);
   });
   tx();

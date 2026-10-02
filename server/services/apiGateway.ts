@@ -2,6 +2,7 @@ import type { Request } from 'express';
 import type { OrchestratorRequest, PublishedApi, Workflow } from '../../src/types/index.ts';
 import { state } from '../state.ts';
 import { executeOrchestratedWorkflowRequest } from '../engine/requests.ts';
+import { uid } from '../util.ts';
 
 // ---------------------------------------------------------------
 // API Gateway core: auth, rate limiting, concurrency, dispatch.
@@ -97,7 +98,7 @@ export function dispatchApiRequest(api: PublishedApi, input: DispatchInput): Dis
   }
 
   const request: OrchestratorRequest = {
-    id: `req-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    id: uid('req'),
     apiId: api.id,
     apiName: api.name,
     taskTitle: input.taskTitle || `Invocation: ${api.name}`,

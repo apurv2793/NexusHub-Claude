@@ -3,6 +3,7 @@ import { state } from '../state.ts';
 import { runWorkflowExecution } from '../engine/orchestrator.ts';
 import type { AgentConfig, WorkflowTemplate, WorkflowTemplateEdge, WorkflowTemplateNode } from '../../src/types/index.ts';
 import { GoogleGenAI } from '@google/genai';
+import { uid } from '../util.ts';
 
 export function registerTemplateRoutes(app: Express) {
 // -------------------------------------------------------------
@@ -33,7 +34,7 @@ app.post('/api/v1/templates', (req: Request, res: Response) => {
   }
 
   const newTemplate: WorkflowTemplate = {
-    id: `template-custom-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    id: uid('template-custom'),
     title: payload.title,
     category: payload.category || 'custom',
     description: payload.description,
@@ -136,7 +137,7 @@ app.post('/api/v1/templates/generate-from-prompt', async (req: Request, res: Res
   // Synthesize customized agents based on prompt themes
   const customAgents: AgentConfig[] = [
     {
-      id: `ag-gen-1-${Date.now()}`,
+      id: uid('ag-gen-1'),
       name: category === 'red_teaming' ? 'Adversarial Probe Specialist' : category === 'brainstorming' ? 'Divergent Concept Architect' : 'Domain Proposal Lead',
       role: category === 'red_teaming' ? 'Offensive Exploit Researcher' : category === 'brainstorming' ? 'Unconstrained Solutions Engineer' : 'Primary Solution Architect',
       stance: category === 'red_teaming' ? 'skeptic' : 'proponent',
@@ -147,7 +148,7 @@ app.post('/api/v1/templates/generate-from-prompt', async (req: Request, res: Res
       avatarColor: '#3b82f6',
     },
     {
-      id: `ag-gen-2-${Date.now()}`,
+      id: uid('ag-gen-2'),
       name: category === 'red_teaming' ? 'Hardening & Defense Engineer' : category === 'brainstorming' ? 'Feasibility & Unit Economics Auditor' : 'Operational & Reliability Skeptic',
       role: category === 'red_teaming' ? 'Defensive Boundary Architect' : category === 'brainstorming' ? 'Pragmatic Constraint Auditor' : 'Failure Mode & Risk Analyst',
       stance: category === 'red_teaming' ? 'proponent' : 'skeptic',
@@ -158,7 +159,7 @@ app.post('/api/v1/templates/generate-from-prompt', async (req: Request, res: Res
       avatarColor: '#f97316',
     },
     {
-      id: `ag-gen-3-${Date.now()}`,
+      id: uid('ag-gen-3'),
       name: category === 'red_teaming' ? 'Compliance & Blast-Radius Judge' : 'Dialectic Consensus Arbiter',
       role: 'Consensus Arbiter & Protocol Synthesizer',
       stance: 'arbiter',
@@ -282,7 +283,7 @@ app.post('/api/v1/templates/generate-from-prompt', async (req: Request, res: Res
   };
 
   const synthesizedTemplate: WorkflowTemplate = {
-    id: `template-gen-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    id: uid('template-gen'),
     title,
     category,
     description: `Synthesized multi-agent architecture derived from: "${cleanPrompt}". Structures collaborative reasoning with ${customAgents.length} specialized local agents.`,
@@ -313,17 +314,17 @@ app.post('/api/v1/templates/:id/instantiate', (req: Request, res: Response) => {
   }
   const { title, taskDescription, autoStart, dryRun } = req.body || {};
   const workflow = {
-    id: `wf-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    id: uid('wf'),
     title: title || `${template.title} (run)`,
     taskDescription: taskDescription || template.exampleFlow?.sampleScenario || template.description,
     protocol: template.protocol,
     status: 'pending',
-    agents: template.agents.map((a) => ({ ...a, id: `${a.id}-${Date.now()}` })),
+    agents: template.agents.map((a) => ({ ...a, id: uid(a.id) })),
     rounds: [],
     maxRounds: template.defaultRounds,
     consensusThreshold: template.consensusThreshold,
     currentRound: 1,
-    logs: [{ id: `log-${Date.now()}`, timestamp: new Date().toISOString(), level: 'info', source: 'API', message: `Instantiated from template "${template.title}" v${template.version ?? 1}` }],
+    logs: [{ id: uid('log'), timestamp: new Date().toISOString(), level: 'info', source: 'API', message: `Instantiated from template "${template.title}" v${template.version ?? 1}` }],
     pairwiseAgreements: [],
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),

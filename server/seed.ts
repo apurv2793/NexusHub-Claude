@@ -448,7 +448,7 @@ export const initialPublishedApis: PublishedApi[] = [
     createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
     webhookCallbackUrl: 'https://gateway.internal.net/hooks/consensus',
     concurrencyLimit: 4,
-    activeExecutions: 1,
+    activeExecutions: 0, // in-memory slot counter — always 0 at boot
     tags: ['Architecture', 'ACID', 'Ollama', 'LM Studio'],
   },
   {

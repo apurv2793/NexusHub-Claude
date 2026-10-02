@@ -1,6 +1,7 @@
 import type { OrchestratorRequest, PublishedApi, Workflow } from '../../src/types/index.ts';
 import { state } from '../state.ts';
 import { runWorkflowExecution } from './orchestrator.ts';
+import { uid } from '../util.ts';
 
 /**
  * Executes an orchestrator request against a published API by cloning its
@@ -69,7 +70,7 @@ export async function executeOrchestratedWorkflowRequest(
       humanInLoop: false, // gateway callers are async — clarification pauses are UI-driven only
       logs: [
         {
-          id: `log-${Date.now()}`,
+          id: uid('log'),
           timestamp: new Date().toISOString(),
           level: 'info',
           source: 'RequestOrchestrator',
@@ -83,6 +84,10 @@ export async function executeOrchestratedWorkflowRequest(
 
     state.workflows.unshift(clonedWorkflow);
     request.workflowId = clonedWorkflow.id;
+
+    // D3 retention: bound the request log and gateway-cloned workflows so the
+    // SQLite snapshot stays small over months of API traffic.
+    enforceRetention();
 
     await runWorkflowExecution(clonedWorkflow.id);
 
@@ -192,4 +197,36 @@ export async function executeOrchestratedWorkflowRequest(
   }
 
   return request;
+}
+
+// -------------------------------------------------------------
+// D3 retention: bound unbounded growth from API traffic.
+// -------------------------------------------------------------
+const MAX_REQUESTS = 500;          // orchestrator request records
+const MAX_EXEC_WORKFLOWS = 100;    // gateway-cloned workflows (wf-exec-*)
+
+export function enforceRetention(): void {
+  // Requests: drop oldest terminal records first; never drop queued/executing.
+  if (state.orchestratorRequests.length > MAX_REQUESTS) {
+    const terminal = state.orchestratorRequests
+      .filter((r) => ['completed', 'failed', 'cancelled'].includes(r.status))
+      .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
+    const excess = state.orchestratorRequests.length - MAX_REQUESTS;
+    const drop = new Set(terminal.slice(0, excess).map((r) => r.id));
+    if (drop.size > 0) {
+      state.orchestratorRequests = state.orchestratorRequests.filter((r) => !drop.has(r.id));
+    }
+  }
+
+  // Cloned execution workflows: same policy. Interactive workflows are untouched.
+  const clones = state.workflows.filter((w) => w.id.startsWith('wf-exec-'));
+  if (clones.length > MAX_EXEC_WORKFLOWS) {
+    const terminal = clones
+      .filter((w) => ['completed', 'failed', 'cancelled'].includes(w.status))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const drop = new Set(terminal.slice(0, clones.length - MAX_EXEC_WORKFLOWS).map((w) => w.id));
+    if (drop.size > 0) {
+      state.workflows = state.workflows.filter((w) => !drop.has(w.id));
+    }
+  }
 }

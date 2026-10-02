@@ -11,6 +11,7 @@ import {
   needsIntervention,
 } from '../services/layaReferee.ts';
 import { recordWorkflowOutcome } from '../services/templateService.ts';
+import { uid } from '../util.ts';
 
 // -------------------------------------------------------------
 // Workflow Execution Orchestrator (v2)
@@ -68,7 +69,7 @@ export async function runWorkflowExecution(workflowId: string) {
         });
 
         workflow.logs.push({
-          id: `log-${Date.now()}`,
+          id: uid('log'),
           timestamp: new Date().toISOString(),
           level: 'info',
           source: 'Orchestrator',
@@ -99,7 +100,7 @@ export async function runWorkflowExecution(workflowId: string) {
         const tsNode = state.tailscaleNodes.find((n) => n.id === provider?.tailscaleNodeId);
 
         const turn: ArgumentTurn = {
-          id: `turn-${roundNum}-${agent.id}-${Date.now()}`,
+          id: uid('turn'),
           roundNumber: roundNum,
           agentId: agent.id,
           agentName: agent.name,
@@ -125,7 +126,7 @@ export async function runWorkflowExecution(workflowId: string) {
           turn.argumentNode.quality = { ...quality, source: 'laya' };
           if (quality.flag !== 'clean') {
             workflow.logs.push({
-              id: `log-q-${Date.now()}`,
+              id: uid('log-q'),
               timestamp: new Date().toISOString(),
               level: 'warn',
               source: 'LayaReferee',
@@ -138,7 +139,7 @@ export async function runWorkflowExecution(workflowId: string) {
         currentRound.turns.push(turn);
 
         workflow.logs.push({
-          id: `log-${Date.now()}`,
+          id: uid('log'),
           timestamp: new Date().toISOString(),
           level: 'debate',
           source: agent.name,
@@ -174,7 +175,7 @@ export async function runWorkflowExecution(workflowId: string) {
       scoreHistory.push(roundScore.score);
 
       workflow.logs.push({
-        id: `log-score-${Date.now()}`,
+        id: uid('log-score'),
         timestamp: new Date().toISOString(),
         level: roundScore.source === 'unavailable' ? 'warn' : 'info',
         source: 'ConsensusEngine',
@@ -202,7 +203,7 @@ export async function runWorkflowExecution(workflowId: string) {
         const budget = workflow.maxClarifications ?? 2;
         if (questions.length > 0 && askedSoFar < budget) {
           const exchange: ClarificationExchange = {
-            id: `clar-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+            id: uid('clar'),
             roundNumber: roundNum,
             questions,
             askedAt: new Date().toISOString(),
@@ -213,7 +214,7 @@ export async function runWorkflowExecution(workflowId: string) {
           workflow.updatedAt = new Date().toISOString();
 
           workflow.logs.push({
-            id: `log-${Date.now()}`,
+            id: uid('log'),
             timestamp: new Date().toISOString(),
             level: 'info',
             source: 'Orchestrator',
@@ -249,7 +250,7 @@ export async function runWorkflowExecution(workflowId: string) {
         workflow.updatedAt = new Date().toISOString();
 
         workflow.logs.push({
-          id: `log-${Date.now()}`,
+          id: uid('log'),
           timestamp: new Date().toISOString(),
           level: 'info',
           source: 'ConsensusEngine',
@@ -279,7 +280,7 @@ export async function runWorkflowExecution(workflowId: string) {
     const aborted = controller.signal.aborted || err?.name === 'AbortError';
     workflow.status = aborted ? 'cancelled' : 'failed';
     workflow.logs.push({
-      id: `log-${Date.now()}`,
+      id: uid('log'),
       timestamp: new Date().toISOString(),
       level: aborted ? 'warn' : 'error',
       source: 'Orchestrator',

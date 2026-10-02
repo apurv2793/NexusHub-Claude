@@ -1,6 +1,7 @@
 import type { BatchJob, OrchestratorRequest } from '../../src/types/index.ts';
 import { state } from '../state.ts';
 import { executeOrchestratedWorkflowRequest } from './requests.ts';
+import { uid } from '../util.ts';
 
 // -------------------------------------------------------------
 // Batch Processing Execution Engine
@@ -31,7 +32,7 @@ export async function executeBatchJob(batch: BatchJob) {
 
       const api = state.publishedApis.find((a) => a.id === task.apiId) || state.publishedApis[0];
       const templateWorkflow = state.workflows.find((w) => w.id === api.workflowTemplateId) || state.workflows[0];
-      const reqId = `req-seq-${Date.now().toString().slice(-4)}-${i + 1}`;
+      const reqId = uid('req-seq');
       const newRequest: OrchestratorRequest = {
         id: reqId,
         batchId: batch.id,
@@ -109,7 +110,7 @@ export async function executeBatchJob(batch: BatchJob) {
 
           const api = state.publishedApis.find((a) => a.id === task.apiId) || state.publishedApis[0];
           const templateWorkflow = state.workflows.find((w) => w.id === api.workflowTemplateId) || state.workflows[0];
-          const reqId = `req-cnc-${Date.now().toString().slice(-4)}-${Math.random().toString(36).substring(2, 5)}`;
+          const reqId = uid('req-cnc');
           const newRequest: OrchestratorRequest = {
             id: reqId,
             batchId: batch.id,

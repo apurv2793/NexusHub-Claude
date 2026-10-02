@@ -2,6 +2,7 @@ import express, { type Request, type Response } from 'express';
 import path from 'path';
 import { config, ROOT_DIR } from './config.ts';
 import { startPersistence } from './store.ts';
+import { state } from './state.ts';
 import { startProviderWatchdog } from './services/providerService.ts';
 import { registerProviderRoutes } from './routes/providers.ts';
 import { registerWorkflowRoutes } from './routes/workflows.ts';
@@ -16,7 +17,7 @@ import { registerCatalogRoutes } from './routes/catalog.ts';
 
 const app = express();
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '1mb' }));
 
 // CORS headers for external microservices using the API
 app.use((req, res, next) => {
@@ -44,6 +45,10 @@ registerCatalogRoutes(app);
 
 // Vite middleware (dev) or static build (prod)
 async function setupServer() {
+  // C8: activeExecutions counts in-memory slots — after a restart nothing is
+  // executing, so reset persisted counters to zero instead of trusting them.
+  for (const api of state.publishedApis) api.activeExecutions = 0;
+
   startPersistence();
   startProviderWatchdog(30000);
 

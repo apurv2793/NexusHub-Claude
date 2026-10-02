@@ -1,4 +1,5 @@
 import { state } from '../state.ts';
+import { uid } from '../util.ts';
 import type { Workflow, WorkflowTemplate } from '../../src/types/index.ts';
 
 /**
@@ -40,7 +41,7 @@ export function promoteWorkflowToTemplate(
   const parent = workflow.templateId ? state.templates.find((t) => t.id === workflow.templateId) : undefined;
 
   const newTemplate: WorkflowTemplate = {
-    id: `tpl-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    id: uid('tpl'),
     title: overrides.title || `${workflow.title} (v${(parent?.version ?? 1) + 1})`,
     category: parent?.category ?? 'custom',
     description: overrides.description || parent?.description || `Refined from workflow "${workflow.title}"`,
