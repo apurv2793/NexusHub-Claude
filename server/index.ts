@@ -5,6 +5,7 @@ import { getPersistenceHealth, startPersistence } from './store.ts';
 import { state } from './state.ts';
 import { isLoopbackHost, keyPrefix, registerAuthRoutes, requireAdmin, sha256 } from './auth.ts';
 import { startProviderWatchdog } from './services/providerService.ts';
+import { brainLabel } from './services/brain.ts';
 import { registerProviderRoutes } from './routes/providers.ts';
 import { registerWorkflowRoutes } from './routes/workflows.ts';
 import { registerPublishedApiRoutes } from './routes/publishedApis.ts';
@@ -57,6 +58,8 @@ app.get('/api/v1/system/health', (_req: Request, res: Response) => {
     status: persistence.lastPersistError ? 'degraded' : 'ok',
     version: '2.0.0',
     persistence,
+    localOnly: config.localOnly,
+    brain: brainLabel(),
   });
 });
 registerAuthRoutes(app);

@@ -9,7 +9,7 @@ import { plural } from '../lib/words';
 import { PageHeader } from '../components/bits';
 
 export function Library() {
-  const { templates, loaded } = useStudio();
+  const { templates, loaded, health } = useStudio();
   const sorted = [...templates].sort((a, b) => (b.stats?.usageCount ?? 0) - (a.stats?.usageCount ?? 0));
   return (
     <>
@@ -46,6 +46,9 @@ export function Library() {
                       : <>Used {plural(used, 'time')}; reached agreement in {reached} · average agreement {Math.round(t.stats?.avgConsensusScore ?? 0)}%.</>}
                   </p>
                   <p className="text-muted-foreground">{t.agents.map((a) => a.name).join(' · ')}</p>
+                  {health?.localOnly && t.agents.some((a) => a.providerId === 'kimi-cloud') && (
+                    <p className="text-xs text-muted-foreground">Kimi is switched off here: its seat runs on {health.brain}.</p>
+                  )}
                 </CardContent>
                 <CardFooter>
                   <Button asChild variant="outline" size="sm"><Link to={`/studio?panel=${encodeURIComponent(t.id)}`}>Use this panel</Link></Button>

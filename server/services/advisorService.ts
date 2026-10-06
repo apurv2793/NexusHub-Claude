@@ -1,7 +1,7 @@
 import { state } from '../state.ts';
 import { config } from '../config.ts';
 import { pick, uid } from '../util.ts';
-import { kimiComplete } from './kimiCli.ts';
+import { brainComplete, brainLabel } from './brain.ts';
 import { PROTOCOLS } from '../engine/protocols.ts';
 import type {
   AdvisorSession,
@@ -25,8 +25,8 @@ import type {
 const KIMI_TIMEOUT_MS = 150000;
 
 export async function kimiChat(system: string, user: string): Promise<string> {
-  // Transport policy lives in kimiCli.ts: local CLI first, cloud fallback.
-  return kimiComplete(system, user, { timeoutMs: KIMI_TIMEOUT_MS });
+  // Policy lives in brain.ts: Kimi (CLI first, cloud fallback), or the local brain in local-only mode.
+  return brainComplete(system, user, { timeoutMs: KIMI_TIMEOUT_MS });
 }
 
 export function extractJson(text: string): any {
@@ -81,7 +81,7 @@ function finishSession(session: AdvisorSession, raw: string, suggestions: Adviso
   session.suggestions = suggestions;
   session.status = 'completed';
   session.completedAt = new Date().toISOString();
-  session.modelUsed = config.kimiCli.model || 'kimi-code/k3 (cli default)';
+  session.modelUsed = brainLabel();
 }
 
 function failSession(session: AdvisorSession, err: any): void {

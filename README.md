@@ -44,6 +44,11 @@ Kimi runs through your local **Kimi Code CLI** login (`kimi` on your PATH or
 `KIMI_CLI_PATH`) — no API key is needed or stored. `KIMI_API_KEY` is only an
 optional fallback for machines without the CLI.
 
+**Local models only:** set `NEXUSHUB_LOCAL_ONLY=true` in `.env` and Kimi is never
+called. Kimi's seat in each panel, the final write-up, the judge-model fallback and
+the advisor all run on one local model (`LOCAL_BRAIN_PROVIDER` / `LOCAL_BRAIN_MODEL`).
+Every answer says which model wrote it.
+
 Verify a running stack end-to-end (publishes a throwaway dry-run API, checks auth
 for real, cleans up after itself; nothing is skipped):
 

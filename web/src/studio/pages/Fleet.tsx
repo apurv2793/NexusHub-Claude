@@ -11,15 +11,16 @@ import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { errorText, realProviders, useStudio } from '../lib/data';
+import { activeProviders, errorText, realProviders, useStudio } from '../lib/data';
 import { ago, duration, nodeState, providerState } from '../lib/words';
 import { Confirm, InlineError } from '../components/dialogs';
 import { Measured, PageHeader, Pill } from '../components/bits';
 
 export function Fleet() {
-  const { providers, refresh, loaded } = useStudio();
+  const { providers, refresh, loaded, health } = useStudio();
   const fleet = realProviders(providers);
-  const online = fleet.filter((p) => p.status === 'online').length;
+  const active = activeProviders(providers, health?.localOnly);
+  const online = active.filter((p) => p.status === 'online').length;
   const [checking, setChecking] = useState(false);
 
   const checkAll = async () => {
@@ -39,7 +40,7 @@ export function Fleet() {
     <>
       <PageHeader
         title="Fleet"
-        summary={loaded ? `${online} of ${fleet.length} model providers are online. Numbers shown are measured; "—" means not measured.` : 'Loading…'}
+        summary={loaded ? `${online} of ${active.length} model providers are online${health?.localOnly ? ' (local models only — Kimi is switched off)' : ''}. Numbers shown are measured; "—" means not measured.` : 'Loading…'}
         actions={
           <>
             <Button variant="outline" onClick={() => void checkAll()} disabled={checking}>
@@ -65,13 +66,15 @@ export function Fleet() {
             </TableHeader>
             <TableBody>
               {fleet.map((p) => {
-                const st = providerState[p.status] ?? { label: p.status, tone: 'neutral' as const };
+                const off = health?.localOnly && p.type === 'kimi';
+                const st = off ? { label: 'Switched off', tone: 'neutral' as const } : providerState[p.status] ?? { label: p.status, tone: 'neutral' as const };
                 return (
-                  <TableRow key={p.id}>
+                  <TableRow key={p.id} className={off ? 'opacity-60' : undefined}>
                     <TableCell className="whitespace-normal min-w-[12rem]">
                       <div className="font-medium">{p.name}</div>
                       <div className="text-xs text-muted-foreground">{p.type}{p.hasApiKey ? ' · key stored' : ''}</div>
-                      {p.status === 'offline' && p.error && <div className="mt-1 max-w-sm text-xs text-destructive line-clamp-2">{p.error}</div>}
+                      {off ? <div className="mt-1 max-w-sm text-xs text-muted-foreground">Not used: this NexusHub runs local models only. Its seats run on {health?.brain}.</div>
+                        : p.status === 'offline' && p.error && <div className="mt-1 max-w-sm text-xs text-destructive line-clamp-2">{p.error}</div>}
                     </TableCell>
                     <TableCell><Pill label={st.label} tone={st.tone} /></TableCell>
                     <TableCell className="hidden md:table-cell text-sm whitespace-normal">

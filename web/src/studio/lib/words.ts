@@ -74,6 +74,16 @@ export function explainFailure(message: string): string {
   return 'The debate stopped because of an error. The technical message is below.';
 }
 
+/** Who wrote the final answer — shown on every answer (honesty principle). */
+export function writtenBy(method?: string, model?: string): string | null {
+  switch (method) {
+    case 'kimi_judge': return `Written by Kimi${model ? ` (${model})` : ''} from the full debate.`;
+    case 'local_judge': return `Written by ${model ?? 'a local model'} from the full debate.`;
+    case 'extraction_fallback': return "Stitched together from the agents' own words — no model was available to write a summary, so treat the lists below with care.";
+    default: return null;
+  }
+}
+
 export function ago(iso?: string | null): string {
   if (!iso) return '—';
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);

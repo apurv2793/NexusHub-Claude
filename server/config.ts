@@ -61,6 +61,18 @@ export const config = {
     model: process.env.KIMI_CLI_MODEL || '',
   },
 
+  /**
+   * Local-only mode: Kimi is never called. Kimi's agent seats and every
+   * "brain" job (final answer, judge fallback, advisor) run on the local
+   * model below instead. See server/services/brain.ts.
+   */
+  localOnly: process.env.NEXUSHUB_LOCAL_ONLY === 'true',
+  localBrain: {
+    providerId: process.env.LOCAL_BRAIN_PROVIDER || 'ollama-419c',
+    /** Empty = the provider's default model. */
+    model: process.env.LOCAL_BRAIN_MODEL || '',
+  },
+
   /** Gemini (legacy provider from the prototype, optional). */
   geminiApiKey: process.env.GEMINI_API_KEY || '',
 

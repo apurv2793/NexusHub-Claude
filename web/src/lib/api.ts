@@ -56,6 +56,9 @@ export interface OrchestratorRequest {
 export interface Health {
   status: 'ok' | 'degraded';
   version: string;
+  /** Kimi switched off; all brain jobs run on a local model. */
+  localOnly?: boolean;
+  brain?: string;
   persistence: { lastPersistAt: string | null; lastPersistError: string | null };
 }
 
@@ -109,6 +112,10 @@ export interface ConsensusReport {
   unresolvedDissents: string[];
   actionPlan: string[];
   scoringSource?: string;
+  /** How the answer text was produced (kimi_judge / local_judge / extraction_fallback / dry_run). */
+  generationMethod?: string;
+  /** Which model wrote it, when a judge model did. */
+  writtenBy?: string;
 }
 
 export interface ClarificationExchange {

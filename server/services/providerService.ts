@@ -1,6 +1,8 @@
 import { state } from '../state.ts';
 import { config } from '../config.ts';
 import { probeKimiCli } from './kimiCli.ts';
+
+const LOCAL_ONLY_REASON = 'Switched off: this NexusHub runs local models only (NEXUSHUB_LOCAL_ONLY=true).';
 import type { ModelProvider } from '../../shared/types.ts';
 
 /**
@@ -113,6 +115,9 @@ export async function discoverProvider(provider: ModelProvider): Promise<Discove
   }
   try {
     if (provider.type === 'ollama') return await discoverOllama(provider.baseUrl);
+    if (provider.type === 'kimi' && config.localOnly) {
+      return { online: false, models: [], capabilities: [], loadedModelNames: [], error: LOCAL_ONLY_REASON };
+    }
     if (provider.type === 'kimi') {
       // Preferred transport: local Kimi CLI (user's login, no API key).
       const probe = await probeKimiCli();

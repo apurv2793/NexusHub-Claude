@@ -9,7 +9,8 @@ import {
   gateTurnQuality,
   needsIntervention,
 } from '../services/layaReferee.ts';
-import { kimiComplete } from '../services/kimiCli.ts';
+import { brainComplete, brainLabel } from '../services/brain.ts';
+import { config } from '../config.ts';
 import { recordWorkflowOutcome } from '../services/templateService.ts';
 import { uid } from '../util.ts';
 import { assertWebhookUrl } from '../net.ts';
@@ -97,7 +98,8 @@ export async function runWorkflowExecution(workflowId: string) {
           signal: controller.signal,
         });
 
-        const provider = state.providers.find((p) => p.id === agent.providerId);
+        // The model that actually answered (local-only mode reroutes Kimi seats).
+        const provider = state.providers.find((p) => p.id === (turnResult.providerUsed ?? agent.providerId));
         const tsNode = state.tailscaleNodes.find((n) => n.id === provider?.tailscaleNodeId);
 
         const turn: ArgumentTurn = {
@@ -107,7 +109,7 @@ export async function runWorkflowExecution(workflowId: string) {
           agentName: agent.name,
           agentRole: agent.role,
           avatarColor: agent.avatarColor,
-          modelId: agent.modelId || 'default',
+          modelId: turnResult.modelUsed || agent.modelId || 'default',
           providerType: provider ? provider.type : 'simulation',
           providerId: provider?.id,
           tailscaleNodeId: tsNode?.id,
@@ -402,7 +404,7 @@ async function compileConsensusReport(
   };
 
   try {
-    const text = await kimiComplete(
+    const text = await brainComplete(
       'You are the consensus reporter for a multi-agent debate engine. Given the task and transcript, produce a JSON object with exactly these keys: verdictSummary (1-2 sentences), synthesisedSolution (the converged solution, 1 paragraph), keyAgreements (array of 2-5 strings, only agreements actually present in the transcript), unresolvedDissents (array of strings, empty if none), actionPlan (array of 2-4 concrete next steps). Output ONLY valid JSON.',
       `Task: ${workflow.taskDescription}\n\nMeasured consensus score: ${roundScore.score}%\n\nTranscript:\n${transcript}`,
       { timeoutMs: 90000 },
@@ -420,7 +422,8 @@ async function compileConsensusReport(
       unresolvedDissents: Array.isArray(parsed.unresolvedDissents) ? parsed.unresolvedDissents.map(String) : [],
       actionPlan: Array.isArray(parsed.actionPlan) ? parsed.actionPlan.map(String) : [],
       scoringSource: roundScore.source as any,
-      generationMethod: 'kimi_judge',
+      generationMethod: config.localOnly ? 'local_judge' : 'kimi_judge',
+      writtenBy: brainLabel(),
     } as ConsensusReport;
   } catch {
     return fallbackReport();
