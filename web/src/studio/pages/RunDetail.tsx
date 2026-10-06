@@ -20,7 +20,10 @@ import { ago, duration, plural, runState, sourceOf, verdict } from '../lib/words
 import { Confirm, InlineError, KeyOnceDialog } from '../components/dialogs';
 import { Measured, Pill, Score } from '../components/bits';
 
-const STREAM_EVENTS = ['round_started', 'turn_started', 'turn_completed', 'round_completed', 'clarification_requested', 'clarification_answered', 'workflow_completed', 'workflow_error'];
+// initial_state is sent the moment the stream connects: listening to it closes
+// the gap where a debate finishes between the first load and the connection
+// (fast runs otherwise sat on "Debating" until the safety poll).
+const STREAM_EVENTS = ['initial_state', 'round_started', 'turn_started', 'turn_completed', 'round_completed', 'clarification_requested', 'clarification_answered', 'workflow_completed', 'workflow_error'];
 
 export function RunDetail() {
   const { id = '' } = useParams();
@@ -43,7 +46,12 @@ export function RunDetail() {
         if (stopped) return;
         setWf(workflow);
         setError(null);
-        if (!es && (workflow.status === 'running' || workflow.status === 'awaiting_input')) {
+        const live = workflow.status === 'running' || workflow.status === 'awaiting_input';
+        if (es && !live) {
+          es.close(); // finished: no reason to keep the connection open
+          es = null;
+        }
+        if (!es && live) {
           es = new EventSource(`/api/v1/workflows/${id}/stream`);
           for (const type of STREAM_EVENTS) {
             es.addEventListener(type, (e) => {
