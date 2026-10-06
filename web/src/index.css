@@ -29,6 +29,8 @@
     --input: 220 18% 15%;
     --ring: 187 92% 55%;
     --radius: 0.5rem;
+    /* Tailwind v4's spacing unit, referenced by some shadcn components */
+    --spacing: 0.25rem;
     --sidebar-background: 220 30% 5%;
     --sidebar-foreground: 210 25% 92%;
     --sidebar-primary: 187 92% 55%;
@@ -84,4 +86,75 @@
 :is(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid hsl(187 85% 53%) !important;
   outline-offset: 1px;
+}
+
+/*
+ * NexusHub Studio (/studio) — its own tokens, scoped to html.studio so the
+ * Control Room above is untouched. Calm light theme by default, dark on
+ * demand (next-themes toggles html.dark).
+ */
+html.studio {
+  --background: 40 20% 98%;
+  --foreground: 222 30% 12%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 30% 12%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 30% 12%;
+  --primary: 245 58% 52%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 14% 94%;
+  --secondary-foreground: 222 30% 18%;
+  --muted: 220 14% 95%;
+  --muted-foreground: 220 9% 40%;
+  --accent: 245 60% 96%;
+  --accent-foreground: 245 58% 38%;
+  --destructive: 0 72% 48%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 220 13% 88%;
+  --input: 220 13% 84%;
+  --ring: 245 58% 52%;
+  --radius: 0.625rem;
+  --sidebar-background: 220 20% 96.5%;
+  --sidebar-foreground: 222 30% 18%;
+  --sidebar-primary: 245 58% 52%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 245 40% 92%;
+  --sidebar-accent-foreground: 245 58% 30%;
+  --sidebar-border: 220 13% 89%;
+  --sidebar-ring: 245 58% 52%;
+  color-scheme: light;
+}
+html.studio.dark {
+  --background: 224 25% 8%;
+  --foreground: 210 20% 94%;
+  --card: 224 22% 11%;
+  --card-foreground: 210 20% 94%;
+  --popover: 224 22% 11%;
+  --popover-foreground: 210 20% 94%;
+  --primary: 245 80% 72%;
+  --primary-foreground: 224 25% 8%;
+  --secondary: 224 18% 17%;
+  --secondary-foreground: 210 20% 94%;
+  --muted: 224 18% 16%;
+  --muted-foreground: 220 12% 66%;
+  --accent: 245 25% 20%;
+  --accent-foreground: 245 85% 84%;
+  --destructive: 0 72% 60%;
+  --border: 224 16% 21%;
+  --input: 224 16% 26%;
+  --ring: 245 80% 72%;
+  --sidebar-background: 224 25% 7%;
+  --sidebar-foreground: 210 20% 90%;
+  --sidebar-primary: 245 80% 72%;
+  --sidebar-primary-foreground: 224 25% 8%;
+  --sidebar-accent: 245 25% 18%;
+  --sidebar-accent-foreground: 245 85% 86%;
+  --sidebar-border: 224 16% 18%;
+  --sidebar-ring: 245 80% 72%;
+  color-scheme: dark;
+}
+html.studio body {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  font-feature-settings: normal;
 }

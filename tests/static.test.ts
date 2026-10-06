@@ -46,3 +46,22 @@ test('O2: production serves the Control Room build', () => {
   assert.match(read('server/index.ts'), /path\.resolve\(ROOT_DIR, 'web', 'dist'\)/);
   assert.match(JSON.parse(read('package.json')).scripts.build, /--prefix web/);
 });
+
+test('Studio: mounted at /studio, Control Room keeps /', () => {
+  const main = read('web/src/main.tsx');
+  assert.match(main, /path="\/studio\/\*"/);
+  assert.match(main, /path="\*" element={<App \/>}/);
+});
+
+test('UI kit: no Tailwind v4-only syntax (this project builds with Tailwind v3)', () => {
+  // The shadcn components were generated for v4; v3 silently ignores these
+  // classes, which broke the sidebar layout until they were converted.
+  const dir = 'web/src/components/ui';
+  const hits = fs.readdirSync(dir).flatMap((f) => {
+    const src = read(path.join(dir, f));
+    return [/[a-z]-\(--[a-z0-9-]+\)/, /--spacing\(/, /\bin-data-\[/, /\boutline-hidden\b/]
+      .filter((re) => re.test(src))
+      .map((re) => `${f}: ${re}`);
+  });
+  assert.deepEqual(hits, []);
+});

@@ -105,7 +105,7 @@ Status: ✅ fixed + tested · 🟡 partly done · 🟢 fixed, checked by hand/ty
 |---|---|---|
 | O1 dead `server.ts` | ✅ | Deleted (`static: O1`) |
 | O2 two front-ends | 🟡 partial | Done: shared types moved out of `src/`, `npm run build` builds the Control Room, production serves it (`static: O2`, checked live). **Deferred ⏸:** deleting `src/` — see decisions |
-| O3 unused UI kit + libraries | ⏸ | Only dead files removed and package renamed. See decisions |
+| O3 unused UI kit + libraries | ✅ decided | **Owner decision 2026-10-07: keep.** Now used by Studio (`/studio`, see `docs/STUDIO-DESIGN.md`). Found and fixed: the components were written for Tailwind v4 while the project uses v3, so several (sidebar, popovers, menus, calendar) would have rendered broken; converted, with a static test guarding it |
 | O4 false-passing smoke test | ✅ | Real `/api/v1/system/health` (public, 503 when persistence fails); smoke script rewritten: own throwaway API, exact 401s, no skips, cleans up (`O4:` tests + live runs) |
 | O5 `start.sh` | 🟢 | Port checks, `.env`/`PORT` honoured, trap before launch + process-group kill, exits when either process dies, Laya reachability note, `strictPort`. Syntax-checked only |
 | O6 docs / project basics | 🟡 | README + `.env.example` rewritten to match reality; CI workflow added. **Open:** no LICENSE (repo is private by choice), no Dockerfile, tailnet IPs still hardcoded in `server/seed.ts` |
@@ -115,7 +115,7 @@ Status: ✅ fixed + tested · 🟡 partly done · 🟢 fixed, checked by hand/ty
 ## Decisions needed from the owner
 
 1. **Retire the legacy UI (`src/`)?** It is still the only place to manage providers, batches, fleet nodes, analytics and report export. Options: port those screens to the Control Room first (recommended), or keep both. Until then `src/` stays and dev mode still serves it on :3000.
-2. **shadcn components (`web/src/components/ui/`, 53 files, ~40 libraries):** adopt them (they would fix most remaining accessibility gaps and replace `window.prompt` / `window.confirm`), or delete them and the libraries.
+2. ~~shadcn components~~ — decided 2026-10-07: keep; used by Studio.
 
 ## Known limits left in place (marked `ponytail:` in code)
 
