@@ -65,3 +65,15 @@ test('UI kit: no Tailwind v4-only syntax (this project builds with Tailwind v3)'
   });
   assert.deepEqual(hits, []);
 });
+
+test('Run views catch up when the live stream connects (fast runs never stick on "running")', () => {
+  // The server sends initial_state on connect; without listening to it, a
+  // debate that ends before the stream opens stays "running" until the slow poll.
+  for (const f of ['web/src/studio/pages/RunDetail.tsx', 'web/src/views/Run.tsx']) {
+    assert.match(read(f), /'initial_state'/, f);
+  }
+});
+
+test('Studio explains why a debate failed', () => {
+  assert.match(read('web/src/studio/pages/RunDetail.tsx'), /wf\.status === 'failed' && <WhyItStopped/);
+});

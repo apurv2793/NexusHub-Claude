@@ -42,7 +42,7 @@ export function Run({ workflowId, workflows, onSelect }: {
         const es = new EventSource(`/api/v1/workflows/${workflowId}/stream`);
         // Server emits NAMED events (sse.ts) — onmessage only catches unnamed
         // ones, so subscribe to each event type explicitly.
-        for (const type of ['round_started', 'turn_started', 'turn_completed', 'round_completed', 'clarification_requested', 'clarification_answered', 'workflow_completed', 'workflow_error']) {
+        for (const type of ['initial_state', 'round_started', 'turn_started', 'turn_completed', 'round_completed', 'clarification_requested', 'clarification_answered', 'workflow_completed', 'workflow_error']) {
           es.addEventListener(type, () => load());
         }
         es.onerror = () => { es.close(); };

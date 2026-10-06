@@ -16,11 +16,14 @@ import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { errorText, useStudio } from '../lib/data';
-import { ago, duration, plural, runState, sourceOf, verdict } from '../lib/words';
+import { ago, duration, explainFailure, plural, runState, sourceOf, verdict } from '../lib/words';
 import { Confirm, InlineError, KeyOnceDialog } from '../components/dialogs';
 import { Measured, Pill, Score } from '../components/bits';
 
-const STREAM_EVENTS = ['round_started', 'turn_started', 'turn_completed', 'round_completed', 'clarification_requested', 'clarification_answered', 'workflow_completed', 'workflow_error'];
+// initial_state is sent the moment the stream connects: listening to it closes
+// the gap where a debate finishes between the first load and the connection
+// (fast runs otherwise sat on "Debating" until the safety poll).
+const STREAM_EVENTS = ['initial_state', 'round_started', 'turn_started', 'turn_completed', 'round_completed', 'clarification_requested', 'clarification_answered', 'workflow_completed', 'workflow_error'];
 
 export function RunDetail() {
   const { id = '' } = useParams();
@@ -43,7 +46,12 @@ export function RunDetail() {
         if (stopped) return;
         setWf(workflow);
         setError(null);
-        if (!es && (workflow.status === 'running' || workflow.status === 'awaiting_input')) {
+        const live = workflow.status === 'running' || workflow.status === 'awaiting_input';
+        if (es && !live) {
+          es.close(); // finished: no reason to keep the connection open
+          es = null;
+        }
+        if (!es && live) {
           es = new EventSource(`/api/v1/workflows/${id}/stream`);
           for (const type of STREAM_EVENTS) {
             es.addEventListener(type, (e) => {
@@ -123,6 +131,8 @@ export function RunDetail() {
         {error && <p role="status" className="mt-2 text-sm text-amber-700 dark:text-amber-300">Lost contact with the server ({error}) — retrying.</p>}
       </div>
 
+      {wf.status === 'failed' && <WhyItStopped workflow={wf} />}
+
       {wf.dryRun && (
         <Alert>
           <FlaskConical className="size-4" />
@@ -195,6 +205,24 @@ export function RunDetail() {
         )}
       </section>
     </div>
+  );
+}
+
+/** A failed debate must say why (the Control Room only showed the word "failed"). */
+function WhyItStopped({ workflow }: { workflow: Workflow }) {
+  const err = [...(workflow.logs ?? [])].reverse().find((l) => l.level === 'error');
+  const message = err?.message.replace(/^Workflow halted with error:\s*/, '') ?? 'No error was recorded.';
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>Why it stopped</AlertTitle>
+      <AlertDescription>
+        <p>{explainFailure(message)}</p>
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs">Technical details</summary>
+          <p className="mt-1 whitespace-pre-wrap break-words font-mono text-xs">{message}</p>
+        </details>
+      </AlertDescription>
+    </Alert>
   );
 }
 
