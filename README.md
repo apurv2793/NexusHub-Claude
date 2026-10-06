@@ -1,4 +1,8 @@
-# NexusHub v2
+# NexusHub v2 — Claude-driven line
+
+> This repository is maintained by Claude Code on behalf of the owner. The
+> Kimi-driven upstream is [apurv2793/NexusHub](https://github.com/apurv2793/NexusHub).
+> Working rules: [`CLAUDE.md`](CLAUDE.md). Open items: [`docs/AUDIT-HANDOFF.md`](docs/AUDIT-HANDOFF.md).
 
 Local LLM multi-agent workflow studio: build dialectic-debate workflows on your own
 models, refine them with a Kimi advisory brain, judge consensus with a calibrated
