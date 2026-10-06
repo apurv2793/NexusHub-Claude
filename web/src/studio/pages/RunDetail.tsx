@@ -16,7 +16,7 @@ import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { errorText, useStudio } from '../lib/data';
-import { ago, duration, plural, runState, sourceOf, verdict } from '../lib/words';
+import { ago, duration, explainFailure, plural, runState, sourceOf, verdict } from '../lib/words';
 import { Confirm, InlineError, KeyOnceDialog } from '../components/dialogs';
 import { Measured, Pill, Score } from '../components/bits';
 
@@ -131,6 +131,8 @@ export function RunDetail() {
         {error && <p role="status" className="mt-2 text-sm text-amber-700 dark:text-amber-300">Lost contact with the server ({error}) — retrying.</p>}
       </div>
 
+      {wf.status === 'failed' && <WhyItStopped workflow={wf} />}
+
       {wf.dryRun && (
         <Alert>
           <FlaskConical className="size-4" />
@@ -203,6 +205,24 @@ export function RunDetail() {
         )}
       </section>
     </div>
+  );
+}
+
+/** A failed debate must say why (the Control Room only showed the word "failed"). */
+function WhyItStopped({ workflow }: { workflow: Workflow }) {
+  const err = [...(workflow.logs ?? [])].reverse().find((l) => l.level === 'error');
+  const message = err?.message.replace(/^Workflow halted with error:\s*/, '') ?? 'No error was recorded.';
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>Why it stopped</AlertTitle>
+      <AlertDescription>
+        <p>{explainFailure(message)}</p>
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs">Technical details</summary>
+          <p className="mt-1 whitespace-pre-wrap break-words font-mono text-xs">{message}</p>
+        </details>
+      </AlertDescription>
+    </Alert>
   );
 }
 

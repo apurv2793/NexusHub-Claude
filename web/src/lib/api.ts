@@ -136,6 +136,7 @@ export interface Workflow {
   humanInLoop?: boolean;
   maxClarifications?: number;
   clarifications?: ClarificationExchange[];
+  logs?: Array<{ id: string; timestamp: string; level: string; source: string; message: string }>;
   createdAt: string;
   updatedAt: string;
 }

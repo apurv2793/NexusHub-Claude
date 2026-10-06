@@ -73,3 +73,7 @@ test('Run views catch up when the live stream connects (fast runs never stick on
     assert.match(read(f), /'initial_state'/, f);
   }
 });
+
+test('Studio explains why a debate failed', () => {
+  assert.match(read('web/src/studio/pages/RunDetail.tsx'), /wf\.status === 'failed' && <WhyItStopped/);
+});

@@ -50,6 +50,30 @@ export function sourceOf(key?: string) {
   return scoreSource[key ?? ''] ?? { short: 'Unknown source', long: 'The server did not say who produced this score.', measured: false };
 }
 
+/**
+ * Turn an engine error into a sentence the owner can act on. The raw message
+ * is still shown underneath — this only adds the plain-language reading.
+ */
+export function explainFailure(message: string): string {
+  const m = message.toLowerCase();
+  if (m.includes('usage limit') || m.includes('quota') || m.includes('billing')) {
+    return 'A model provider refused because its plan has run out of usage for now (for Kimi: the monthly quota). Top up or wait for the quota to reset, or use a panel without that agent.';
+  }
+  if (m.includes('403') || m.includes('401') || m.includes('auth')) {
+    return 'A model provider rejected the login. Check that you are still signed in to it (e.g. the Kimi CLI) or that its API key is right.';
+  }
+  if (m.includes('timeout') || m.includes('timed out') || m.includes('aborted')) {
+    return 'A model took too long to answer. The machine may be busy or asleep — check Fleet and try again.';
+  }
+  if (m.includes('econnrefused') || m.includes('fetch failed') || m.includes('unreachable') || m.includes('enotfound')) {
+    return "A model server couldn't be reached. Check that it's running — Fleet shows which one is offline.";
+  }
+  if (m.includes('unknown providerid')) {
+    return 'An agent points at a model provider that no longer exists. Edit the panel to use another provider.';
+  }
+  return 'The debate stopped because of an error. The technical message is below.';
+}
+
 export function ago(iso?: string | null): string {
   if (!iso) return '—';
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
