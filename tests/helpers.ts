@@ -35,7 +35,11 @@ export function testServer(port: number): TestServer {
     base,
     db,
     async start(extraEnv = {}) {
+      // Own process group (detached), so stop() can signal the real server and
+      // not just the `npx` wrapper — otherwise a "stopped" server can keep
+      // answering on its port and a restart test talks to the old process.
       child = spawn('npx', ['tsx', 'server/index.ts'], {
+        detached: true,
         env: {
           ...process.env,
           PORT: String(port),
@@ -65,10 +69,21 @@ export function testServer(port: number): TestServer {
       throw new Error(`server on :${port} did not start`);
     },
     async stop() {
-      if (!child || child.exitCode !== null) return;
-      const exited = new Promise((r) => child!.once('exit', r));
-      child.kill('SIGTERM');
-      await exited;
+      if (child && child.exitCode === null) {
+        const exited = new Promise((r) => child!.once('exit', r));
+        process.kill(-child.pid!, 'SIGTERM'); // whole group: npx + tsx + node
+        await exited;
+      }
+      // Belt and braces: the port must be free before anyone restarts on it.
+      for (let i = 0; i < 50; i++) {
+        try {
+          await fetch(`${base}/api/v1/system/health`);
+        } catch {
+          return; // connection refused — nothing is listening
+        }
+        await sleep(100);
+      }
+      throw new Error(`server on :${port} is still answering after stop()`);
     },
   };
 }
