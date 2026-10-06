@@ -7,9 +7,56 @@ export interface Provider {
   id: string;
   name: string;
   type: string;
-  status: 'online' | 'offline' | 'degraded';
+  status: 'online' | 'offline' | 'degraded' | 'untested';
+  baseUrl?: string;
+  enabled?: boolean;
+  /** Keys are write-only: the server only says whether one is stored. */
+  hasApiKey?: boolean;
+  latencyMs?: number;
+  error?: string;
+  availableModels?: string[];
+  defaultModel?: string;
+  tailscaleNodeId?: string;
+  networkRoute?: string;
   models?: Array<{ id: string; name?: string }>;
   resources?: { vramUsedMb?: number; vramTotalMb?: number; loadedModelNames?: string[] };
+}
+
+export interface TailscaleNode {
+  id: string;
+  name: string;
+  hostname: string;
+  tailscaleIp: string;
+  os: string;
+  status: 'connected' | 'idle' | 'offline';
+  meshType: string;
+  /** 0 or null = not measured yet. */
+  pingMs: number | null;
+  lastSeen?: string;
+  gpuName?: string;
+  vramUsedMb: number;
+  vramTotalMb: number;
+  hostedModels: string[];
+}
+
+export interface OrchestratorRequest {
+  id: string;
+  apiId: string;
+  apiName: string;
+  taskTitle: string;
+  status: 'queued' | 'executing' | 'completed' | 'failed' | 'cancelled';
+  queuedAt: string;
+  completedAt?: string;
+  durationMs?: number;
+  consensusScore?: number;
+  workflowId?: string;
+  error?: string;
+}
+
+export interface Health {
+  status: 'ok' | 'degraded';
+  version: string;
+  persistence: { lastPersistAt: string | null; lastPersistError: string | null };
 }
 
 export interface AgentConfig {
@@ -233,16 +280,30 @@ export interface SystemMonitor {
  * when per-person tokens (team-lite) land.
  */
 let loginInFlight: Promise<boolean> | null = null;
+
+/** Exchange the admin token for the HttpOnly session cookie. */
+export async function signIn(token: string): Promise<boolean> {
+  const res = await fetch('/api/v1/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+  return res.ok;
+}
+
+/**
+ * How the UI asks for the token. Default: window.prompt (Control Room).
+ * Studio installs a real dialog via setTokenAsker().
+ */
+let askForToken: () => Promise<string | null> = async () => window.prompt('NexusHub admin token');
+export function setTokenAsker(fn: () => Promise<string | null>) {
+  askForToken = fn;
+}
+
 function login(): Promise<boolean> {
   loginInFlight ??= (async () => {
-    const token = window.prompt('NexusHub admin token');
-    if (!token) return false;
-    const res = await fetch('/api/v1/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token }),
-    });
-    return res.ok;
+    const token = await askForToken();
+    return token ? signIn(token) : false;
   })().finally(() => { loginInFlight = null; });
   return loginInFlight;
 }
@@ -263,7 +324,20 @@ async function req<T>(path: string, init?: RequestInit, retried = false): Promis
 }
 
 export const api = {
+  health: () => req<Health>('/api/v1/system/health'),
+  authStatus: () => req<{ authRequired: boolean; authenticated: boolean }>('/api/v1/auth/status'),
+  signOut: () => req('/api/v1/auth/logout', { method: 'POST' }),
   monitor: () => req<SystemMonitor>('/api/v1/system/monitor'),
+  testProvider: (id: string) =>
+    req<{ status: string; latencyMs?: number; error?: string; diagnostic?: string }>(`/api/v1/providers/${id}/test`, { method: 'POST' }),
+  refreshProviders: () => req<{ providers: Provider[] }>('/api/v1/providers/refresh-all', { method: 'POST' }),
+  addProvider: (payload: { name: string; type: string; baseUrl: string; apiKey?: string; defaultModel?: string }) =>
+    req<{ provider: Provider }>('/api/v1/providers', { method: 'POST', body: JSON.stringify(payload) }),
+  removeProvider: (id: string) => req(`/api/v1/providers/${id}`, { method: 'DELETE' }),
+  nodes: () => req<{ nodes: TailscaleNode[] }>('/api/v1/tailscale/nodes'),
+  refreshNode: (id: string) => req<{ node: TailscaleNode }>(`/api/v1/tailscale/nodes/${id}/refresh`, { method: 'POST' }),
+  requests: () => req<{ requests: OrchestratorRequest[] }>('/api/v1/orchestrator/requests'),
+  deleteWorkflow: (id: string) => req(`/api/v1/workflows/${id}`, { method: 'DELETE' }),
   providers: () => req<{ providers: Provider[] }>('/api/v1/providers'),
   workflows: () => req<{ workflows: Workflow[] }>('/api/v1/workflows'),
   workflow: (id: string) => req<{ workflow: Workflow }>(`/api/v1/workflows/${id}`),
@@ -280,7 +354,7 @@ export const api = {
     req<{ template: Template }>(`/api/v1/templates/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteTemplate: (id: string) =>
     req(`/api/v1/templates/${id}`, { method: 'DELETE' }),
-  instantiateTemplate: (id: string, payload?: { taskDescription?: string; title?: string; autoStart?: boolean }) =>
+  instantiateTemplate: (id: string, payload?: { taskDescription?: string; title?: string; autoStart?: boolean; dryRun?: boolean }) =>
     req<{ workflow: Workflow }>(`/api/v1/templates/${id}/instantiate`, { method: 'POST', body: JSON.stringify(payload || {}) }),
   generateTemplateFromPrompt: (prompt: string) =>
     req<{ template: Template }>('/api/v1/templates/generate-from-prompt', { method: 'POST', body: JSON.stringify({ prompt }) }),

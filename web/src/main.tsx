@@ -1,13 +1,18 @@
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router'
+import { BrowserRouter, Route, Routes } from 'react-router'
 import './index.css'
 import App from './App.tsx'
+const StudioApp = lazy(() => import('./studio/StudioApp.tsx'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <Routes>
+        {/* Claude-designed UI (docs/STUDIO-DESIGN.md); the Control Room keeps / */}
+        <Route path="/studio/*" element={<Suspense fallback={null}><StudioApp /></Suspense>} />
+        <Route path="*" element={<App />} />
+      </Routes>
     </BrowserRouter>
   </StrictMode>,
 )

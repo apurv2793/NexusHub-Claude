@@ -27,4 +27,9 @@ All three must pass. A bug fix lands with a test that fails without it.
 
 ## Map
 server/ (backend: engine/, routes/, services/, auth.ts, net.ts) · shared/types.ts ·
-web/ (Control Room UI) · src/ (legacy UI, slated for removal) · tests/ · scripts/
+web/ (Control Room UI at `/`; **Studio**, the Claude-designed UI, at `/studio` in web/src/studio — see
+docs/STUDIO-DESIGN.md) · src/ (legacy UI, slated for removal) · tests/ · scripts/
+
+Studio rules: plain-language labels from `studio/lib/words.ts`; every score shows its
+source; unmeasured values render as "—" (`Measured`); destructive actions go through
+`Confirm`; build only with the shared shadcn components in web/src/components/ui.

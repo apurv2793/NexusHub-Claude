@@ -36,6 +36,10 @@ cp .env.example .env   # defaults work as-is; see "Security" before changing HOS
 
 Open http://localhost:7100/ — the UI proxies API calls to the backend.
 
+**Two interfaces, same backend:** the original **Control Room** at `/`, and
+**Studio** at `/studio` — the Claude-designed, question-first UI (plain language,
+light/dark, works on a phone). Design rationale: [`docs/STUDIO-DESIGN.md`](docs/STUDIO-DESIGN.md).
+
 Kimi runs through your local **Kimi Code CLI** login (`kimi` on your PATH or
 `KIMI_CLI_PATH`) — no API key is needed or stored. `KIMI_API_KEY` is only an
 optional fallback for machines without the CLI.

@@ -7,5 +7,8 @@ React + TypeScript + Vite + Tailwind UI for NexusHub. See the repo root README.
 - `npm run build` — type-check and build to `dist/`, which the backend serves in
   production (`NODE_ENV=production`).
 
-`src/components/ui/` holds shadcn/ui components that no view imports yet — see
-`../docs/AUDIT-HANDOFF.md` (O3) for the keep-or-delete decision.
+Two UIs live here: the Control Room (`src/App.tsx`, at `/`) and Studio
+(`src/studio/`, at `/studio`, loaded on demand). Studio is built on the shadcn/ui
+components in `src/components/ui/` (kept by owner decision). Those components were
+generated for Tailwind v4 and converted to the v3 syntax this project uses — a
+static test guards against v4-only classes creeping back.
