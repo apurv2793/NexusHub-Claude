@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'sonner';
-import { Boxes, Cpu, Home as HomeIcon, Library as LibraryIcon, MessagesSquare, Plug, Server, Settings as SettingsIcon, TriangleAlert } from 'lucide-react';
+import { Boxes, Cpu, Handshake, Home as HomeIcon, Library as LibraryIcon, MessagesSquare, Plug, Server, Settings as SettingsIcon, TriangleAlert } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -29,6 +29,7 @@ import { RunDetail } from './pages/RunDetail';
 import { Library } from './pages/Library';
 import { Fleet } from './pages/Fleet';
 import { Models } from './pages/Models';
+import { Services } from './pages/Services';
 import { Apis } from './pages/Apis';
 import { Settings } from './pages/Settings';
 
@@ -37,6 +38,7 @@ const NAV = [
   { to: '/studio/runs', label: 'Debates', icon: MessagesSquare },
   { to: '/studio/library', label: 'Panels', icon: LibraryIcon },
   { to: '/studio/apis', label: 'APIs', icon: Plug },
+  { to: '/studio/services', label: 'Services', icon: Handshake },
   { to: '/studio/models', label: 'Models', icon: Cpu },
   { to: '/studio/fleet', label: 'Fleet', icon: Server },
   { to: '/studio/settings', label: 'Settings', icon: SettingsIcon },
@@ -75,6 +77,7 @@ export default function StudioApp() {
                   <Route path="library" element={<Library />} />
                   <Route path="apis" element={<Apis />} />
                   <Route path="models" element={<Models />} />
+            <Route path="services" element={<Services />} />
                   <Route path="fleet" element={<Fleet />} />
                   <Route path="settings" element={<Settings />} />
                   <Route path="*" element={<NotFound />} />

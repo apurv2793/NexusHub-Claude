@@ -315,6 +315,47 @@ export function registerServiceRoutes(app: Express) {
     }
   });
 
+  // ---- admin: one summary per service for the Studio "Services" page ----
+  app.get('/api/v1/services/overview', (_req: Request, res: Response) => {
+    const out = Object.entries(modelRegistry().services ?? {}).map(([id, c]) => {
+      let servedBy: Record<string, unknown> | null = null;
+      let problem: string | null = null;
+      let usage: Record<string, unknown> | null = null;
+      if (c.kind === 'model' && c.deployment) {
+        try {
+          servedBy = { ...resolveDeployment(c.deployment, state.providers) };
+        } catch (e) {
+          problem = e instanceof Error ? e.message : String(e);
+        }
+        const calls = state.serviceCalls.filter((x) => x.service === id);
+        const level = (l: string) => calls.filter((x) => (x.feedback?.level ?? 'NONE') === l).length;
+        const week = calls.filter((x) => x.feedback && Date.parse(x.at) >= Date.now() - 7 * 86_400_000);
+        usage = {
+          keptCalls: calls.length, verified: level('VERIFIED'), backtested: level('BACKTESTED'), notVerified: level('NOT_VERIFIED'), awaitingFeedback: level('NONE'),
+          verifiedRate7d: week.length ? Math.round((week.filter((x) => x.feedback!.level !== 'NOT_VERIFIED').length / week.length) * 100) / 100 : null,
+          medianLatencyMs: calls.length ? calls.map((x) => x.latencyMs).sort((a, b) => a - b)[Math.floor(calls.length / 2)] : null,
+        };
+      } else if (c.kind === 'workflow' && c.api) {
+        const api = findApiBySlug(c.api);
+        const wf = api ? state.workflows.find((w) => w.id === api.workflowTemplateId) : undefined;
+        if (!api) problem = `Published API "${c.api}" is missing.`;
+        servedBy = api ? { api: api.slug, panel: (wf?.agents ?? []).map((a) => {
+          let model = a.modelId;
+          try {
+            if (a.deployment) model = resolveDeployment(a.deployment, state.providers).model; // what serves the seat now
+          } catch {
+            /* seat unusable right now — show its configured model */
+          }
+          return { name: a.name, deployment: a.deployment ?? null, model };
+        }) } : null;
+        usage = api ? { runs: api.totalRequests, succeeded: api.successfulRequests, failed: api.failedRequests, avgLatencyMs: api.avgLatencyMs || null, apiKeyPrefix: api.apiKeyPrefix ?? null } : null;
+      }
+      const keys = state.serviceKeys.filter((k) => k.service === id).map(({ keyHash: _h, ...k }) => k);
+      return { id, ...c, available: isAvailable(c), servedBy, problem, usage, keys };
+    });
+    res.json({ services: out });
+  });
+
   // ---- admin: what is kept, how much is verified, and the training export ----
   app.get('/api/v1/services/:id/calls/stats', (req: Request, res: Response) => {
     const calls = state.serviceCalls.filter((c) => c.service === req.params.id);
