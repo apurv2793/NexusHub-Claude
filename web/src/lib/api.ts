@@ -351,6 +351,22 @@ async function req<T>(path: string, init?: RequestInit, retried = false): Promis
   return body as T;
 }
 
+export interface FleetLoad {
+  machines: Array<{
+    providerId: string;
+    label: string;
+    memoryGb: number;
+    maxLoadedModels?: number;
+    notes?: string;
+    online: boolean;
+    loaded: Array<{ model: string; gb: number | null; unloadsAt: string | null }> | null;
+    loadedGb: number | null;
+    windowNow: { name: string; from: string; to: string; tz: string } | null;
+  }>;
+  activity: Array<{ provider: string; model: string; calls: number; medianMs: number | null; p90Ms: number | null; modelLoads: number; modelLoadSeconds: number }>;
+  measuredAt: string;
+}
+
 export interface ModelPlatform {
   useCases: Record<string, { product: string; description: string; kind?: string }>;
   roleLocks: Record<string, { roleLock: string[]; label?: string }>;
@@ -372,6 +388,7 @@ export interface ModelPlatform {
 
 export const api = {
   modelPlatform: () => req<ModelPlatform>('/api/v1/model-platform'),
+  fleetLoad: () => req<FleetLoad>('/api/v1/fleet/load'),
   health: () => req<Health>('/api/v1/system/health'),
   authStatus: () => req<{ authRequired: boolean; authenticated: boolean }>('/api/v1/auth/status'),
   signOut: () => req('/api/v1/auth/logout', { method: 'POST' }),

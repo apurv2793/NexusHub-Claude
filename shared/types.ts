@@ -151,6 +151,8 @@ export interface ArgumentTurn {
   rawPrompt?: string;
   rawResponse?: string;
   executionTimeMs: number;
+  /** Time the machine spent loading the model before answering (Ollama reports it); over ~1 s = a model swap. */
+  loadMs?: number;
   tokenCount?: number;
 }
 

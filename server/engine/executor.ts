@@ -65,7 +65,7 @@ export async function executeAgentTurn(
   currentRoundNumber: number,
   roundFocus: string,
   opts: TurnOptions = {}
-): Promise<{ content: string; argumentNode: any; tokenCount: number; executionTimeMs: number; modelUsed: string; providerUsed: string }> {
+): Promise<{ content: string; argumentNode: any; tokenCount: number; executionTimeMs: number; modelUsed: string; providerUsed: string; loadMs?: number }> {
   const startTime = Date.now();
   // Seats with a deployment key are resolved at run time (primary → logged fallback).
   let resolvedModel: string | undefined;
@@ -152,6 +152,7 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
 
   let responseText = '';
   let tokenCount = 350;
+  let loadMs: number | undefined;
 
   const timeoutMs = agent.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxRetries = agent.maxRetries ?? 1;
@@ -201,6 +202,8 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
       const data = await res.json();
       responseText = data?.message?.content || '';
       tokenCount = data?.eval_count || Math.round(responseText.length / 4);
+      // Time Ollama spent loading the model first; over ~1 s means it had to swap a model in.
+      if (typeof data?.load_duration === 'number') loadMs = Math.round(data.load_duration / 1e6);
     }
     // 2. KIMI — via the local Kimi Code CLI (user's own login, no API key);
     //    cloud API fallback lives inside kimiComplete.
@@ -305,6 +308,7 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
     executionTimeMs,
     modelUsed: modelId,
     providerUsed: provider.id,
+    loadMs,
   };
 }
 

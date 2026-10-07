@@ -11,6 +11,28 @@ import { ROOT_DIR } from './config.ts';
 export interface ModelRegistry {
   models: Record<string, { label?: string; roleLock?: string[]; owner_note?: string }>;
   useCases: Record<string, { product: string; description: string; kind?: string }>;
+  /** Machine facts per provider (docs/OPERATING-MODEL.md §3): memory, load limit, reserved windows. */
+  hosts?: Record<string, HostFacts>;
+}
+
+export interface HostFacts {
+  label: string;
+  memoryGb: number;
+  maxLoadedModels?: number;
+  notes?: string;
+  reservedWindows?: Array<{ name: string; from: string; to: string; tz: string }>;
+}
+
+/** "HH:MM" now in a time zone. */
+function clock(tz: string, now: Date): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+}
+
+export function activeWindow(facts: HostFacts, now = new Date()) {
+  return (facts.reservedWindows ?? []).find((w) => {
+    const t = clock(w.tz, now);
+    return w.from <= w.to ? t >= w.from && t < w.to : t >= w.from || t < w.to;
+  }) ?? null;
 }
 
 const REGISTRY_PATH = process.env.NEXUSHUB_MODEL_REGISTRY || path.join(ROOT_DIR, 'config', 'model-registry.json');
@@ -23,7 +45,7 @@ export function modelRegistry(): ModelRegistry {
     const { mtimeMs } = fs.statSync(REGISTRY_PATH);
     if (!cache || cache.mtimeMs !== mtimeMs) {
       const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
-      cache = { mtimeMs, data: { models: raw.models ?? {}, useCases: raw.useCases ?? {} } };
+      cache = { mtimeMs, data: { models: raw.models ?? {}, useCases: raw.useCases ?? {}, hosts: raw.hosts ?? {} } };
     }
     return cache.data;
   } catch {

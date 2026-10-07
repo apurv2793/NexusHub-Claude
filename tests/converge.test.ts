@@ -114,6 +114,12 @@ test('converge: the panel ratifies the shared draft and the debate stops right t
   assert.equal(shadow.length, 3);
   assert.ok(shadow.every((s: any) => s.p === 0.05 && s.version === 'vTEST'));
   assert.ok(headCalls.every((u) => u === '/v1/heads/nexushub.referee.endorse'));
+  // Fleet load view counts the measured calls per model.
+  const fleet = await call(BASE, 'GET', '/api/v1/fleet/load');
+  assert.equal(fleet.status, 200);
+  const row = fleet.body.activity.find((a: any) => a.provider === 'ollama-macbook' && a.model === 'stub-model');
+  assert.ok(row && row.calls >= 6, 'proposal + review turns should be counted');
+  assert.ok(fleet.body.machines.some((m: any) => m.providerId === 'ollama-419c' && m.memoryGb === 121));
 });
 
 test('converge + referee: an agent cannot just claim agreement — the referee must confirm it', async () => {

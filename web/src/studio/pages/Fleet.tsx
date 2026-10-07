@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Plus, RefreshCw } from 'lucide-react';
-import { api, type TailscaleNode } from '@/lib/api';
+import { api, type FleetLoad, type TailscaleNode } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -50,6 +50,8 @@ export function Fleet() {
           </>
         }
       />
+
+      <MemoryAndLoad />
 
       <section aria-labelledby="providers" className="mb-10">
         <h2 id="providers" className="mb-3 text-lg font-semibold">Model providers</h2>
@@ -300,4 +302,118 @@ function Machines() {
       </div>
     </section>
   );
+}
+
+/** Read-only: what each machine holds in memory now, and how the models were used (docs/OPERATING-MODEL.md). */
+function MemoryAndLoad() {
+  const [data, setData] = useState<FleetLoad | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = async () => {
+    try {
+      setData(await api.fleetLoad());
+      setError(null);
+    } catch (e) {
+      setError(errorText(e, 'Could not read machine load'));
+    }
+  };
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), 15000);
+    return () => clearInterval(t);
+  }, []);
+
+  return (
+    <section aria-labelledby="load" className="mb-10">
+      <h2 id="load" className="mb-1 text-lg font-semibold">Memory &amp; load</h2>
+      <p className="mb-3 text-sm text-muted-foreground">
+        What each machine holds in memory right now, and how often a model had to be loaded before it could answer (a "swap"). Refreshes every 15 s.
+      </p>
+      {error && <InlineError>{error}</InlineError>}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {data?.machines.map((m) => {
+          const used = m.loadedGb;
+          return (
+            <Card key={m.providerId}>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                  {m.label}
+                  {m.windowNow ? <Pill tone="attention" label={`${m.windowNow.name} window (until ${m.windowNow.to})`} /> : <Pill tone={m.online ? 'good' : 'bad'} label={m.online ? 'Online' : 'Offline'} />}
+                </CardTitle>
+                <CardDescription>
+                  {m.memoryGb} GB memory{m.maxLoadedModels ? ` · up to ${m.maxLoadedModels} models loaded at once` : ''}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <div>
+                  <div className="mb-1 flex justify-between text-xs text-muted-foreground">
+                    <span>Held by loaded models</span>
+                    <span><Measured value={used != null ? `${used} of ${m.memoryGb} GB` : null} reason="This machine doesn't report model memory" /></span>
+                  </div>
+                  <Progress value={used != null ? Math.min(100, (used / m.memoryGb) * 100) : 0} aria-label="Memory held by loaded models" />
+                </div>
+                {m.loaded === null ? (
+                  <p className="text-muted-foreground">Couldn't ask the machine what's loaded.</p>
+                ) : m.loaded.length === 0 ? (
+                  <p className="text-muted-foreground">No model loaded right now.</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {m.loaded.map((x) => (
+                      <li key={x.model} className="flex justify-between gap-2">
+                        <span className="truncate font-mono text-xs">{x.model}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {x.gb != null ? `${x.gb} GB` : ''}{x.unloadsAt ? ` · unloads ${until(x.unloadsAt)}` : ''}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {m.notes && <p className="text-xs text-muted-foreground">{m.notes}</p>}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      <h3 className="mb-2 mt-6 text-base font-semibold">Calls per model, last 24 hours</h3>
+      <div className="rounded-lg border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Model</TableHead>
+              <TableHead className="hidden sm:table-cell">Machine</TableHead>
+              <TableHead className="text-right">Calls</TableHead>
+              <TableHead className="text-right">Typical time</TableHead>
+              <TableHead className="hidden md:table-cell text-right">Slowest 10%</TableHead>
+              <TableHead className="text-right">Swaps</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data && data.activity.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} className="text-muted-foreground">No debate calls in the last 24 hours.</TableCell>
+              </TableRow>
+            )}
+            {data?.activity.map((a) => (
+              <TableRow key={`${a.provider}|${a.model}`}>
+                <TableCell className="font-mono text-xs">{a.model}</TableCell>
+                <TableCell className="hidden sm:table-cell text-xs">{a.provider}</TableCell>
+                <TableCell className="text-right">{a.calls}</TableCell>
+                <TableCell className="text-right">{duration(a.medianMs)}</TableCell>
+                <TableCell className="hidden md:table-cell text-right">{duration(a.p90Ms)}</TableCell>
+                <TableCell className="text-right">
+                  {a.modelLoads ? `${a.modelLoads} (${a.modelLoadSeconds} s waiting)` : <Measured value={null} reason="No swap measured (older calls weren't timed for this)" />}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+  );
+}
+
+function until(iso: string): string {
+  const min = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
+  if (min > 24 * 60) return 'when idle';
+  return min <= 0 ? 'now' : `in ${min} min`;
 }

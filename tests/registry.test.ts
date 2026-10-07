@@ -65,3 +65,17 @@ test('deployments: koinon stays reserved — the MANAS deployment is the only on
     [d.primary, ...(d.fallbacks ?? [])].some((t: any) => t?.model?.startsWith('qwen3-koinon-t1')));
   assert.deepEqual(users.map(([k]) => k), ['yuga.manas.signal']);
 });
+
+import { activeWindow } from '../server/modelRegistry.ts';
+
+test('hosts: YUGA\'s 02:00–05:00 UAE window is detected, edges included/excluded correctly', () => {
+  const host = { label: '419c', memoryGb: 121, reservedWindows: [{ name: 'YUGA training', from: '02:00', to: '05:00', tz: 'Asia/Dubai' }] };
+  const at = (utc: string) => activeWindow(host, new Date(utc));
+  assert.equal(at('2026-10-06T22:00:00Z')?.name, 'YUGA training'); // 02:00 UAE
+  assert.equal(at('2026-10-07T00:59:00Z')?.name, 'YUGA training'); // 04:59
+  assert.equal(at('2026-10-07T01:00:00Z'), null); // 05:00 — window over
+  assert.equal(at('2026-10-06T21:59:00Z'), null); // 01:59
+  const overnight = { ...host, reservedWindows: [{ name: 'night', from: '23:00', to: '01:00', tz: 'UTC' }] };
+  assert.ok(activeWindow(overnight, new Date('2026-10-07T00:30:00Z')));
+  assert.equal(activeWindow(overnight, new Date('2026-10-07T12:00:00Z')), null);
+});

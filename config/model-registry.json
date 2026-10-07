@@ -237,5 +237,31 @@
       "stage": "planned",
       "notes": "Plan only. Bake-off: Laguna, qwen3.8-fixed, nemotron, ornith (+Kolibri?). Escalation GLM 5.1 → Opus via Claude Code."
     }
+  },
+  "hosts": {
+    "ollama-419c": {
+      "label": "EdgeXpert-419c (GB10)",
+      "memoryGb": 121,
+      "maxLoadedModels": 3,
+      "notes": "Shared with YUGA. maxLoadedModels raised 1 → 3 on 2026-10-07 (owner); backup maxloaded.conf.bak-20261007.",
+      "reservedWindows": [
+        {
+          "name": "YUGA training",
+          "from": "02:00",
+          "to": "05:00",
+          "tz": "Asia/Dubai"
+        }
+      ]
+    },
+    "ollama-macbook": {
+      "label": "MacBook M5 Max — Ollama",
+      "memoryGb": 128,
+      "notes": "Memory shared with LM Studio, Laya and the desktop."
+    },
+    "lmstudio-macbook": {
+      "label": "MacBook M5 Max — LM Studio",
+      "memoryGb": 128,
+      "notes": "Same memory as the Mac's Ollama."
+    }
   }
 }
