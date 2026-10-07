@@ -98,6 +98,9 @@ test('exam board: a strategy exam scores a model the way Manifold would, and the
   assert.equal(refused.status, 400);
   assert.match(refused.text, /role-locked/, 'koinon cannot sit another job’s exam');
   assert.equal((await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'laya' } })).status, 400, 'wrong target kind');
+  const retired = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: 'ollama-macbook', model: 'qwen3:30b-a3b-q4_K_M' } });
+  assert.equal(retired.status, 400);
+  assert.match(retired.text, /retired/, 'a retired model cannot be examined');
 
   const q = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: 'ollama-macbook', model: 'stub-model' } });
   assert.equal(q.status, 202, q.text);
@@ -124,6 +127,7 @@ test('exam board: a strategy exam scores a model the way Manifold would, and the
   assert.equal(reg.find((m: any) => m.id === 'ornith-1.5:35b').status, 'live');
   assert.equal(reg.find((m: any) => m.id === 'kolibri-1').status, 'candidate');
   assert.equal(reg.find((m: any) => m.id === 'qwen3-koinon-t1').status, 'reserved');
+  assert.equal(reg.find((m: any) => m.id === 'qwen3:30b-a3b-q4_K_M').status, 'retired');
 });
 
 test('JSON mode works on LM Studio (json_schema, not json_object)', async () => {

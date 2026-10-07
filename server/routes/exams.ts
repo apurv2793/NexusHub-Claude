@@ -96,7 +96,7 @@ export function registerExamRoutes(app: Express) {
         where: reported.filter((r: any) => r.model === id), usedBy, exams,
       };
     });
-    const order = ['live', 'candidate', 'reserved', 'utility', 'watch', 'rejected', 'unregistered'];
+    const order = ['live', 'candidate', 'reserved', 'utility', 'watch', 'retired', 'rejected', 'unregistered'];
     models.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.id.localeCompare(b.id));
     res.json({ models, measuredAt: new Date().toISOString() });
   });

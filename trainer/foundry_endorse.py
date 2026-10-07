@@ -6,7 +6,7 @@ Question the head answers: "Does the reviewer endorse the draft without a blocki
 Examples are created with the label known BY CONSTRUCTION: a local model is asked to
 write a reviewer reply with a given intent. Two different model families are used so
 the head can't pass by learning one writer's style:
-  - train + validation: qwen3:30b-a3b (Mac Ollama)
+  - train + validation: nemotron-3.5-lightning (419c Ollama; qwen3:30b was used before 2026-10-07, now retired)
   - held-out test:      Laguna (LM Studio) + the real Converge replies (data/laya-evals.jsonl)
 
 Every row is tagged synthetic/real and with its generator. Output: data/endorse/*.jsonl
@@ -194,7 +194,7 @@ def main():
     ap.add_argument("--variants", type=int, default=2)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--seed", type=int, default=7)
-    ap.add_argument("--writer", choices=list(WRITERS), default="qwen3-30b", help="top-up writer")
+    ap.add_argument("--writer", choices=list(WRITERS), default="nemotron", help="top-up writer (qwen3-30b retired 2026-10-07)")
     ap.add_argument("--only-intents", default="", help="comma list: top up just these intents into train.jsonl (append)")
     a = ap.parse_args()
     random.seed(a.seed)

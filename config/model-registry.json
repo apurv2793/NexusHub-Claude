@@ -14,9 +14,9 @@
     "qwen3:30b-a3b-q4_K_M": {
       "label": "Qwen3 30B-A3B (Q4)",
       "family": "Qwen3",
-      "status": "live",
+      "status": "retired",
       "license": "Apache-2.0",
-      "notes": "Mac Ollama. Panel fallback; data writer and blind judge (kept untrained on purpose)."
+      "notes": "Retired from all NexusHub use (owner, 2026-10-07). The name stays in Ollama because YUGA's code calls it and it shares its 18.6 GB file with qwen3-koinon-t1 (deleting the name frees no space)."
     },
     "poolside/laguna-s-2.1": {
       "label": "Laguna S 2.1",
@@ -134,8 +134,8 @@
       },
       "fallbacks": [
         {
-          "provider": "ollama-macbook",
-          "model": "qwen3:30b-a3b-q4_K_M"
+          "provider": "ollama-419c",
+          "model": "nemotron-3.5-lightning:30b"
         }
       ],
       "stage": "live"
@@ -186,24 +186,25 @@
       },
       "fallbacks": [
         {
-          "provider": "ollama-macbook",
-          "model": "qwen3:30b-a3b-q4_K_M"
+          "provider": "ollama-419c",
+          "model": "qwen3.8-fixed:27b"
         }
       ],
       "stage": "live"
     },
     "seat.qwen3-mac": {
       "primary": {
-        "provider": "ollama-macbook",
-        "model": "qwen3:30b-a3b-q4_K_M"
+        "provider": "ollama-419c",
+        "model": "ornith-1.5:35b"
       },
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "nemotron-3.5-lightning:30b"
+          "model": "qwen3.8-fixed:27b"
         }
       ],
-      "stage": "live"
+      "stage": "live",
+      "notes": "Seat name kept for existing panels. qwen3:30b retired from NexusHub (owner, 2026-10-07); served by Ornith."
     },
     "seat.coordinator": {
       "primary": {

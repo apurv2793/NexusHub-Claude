@@ -14,7 +14,7 @@ import { ago, type Tone } from '../lib/words';
 
 // Phase 1 (docs/STRATEGY.md): the model register and the exam board.
 
-const statusTone: Record<string, Tone> = { live: 'good', candidate: 'live', reserved: 'attention', utility: 'neutral', watch: 'neutral', rejected: 'bad', unregistered: 'attention' };
+const statusTone: Record<string, Tone> = { live: 'good', candidate: 'live', reserved: 'attention', utility: 'neutral', watch: 'neutral', rejected: 'bad', retired: 'neutral', unregistered: 'attention' };
 const pct = (v: number | null | undefined) => (v == null ? null : `${Math.round(v * 100)}%`);
 
 export function ModelRegister() {
@@ -159,7 +159,7 @@ function RunExam({ exam, models, onQueued }: { exam: ExamBoard['exams'][number];
     options.push({ value: 'laya-head', label: 'Laya trained head (newest passed)', target: { kind: 'laya-head' } });
   }
   if (exam.kind !== 'converge') {
-    for (const m of models.filter((m) => !['reserved', 'utility', 'rejected'].includes(m.status))) {
+    for (const m of models.filter((m) => !['reserved', 'utility', 'rejected', 'retired'].includes(m.status))) {
       for (const w of m.where) options.push({ value: `${w.provider}|${m.id}`, label: `${m.id} @ ${w.provider}`, target: { kind: 'model', provider: w.provider, model: m.id } });
     }
   }

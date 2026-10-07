@@ -85,6 +85,7 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
   if (target.kind === 'model') {
     if (!state.providers.some((p) => p.id === target.provider)) throw new Error(`Unknown provider "${target.provider}".`);
     assertModelAllowed(target.model, useCase); // role locks: koinon can't sit an exam for another job
+    if (modelRegistry().models[target.model]?.status === 'retired') throw new Error(`${target.model} is retired from NexusHub use.`);
   }
   const cases = examCases(def);
   if (!cases.length) throw new Error(`Exam "${useCase}" has no cases on this machine (${def.rowsFile ?? 'cases'} missing).`);
