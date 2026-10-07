@@ -32,6 +32,9 @@ ssh -o BatchMode=yes "$HOST" "cd ~/$REMOTE && docker run --rm --gpus all --ipc=h
   -e HF_HUB_DISABLE_TELEMETRY=1 $IMAGE \
   python laya_heads.py train --use-case $USE_CASE --data data/$USE_CASE $*"
 
+# The container writes as root; hand the files back to the ssh user so rsync can read them.
+ssh -o BatchMode=yes "$HOST" "docker run --rm -v \$HOME/$REMOTE/runs:/r $IMAGE chown -R \$(id -u):\$(id -g) /r"
+
 echo "→ fetching the trained head back"
 mkdir -p "$HERE/runs/$USE_CASE"
 rsync -az "$HOST:~/$REMOTE/runs/$USE_CASE/" "$HERE/runs/$USE_CASE/"
