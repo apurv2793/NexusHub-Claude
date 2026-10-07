@@ -30,10 +30,10 @@ test('deployments: primary serves when its host is up', () => {
 test('deployments: fallback is used only when the primary cannot serve, and says why', () => {
   const r = resolveDeployment('seat.laguna', [
     { id: 'lmstudio-macbook', status: 'offline', availableModels: [] },
-    online('ollama-macbook', ['qwen3:30b-a3b-q4_K_M']),
+    online('ollama-419c', ['nemotron-3.5-lightning:30b']),
   ]);
   assert.equal(r.usedFallback, true);
-  assert.equal(r.model, 'qwen3:30b-a3b-q4_K_M');
+  assert.equal(r.model, 'nemotron-3.5-lightning:30b');
   assert.match(r.reason!, /offline/);
 });
 
@@ -53,7 +53,7 @@ test('deployments: built-in panels get seats; broken demo seats are rebuilt on i
   assert.equal(tpls[0].agents[0].deployment, 'seat.nemotron');
   assert.equal(tpls[0].agents[0].modelId, 'nemotron-3.5-lightning:30b');
   assert.equal(tpls[0].agents[1].deployment, 'seat.coordinator');
-  assert.equal(tpls[1].agents[0].modelId, 'qwen3:30b-a3b-q4_K_M');
+  assert.equal(tpls[1].agents[0].modelId, 'ornith-1.5:35b', 'qwen3:30b is retired; its seat is served by Ornith');
   assert.equal(tpls[2].agents[0].deployment, undefined, 'user-made panels are never rewritten');
   assert.equal(log.length, 2);
 });
