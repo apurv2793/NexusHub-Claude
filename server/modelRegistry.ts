@@ -1,0 +1,207 @@
+import fs from 'fs';
+import path from 'path';
+import { ROOT_DIR } from './config.ts';
+
+// ---------------------------------------------------------------
+// Model registry + role locks (docs/MODEL-PLATFORM.md §6).
+// A role-locked model may only serve the use cases it lists; NexusHub refuses
+// any other job loudly instead of quietly repurposing a live model.
+// ---------------------------------------------------------------
+
+export interface ModelRegistry {
+  models: Record<string, { label?: string; roleLock?: string[]; owner_note?: string }>;
+  useCases: Record<string, { product: string; description: string; kind?: string }>;
+  /** Machine facts per provider (docs/OPERATING-MODEL.md §3): memory, load limit, reserved windows. */
+  hosts?: Record<string, HostFacts>;
+  /** Use-case service cards (docs/SERVICES.md). */
+  services?: Record<string, ServiceCard>;
+}
+
+export interface ServiceCard {
+  label: string;
+  kind: 'model' | 'decision' | 'workflow';
+  /** Workflow services: slug of the published API that runs them (key, limits). */
+  api?: string;
+  apiId?: string;
+  /** Model services: the deployment-map key that picks the model. */
+  deployment?: string;
+  /** Model services: calls running at once before callers get "busy" (429). */
+  concurrency?: number;
+  stage: 'planned' | 'shadow' | 'canary' | 'live';
+  deadlineSeconds: number;
+  dataRule: string;
+  /** Model services: keep call text this many days; only caller-verified calls are kept longer. */
+  retainDays?: number;
+  /** Caller's verification spec the owner approved (e.g. manifold-claude docs/contracts/...). */
+  verificationSpec?: string;
+  notes?: string;
+}
+
+export interface HostFacts {
+  label: string;
+  memoryGb: number;
+  maxLoadedModels?: number;
+  notes?: string;
+  reservedWindows?: Array<{ name: string; from: string; to: string; tz: string }>;
+}
+
+/** "HH:MM" now in a time zone. */
+function clock(tz: string, now: Date): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+}
+
+export function activeWindow(facts: HostFacts, now = new Date()) {
+  return (facts.reservedWindows ?? []).find((w) => {
+    const t = clock(w.tz, now);
+    return w.from <= w.to ? t >= w.from && t < w.to : t >= w.from || t < w.to;
+  }) ?? null;
+}
+
+const REGISTRY_PATH = process.env.NEXUSHUB_MODEL_REGISTRY || path.join(ROOT_DIR, 'config', 'model-registry.json');
+
+let cache: { mtimeMs: number; data: ModelRegistry } | null = null;
+
+/** Read the registry (re-read when the file changes, so edits need no restart). */
+export function modelRegistry(): ModelRegistry {
+  try {
+    const { mtimeMs } = fs.statSync(REGISTRY_PATH);
+    if (!cache || cache.mtimeMs !== mtimeMs) {
+      const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
+      cache = { mtimeMs, data: { models: raw.models ?? {}, useCases: raw.useCases ?? {}, hosts: raw.hosts ?? {}, services: raw.services ?? {} } };
+    }
+    return cache.data;
+  } catch {
+    return { models: {}, useCases: {} };
+  }
+}
+
+/** Strip tag/quant suffixes so "qwen3-koinon-t1:latest" matches "qwen3-koinon-t1". */
+function baseName(modelId: string): string {
+  return modelId.trim().toLowerCase().split(':')[0];
+}
+
+/** Throws when `modelId` is role-locked and `useCase` is not one of its jobs. */
+export function assertModelAllowed(modelId: string | undefined, useCase: string): void {
+  if (!modelId) return;
+  const entry = Object.entries(modelRegistry().models).find(([id]) => baseName(id) === baseName(modelId));
+  if (!entry) return;
+  const [id, m] = entry;
+  if (m.roleLock && !m.roleLock.includes(useCase)) {
+    throw new Error(
+      `Model "${modelId}" is role-locked to ${m.roleLock.join(', ')} (${m.label ?? id}) and may not be used for "${useCase}". Pick another model for this agent.`,
+    );
+  }
+}
+
+// ---------------------------------------------------------------
+// Deployment map: what serves each use case / panel seat.
+// ---------------------------------------------------------------
+
+export interface DeploymentTarget {
+  provider: string;
+  model: string;
+  layer?: string;
+}
+
+export interface Deployment {
+  useCase?: string;
+  primary: DeploymentTarget | null;
+  fallbacks?: DeploymentTarget[];
+  stage: 'planned' | 'shadow' | 'canary' | 'live';
+  notes?: string;
+  layer_plan?: string;
+  candidates?: Array<DeploymentTarget & { stage: string; notes?: string }>;
+}
+
+export function deployments(): Record<string, Deployment> {
+  try {
+    const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
+    return raw.deployments ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export interface ProviderView {
+  id: string;
+  status: string;
+  enabled?: boolean;
+  availableModels?: string[];
+}
+
+export interface Resolution {
+  key: string;
+  provider: string;
+  model: string;
+  usedFallback: boolean;
+  /** Why the primary was skipped, when a fallback served. */
+  reason?: string;
+}
+
+function usable(t: DeploymentTarget, providers: ProviderView[]): string | null {
+  const p = providers.find((x) => x.id === t.provider);
+  if (!p) return `provider ${t.provider} does not exist`;
+  if (p.enabled === false) return `provider ${t.provider} is disabled`;
+  if (p.status === 'offline') return `provider ${t.provider} is offline`;
+  // Unknown model lists (e.g. Kimi via CLI) are not treated as "missing".
+  if ((p.availableModels?.length ?? 0) > 0 && !p.availableModels!.includes(t.model)) return `${t.model} is not installed on ${t.provider}`;
+  return null;
+}
+
+/**
+ * Resolve a deployment key to the model that should serve it right now:
+ * the primary if usable, else the first usable fallback. Throws (loudly) when
+ * nothing can serve it — never silently picks an arbitrary model.
+ */
+export function resolveDeployment(key: string, providers: ProviderView[]): Resolution {
+  const d = deployments()[key];
+  if (!d) throw new Error(`Unknown deployment "${key}" — add it to config/model-registry.json`);
+  if (!d.primary) throw new Error(`Deployment "${key}" is ${d.stage} and has no model yet`);
+  const why = usable(d.primary, providers);
+  if (!why) return { key, provider: d.primary.provider, model: d.primary.model, usedFallback: false };
+  for (const f of d.fallbacks ?? []) {
+    if (!usable(f, providers)) return { key, provider: f.provider, model: f.model, usedFallback: true, reason: why };
+  }
+  throw new Error(`Deployment "${key}": ${why}, and no fallback is usable`);
+}
+
+/** Which seat deployment a template agent's (provider, model) default maps to. */
+const SEAT_BY_MODEL: Record<string, string> = {
+  'lmstudio-macbook|poolside/laguna-s-2.1': 'seat.laguna',
+  'ollama-419c|ornith-1.5:35b': 'seat.ornith',
+  'ollama-419c|qwen3.8-fixed:27b': 'seat.qwen',
+  'ollama-419c|qwen3.8:27b': 'seat.qwen-base',
+  'ollama-419c|nemotron-3.5-lightning:30b': 'seat.nemotron',
+  'ollama-macbook|qwen3:30b-a3b-q4_K_M': 'seat.qwen3-mac',
+  // Owner 2026-10-07: rebuild the demo panels on installed models.
+  'ollama-419c|mistral:latest': 'seat.nemotron',
+  'ollama-419c|qwen2.5:7b': 'seat.qwen3-mac',
+};
+
+/**
+ * Give every built-in template seat a deployment key (owner decision 2026-10-07:
+ * role-based templates; demo panels rebuilt on installed models). Seats already
+ * carrying a key, and user-made templates, are left alone. Returns a log of changes.
+ */
+export function assignSeatDeployments(
+  templates: Array<{ id: string; title: string; isBuiltIn?: boolean; agents: Array<{ name: string; providerId: string; modelId: string; deployment?: string }> }>,
+): string[] {
+  const deps = deployments();
+  const changes: string[] = [];
+  for (const t of templates) {
+    if (!t.isBuiltIn) continue;
+    for (const a of t.agents) {
+      if (a.deployment) continue;
+      const key = a.providerId === 'kimi-cloud' ? 'seat.coordinator' : SEAT_BY_MODEL[`${a.providerId}|${a.modelId}`];
+      if (!key || !deps[key]?.primary) continue;
+      const p = deps[key].primary!;
+      if (p.provider !== a.providerId || p.model !== a.modelId) {
+        changes.push(`${t.title} / ${a.name}: ${a.providerId}/${a.modelId} → ${key} (${p.provider}/${p.model})`);
+        a.providerId = p.provider;
+        a.modelId = p.model;
+      }
+      a.deployment = key;
+    }
+  }
+  return changes;
+}

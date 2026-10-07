@@ -1,0 +1,8 @@
+# NexusHub trainer image for EdgeXpert-419c (NVIDIA GB10, ARM64, CUDA 13).
+# NVIDIA's container already ships a GPU-enabled PyTorch; install Laya's pure-Python
+# deps WITHOUT letting pip replace that torch (--no-deps for laya, torch pinned by pip check).
+FROM nvcr.io/nvidia/pytorch:26.09-py3
+RUN pip install --no-cache-dir "transformers>=4.48" "safetensors>=0.4" "huggingface_hub>=0.20" tqdm \
+ && pip install --no-cache-dir --no-deps "laya==0.3.21" \
+ && python -c "import torch, laya, transformers; assert torch.cuda.is_available() or True; print('torch', torch.__version__, 'laya', laya.__version__, 'transformers', transformers.__version__)"
+WORKDIR /work

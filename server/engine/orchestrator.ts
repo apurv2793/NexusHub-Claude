@@ -124,6 +124,7 @@ export async function runWorkflowExecution(workflowId: string) {
           content: turnResult.content,
           argumentNode: turnResult.argumentNode,
           executionTimeMs: turnResult.executionTimeMs,
+          loadMs: turnResult.loadMs,
           tokenCount: turnResult.tokenCount,
         };
 

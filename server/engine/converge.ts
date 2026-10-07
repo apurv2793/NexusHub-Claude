@@ -1,6 +1,6 @@
 import type { ArgumentTurn, ConvergeDraft, DebateRound, Ratification, RatificationVote, Workflow } from '../../shared/types.ts';
 import { brainComplete, brainLabel } from '../services/brain.ts';
-import { layaYesNo } from '../services/layaReferee.ts';
+import { layaHead, layaYesNo } from '../services/layaReferee.ts';
 import { uid } from '../util.ts';
 
 // ---------------------------------------------------------------
@@ -39,9 +39,16 @@ function pointVerdict(text: string, id: string): string | null {
 export async function refereeCheck(workflow: Workflow, round: DebateRound, rat: Ratification): Promise<void> {
   const draft = workflow.draft;
   if (!draft) return;
-  const checks = await Promise.all(
-    round.turns.map((t) => layaYesNo(`Shared draft under review: ${draft.summary}\n\nReviewer reply:\n${t.content.slice(0, 1400)}`, ENDORSE_Q)),
-  );
+  // Same text format the trained head learned from (trainer/foundry_endorse.py).
+  const states = round.turns.map((t) => `Shared draft under review: ${draft.summary}\n\nReviewer reply:\n${t.content.slice(0, 1400)}`);
+  const [checks, shadow] = await Promise.all([
+    Promise.all(states.map((s) => layaYesNo(s, ENDORSE_Q))),
+    Promise.all(states.map((s) => layaHead('nexushub.referee.endorse', s))),
+  ]);
+  // Shadow: recorded for comparison only — it never touches `ratified`.
+  if (shadow.some((s) => s !== null)) {
+    rat.refereeShadow = round.turns.map((t, i) => ({ agentId: t.agentId, p: shadow[i]?.p ?? null, version: shadow[i]?.version ?? null }));
+  }
   if (checks.some((c) => c !== null)) {
     rat.referee = round.turns.map((t, i) => ({ agentId: t.agentId, p: checks[i]?.p ?? 0 }));
     rat.refereeConfirmed = rat.referee.filter((r) => r.p >= REFEREE_CONFIRMS).length;

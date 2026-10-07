@@ -130,3 +130,18 @@ Status: ✅ fixed + tested · 🟡 partly done · 🟢 fixed, checked by hand/ty
 - Kimi CLI prompt is passed as a command-line argument (`server/services/kimiCli.ts:92`) — very large prompts can hit the OS argument-size limit; stdin would avoid it.
 - Persistence is still "whole table rewrite every 3s" (Stage 1 work).
 - Team-lite (named tokens, owner/member roles, audit log) is not started; `server/auth.ts` is the place to extend.
+
+## Model platform — branch `feature/model-platform` (2026-10-07)
+
+Built: deployment map + role locks, role-based panels, Laya head training pipeline (data gates → 419c → exam → shadow), Fleet "Memory & load", use-case services (`/v1/services`: Think Tank workflow service, `manifold.strategy_generation` model service, per-caller keys, caller feedback, 30-day retention, training export), Studio Models + Services pages. Plans: `docs/MODEL-PLATFORM.md`, `docs/OPERATING-MODEL.md`, `docs/SERVICES.md`, `docs/USE-CASES.md`, `docs/GREYSPACE-ORCHESTRATION.md`.
+
+Open:
+- ✅ **Manifold switch** (`strategy_backend`) flipped to `nexushub` by the owner (2026-10-07). The Manifold Claude edition runs as a paper-trading service (:3310); strategy calls only on request, no unattended model loops.
+- **Queues / priority classes** (OPERATING-MODEL §4) not built; P0 definition parked by the owner.
+- **419c**: night unload at 01:55 UAE (protects YUGA's 02:00 window now that 3 models may stay loaded) awaits owner OK; 419c is on Wi-Fi (50-min dropout 2026-10-07).
+- **Referee head** (`nexushub.referee.endorse`) is in shadow; promotion needs more real hidden-blocker cases (catch rate 3/10 on held-out).
+- **Retention extras** suggested by the Think Tank run (auto-extend retention if verification lags, disk alert, low verified-rate alert) — not built; `calls/stats` exposes the numbers.
+- `service_calls` and `service_keys` use the whole-table snapshot store (`ponytail:` in `server/state.ts`) — move to row-level writes if call volume grows.
+- Workflow-service time limit (abort past `deadlineSeconds`) has no automated test.
+- `trainer/` (Python) is outside CI; its checks run by hand.
+- The panel seat is still *named* "Kimi" while Nemotron serves it (local-only mode).

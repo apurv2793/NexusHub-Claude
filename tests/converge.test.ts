@@ -1,3 +1,5 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { call, layaStub, openAiStub, simAgent, testServer, waitForWorkflow, type Stub } from './helpers.ts';
@@ -41,19 +43,35 @@ const srv = testServer(3995);
 const BASE = srv.base;
 let stub: Stub;
 let laya: Awaited<ReturnType<typeof layaStub>>;
+let heads: http.Server;
+const headCalls: string[] = [];
 
 before(async () => {
   stub = await openAiStub({ reply: script });
   // Referee rule of thumb mirroring real Laya behaviour: objections / blocking
   // problems → low; agreement → high.
   laya = await layaStub((state) => (/OBJECT|blocking|AMEND/i.test(state) ? 0.15 : 0.9));
-  await srv.start({ NEXUSHUB_LOCAL_ONLY: 'true', LOCAL_BRAIN_PROVIDER: 'ollama-macbook', LOCAL_BRAIN_MODEL: 'stub-model', LAYA_BASE_URL: laya.url });
+  // Shadow head that rejects every sign-off: it must be recorded but change nothing.
+  heads = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      headCalls.push(req.url ?? '');
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ p: 0.05, version: 'vTEST' }));
+    });
+  });
+  await new Promise<void>((r) => heads.listen(0, '127.0.0.1', r));
+  await srv.start({
+    NEXUSHUB_LOCAL_ONLY: 'true', LOCAL_BRAIN_PROVIDER: 'ollama-macbook', LOCAL_BRAIN_MODEL: 'stub-model', LAYA_BASE_URL: laya.url,
+    LAYA_HEADS_URL: `http://127.0.0.1:${(heads.address() as AddressInfo).port}`,
+  });
   assert.equal((await call(BASE, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: stub.origin })).status, 200);
 });
 after(async () => {
   await srv.stop();
   stub.close();
   laya.close();
+  heads.close();
 });
 
 const agents = [1, 2, 3].map((n) => simAgent(n, { providerId: 'ollama-macbook', modelId: 'stub-model' }));
@@ -91,6 +109,17 @@ test('converge: the panel ratifies the shared draft and the debate stops right t
   // The review round's score is the referee's per-agent confirmation, not a 0-4 blur.
   assert.equal(done.rounds[1].roundConsensusScore, 90);
   assert.equal(r.ratification.refereeConfirmed, 3);
+  // Shadow head said "not endorsed" for all three: recorded, yet the debate still ratified.
+  const shadow = done.rounds[1].ratification.refereeShadow;
+  assert.equal(shadow.length, 3);
+  assert.ok(shadow.every((s: any) => s.p === 0.05 && s.version === 'vTEST'));
+  assert.ok(headCalls.every((u) => u === '/v1/heads/nexushub.referee.endorse'));
+  // Fleet load view counts the measured calls per model.
+  const fleet = await call(BASE, 'GET', '/api/v1/fleet/load');
+  assert.equal(fleet.status, 200);
+  const row = fleet.body.activity.find((a: any) => a.provider === 'ollama-macbook' && a.model === 'stub-model');
+  assert.ok(row && row.calls >= 6, 'proposal + review turns should be counted');
+  assert.ok(fleet.body.machines.some((m: any) => m.providerId === 'ollama-419c' && m.memoryGb === 121));
 });
 
 test('converge + referee: an agent cannot just claim agreement — the referee must confirm it', async () => {
@@ -144,4 +173,44 @@ test('turn metadata: no invented key points, no headings mistaken for points', a
   const t = done.rounds[0].turns[0];
   assert.deepEqual(t.argumentNode.keyAssertions, ['point one', 'point two']);
   assert.ok(!JSON.stringify(done).includes('asserts primary constraint validation'));
+});
+
+// Think Tank as a service (docs/SERVICES.md): the standard envelope, an honest
+// "unsure" when the panel doesn't sign off, and the service's own key.
+test('service: nexushub.decide runs Think Tank and answers in the standard envelope', async () => {
+  const backing = await call(BASE, 'POST', '/api/v1/workflows', {
+    title: 'Think Tank service', taskDescription: 'set per request', protocol: 'converge', maxRounds: 5, consensusThreshold: 85, agents,
+  });
+  assert.equal(backing.status, 201, backing.text);
+  const pub = await call(BASE, 'POST', '/api/v1/published-apis', { name: 'Think Tank', slug: 'think-tank', workflowTemplateId: backing.body.workflow.id });
+  assert.equal(pub.status, 201, pub.text);
+  const key = pub.body.apiKey as string;
+  const svc = async (body: unknown, apiKey?: string) => {
+    const r = await fetch(`${BASE}/v1/services/nexushub.decide`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'x-api-key': apiKey } : {}) },
+      body: JSON.stringify(body),
+    });
+    return { status: r.status, body: await r.json() };
+  };
+
+  const list = await (await fetch(`${BASE}/v1/services`)).json();
+  assert.ok(list.services.some((s: any) => s.id === 'nexushub.decide' && s.available && s.kind === 'workflow'));
+  assert.equal((await svc({ input: { question: 'x' } })).status, 401, 'the service key is required');
+  assert.equal((await svc({ input: {} }, key)).status, 400, 'a question is required');
+
+  const ok = await svc({ input: { question: 'SCENARIO-HAPPY: should we do X?' }, options: { wait: true } }, key);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.status, 'ok');
+  assert.equal(ok.body.result.answer, 'The agreed answer.');
+  assert.equal(ok.body.result.ratification.ratified, true);
+  assert.equal(ok.body.provenance.panel.length, 3);
+  assert.equal(ok.body.provenance.usedFallback, false);
+  assert.ok(ok.body.provenance.latencyMs > 0);
+  const polled = await fetch(`${BASE}${ok.body.statusUrl}`, { headers: { 'x-api-key': key } });
+  assert.equal((await polled.json()).result.answer, 'The agreed answer.');
+
+  // Agents claim agreement but the referee rejects it: finished, yet "unsure" — never a fake "ok".
+  const sneaky = await svc({ input: { question: 'SCENARIO-SNEAKY: should we do X?' }, options: { wait: true } }, key);
+  assert.equal(sneaky.body.status, 'unsure');
 });

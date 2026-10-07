@@ -1,0 +1,294 @@
+{
+  "_doc": "NexusHub model registry (docs/MODEL-PLATFORM.md, docs/USE-CASES.md). roleLock: a model may ONLY serve the listed use cases. deployments: what serves each use case / panel seat — primary first, then fallbacks (used only when the primary's host is offline or the model is missing, and always logged). stage: planned | shadow | canary | live. Changing a deployment is an owner decision.",
+  "models": {
+    "qwen3-koinon-t1": {
+      "label": "MANAS T1 — YUGA·SOL BUY/SELL/HOLD signal classifier (live)",
+      "roleLock": [
+        "yuga.manas.signal"
+      ],
+      "owner_note": "Owner, 2026-10-07: 'qwen3-koinon-t1 is not supposed to be used for coding'. Never repurpose."
+    }
+  },
+  "useCases": {
+    "nexushub.debate": {
+      "product": "NexusHub",
+      "description": "Agent turns in NexusHub debates (all protocols)"
+    },
+    "nexushub.referee.endorse": {
+      "product": "NexusHub",
+      "description": "Laya head: does a review reply endorse the draft without a blocking objection?",
+      "kind": "laya-head"
+    },
+    "yuga.manas.signal": {
+      "product": "YUGA·SOL",
+      "description": "MANAS T1 market signal (BUY/SELL/HOLD)"
+    },
+    "nexushub.decide": {
+      "product": "NexusHub",
+      "description": "Hard questions to one agreed answer (Converge)"
+    },
+    "nexushub.code_review": {
+      "product": "NexusHub",
+      "description": "Review a diff, ship verdict"
+    },
+    "nexushub.referee.point_support": {
+      "product": "NexusHub",
+      "description": "Laya head: do the reviewers accept this point?",
+      "kind": "laya-head"
+    },
+    "manifold.supervisor": {
+      "product": "MANIFOLD OS",
+      "description": "Tier 1: JSON / tool-dispatch checks, heartbeat seat"
+    },
+    "manifold.quant_reasoning": {
+      "product": "MANIFOLD OS",
+      "description": "Tier 2: strategy synthesis, options"
+    },
+    "manifold.validator": {
+      "product": "MANIFOLD OS",
+      "description": "Tier 4: validate / arbitrate disputes"
+    },
+    "manifold.strategy_generation": {
+      "product": "MANIFOLD OS",
+      "description": "Strategies, audits, stress tests, chart deduction (owner: Ornith via NexusHub, not koinon)"
+    },
+    "manifold.decision_gate": {
+      "product": "MANIFOLD OS",
+      "description": "Typed decisions / anti-slop Gate 3 (Manifold's live Laya :8005 stays the primary)"
+    },
+    "greyspace.unity_code": {
+      "product": "MANIFEST GREYSPACE",
+      "description": "Write Unity C# to a brief (plan only)"
+    }
+  },
+  "deployments": {
+    "seat.laguna": {
+      "primary": {
+        "provider": "lmstudio-macbook",
+        "model": "poolside/laguna-s-2.1"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-macbook",
+          "model": "qwen3:30b-a3b-q4_K_M"
+        }
+      ],
+      "stage": "live"
+    },
+    "seat.ornith": {
+      "primary": {
+        "provider": "ollama-419c",
+        "model": "ornith-1.5:35b"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8-fixed:27b"
+        }
+      ],
+      "stage": "live"
+    },
+    "seat.qwen": {
+      "primary": {
+        "provider": "ollama-419c",
+        "model": "qwen3.8-fixed:27b"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8:27b"
+        }
+      ],
+      "stage": "live"
+    },
+    "seat.qwen-base": {
+      "primary": {
+        "provider": "ollama-419c",
+        "model": "qwen3.8:27b"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8-fixed:27b"
+        }
+      ],
+      "stage": "live"
+    },
+    "seat.nemotron": {
+      "primary": {
+        "provider": "ollama-419c",
+        "model": "nemotron-3.5-lightning:30b"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-macbook",
+          "model": "qwen3:30b-a3b-q4_K_M"
+        }
+      ],
+      "stage": "live"
+    },
+    "seat.qwen3-mac": {
+      "primary": {
+        "provider": "ollama-macbook",
+        "model": "qwen3:30b-a3b-q4_K_M"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "nemotron-3.5-lightning:30b"
+        }
+      ],
+      "stage": "live"
+    },
+    "seat.coordinator": {
+      "primary": {
+        "provider": "kimi-cloud",
+        "model": "kimi-code/k3 (cli default)"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "nemotron-3.5-lightning:30b"
+        },
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8-fixed:27b"
+        }
+      ],
+      "stage": "live",
+      "notes": "Panel seat labelled 'Kimi'. While Kimi is off, Nemotron sits here (owner, 2026-10-07: four different models, not Qwen twice); qwen3.8-fixed only if Nemotron is unavailable. Converge's coordinator (draft writer) is separate: the local brain."
+    },
+    "manifold.supervisor": {
+      "useCase": "manifold.supervisor",
+      "primary": {
+        "provider": "lmstudio-macbook",
+        "model": "poolside/laguna-s-2.1"
+      },
+      "fallbacks": [],
+      "stage": "live",
+      "layer_plan": "LoRA supervisor-json (MLX LoRA r16), trained on 419c"
+    },
+    "manifold.quant_reasoning": {
+      "useCase": "manifold.quant_reasoning",
+      "primary": {
+        "provider": "ollama-419c",
+        "model": "ornith-1.5:35b"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8-fixed:27b"
+        }
+      ],
+      "stage": "live",
+      "layer_plan": "QLoRA r32 (repo method), trained on 419c"
+    },
+    "manifold.validator": {
+      "useCase": "manifold.validator",
+      "primary": {
+        "provider": "ollama-419c",
+        "model": "qwen3.8:27b"
+      },
+      "fallbacks": [],
+      "stage": "live"
+    },
+    "manifold.strategy_generation": {
+      "useCase": "manifold.strategy_generation",
+      "primary": {
+        "provider": "ollama-419c",
+        "model": "ornith-1.5:35b"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8-fixed:27b"
+        }
+      ],
+      "stage": "live",
+      "notes": "Owner 2026-10-07: Ornith via NexusHub, replacing Manifold's koinon default. Becomes live when Manifold calls NexusHub."
+    },
+    "yuga.manas.signal": {
+      "useCase": "yuga.manas.signal",
+      "primary": {
+        "provider": "ollama-macbook",
+        "model": "qwen3-koinon-t1:latest"
+      },
+      "fallbacks": [],
+      "stage": "live",
+      "notes": "Role-locked profile; never replaced without owner approval. Optional shadow decision head later."
+    },
+    "nexushub.referee.endorse": {
+      "useCase": "nexushub.referee.endorse",
+      "primary": {
+        "provider": "laya",
+        "model": "laya-english@7b928d82"
+      },
+      "fallbacks": [],
+      "stage": "live",
+      "candidates": [
+        {
+          "provider": "laya-heads",
+          "model": "laya-english@7b928d82 + head nexushub.referee.endorse",
+          "stage": "shadow",
+          "notes": "Shadow since 2026-10-07: head v20261007-092117 (held-out 0.82 vs base 0.53; real 5/5; hidden-block catch 3/10). Served by trainer/head_server.py :8011; recorded per debate as ratification.refereeShadow, never decides."
+        }
+      ]
+    },
+    "greyspace.unity_code": {
+      "useCase": "greyspace.unity_code",
+      "primary": null,
+      "fallbacks": [],
+      "stage": "planned",
+      "notes": "Plan only. Bake-off: Laguna, qwen3.8-fixed, nemotron, ornith (+Kolibri?). Escalation GLM 5.1 → Opus via Claude Code."
+    }
+  },
+  "hosts": {
+    "ollama-419c": {
+      "label": "EdgeXpert-419c (GB10)",
+      "memoryGb": 121,
+      "maxLoadedModels": 3,
+      "notes": "Shared with YUGA. maxLoadedModels raised 1 → 3 on 2026-10-07 (owner); backup maxloaded.conf.bak-20261007.",
+      "reservedWindows": [
+        {
+          "name": "YUGA training",
+          "from": "02:00",
+          "to": "05:00",
+          "tz": "Asia/Dubai"
+        }
+      ]
+    },
+    "ollama-macbook": {
+      "label": "MacBook M5 Max — Ollama",
+      "memoryGb": 128,
+      "notes": "Memory shared with LM Studio, Laya and the desktop."
+    },
+    "lmstudio-macbook": {
+      "label": "MacBook M5 Max — LM Studio",
+      "memoryGb": 128,
+      "notes": "Same memory as the Mac's Ollama."
+    }
+  },
+  "services": {
+    "nexushub.decide": {
+      "label": "Think Tank",
+      "kind": "workflow",
+      "api": "think-tank",
+      "stage": "live",
+      "deadlineSeconds": 1800,
+      "dataRule": "Local models only; the full debate is kept.",
+      "notes": "docs/SERVICES.md. Time limit is the proposed start value; set from measured runs."
+    },
+    "manifold.strategy_generation": {
+      "label": "Manifold strategy generation",
+      "kind": "model",
+      "deployment": "manifold.strategy_generation",
+      "stage": "live",
+      "deadlineSeconds": 300,
+      "concurrency": 2,
+      "dataRule": "Local models only. Call text kept 30 days; only calls Manifold marks VERIFIED/BACKTESTED are kept longer and may be used for training. In-sample backtest numbers are never stored.",
+      "notes": "Replaces Manifold's koinon default (owner decision: Ornith). Callers: manifold-claude generateStrategy, auditOrgan, stressTest, deduceStrategyWithChart, testBenchmark.",
+      "retainDays": 30,
+      "verificationSpec": "manifold-claude docs/contracts/nexushub_verified_strategy_call.v1.json (owner-approved 2026-10-07 with rule: VERIFIED = format training only; BACKTESTED = quality, out-of-sample results only)"
+    }
+  }
+}

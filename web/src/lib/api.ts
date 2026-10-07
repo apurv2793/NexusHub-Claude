@@ -351,7 +351,65 @@ async function req<T>(path: string, init?: RequestInit, retried = false): Promis
   return body as T;
 }
 
+export interface FleetLoad {
+  machines: Array<{
+    providerId: string;
+    label: string;
+    memoryGb: number;
+    maxLoadedModels?: number;
+    notes?: string;
+    online: boolean;
+    loaded: Array<{ model: string; gb: number | null; unloadsAt: string | null }> | null;
+    loadedGb: number | null;
+    windowNow: { name: string; from: string; to: string; tz: string } | null;
+  }>;
+  activity: Array<{ provider: string; model: string; calls: number; medianMs: number | null; p90Ms: number | null; modelLoads: number; modelLoadSeconds: number }>;
+  measuredAt: string;
+}
+
+export interface ServiceOverview {
+  id: string;
+  label: string;
+  kind: 'model' | 'decision' | 'workflow';
+  stage: 'planned' | 'shadow' | 'canary' | 'live';
+  deadlineSeconds: number;
+  dataRule: string;
+  retainDays?: number;
+  verificationSpec?: string;
+  notes?: string;
+  available: boolean;
+  servedBy: { provider?: string; model?: string; usedFallback?: boolean; reason?: string; api?: string; panel?: Array<{ name: string; deployment: string | null; model: string }> } | null;
+  problem: string | null;
+  usage: Record<string, number | string | null> | null;
+  keys: Array<{ id: string; service: string; caller: string; keyPrefix: string; createdAt: string; lastUsedAt?: string }>;
+}
+
+export interface ModelPlatform {
+  useCases: Record<string, { product: string; description: string; kind?: string }>;
+  roleLocks: Record<string, { roleLock: string[]; label?: string }>;
+  deployments: Array<{
+    key: string;
+    useCase?: string;
+    stage: 'planned' | 'shadow' | 'canary' | 'live';
+    primary: { provider: string; model: string } | null;
+    fallbacks?: Array<{ provider: string; model: string }>;
+    serving: { provider: string; model: string; usedFallback: boolean; reason?: string } | null;
+    problem: string | null;
+    roleLock: string[] | null;
+    notes?: string;
+    layer_plan?: string;
+    candidates?: Array<{ provider: string; model: string; stage: string; notes?: string }>;
+  }>;
+  trainedLayers: Array<{ useCase: string; version: string; bytes?: number; dataQuality?: string; status?: string; gate?: { passed: boolean } | null }>;
+}
+
 export const api = {
+  modelPlatform: () => req<ModelPlatform>('/api/v1/model-platform'),
+  fleetLoad: () => req<FleetLoad>('/api/v1/fleet/load'),
+  servicesOverview: () => req<{ services: ServiceOverview[] }>('/api/v1/services/overview'),
+  createServiceKey: (service: string, caller: string) =>
+    req<{ key: { id: string; keyPrefix: string }; apiKey: string }>(`/api/v1/services/${encodeURIComponent(service)}/keys`, { method: 'POST', body: JSON.stringify({ caller }) }),
+  revokeServiceKey: (keyId: string) => req(`/api/v1/services/keys/${encodeURIComponent(keyId)}`, { method: 'DELETE' }),
   health: () => req<Health>('/api/v1/system/health'),
   authStatus: () => req<{ authRequired: boolean; authenticated: boolean }>('/api/v1/auth/status'),
   signOut: () => req('/api/v1/auth/logout', { method: 'POST' }),

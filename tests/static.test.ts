@@ -77,3 +77,13 @@ test('Run views catch up when the live stream connects (fast runs never stick on
 test('Studio explains why a debate failed', () => {
   assert.match(read('web/src/studio/pages/RunDetail.tsx'), /wf\.status === 'failed' && <WhyItStopped/);
 });
+
+test('Studio: Models page is routed', () => {
+  assert.match(read('web/src/studio/StudioApp.tsx'), /path="models" element={<Models \/>}/);
+});
+
+test('Studio: Services page is routed and in the menu', () => {
+  const app = read('web/src/studio/StudioApp.tsx');
+  assert.match(app, /path="services" element={<Services \/>}/);
+  assert.match(app, /to: '\/studio\/services'/);
+});

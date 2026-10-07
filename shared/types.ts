@@ -100,6 +100,12 @@ export interface AgentConfig {
   timeoutMs?: number;
   /** Inference retry attempts on network/timeout failure. Default: 1. */
   maxRetries?: number;
+  /**
+   * Deployment key (config/model-registry.json → deployments), e.g. "seat.ornith".
+   * When set, it decides the provider/model at run time (with logged fallbacks);
+   * providerId/modelId above are then just the template's documented default.
+   */
+  deployment?: string;
 }
 
 export interface ArgumentNode {
@@ -145,6 +151,8 @@ export interface ArgumentTurn {
   rawPrompt?: string;
   rawResponse?: string;
   executionTimeMs: number;
+  /** Time the machine spent loading the model before answering (Ollama reports it); over ~1 s = a model swap. */
+  loadMs?: number;
   tokenCount?: number;
 }
 
@@ -201,6 +209,8 @@ export interface Ratification {
   referee?: Array<{ agentId: string; p: number }>;
   /** Agents whose endorsement the referee confirmed (p >= 0.5). */
   refereeConfirmed?: number;
+  /** Shadow: the trained endorse head's answer for the same replies. Recorded only — never decides. */
+  refereeShadow?: Array<{ agentId: string; p: number | null; version: string | null }>;
 }
 
 /** Converge protocol: the single shared answer the panel reviews and signs. */
@@ -605,4 +615,16 @@ export interface WorkflowTemplate {
     prerequisites: string[];
     clarificationPolicy: string;
   };
+}
+
+/** A caller's key for one use-case service (docs/SERVICES.md). Only the hash is stored. */
+export interface ServiceKey {
+  id: string;
+  service: string;
+  /** Who uses it, e.g. "manifold". */
+  caller: string;
+  keyHash: string;
+  keyPrefix: string;
+  createdAt: string;
+  lastUsedAt?: string;
 }

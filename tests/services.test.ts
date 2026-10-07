@@ -1,0 +1,143 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { call, testServer } from './helpers.ts';
+
+// Model service (docs/SERVICES.md): manifold.strategy_generation → the deployment
+// map's model (Ornith, else its listed fallback), per-caller keys, one envelope.
+
+const srv = testServer(3996);
+const BASE = srv.base;
+let models = ['ornith-1.5:35b', 'qwen3.8-fixed:27b'];
+let reply = '{"strategyName":"S1","economicThesis":"t","definition":{}}';
+const bodies: any[] = [];
+let stub: http.Server;
+
+before(async () => {
+  // Stand-in for 419c's Ollama: lists `models`, answers /api/chat with `reply`.
+  stub = http.createServer((req, res) => {
+    let b = '';
+    req.on('data', (c) => (b += c));
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url === '/api/tags') return void res.end(JSON.stringify({ models: models.map((name) => ({ name })) }));
+      if (req.url === '/api/ps' || req.url === '/api/version') return void res.end(JSON.stringify({ models: [], version: 'stub' }));
+      bodies.push(JSON.parse(b || '{}'));
+      res.end(JSON.stringify({ message: { role: 'assistant', content: reply }, done: true, eval_count: 7, load_duration: 2_000_000 }));
+    });
+  });
+  await new Promise<void>((r) => stub.listen(0, '127.0.0.1', r));
+  await srv.start();
+  const origin = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
+  assert.equal((await call(BASE, 'PUT', '/api/v1/providers/ollama-419c', { baseUrl: origin })).status, 200);
+  await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
+});
+after(async () => {
+  await srv.stop();
+  stub.close();
+});
+
+const svc = async (body: unknown, key?: string) => {
+  const r = await fetch(`${BASE}/v1/services/manifold.strategy_generation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(key ? { 'x-api-key': key } : {}) },
+    body: JSON.stringify(body),
+  });
+  return { status: r.status, body: await r.json() };
+};
+const ask = { input: { system: 'You are the quant core.', prompt: 'Devise a thesis. JSON only.' }, options: { json: true, temperature: 0.65 } };
+
+test('model service: keys, JSON answer from Ornith, measured provenance, revocation', async () => {
+  const list = await (await fetch(`${BASE}/v1/services`)).json();
+  assert.ok(list.services.some((s: any) => s.id === 'manifold.strategy_generation' && s.kind === 'model' && s.available));
+  assert.equal((await svc(ask)).status, 401, 'a key is required');
+  assert.equal((await svc(ask, 'nx_live_wrong')).status, 401);
+
+  const created = await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' });
+  assert.equal(created.status, 201, created.text);
+  const key = created.body.apiKey as string;
+  const listed = await call(BASE, 'GET', '/api/v1/services/keys');
+  assert.ok(!JSON.stringify(listed.body).includes(key) && !JSON.stringify(listed.body).includes('keyHash'), 'keys are never returned again');
+
+  const ok = await svc(ask, key);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.status, 'ok');
+  assert.equal(ok.body.result.json.strategyName, 'S1');
+  assert.equal(ok.body.provenance.model, 'ornith-1.5:35b');
+  assert.equal(ok.body.provenance.provider, 'ollama-419c');
+  assert.equal(ok.body.provenance.usedFallback, false);
+  assert.equal(ok.body.provenance.loadMs, 2);
+  assert.equal(ok.body.provenance.tokens, 7);
+  const sent = bodies.at(-1);
+  assert.equal(sent.model, 'ornith-1.5:35b');
+  assert.equal(sent.format, 'json', 'JSON mode reaches the model');
+  assert.equal(sent.options.temperature, 0.65);
+  assert.deepEqual(sent.messages.map((m: any) => m.role), ['system', 'user']);
+
+  // JSON asked for, prose returned: an honest failure, with the text kept.
+  reply = 'Here is a thesis in words.';
+  const bad = await svc(ask, key);
+  assert.equal(bad.body.status, 'failed');
+  assert.match(bad.body.error, /valid JSON/);
+  assert.equal(bad.body.result.text, 'Here is a thesis in words.');
+  reply = '{"strategyName":"S2"}';
+
+  const revoked = await call(BASE, 'DELETE', `/api/v1/services/keys/${created.body.key.id}`);
+  assert.equal(revoked.status, 200);
+  assert.equal((await svc(ask, key)).status, 401, 'a revoked key stops working');
+});
+
+test('model service: Ornith missing → the listed fallback serves, named with its reason', async () => {
+  const key = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' })).body.apiKey;
+  models = ['qwen3.8-fixed:27b'];
+  await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
+  const r = await svc(ask, key);
+  assert.equal(r.body.status, 'ok', JSON.stringify(r.body));
+  assert.equal(r.body.provenance.model, 'qwen3.8-fixed:27b');
+  assert.equal(r.body.provenance.usedFallback, true);
+  assert.ok(r.body.provenance.reason);
+
+  models = ['nemotron-3.5-lightning:30b']; // neither Ornith nor its fallback: loud 503, never an unlisted model
+  await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
+  assert.equal((await svc(ask, key)).status, 503);
+});
+
+test('feedback: the caller verifies its own calls; only verified calls reach the training export', async () => {
+  models = ['ornith-1.5:35b', 'qwen3.8-fixed:27b'];
+  await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
+  reply = '{"strategyName":"S3","economicThesis":"t","definition":{}}';
+  const key = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' })).body.apiKey;
+  const other = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'someone-else' })).body.apiKey;
+  const fbk = async (body: unknown, k: string) => {
+    const r = await fetch(`${BASE}/v1/services/manifold.strategy_generation/feedback`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': k }, body: JSON.stringify(body),
+    });
+    return { status: r.status, body: await r.json() };
+  };
+  const a = (await svc({ ...ask, options: { ...ask.options, callerRef: 'manifold-claude:generateStrategy' } }, key)).body.requestId;
+  const b = (await svc(ask, key)).body.requestId;
+  const c = (await svc(ask, key)).body.requestId;
+
+  assert.equal((await fbk({ requestId: a, level: 'VERIFIED' }, other)).status, 403, 'another caller cannot verify it');
+  assert.equal((await fbk({ requestId: a, level: 'NOT_VERIFIED' }, key)).status, 400, 'a rejection names the failed check');
+  assert.equal((await fbk({ requestId: 'req-nope', level: 'VERIFIED' }, key)).status, 404);
+  assert.equal((await fbk({ requestId: a, level: 'VERIFIED' }, key)).status, 200);
+  const bt = await fbk({ requestId: b, level: 'BACKTESTED', runId: 'run-7', results: { inSample: { sharpe: 3.1 }, outOfSample: { sharpe: 0.6 } } }, key);
+  assert.equal(bt.status, 200);
+  assert.equal((await fbk({ requestId: c, level: 'NOT_VERIFIED', failedCheck: 'V5_SCHEMA' }, key)).status, 200);
+
+  const stats = await call(BASE, 'GET', '/api/v1/services/manifold.strategy_generation/calls/stats');
+  assert.equal(stats.body.levels.VERIFIED, 1);
+  assert.equal(stats.body.levels.BACKTESTED, 1);
+  assert.equal(stats.body.levels.NOT_VERIFIED, 1);
+  assert.equal(stats.body.verifiedRate7d, 0.67);
+
+  const fmt = (await call(BASE, 'GET', '/api/v1/services/manifold.strategy_generation/training-export?level=VERIFIED')).text.trim().split('\n').map((l: string) => JSON.parse(l));
+  assert.deepEqual(fmt.map((r: any) => r.requestId).sort(), [a, b].sort(), 'NOT_VERIFIED and unchecked calls never export');
+  assert.equal(fmt[0].system, 'You are the quant core.');
+  const quality = await call(BASE, 'GET', '/api/v1/services/manifold.strategy_generation/training-export?level=BACKTESTED');
+  assert.ok(quality.text.includes('"outOfSample":{"sharpe":0.6}'));
+  assert.ok(!quality.text.includes('3.1'), 'in-sample numbers are never kept');
+  assert.equal((await fetch(`${BASE}/api/v1/services/manifold.strategy_generation/training-export?level=VERIFIED`)).status, 401, 'export is admin-only');
+});

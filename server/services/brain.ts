@@ -58,9 +58,10 @@ export async function localComplete(
   model: string,
   system: string,
   user: string,
-  opts: KimiCompleteOpts = {},
+  opts: KimiCompleteOpts & { temperature?: number; json?: boolean; meta?: { loadMs?: number; tokens?: number } } = {},
 ): Promise<string> {
   const signal = withTimeout(opts.timeoutMs ?? 120_000, opts.signal);
+  const temperature = opts.temperature ?? 0.2;
   const messages = [
     { role: 'system', content: system },
     { role: 'user', content: user },
@@ -70,19 +71,23 @@ export async function localComplete(
     const res = await fetch(`${provider.baseUrl.replace(/\/+$/, '')}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages, stream: false, options: { temperature: 0.2 } }),
+      body: JSON.stringify({ model, messages, stream: false, options: { temperature }, ...(opts.json ? { format: 'json' } : {}) }),
       signal,
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
     const data: any = await res.json();
     text = data?.message?.content ?? '';
+    if (opts.meta) {
+      if (typeof data?.load_duration === 'number') opts.meta.loadMs = Math.round(data.load_duration / 1e6);
+      if (typeof data?.eval_count === 'number') opts.meta.tokens = data.eval_count;
+    }
   } else {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (provider.apiKey) headers.Authorization = `Bearer ${provider.apiKey}`;
     const res = await fetch(`${openAiBaseUrl(provider.baseUrl)}/chat/completions`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ model, messages, temperature: 0.2, max_tokens: 2048 }),
+      body: JSON.stringify({ model, messages, temperature, max_tokens: 2048, ...(opts.json ? { response_format: { type: 'json_object' } } : {}) }),
       signal,
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
