@@ -21,6 +21,7 @@ const COLLECTIONS = [
   'templates',
   'tailscale_nodes',
   'advisor_sessions',
+  'service_keys',
 ] as const;
 
 export type CollectionName = (typeof COLLECTIONS)[number];

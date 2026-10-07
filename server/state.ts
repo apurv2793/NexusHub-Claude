@@ -17,8 +17,7 @@ import type {
   OrchestratorRequest,
   WorkflowTemplate,
   TailscaleNode,
-  BatchJob,
-} from '../shared/types.ts';
+  BatchJob, ServiceKey } from '../shared/types.ts';
 
 /**
  * Seed-once + additive-upgrade gate:
@@ -58,6 +57,7 @@ export const state = {
   templates: loadOrSeed<WorkflowTemplate>('templates', initialTemplates),
   tailscaleNodes: loadOrSeed<TailscaleNode>('tailscale_nodes', initialTailscaleNodes),
   advisorSessions: loadOrSeed<AdvisorSession>('advisor_sessions', []),
+  serviceKeys: loadOrSeed<ServiceKey>('service_keys', []),
 };
 
 // Role-based templates (owner, 2026-10-07): built-in panel seats resolve their

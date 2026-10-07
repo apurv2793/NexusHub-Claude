@@ -1,33 +1,85 @@
 import type { Express, Request, Response } from 'express';
 import { config } from '../config.ts';
 import { state } from '../state.ts';
-import { authenticate, dispatchApiRequest, findApiBySlug, GatewayError, waitForRequest } from '../services/apiGateway.ts';
+import {
+  assertNotThrottled,
+  authenticate,
+  dispatchApiRequest,
+  findApiBySlug,
+  GatewayError,
+  noteAuthFailure,
+  presentedKey,
+  waitForRequest,
+} from '../services/apiGateway.ts';
+import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
-import { modelRegistry, type ServiceCard } from '../modelRegistry.ts';
-import type { OrchestratorRequest } from '../../shared/types.ts';
+import { localComplete } from '../services/brain.ts';
+import { assertModelAllowed, modelRegistry, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
+import type { OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
+import { uid } from '../util.ts';
 
 // -------------------------------------------------------------
 // Use-case services (docs/SERVICES.md): one card per use case in
 // config/model-registry.json → "services", one envelope for every reply.
-//   GET  /v1/services                     the cards callers can use
-//   POST /v1/services/:id                 run (workflow kind → 202 + job link)
-//   GET  /v1/services/:id/jobs/:jobId     job status / result
+//   GET  /v1/services                      the cards callers can use
+//   POST /v1/services/:id                  model kind → one answer;
+//                                          workflow kind → 202 + job link
+//   GET  /v1/services/:id/jobs/:jobId      workflow job status / result
+//   POST /api/v1/services/:id/keys         (admin) new caller key, shown once
+//   GET  /api/v1/services/keys             (admin) keys, redacted
+//   DELETE /api/v1/services/keys/:keyId    (admin) revoke
 // Workflow services ride on a published API (its key, rate limit and
-// concurrency cap); the card adds the time limit and the standard envelope.
+// concurrency cap); model services use per-caller service keys.
 // -------------------------------------------------------------
 
-function card(id: string): ServiceCard {
+function cardOf(id: string): ServiceCard {
   const c = modelRegistry().services?.[id];
   if (!c) throw new GatewayError(404, `No service "${id}". GET /v1/services lists them.`, 'not_found_error');
-  if (c.kind !== 'workflow' || !c.api) throw new GatewayError(501, `Service "${id}" (${c.kind}) is not available yet.`, 'not_implemented_error');
-  const api = findApiBySlug(c.api);
-  if (!api) throw new GatewayError(503, `Service "${id}" is not set up on this NexusHub (published API "${c.api}" missing).`, 'api_error');
-  return { ...c, apiId: api.id };
+  return c;
 }
+
+function workflowApi(id: string, c: ServiceCard): PublishedApi {
+  const api = c.api ? findApiBySlug(c.api) : undefined;
+  if (!api) throw new GatewayError(503, `Service "${id}" is not set up on this NexusHub (published API "${c.api}" missing).`, 'api_error');
+  return api;
+}
+
+/** A caller key for this service, or (workflow services) the published API's own key. */
+function authorise(req: Request, id: string, api?: PublishedApi): string {
+  const presented = presentedKey(req);
+  const key = presented ? state.serviceKeys.find((k) => k.service === id && safeEqual(sha256(presented), k.keyHash)) : undefined;
+  if (key) {
+    assertNotThrottled(req);
+    key.lastUsedAt = new Date().toISOString();
+    return key.caller;
+  }
+  if (api) {
+    authenticate(req, api);
+    return 'published-api';
+  }
+  assertNotThrottled(req);
+  noteAuthFailure(req);
+  throw new GatewayError(401, presented ? 'Invalid key for this service.' : 'Missing key. Send it as "x-api-key" or "Authorization: Bearer <key>".', 'authentication_error');
+}
+
+function isAvailable(c: ServiceCard): boolean {
+  if (c.kind === 'workflow') return !!c.api && !!findApiBySlug(c.api);
+  if (c.kind === 'model' && c.deployment) {
+    try {
+      resolveDeployment(c.deployment, state.providers);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- workflow services
 
 const STATUS: Record<string, string> = { queued: 'queued', executing: 'running', running: 'running', completed: 'ok', failed: 'failed', cancelled: 'failed' };
 
-/** The standard reply (docs/SERVICES.md §2). Every number is measured or null. */
+/** The standard reply for a workflow job (docs/SERVICES.md §2). Every number is measured or null. */
 export function envelope(serviceId: string, req: OrchestratorRequest) {
   const wf = state.workflows.find((w) => w.id === req.workflowId);
   const report = wf?.consensusReport;
@@ -68,6 +120,107 @@ export function envelope(serviceId: string, req: OrchestratorRequest) {
   };
 }
 
+async function runWorkflow(req: Request, res: Response, id: string, c: ServiceCard) {
+  const api = workflowApi(id, c);
+  authorise(req, id, api);
+  const input = req.body?.input ?? {};
+  const question = typeof input.question === 'string' ? input.question.trim() : '';
+  if (!question) throw new GatewayError(400, 'input.question (text) is required.');
+  const context = typeof input.context === 'string' && input.context.trim() ? `\n\nContext:\n${input.context.trim()}` : '';
+  const opts = req.body?.options ?? {};
+  const deadlineSeconds = Math.min(Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
+
+  const { request, done } = dispatchApiRequest(api, {
+    taskTitle: question.slice(0, 120),
+    customParameters: { task: question + context, callerRef: opts.callerRef },
+    callerIp: req.ip,
+  });
+  // Time limit: past it the run is stopped and reported as failed — never left hanging.
+  const timer = setTimeout(() => {
+    if (request.workflowId && abortWorkflowExecution(request.workflowId)) {
+      request.error = `Stopped at the service time limit (${deadlineSeconds} s).`;
+    }
+  }, deadlineSeconds * 1000);
+  void done.finally(() => clearTimeout(timer));
+
+  if (opts.wait === true) {
+    const finished = await waitForRequest(done, Math.min(deadlineSeconds * 1000, config.gateway.waitTimeoutMs));
+    if (finished) return void res.status(200).json(envelope(id, finished));
+  }
+  res.status(202).json(envelope(id, request));
+}
+
+// ---------------------------------------------------------------- model services
+
+const inFlight = new Map<string, number>();
+
+async function runModel(req: Request, res: Response, id: string, c: ServiceCard) {
+  authorise(req, id);
+  const input = req.body?.input ?? {};
+  const opts = req.body?.options ?? {};
+  const messages: Array<{ role: string; content: string }> = Array.isArray(input.messages) ? input.messages : [];
+  const prompt = typeof input.prompt === 'string' ? input.prompt : messages.filter((m) => m.role === 'user').map((m) => m.content).join('\n\n');
+  const system = typeof input.system === 'string' ? input.system : messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
+  if (!prompt.trim()) throw new GatewayError(400, 'input.prompt (or input.messages with a user message) is required.');
+
+  const limit = c.concurrency ?? 2;
+  if ((inFlight.get(id) ?? 0) >= limit) {
+    throw new GatewayError(429, `Service "${id}" is busy (${limit} call(s) running). Retry shortly.`, 'rate_limit_error');
+  }
+  // Pick the model now: primary if usable, else a listed fallback (named in the reply), else a loud error.
+  let r;
+  try {
+    r = resolveDeployment(c.deployment!, state.providers);
+  } catch (e) {
+    throw new GatewayError(503, e instanceof Error ? e.message : String(e), 'api_error');
+  }
+  assertModelAllowed(r.model, id); // role locks: e.g. koinon can never serve this
+  const provider = state.providers.find((p) => p.id === r.provider)!;
+  const deadlineSeconds = Math.min(Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
+  const requestId = uid('req');
+  const started = Date.now();
+  const meta: { loadMs?: number; tokens?: number } = {};
+  const provenance = () => ({
+    model: r.model, provider: r.provider, layer: null, usedFallback: r.usedFallback, reason: r.reason ?? null,
+    latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, queueMs: 0,
+  });
+
+  inFlight.set(id, (inFlight.get(id) ?? 0) + 1);
+  try {
+    const text = await localComplete(provider, r.model, system || 'You are a helpful assistant.', prompt, {
+      timeoutMs: deadlineSeconds * 1000,
+      temperature: typeof opts.temperature === 'number' ? opts.temperature : undefined,
+      json: opts.json === true,
+      meta,
+    });
+    let json: unknown = null;
+    if (opts.json === true) {
+      try {
+        json = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+      } catch {
+        json = null;
+      }
+    }
+    const badJson = opts.json === true && json === null;
+    res.json({
+      service: id, requestId,
+      status: badJson ? 'failed' : 'ok',
+      result: { text, json },
+      confidence: null,
+      provenance: provenance(),
+      error: badJson ? 'JSON was requested but the model did not return valid JSON.' : null,
+    });
+  } catch (e) {
+    const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    res.status(timedOut ? 504 : 502).json({
+      service: id, requestId, status: 'failed', result: null, confidence: null, provenance: provenance(),
+      error: timedOut ? `No answer within the service time limit (${deadlineSeconds} s).` : e instanceof Error ? e.message : String(e),
+    });
+  } finally {
+    inFlight.set(id, Math.max(0, (inFlight.get(id) ?? 1) - 1));
+  }
+}
+
 function fail(res: Response, err: unknown): void {
   const e = err instanceof GatewayError ? err : new GatewayError(500, err instanceof Error ? err.message : 'Internal error', 'api_error');
   res.status(e.statusCode).json({ status: 'failed', error: { type: e.errorType, message: e.message } });
@@ -76,42 +229,17 @@ function fail(res: Response, err: unknown): void {
 export function registerServiceRoutes(app: Express) {
   app.get('/v1/services', (_req: Request, res: Response) => {
     const services = Object.entries(modelRegistry().services ?? {}).map(([id, c]) => ({
-      id, label: c.label, kind: c.kind, stage: c.stage, deadlineSeconds: c.deadlineSeconds, dataRule: c.dataRule,
-      available: c.kind === 'workflow' && !!c.api && !!findApiBySlug(c.api),
+      id, label: c.label, kind: c.kind, stage: c.stage, deadlineSeconds: c.deadlineSeconds, dataRule: c.dataRule, available: isAvailable(c),
     }));
     res.json({ services });
   });
 
   app.post('/v1/services/:id', async (req: Request, res: Response) => {
     try {
-      const c = card(req.params.id);
-      const api = state.publishedApis.find((a) => a.id === c.apiId)!;
-      authenticate(req, api);
-      const input = req.body?.input ?? {};
-      const question = typeof input.question === 'string' ? input.question.trim() : '';
-      if (!question) throw new GatewayError(400, 'input.question (text) is required.');
-      const context = typeof input.context === 'string' && input.context.trim() ? `\n\nContext:\n${input.context.trim()}` : '';
-      const opts = req.body?.options ?? {};
-      const deadlineSeconds = Math.min(Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
-
-      const { request, done } = dispatchApiRequest(api, {
-        taskTitle: question.slice(0, 120),
-        customParameters: { task: question + context, callerRef: opts.callerRef },
-        callerIp: req.ip,
-      });
-      // Time limit: past it the run is stopped and reported as failed — never left hanging.
-      const timer = setTimeout(() => {
-        if (request.workflowId && abortWorkflowExecution(request.workflowId)) {
-          request.error = `Stopped at the service time limit (${deadlineSeconds} s).`;
-        }
-      }, deadlineSeconds * 1000);
-      void done.finally(() => clearTimeout(timer));
-
-      if (opts.wait === true) {
-        const finished = await waitForRequest(done, Math.min(deadlineSeconds * 1000, config.gateway.waitTimeoutMs));
-        if (finished) return void res.status(200).json(envelope(req.params.id, finished));
-      }
-      res.status(202).json(envelope(req.params.id, request));
+      const c = cardOf(req.params.id);
+      if (c.kind === 'workflow') return await runWorkflow(req, res, req.params.id, c);
+      if (c.kind === 'model' && c.deployment) return await runModel(req, res, req.params.id, c);
+      throw new GatewayError(501, `Service "${req.params.id}" (${c.kind}) is not available yet.`, 'not_implemented_error');
     } catch (err) {
       fail(res, err);
     }
@@ -119,14 +247,38 @@ export function registerServiceRoutes(app: Express) {
 
   app.get('/v1/services/:id/jobs/:jobId', (req: Request, res: Response) => {
     try {
-      const c = card(req.params.id);
-      const api = state.publishedApis.find((a) => a.id === c.apiId)!;
-      authenticate(req, api);
+      const c = cardOf(req.params.id);
+      if (c.kind !== 'workflow') throw new GatewayError(404, 'Only workflow services have jobs.', 'not_found_error');
+      const api = workflowApi(req.params.id, c);
+      authorise(req, req.params.id, api);
       const job = state.orchestratorRequests.find((r) => r.id === req.params.jobId && r.apiId === api.id);
       if (!job) throw new GatewayError(404, 'No such job for this service.', 'not_found_error');
       res.json(envelope(req.params.id, job));
     } catch (err) {
       fail(res, err);
     }
+  });
+
+  // ---- admin: caller keys (behind requireAdmin like every /api route) ----
+  app.post('/api/v1/services/:id/keys', (req: Request, res: Response) => {
+    if (!modelRegistry().services?.[req.params.id]) return void res.status(404).json({ error: `No service "${req.params.id}"` });
+    const caller = typeof req.body?.caller === 'string' ? req.body.caller.trim() : '';
+    if (!caller) return void res.status(400).json({ error: 'caller (who will use the key) is required' });
+    const apiKey = generateApiKey();
+    const k = { id: uid('skey'), service: req.params.id, caller, keyHash: sha256(apiKey), keyPrefix: keyPrefix(apiKey), createdAt: new Date().toISOString() };
+    state.serviceKeys.push(k);
+    // The plaintext key is returned exactly once, here. Only its hash is stored.
+    res.status(201).json({ key: { id: k.id, service: k.service, caller: k.caller, keyPrefix: k.keyPrefix, createdAt: k.createdAt }, apiKey });
+  });
+
+  app.get('/api/v1/services/keys', (_req: Request, res: Response) => {
+    res.json({ keys: state.serviceKeys.map(({ keyHash: _h, ...k }) => k) });
+  });
+
+  app.delete('/api/v1/services/keys/:keyId', (req: Request, res: Response) => {
+    const i = state.serviceKeys.findIndex((k) => k.id === req.params.keyId);
+    if (i < 0) return void res.status(404).json({ error: 'No such key' });
+    state.serviceKeys.splice(i, 1);
+    res.json({ revoked: req.params.keyId });
   });
 }

@@ -132,7 +132,33 @@ Rules: every number is measured or `null`; a fallback is always named with its r
 - **Served by:** Ornith (owner decision; replaces koinon default) → Qwen3.8-fixed · **Time limit:** proposed 5 min
 - **Data rule:** local · **Quality check:** structure per job type
 - **Training signal:** strategy survives Manifold's validation and backtest · **Exam:** to build with Manifold
-- **Status:** **first model service to build** — the Manifold session is waiting for this contract
+- **Status:** **built** — `POST /v1/services/manifold.strategy_generation`; contract below
+
+#### Contract for manifold-claude (built 2026-10-07)
+
+Replaces `queryLocalModel()`'s direct Ollama call for the strategy jobs. Everything else in Manifold (prompts, `extractJson`, the firewall) stays as it is.
+
+```
+POST http://127.0.0.1:3200/v1/services/manifold.strategy_generation
+x-api-key: <Manifold's service key — created by the owner in NexusHub, shown once>
+Content-Type: application/json
+
+{ "input":   { "system": "<systemPrompt>", "prompt": "<prompt>" },
+  "options": { "json": true, "temperature": 0.65, "callerRef": "manifold:generateStrategy" } }
+```
+
+| Manifold today (`/api/generate`) | Service |
+|---|---|
+| `model` (designated setting) | not sent — NexusHub picks it (Ornith, else Qwen3.8-fixed, named in the reply) |
+| `system`, `prompt` | `input.system`, `input.prompt` |
+| `format: "json"` | `options.json: true` (also checked: invalid JSON → `status: "failed"`, text kept) |
+| `options.temperature` | `options.temperature` |
+| `response` | `result.text` (and `result.json` when JSON was asked for) |
+| `eval_count` / timing | `provenance.tokens`, `provenance.latencyMs`, `provenance.loadMs` |
+
+**Replies:** `200` + `status: "ok"` · `200` + `status: "failed"` (bad JSON) · `401` bad/missing key · `429` busy (2 calls at once) → retry · `502` model error · `503` neither Ornith nor its fallback usable · `504` over the 300 s limit. Every reply names the model that answered and whether a fallback was used.
+
+**Timeout:** Manifold aborts local calls at 90 s; Ornith measured median 31 s, slowest 10 % 64 s (debate turns, last 24 h). Recommend Manifold allows ≥ 180 s for this service.
 
 ### `manifold.proposal_validation` (template C)
 - **Kind:** workflow · Ornith proposes → Laguna checks the schema → Qwen validates/arbitrates → Laya gates · **Output:** validated proposal or rejection with reasons · **Status:** after the model services exist

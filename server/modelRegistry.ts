@@ -23,6 +23,10 @@ export interface ServiceCard {
   /** Workflow services: slug of the published API that runs them (key, limits). */
   api?: string;
   apiId?: string;
+  /** Model services: the deployment-map key that picks the model. */
+  deployment?: string;
+  /** Model services: calls running at once before callers get "busy" (429). */
+  concurrency?: number;
   stage: 'planned' | 'shadow' | 'canary' | 'live';
   deadlineSeconds: number;
   dataRule: string;

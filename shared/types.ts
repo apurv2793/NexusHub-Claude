@@ -616,3 +616,15 @@ export interface WorkflowTemplate {
     clarificationPolicy: string;
   };
 }
+
+/** A caller's key for one use-case service (docs/SERVICES.md). Only the hash is stored. */
+export interface ServiceKey {
+  id: string;
+  service: string;
+  /** Who uses it, e.g. "manifold". */
+  caller: string;
+  keyHash: string;
+  keyPrefix: string;
+  createdAt: string;
+  lastUsedAt?: string;
+}

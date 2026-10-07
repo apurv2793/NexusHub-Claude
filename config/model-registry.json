@@ -200,7 +200,7 @@
           "model": "qwen3.8-fixed:27b"
         }
       ],
-      "stage": "planned",
+      "stage": "live",
       "notes": "Owner 2026-10-07: Ornith via NexusHub, replacing Manifold's koinon default. Becomes live when Manifold calls NexusHub."
     },
     "yuga.manas.signal": {
@@ -273,6 +273,16 @@
       "deadlineSeconds": 1800,
       "dataRule": "Local models only; the full debate is kept.",
       "notes": "docs/SERVICES.md. Time limit is the proposed start value; set from measured runs."
+    },
+    "manifold.strategy_generation": {
+      "label": "Manifold strategy generation",
+      "kind": "model",
+      "deployment": "manifold.strategy_generation",
+      "stage": "live",
+      "deadlineSeconds": 300,
+      "concurrency": 2,
+      "dataRule": "Local models only. Owner rule: call text kept 30 days, only calls Manifold marks verified go to training — storage arrives with the feedback step; nothing is stored yet.",
+      "notes": "Replaces Manifold's koinon default (owner decision: Ornith). Callers: manifold-claude generateStrategy, auditOrgan, stressTest, deduceStrategyWithChart, testBenchmark."
     }
   }
 }
