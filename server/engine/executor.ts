@@ -50,6 +50,12 @@ export interface TurnOptions {
   promptModifier?: string;
   /** Workflow-level cancel signal — aborts the in-flight provider call. */
   signal?: AbortSignal;
+  /** Protocol-provided context instead of peer turns ('' = none, undefined = default). */
+  contextOverride?: string | null;
+  /** Protocol-provided output rules replacing the default essay rules. */
+  formatRules?: string;
+  /** Whether the agent may raise QUESTIONS_FOR_OPERATOR this round. Default true. */
+  allowQuestions?: boolean;
 }
 
 export async function executeAgentTurn(
@@ -84,15 +90,24 @@ export async function executeAgentTurn(
     : `Stance: ${agent.stance.toUpperCase()}.`;
 
   // HITL: previously answered operator clarifications become shared context.
-  const answered = (workflow.clarifications || []).filter((c) => c.answer);
-  const clarificationBlock = answered.length > 0
-    ? `\nOperator clarifications (authoritative — incorporate these into your reasoning):\n${answered
-        .map((c) => `Q: ${c.questions.map((q) => q.question).join(' / ')}\nA: ${c.answer}`)
-        .join('\n')}
-`
-    : '';
+  // Declined questions are listed separately with an explicit "don't re-ask"
+  // (storing them as an answer made agents ask the same questions every round).
+  const exchanges = (workflow.clarifications || []).filter((c) => c.answer);
+  const declined = exchanges.filter((c) => c.declined);
+  const answered = exchanges.filter((c) => !c.declined);
+  const clarificationBlock =
+    (answered.length > 0
+      ? `\nOperator clarifications (authoritative — incorporate these into your reasoning):\n${answered
+          .map((c) => `Q: ${c.questions.map((q) => q.question).join(' / ')}\nA: ${c.answer}`)
+          .join('\n')}\n`
+      : '') +
+    (declined.length > 0
+      ? `\nThe operator chose NOT to answer these questions. Do NOT ask them again — state the assumption you are making instead:\n${declined
+          .flatMap((c) => c.questions.map((q) => `- ${q.question}`))
+          .join('\n')}\n`
+      : '');
 
-  const hitlInstruction = workflow.humanInLoop
+  const hitlInstruction = workflow.humanInLoop && opts.allowQuestions !== false
     ? `\n5. If you genuinely lack information only the human operator can provide (scope, constraints, deadlines, environment facts), end your response with a "QUESTIONS_FOR_OPERATOR:" section — one question per line, each starting with "-". Ask only what materially changes your answer; omit the section entirely if you have nothing blocking.`
     : '';
 
@@ -103,13 +118,17 @@ Current Round: ${currentRoundNumber} of ${workflow.maxRounds}
 Round Focus: ${roundFocus}
 ${opts.promptModifier ? `Protocol Instruction: ${opts.promptModifier}` : ''}
 ${clarificationBlock}
-Rules of Dialectic Reasoning:
+${opts.formatRules ?? `Rules of Dialectic Reasoning:
 1. Ground your arguments in precise domain mechanics, structural trade-offs, and empirical edge cases.
 2. If previous agents raised valid objections, explicitly acknowledge them and either refute with counter-evidence or concede and synthesize.
 3. Conclude with 2 to 3 concise, high-impact bulleted assertions.
-4. Keep response under 280 words, dense, professional, and free of fluff.${hitlInstruction}`;
+4. Keep response under 280 words, dense, professional, and free of fluff.`}${hitlInstruction}`;
 
-  const userPrompt = previousTurnsContext.length > 0
+  const userPrompt = opts.contextOverride === ''
+    ? `Give your independent proposal for: ${workflow.taskDescription}`
+    : opts.contextOverride
+    ? opts.contextOverride
+    : previousTurnsContext.length > 0
     ? `Here are the latest arguments in this debate:\n${previousTurnsContext}\n\nDeliver your structured argument for Round ${currentRoundNumber}.`
     : `Open the structured debate with your initial thesis and core technical assertions.`;
 
@@ -281,16 +300,19 @@ export function parseArgumentStructure(text: string, agent: AgentConfig, roundNu
   }
 
   // Extract bullet points or sentences as key assertions
-  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  // Questions for the operator are not part of the argument.
+  const argument = text.split(/QUESTIONS_FOR_OPERATOR\s*:/i)[0];
+  const lines = argument.split('\n').map((l) => l.trim()).filter(Boolean);
   const bulletLines = lines.filter((l) => l.startsWith('-') || l.startsWith('*') || /^\d+\./.test(l));
-  const keyAssertions = bulletLines.length >= 2
-    ? bulletLines.slice(0, 3).map((l) => l.replace(/^[-*]|\d+\.\s*/, '').trim())
-    : [
-        `${agent.role} asserts primary constraint validation under operational load`,
-        `Formal proof verification required for dialectic convergence`,
-      ];
+  // Real bullets only ("- x", "* x", "1. x" — not "**Heading**"), markdown
+  // stripped. No invented fallback sentences: an empty list is the honest answer.
+  const keyAssertions = bulletLines
+    .filter((l) => /^([-*]\s|\d+\.\s)/.test(l))
+    .map((l) => l.replace(/^([-*]|\d+\.)\s+/, '').replace(/\*\*|__|`/g, '').trim())
+    .filter((l) => l.length > 3)
+    .slice(0, 3);
 
-  const titleWords = lines[0]?.replace(/[#*_-]/g, '').slice(0, 60) || `${agent.role} Analysis`;
+  const titleWords = (lines.find((l) => !/^QUESTIONS_FOR_OPERATOR/i.test(l)) ?? '').replace(/[#*_`]/g, '').replace(/^\s*-\s*/, '').trim().slice(0, 80) || `${agent.role} Analysis`;
 
   return {
     id: uid('arg'),

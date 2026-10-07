@@ -1782,6 +1782,24 @@ export const codeReviewPanelTemplate: WorkflowTemplate = {
 
 initialTemplates.unshift(codeReviewPanelTemplate);
 
+// Think Tank on the converge protocol (docs/CONVERGE-PROTOCOL.md): same panel,
+// but it drafts ONE shared answer and iterates until every agent signs off.
+// Added for existing installs by the seed v3 additive merge.
+export const thinkTankConvergeTemplate: WorkflowTemplate = {
+  ...thinkTankTemplate,
+  id: 'template-think-tank-converge',
+  title: 'Think Tank — Converge',
+  description: 'The Think Tank panel on the Converge protocol: independent proposals, then one shared draft that every agent reviews and scores until they all sign off. Stops by itself when the draft stops changing or sign-off stops improving — no endless rounds.',
+  detailedOverview: 'Round 1: Laguna, Ornith, Qwen and the coordinator seat each propose independently and may ask the operator questions (once). A neutral coordinator (the brain model) merges the proposals into a single draft with numbered points and open issues. From round 2, agents see only that draft and reply with a vote (endorse / amend / object), a 0-100 sign-off score, and a one-line verdict per point and issue. The coordinator revises; objections repeated twice are frozen as recorded dissent. Agreement is reached when every agent signs at 70+ with no objections and the average meets the target.',
+  protocol: 'converge',
+  defaultRounds: 5,
+  consensusThreshold: 85,
+  maxClarifications: 1,
+  tags: [...(thinkTankTemplate.tags ?? []), 'converge'],
+  stats: { usageCount: 0, successCount: 0, avgConsensusScore: 0, avgRounds: 0 },
+};
+initialTemplates.unshift(thinkTankConvergeTemplate);
+
 
 // -------------------------------------------------------------
 // Provider Model Call Dispatcher

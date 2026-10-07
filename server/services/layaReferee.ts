@@ -62,9 +62,12 @@ export interface RoundScore {
 }
 
 function buildRoundDigest(workflow: Workflow, turns: ArgumentTurn[]): string {
+  // Share the referee's window evenly between agents (the old fixed 320-char
+  // cut showed it only the opening of each turn).
+  const perTurn = Math.max(200, Math.floor(1700 / Math.max(1, turns.length)));
   const lines = turns.map((t) => {
     const assertions = t.argumentNode?.keyAssertions?.slice(0, 3).join('; ') || '';
-    return `${t.agentName} (${t.agentRole}): ${compact(t.content, 320)}${assertions ? ` | Key assertions: ${assertions}` : ''}`;
+    return `${t.agentName} (${t.agentRole}): ${compact(t.content, perTurn)}${assertions ? ` | Key assertions: ${assertions}` : ''}`;
   });
   return compact(
     `Task under debate: ${workflow.taskDescription}\n\nPositions after this round:\n${lines.join('\n')}`
@@ -92,8 +95,8 @@ async function judgeLlmScore(digest: string): Promise<RoundScore | null> {
   }
 }
 
-export async function scoreRoundConsensus(workflow: Workflow, turns: ArgumentTurn[]): Promise<RoundScore> {
-  const digest = buildRoundDigest(workflow, turns);
+export async function scoreRoundConsensus(workflow: Workflow, turns: ArgumentTurn[], digestOverride?: string): Promise<RoundScore> {
+  const digest = digestOverride ? compact(digestOverride) : buildRoundDigest(workflow, turns);
 
   const answers = await layaPredict(digest, {
     consensus_level: {

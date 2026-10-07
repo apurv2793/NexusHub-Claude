@@ -16,7 +16,9 @@ import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { errorText, useStudio } from '../lib/data';
-import { ago, duration, explainFailure, plural, runState, sourceOf, verdict, writtenBy } from '../lib/words';
+import { ago, duration, explainFailure, plural, protocolName, runState, sourceOf, verdict, voteWord, writtenBy } from '../lib/words';
+import { Prose, splitQuestions } from '../components/Prose';
+import type { Ratification } from '@/lib/api';
 import { Confirm, InlineError, KeyOnceDialog } from '../components/dialogs';
 import { Measured, Pill, Score } from '../components/bits';
 
@@ -104,6 +106,8 @@ export function RunDetail() {
               <span aria-hidden>·</span>
               <span>{plural(wf.agents.length, 'agent')}</span>
               <span aria-hidden>·</span>
+              <span>{protocolName[wf.protocol] ?? wf.protocol}</span>
+              <span aria-hidden>·</span>
               <span>started {ago(wf.createdAt)}</span>
             </div>
           </div>
@@ -178,6 +182,7 @@ export function RunDetail() {
                   <h3 className="font-medium">{/^round\s+\d+/i.test(r.title) ? r.title : `Round ${r.roundNumber}: ${r.title}`}</h3>
                   {r.synthesisSummary && <Score value={r.roundConsensusScore} source={r.scoringSource} />}
                 </div>
+                {r.ratification && <VoteTally ratification={r.ratification} draftVersion={r.draftVersion} />}
                 <Accordion type="multiple" defaultValue={r.turns.slice(-1).map((t) => t.id)} className="rounded-lg border bg-card px-4">
                   {r.turns.map((t) => (
                     <AccordionItem key={t.id} value={t.id}>
@@ -191,7 +196,7 @@ export function RunDetail() {
                         </span>
                       </AccordionTrigger>
                       <AccordionContent>
-                        <p className="whitespace-pre-wrap text-[15px] leading-relaxed">{t.content}</p>
+                        <TurnBody content={t.content} />
                         <p className="mt-3 text-xs text-muted-foreground">
                           {t.modelId} · <Measured value={t.executionTimeMs ? duration(t.executionTimeMs) : null} reason="Not timed (practice turns are instant)" /> · <Measured value={t.tokenCount ? `${t.tokenCount} tokens` : null} />
                         </p>
@@ -223,6 +228,49 @@ function WhyItStopped({ workflow }: { workflow: Workflow }) {
         </details>
       </AlertDescription>
     </Alert>
+  );
+}
+
+function TurnBody({ content }: { content: string }) {
+  const { body, questions } = splitQuestions(content);
+  return (
+    <div className="space-y-3 text-[15px]">
+      <Prose text={body} />
+      {questions.length > 0 && (
+        <div className="rounded-md border bg-muted/50 p-3 text-sm">
+          <div className="mb-1 font-medium">Asked you:</div>
+          <ul className="list-disc space-y-1 pl-5">{questions.map((q, i) => <li key={i}>{q}</li>)}</ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function VoteTally({ ratification: r, draftVersion }: { ratification: Ratification; draftVersion?: number }) {
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted-foreground">Vote on draft{draftVersion ? ` v${draftVersion}` : ''}:</span>
+      {r.votes.map((v) => (
+        <Pill
+          key={v.agentId}
+          label={`${v.agentName} ${voteWord[v.vote]}${v.score != null ? ` · ${v.score}` : ''}`}
+          tone={v.vote === 'object' ? 'bad' : v.vote === 'none' ? 'neutral' : v.score != null && v.score >= 70 ? 'good' : 'attention'}
+        />
+      ))}
+      {r.ratified && <Pill label="Signed off" tone="good" />}
+    </div>
+  );
+}
+
+function SignOff({ ratification: r }: { ratification: Ratification }) {
+  return (
+    <div className={`rounded-md border p-3 text-sm ${r.ratified ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-500/10' : 'bg-muted/40'}`}>
+      <div className="font-medium">
+        {r.ratified ? `Signed off by all ${r.of} agents` : `Signed off by ${r.endorsed} of ${r.of} agents — not unanimous`}
+        {r.mean != null && <span className="font-normal text-muted-foreground"> · average sign-off {r.mean}, lowest {r.min}</span>}
+      </div>
+      <div className="mt-1 text-xs text-muted-foreground">The agents' own scores (0–100) for how ready they are to sign this exact answer.</div>
+    </div>
   );
 }
 
@@ -302,13 +350,15 @@ function AnswerCard({ workflow }: { workflow: Workflow }) {
             {author}
           </p>
         )}
-        <p className="whitespace-pre-wrap text-[15px] leading-relaxed">{r.synthesisedSolution}</p>
+        {r.ratification && <SignOff ratification={r.ratification} />}
+        <Prose text={splitQuestions(r.synthesisedSolution).body} className="text-[15px]" />
         <div className="grid gap-6 md:grid-cols-3">
           <ListBlock title="They agreed on" items={r.keyAgreements} empty="Nothing recorded." />
           <ListBlock title="Still disagree on" items={r.unresolvedDissents} empty="No open disagreements." />
           <ListBlock title="Next steps" items={r.actionPlan} empty="None suggested." />
         </div>
         {!src.measured && <p className="text-sm text-muted-foreground">{src.long}</p>}
+        {r.stopReason && <p className="border-t pt-4 text-sm text-muted-foreground"><span className="font-medium text-foreground">Why it stopped here: </span>{r.stopReason}</p>}
       </CardContent>
     </Card>
   );
@@ -321,27 +371,34 @@ function ListBlock({ title, items, empty }: { title: string; items: string[]; em
       {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{empty}</p>
       ) : (
-        <ul className="list-disc space-y-1 pl-5 text-sm">{items.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        <ul className="list-disc space-y-1 pl-5 text-sm">{items.map((x, i) => <li key={i}><Prose text={x.replace(/^\s*[-*•]\s+/, '')} /></li>)}</ul>
       )}
     </div>
   );
 }
 
-const chartConfig = { score: { label: 'Agreement', color: 'hsl(var(--primary))' } } satisfies ChartConfig;
+const chartConfig = {
+  score: { label: 'Referee agreement', color: 'hsl(var(--primary))' },
+  signoff: { label: 'Panel sign-off', color: 'hsl(152 60% 40%)' },
+} satisfies ChartConfig;
 
 function AgreementChart({ workflow }: { workflow: Workflow }) {
   // Unmeasured rounds are gaps (null), never zeros (honesty principle).
   const data = workflow.rounds.map((r) => ({
     round: `Round ${r.roundNumber}`,
     score: r.synthesisSummary && sourceOf(r.scoringSource).measured ? r.roundConsensusScore : null,
+    signoff: r.ratification?.mean ?? null,
   }));
-  const anyMeasured = data.some((d) => d.score !== null);
+  const anyMeasured = data.some((d) => d.score !== null || d.signoff !== null);
+  const hasSignoff = data.some((d) => d.signoff !== null);
   return (
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="text-base">Agreement by round</CardTitle>
         <CardDescription>
-          {anyMeasured ? `Target: ${workflow.consensusThreshold}%. Rounds that weren't measured are left blank.` : 'No round was measured, so there is nothing to chart.'}
+          {anyMeasured
+            ? `Target: ${workflow.consensusThreshold}%. ${hasSignoff ? 'Solid line: the referee\'s independent measurement. Dashed: the agents\' own sign-off on the shared draft. ' : ''}Rounds that weren't measured are left blank.`
+            : 'No round was measured, so there is nothing to chart.'}
         </CardDescription>
       </CardHeader>
       {anyMeasured && (
@@ -353,6 +410,7 @@ function AgreementChart({ workflow }: { workflow: Workflow }) {
               <YAxis domain={[0, 100]} tickLine={false} axisLine={false} width={32} unit="%" />
               <ChartTooltip content={<ChartTooltipContent />} />
               <Line dataKey="score" type="monotone" stroke="var(--color-score)" strokeWidth={2} dot={{ r: 4 }} connectNulls={false} />
+              {hasSignoff && <Line dataKey="signoff" type="monotone" stroke="var(--color-signoff)" strokeWidth={2} strokeDasharray="5 4" dot={{ r: 4 }} connectNulls={false} />}
             </LineChart>
           </ChartContainer>
         </CardContent>

@@ -96,6 +96,9 @@ export async function runWorkflowExecution(workflowId: string) {
           anonymize: driver.anonymizeContext,
           promptModifier,
           signal: controller.signal,
+          contextOverride: driver.contextFor?.(workflow, roundNum) ?? undefined,
+          formatRules: driver.formatRules?.(roundNum),
+          allowQuestions: driver.allowsQuestions?.(roundNum) ?? true,
         });
 
         // The model that actually answered (local-only mode reroutes Kimi seats).
@@ -160,12 +163,15 @@ export async function runWorkflowExecution(workflowId: string) {
 
       if (workflow.status !== 'running') break;
 
+      // Protocol step between rounds (converge: tally sign-off votes, coordinator drafts).
+      if (driver.afterRound) await driver.afterRound(workflow, currentRound, controller.signal);
+
       // ---- Consensus scoring via Laya referee (judge-LLM fallback) ----
       // Dry-runs never call real judges: scoring is skipped and honestly
       // labeled 'dry_run' instead of measuring synthetic content with Kimi.
       const roundScore: { score: number; source: 'laya' | 'judge_llm' | 'unavailable' | 'dry_run'; confidence: number } = workflow.dryRun
         ? { score: 0, source: 'dry_run', confidence: 0 }
-        : await scoreRoundConsensus(workflow, currentRound.turns);
+        : await scoreRoundConsensus(workflow, currentRound.turns, driver.scoringDigest?.(workflow, currentRound));
       currentRound.roundConsensusScore = roundScore.score;
       currentRound.scoringSource = roundScore.source;
       currentRound.scoringConfidence = roundScore.confidence;
@@ -200,8 +206,10 @@ export async function runWorkflowExecution(workflowId: string) {
       // Agents (incl. the Kimi coordinator) may end turns with a
       // QUESTIONS_FOR_OPERATOR section. If any were raised this round and we
       // still have clarification budget, park the workflow in awaiting_input.
-      if (workflow.humanInLoop && roundNum < workflow.maxRounds) {
-        const questions = extractOperatorQuestions(currentRound.turns);
+      if (workflow.humanInLoop && roundNum < workflow.maxRounds && driver.allowsQuestions?.(roundNum) !== false) {
+        // Never pause for a question the operator has already been asked.
+        const asked = new Set((workflow.clarifications || []).flatMap((c) => c.questions.map((q) => normaliseQuestion(q.question))));
+        const questions = extractOperatorQuestions(currentRound.turns).filter((q) => !asked.has(normaliseQuestion(q.question)));
         const askedSoFar = (workflow.clarifications || []).length;
         const budget = workflow.maxClarifications ?? 2;
         if (questions.length > 0 && askedSoFar < budget) {
@@ -235,9 +243,21 @@ export async function runWorkflowExecution(workflowId: string) {
       }
 
       // ---- Termination: threshold, protocol-specific early stop, or max rounds ----
-      const thresholdReached = roundScore.source !== 'unavailable' && roundScore.score >= workflow.consensusThreshold;
-      const protocolStop = driver.shouldTerminateEarly(workflow, scoreHistory);
+      // A protocol with its own stop rule (converge) decides consensus from the
+      // panel's sign-off, not from the referee score alone.
+      const decision = workflow.dryRun ? undefined : driver.stopDecision?.(workflow);
+      const thresholdReached = decision
+        ? decision.consensus
+        : roundScore.source !== 'unavailable' && roundScore.score >= workflow.consensusThreshold;
+      const protocolStop = decision ? decision.stop : driver.shouldTerminateEarly(workflow, scoreHistory);
       const maxedOut = roundNum >= workflow.maxRounds;
+      const stopReason = decision?.stop
+        ? decision.reason
+        : thresholdReached
+          ? `Measured agreement reached the ${workflow.consensusThreshold}% target.`
+          : protocolStop
+            ? 'Agreement scores stabilised, so further rounds were unlikely to help.'
+            : `Reached the ${workflow.maxRounds}-round limit.`;
 
       if (thresholdReached || protocolStop || maxedOut) {
         // Stall check on unscored/failed convergence (skipped for dry-runs:
@@ -248,6 +268,13 @@ export async function runWorkflowExecution(workflowId: string) {
         }
 
         workflow.consensusReport = await compileConsensusReport(workflow, roundScore, interventionP);
+        // Converge: be explicit when the final draft is newer than the one the panel voted on.
+        const lastReview = [...workflow.rounds].reverse().find((r) => r.ratification);
+        const unvoted =
+          workflow.protocol === 'converge' && workflow.draft && lastReview && lastReview.draftVersion !== workflow.draft.version
+            ? ` The answer shown is draft v${workflow.draft.version}, which folds in the last round's amendments; the panel's sign-off scores are for v${lastReview.draftVersion}.`
+            : '';
+        workflow.consensusReport.stopReason = stopReason + unvoted;
         workflow.status = 'completed';
         workflow.executionDurationMs = Date.now() - startTime;
         workflow.updatedAt = new Date().toISOString();
@@ -356,6 +383,29 @@ async function compileConsensusReport(
   roundScore: { score: number; source: string },
   interventionP: number | null
 ): Promise<ConsensusReport> {
+  // Converge: the answer IS the ratified draft — no separate write-up call.
+  if (workflow.protocol === 'converge' && workflow.draft && !workflow.dryRun) {
+    const d = workflow.draft;
+    const sign = [...workflow.rounds].reverse().find((r) => r.ratification)?.ratification;
+    const ratified = sign?.ratified === true;
+    return {
+      finalScore: roundScore.score,
+      achieved: ratified,
+      status: ratified ? 'reached' : (sign?.mean ?? 0) >= 60 ? 'partial' : 'impasse',
+      verdictSummary: d.summary,
+      synthesisedSolution: d.answer,
+      keyAgreements: d.points.map((p) => p.text),
+      unresolvedDissents: d.issues
+        .filter((i) => i.status !== 'resolved')
+        .map((i) => `${i.status === 'dissent' ? 'Recorded dissent' : 'Still open'}: ${i.question}`),
+      actionPlan: d.nextSteps,
+      scoringSource: roundScore.source as any,
+      generationMethod: config.localOnly ? 'local_judge' : 'kimi_judge',
+      writtenBy: d.writtenBy,
+      ratification: sign,
+    } as ConsensusReport;
+  }
+
   // Dry-runs never call the judge — report is honest about what happened.
   if (workflow.dryRun) {
     return {
@@ -394,7 +444,7 @@ async function compileConsensusReport(
         roundScore.source === 'unavailable'
           ? `Workflow finished ${workflow.currentRound} round(s) but consensus could not be measured (referee and judge unreachable).${interventionP !== null ? ` Laya intervention probability: ${(interventionP * 100).toFixed(0)}%.` : ''}`
           : `${achieved ? 'Consensus achieved' : 'Consensus not fully achieved'} at ${roundScore.score}% measured agreement across ${workflow.agents.length} agents (scored by ${roundScore.source}).`,
-      synthesisedSolution: synthesisTurns.length > 0 ? synthesisTurns[synthesisTurns.length - 1].content : '(no synthesis turn produced)',
+      synthesisedSolution: synthesisTurns.length > 0 ? synthesisTurns[synthesisTurns.length - 1].content.split(/QUESTIONS_FOR_OPERATOR:/i)[0].trim() : '(no synthesis turn produced)',
       keyAgreements,
       unresolvedDissents: weakPairs.map((p) => `${p.agentAName} ↔ ${p.agentBName}: ${p.agreementScore}% agreement`),
       actionPlan: [],
@@ -434,6 +484,10 @@ async function compileConsensusReport(
 // Extract QUESTIONS_FOR_OPERATOR sections from a round's turns.
 // The marker line starts the section; each "- " line is one question.
 // -------------------------------------------------------------
+function normaliseQuestion(q: string): string {
+  return q.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+}
+
 export function extractOperatorQuestions(turns: ArgumentTurn[]): Array<{ agentName: string; question: string }> {
   const out: Array<{ agentName: string; question: string }> = [];
   for (const t of turns) {

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useStudio } from '../lib/data';
-import { plural } from '../lib/words';
+import { plural, protocolName } from '../lib/words';
 import { PageHeader } from '../components/bits';
 
 export function Library() {
@@ -36,7 +36,8 @@ export function Library() {
                 <CardContent className="flex-1 space-y-3 text-sm">
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
                     <span className="flex items-center gap-1"><Users className="size-4" /> {plural(t.agents.length, 'agent')}</span>
-                    <span>{t.defaultRounds ?? 3} rounds</span>
+                    <span>{protocolName[t.protocol] ?? t.protocol}</span>
+                    <span>up to {t.defaultRounds ?? 3} rounds</span>
                     <span>aims for {t.consensusThreshold ?? 80}% agreement</span>
                     {t.humanInLoop && <span>may ask you questions</span>}
                   </div>

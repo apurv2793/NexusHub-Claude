@@ -4,7 +4,8 @@ export type DebateProtocol =
   | 'dialectic' 
   | 'red_teaming' 
   | 'task_decomposition' 
-  | 'delphi';
+  | 'delphi'
+  | 'converge';
 
 export type WorkflowStatus = 
   | 'pending' 
@@ -168,6 +169,46 @@ export interface DebateRound {
   scoringSource?: 'laya' | 'judge_llm' | 'unavailable' | 'dry_run';
   /** Laya answer_confidence for the consensus score (0-1), when source is laya. */
   scoringConfidence?: number;
+  /** Converge protocol: the agents' own sign-off votes on the draft this round. */
+  ratification?: Ratification;
+  /** Converge protocol: draft version the agents reviewed this round. */
+  draftVersion?: number;
+}
+
+export interface RatificationVote {
+  agentId: string;
+  agentName: string;
+  /** 'none' = the agent did not follow the review format (cannot help ratify). */
+  vote: 'endorse' | 'amend' | 'object' | 'none';
+  /** 0-100 readiness to sign the draft as the final answer; null when not given. */
+  score: number | null;
+}
+
+export interface Ratification {
+  votes: RatificationVote[];
+  /** Average / lowest SCORE over agents that gave one; null when nobody did. */
+  mean: number | null;
+  min: number | null;
+  /** Agents that voted ENDORSE or AMEND with a SCORE. */
+  endorsed: number;
+  of: number;
+  /** All rules met: everyone >= 70, no OBJECT, mean >= target. */
+  ratified: boolean;
+}
+
+/** Converge protocol: the single shared answer the panel reviews and signs. */
+export interface ConvergeDraft {
+  version: number;
+  summary: string;
+  answer: string;
+  points: Array<{ id: string; text: string }>;
+  issues: Array<{ id: string; question: string; status: 'open' | 'resolved' | 'dissent'; objections: number; resolution?: string }>;
+  nextSteps: string[];
+  assumptions: string[];
+  /** False when the coordinator's new draft is identical to the previous one. */
+  changed: boolean;
+  /** Model that wrote this draft. */
+  writtenBy?: string;
 }
 
 export interface ConsensusReport {
@@ -185,6 +226,10 @@ export interface ConsensusReport {
   generationMethod?: 'kimi_judge' | 'local_judge' | 'extraction_fallback' | 'dry_run';
   /** Which model wrote the report (kimi_judge / local_judge). */
   writtenBy?: string;
+  /** Converge protocol: the panel's sign-off on the final draft. */
+  ratification?: Ratification;
+  /** Why the debate stopped, in plain words. */
+  stopReason?: string;
 }
 
 export interface WorkflowLog {
@@ -205,6 +250,8 @@ export interface ClarificationExchange {
   answer?: string;
   askedAt: string;
   answeredAt?: string;
+  /** True when the operator skipped instead of answering. */
+  declined?: boolean;
 }
 
 export interface Workflow {
@@ -242,6 +289,8 @@ export interface Workflow {
   humanInLoop?: boolean;
   maxClarifications?: number;
   clarifications?: ClarificationExchange[];
+  /** Converge protocol: the current shared draft. */
+  draft?: ConvergeDraft;
 }
 
 export interface CreateWorkflowPayload {

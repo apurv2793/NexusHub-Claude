@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { call, openAiStub, simAgent, testServer, waitForWorkflow, type Stub } from './helpers.ts';
+
+// Converge protocol (docs/CONVERGE-PROTOCOL.md): ratification, and the
+// server-enforced anti-loop rules. One scripted stub plays every agent, the
+// coordinator and the judge; the task text tells it which scenario to act out.
+
+let driftRound = 0;
+const draft = (answer: string, issueStatus = 'open') =>
+  JSON.stringify({
+    summary: 'Coordinated verdict',
+    answer,
+    points: [{ id: 'P1', text: 'Shared point' }],
+    issues: [{ id: 'I1', question: 'Contested choice?', status: issueStatus }],
+    nextSteps: ['Do the next thing'],
+    assumptions: [],
+  });
+
+function script(body: string): string {
+  const task = (['HAPPY', 'STUCK', 'DRIFT', 'QUESTIONS'].find((k) => body.includes(`SCENARIO-${k}`)) ?? 'HAPPY') as string;
+  if (body.includes('consensus measurement instrument')) return '80';
+  if (body.includes('neutral coordinator')) {
+    if (task === 'HAPPY') return draft('The agreed answer.', 'resolved');
+    if (task === 'DRIFT') return draft(`Revised answer ${++driftRound}.`);
+    return draft('The same answer every time.');
+  }
+  if (body.includes('PROPOSAL ROUND')) return 'My proposal.\nPOSITION: Do X\nCONFIDENCE: 80\nKEY_POINTS:\n- a\n- b';
+  if (body.includes('REVIEW ROUND')) {
+    if (task === 'HAPPY') return 'VOTE: ENDORSE\nSCORE: 92\nP1: AGREE\nNEW_ARGUMENT: none';
+    if (task === 'DRIFT') return `VOTE: OBJECT\nSCORE: ${50 + driftRound}\nP1: AGREE\nI1: OBJECT: same reason as before\nNEW_ARGUMENT: none`;
+    return 'VOTE: OBJECT\nSCORE: 50\nP1: AGREE\nI1: OBJECT: same reason as before\nNEW_ARGUMENT: none';
+  }
+  // Delphi turns for the QUESTIONS scenario: the agent always asks the same thing.
+  return '**Position:** hold.\n- point one\n- point two\nQUESTIONS_FOR_OPERATOR:\n- What is the monthly budget for this project?';
+}
+
+const srv = testServer(3995);
+const BASE = srv.base;
+let stub: Stub;
+
+before(async () => {
+  stub = await openAiStub({ reply: script });
+  await srv.start({ NEXUSHUB_LOCAL_ONLY: 'true', LOCAL_BRAIN_PROVIDER: 'ollama-macbook', LOCAL_BRAIN_MODEL: 'stub-model' });
+  assert.equal((await call(BASE, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: stub.origin })).status, 200);
+});
+after(async () => {
+  await srv.stop();
+  stub.close();
+});
+
+const agents = [1, 2, 3].map((n) => simAgent(n, { providerId: 'ollama-macbook', modelId: 'stub-model' }));
+
+async function run(scenario: string, extra: Record<string, unknown> = {}) {
+  const created = await call(BASE, 'POST', '/api/v1/workflows', {
+    title: scenario,
+    taskDescription: `SCENARIO-${scenario}: should we do X?`,
+    protocol: 'converge',
+    maxRounds: 5,
+    consensusThreshold: 85,
+    agents,
+    ...extra,
+  });
+  assert.equal(created.status, 201, created.text);
+  await call(BASE, 'POST', `/api/v1/workflows/${created.body.workflow.id}/start`);
+  return created.body.workflow.id as string;
+}
+
+test('converge: the panel ratifies the shared draft and the debate stops right there', async () => {
+  const done = await waitForWorkflow(BASE, await run('HAPPY'), ['completed', 'failed']);
+  assert.equal(done.status, 'completed');
+  assert.equal(done.rounds.length, 2, 'proposals + one review should be enough');
+  const r = done.consensusReport;
+  assert.equal(r.achieved, true);
+  assert.equal(r.status, 'reached');
+  assert.equal(r.ratification.ratified, true);
+  assert.equal(r.ratification.endorsed, 3);
+  assert.equal(r.ratification.min, 92);
+  assert.equal(r.synthesisedSolution, 'The agreed answer.');
+  assert.deepEqual(r.keyAgreements, ['Shared point']);
+  assert.match(r.stopReason, /signed off/i);
+  assert.equal(r.generationMethod, 'local_judge');
+});
+
+test('converge anti-loop: an unchanging draft stops the debate instead of running to the cap', async () => {
+  const done = await waitForWorkflow(BASE, await run('STUCK'), ['completed', 'failed']);
+  assert.equal(done.status, 'completed');
+  assert.ok(done.rounds.length < 5, `ran ${done.rounds.length} of 5 rounds`);
+  const r = done.consensusReport;
+  assert.equal(r.achieved, false);
+  assert.match(r.stopReason, /stopped changing/i);
+});
+
+test('converge anti-loop: repeated objections freeze as recorded dissent; stagnating sign-off stops the debate', async () => {
+  driftRound = 0;
+  const done = await waitForWorkflow(BASE, await run('DRIFT'), ['completed', 'failed']);
+  assert.equal(done.status, 'completed');
+  assert.ok(done.rounds.length < 5, `ran ${done.rounds.length} of 5 rounds`);
+  assert.equal(done.draft.issues.find((i: any) => i.id === 'I1').status, 'dissent');
+  const r = done.consensusReport;
+  assert.ok(r.unresolvedDissents.some((d: string) => /recorded dissent/i.test(d)));
+  assert.match(r.stopReason, /stopped improving/i);
+});
+
+test('questions: a declined question is never asked again', async () => {
+  const before = stub.bodies.length;
+  const id = await run('QUESTIONS', { protocol: 'delphi', maxRounds: 3, humanInLoop: true, maxClarifications: 3 });
+  await waitForWorkflow(BASE, id, ['awaiting_input']);
+  await call(BASE, 'POST', `/api/v1/workflows/${id}/respond`, { skip: true });
+  const done = await waitForWorkflow(BASE, id, ['completed', 'failed', 'awaiting_input']);
+  assert.equal(done.status, 'completed', 'the same question must not pause the debate again');
+  assert.equal(done.clarifications.length, 1);
+  assert.ok(stub.bodies.slice(before).some((b) => b.includes('Do NOT ask them again')), 'agents should be told not to re-ask');
+});
+
+test('turn metadata: no invented key points, no headings mistaken for points', async () => {
+  const id = await run('QUESTIONS', { protocol: 'dialectic', maxRounds: 1, humanInLoop: false });
+  const done = await waitForWorkflow(BASE, id, ['completed', 'failed']);
+  const t = done.rounds[0].turns[0];
+  assert.deepEqual(t.argumentNode.keyAssertions, ['point one', 'point two']);
+  assert.ok(!JSON.stringify(done).includes('asserts primary constraint validation'));
+});

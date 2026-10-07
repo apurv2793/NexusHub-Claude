@@ -205,6 +205,7 @@ app.post('/api/v1/workflows/:id/respond', (req: Request, res: Response) => {
   pending.answer = skipped
     ? '(operator declined to answer — proceed with the information available)'
     : answer;
+  pending.declined = skipped;
   pending.answeredAt = new Date().toISOString();
   workflow.status = 'running';
   workflow.updatedAt = new Date().toISOString();

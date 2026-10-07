@@ -1,0 +1,269 @@
+import type { ArgumentTurn, ConvergeDraft, DebateRound, Ratification, RatificationVote, Workflow } from '../../shared/types.ts';
+import { brainComplete, brainLabel } from '../services/brain.ts';
+import { uid } from '../util.ts';
+
+// ---------------------------------------------------------------
+// Converge protocol — draft & ratify (docs/CONVERGE-PROTOCOL.md).
+//
+//   Round 1  every agent proposes independently (fixed POSITION block)
+//   then     the coordinator (brain model) merges into ONE numbered draft
+//   Round 2+ agents review only the draft (VOTE / SCORE / per-item verdicts)
+//   then     the coordinator revises; the server keeps the issue ledger
+//
+// Anti-loop rules live here and are enforced by code, not by the prompt:
+// issue freeze after 2 objections, fixed-point stop, stagnation stop.
+// ---------------------------------------------------------------
+
+export const SIGN_OFF_MIN = 70; // every agent must sign at least this
+export const STAGNATION_DELTA = 3; // mean must rise at least this much per review round
+export const FREEZE_AFTER_OBJECTIONS = 2;
+
+export const PROPOSAL_FORMAT = `CONVERGE PROTOCOL — PROPOSAL ROUND (this overrides any other formatting rule).
+Answer independently. Write your proposal in plain language (at most 250 words), then end with EXACTLY this block:
+POSITION: <your decision in one sentence>
+CONFIDENCE: <0-100>
+KEY_POINTS:
+- <point>
+- <point>
+- <point>`;
+
+export const REVIEW_FORMAT = `CONVERGE PROTOCOL — REVIEW ROUND (this overrides any other formatting rule).
+You are reviewing ONE shared draft written by the coordinator from everyone's input.
+Do NOT write an essay and do NOT repeat earlier arguments. Reply ONLY in this format:
+VOTE: ENDORSE | AMEND | OBJECT
+SCORE: <0-100 — how ready you are to sign this draft as the final answer>
+P1: AGREE | AMEND: <exact replacement text> | OBJECT: <reason>
+(one line for every point P#)
+I1: <your choice> — <one-line reason>
+(one line for every open issue I#)
+NEW_ARGUMENT: <a genuinely new consideration, or "none">
+Rules: OBJECT only with a reason that is not already in the draft or the ledger. Issues marked "recorded dissent" are closed — do not re-debate them.`;
+
+// ---------------------------------------------------------------
+// Parsing (lenient: models drift; anything unparseable is "no vote")
+// ---------------------------------------------------------------
+
+export function parseReview(text: string): { vote: RatificationVote['vote']; score: number | null; objections: string[] } {
+  const voteMatch = text.match(/^\s*\**\s*VOTE\s*\**\s*:\s*\**\s*(ENDORSE|AMEND|OBJECT)/im);
+  const scoreMatch = text.match(/^\s*\**\s*SCORE\s*\**\s*:\s*\**\s*(\d{1,3})/im);
+  const score = scoreMatch ? Math.max(0, Math.min(100, parseInt(scoreMatch[1], 10))) : null;
+  // Issue lines that object: "I2: OBJECT: …" or "I2: … OBJECT …"
+  const objections = [...text.matchAll(/^\s*\**\s*(I\d+)\s*\**\s*:\s*\**\s*OBJECT\b/gim)].map((m) => m[1].toUpperCase());
+  return { vote: voteMatch ? (voteMatch[1].toLowerCase() as RatificationVote['vote']) : 'none', score, objections };
+}
+
+export function parseProposal(text: string): { position: string | null; confidence: number | null } {
+  const pos = text.match(/^\s*\**\s*POSITION\s*\**\s*:\s*\**\s*(.+)$/im);
+  const conf = text.match(/^\s*\**\s*CONFIDENCE\s*\**\s*:\s*\**\s*(\d{1,3})/im);
+  return {
+    position: pos ? pos[1].replace(/\*+$/, '').trim() : null,
+    confidence: conf ? Math.max(0, Math.min(100, parseInt(conf[1], 10))) : null,
+  };
+}
+
+/** Sign-off tally for a review round, from the agents' own replies. */
+export function tally(turns: ArgumentTurn[], threshold: number): Ratification {
+  const votes: RatificationVote[] = turns.map((t) => {
+    const r = parseReview(t.content);
+    return { agentId: t.agentId, agentName: t.agentName, vote: r.vote, score: r.score };
+  });
+  const scored = votes.filter((v) => v.score !== null).map((v) => v.score!) ;
+  const mean = scored.length ? Math.round(scored.reduce((a, b) => a + b, 0) / scored.length) : null;
+  const min = scored.length ? Math.min(...scored) : null;
+  const endorsed = votes.filter((v) => (v.vote === 'endorse' || v.vote === 'amend') && v.score !== null).length;
+  const ratified =
+    votes.length > 0 &&
+    votes.every((v) => (v.vote === 'endorse' || v.vote === 'amend') && v.score !== null && v.score >= SIGN_OFF_MIN) &&
+    mean !== null &&
+    mean >= threshold;
+  return { votes, mean, min, endorsed, of: votes.length, ratified };
+}
+
+// ---------------------------------------------------------------
+// What agents see
+// ---------------------------------------------------------------
+
+export function renderDraft(draft: ConvergeDraft): string {
+  const open = draft.issues.filter((i) => i.status === 'open');
+  const closed = draft.issues.filter((i) => i.status !== 'open');
+  return [
+    `SHARED DRAFT v${draft.version} (written by the coordinator from everyone's input)`,
+    '',
+    `Summary: ${draft.summary}`,
+    '',
+    draft.answer,
+    '',
+    'POINTS:',
+    ...draft.points.map((p) => `${p.id}: ${p.text}`),
+    '',
+    open.length ? 'OPEN ISSUES (give your choice for each):' : 'OPEN ISSUES: none',
+    ...open.map((i) => `${i.id}: ${i.question}`),
+    ...(closed.length
+      ? ['', 'CLOSED — do not re-debate:', ...closed.map((i) => `${i.id} (${i.status === 'dissent' ? 'recorded dissent' : 'resolved'}): ${i.question}${i.resolution ? ` → ${i.resolution}` : ''}`)]
+      : []),
+    ...(draft.assumptions.length ? ['', 'ASSUMPTIONS:', ...draft.assumptions.map((a) => `- ${a}`)] : []),
+    ...(draft.nextSteps.length ? ['', 'NEXT STEPS:', ...draft.nextSteps.map((s) => `- ${s}`)] : []),
+  ].join('\n');
+}
+
+/** Context for an agent's turn: nothing in round 1 (independent), the draft afterwards. */
+export function contextFor(workflow: Workflow, roundNum: number): string | null {
+  if (roundNum === 1) return '';
+  if (!workflow.draft) return null; // coordinator never produced one → fall back to normal context
+  return `${renderDraft(workflow.draft)}\n\nReview the draft above for round ${roundNum}, using the exact review format.`;
+}
+
+/** Short structured digest the referee can read in full (fits its ~1,900-char window). */
+export function scoringDigest(workflow: Workflow, round: DebateRound): string {
+  if (round.roundNumber === 1) {
+    const lines = round.turns.map((t) => {
+      const p = parseProposal(t.content);
+      return `${t.agentName}: ${p.position ?? t.content.slice(0, 200)}${p.confidence != null ? ` (confidence ${p.confidence})` : ''}`;
+    });
+    return `Task: ${workflow.taskDescription}\n\nIndependent positions:\n${lines.join('\n')}`;
+  }
+  const lines = round.turns.map((t) => {
+    const r = parseReview(t.content);
+    return `${t.agentName}: ${r.vote.toUpperCase()}${r.score != null ? `, score ${r.score}` : ''}${r.objections.length ? `, objects to ${r.objections.join(', ')}` : ''}`;
+  });
+  return `Task: ${workflow.taskDescription}\n\nShared draft under review: ${workflow.draft?.summary ?? '(none)'}\n\nPanel votes on the draft:\n${lines.join('\n')}`;
+}
+
+// ---------------------------------------------------------------
+// Coordinator
+// ---------------------------------------------------------------
+
+function normalise(s: string): string {
+  return s.toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function draftFingerprint(d: Pick<ConvergeDraft, 'answer' | 'points' | 'issues'>): string {
+  return normalise([d.answer, ...d.points.map((p) => p.text), ...d.issues.map((i) => `${i.question}|${i.status}`)].join('\n'));
+}
+
+function extractJson(text: string): any {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const candidate = (fenced?.[1] ?? text).match(/\{[\s\S]*\}/);
+  if (!candidate) throw new Error('coordinator returned no JSON');
+  return JSON.parse(candidate[0]);
+}
+
+const strArr = (v: any): string[] => (Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean) : []);
+
+/**
+ * Merge the round's replies into the next draft. Never throws: on failure the
+ * draft is left unchanged (changed=false), which triggers the Stable stop.
+ */
+export async function coordinate(workflow: Workflow, round: DebateRound, signal?: AbortSignal): Promise<void> {
+  const prev = workflow.draft;
+  const isFirst = round.roundNumber === 1 || !prev;
+
+  // Server-side issue ledger: count OBJECTs per issue, freeze repeat objections.
+  if (prev && !isFirst) {
+    for (const t of round.turns) {
+      for (const id of parseReview(t.content).objections) {
+        const issue = prev.issues.find((i) => i.id === id && i.status === 'open');
+        if (issue) issue.objections += 1;
+      }
+    }
+  }
+
+  const replies = round.turns
+    .map((t) => `--- ${t.agentName} ---\n${t.content.length > 1500 ? `${t.content.slice(0, 1500)} …` : t.content}`)
+    .join('\n\n');
+  const ledger = prev
+    ? prev.issues.map((i) => `${i.id} [${i.status}, objections so far: ${i.objections}]: ${i.question}`).join('\n')
+    : '(none yet)';
+
+  const system = `You are the neutral coordinator of a "converge" debate. You do not argue; you merge.
+Produce the next version of ONE shared answer from the panel's replies. Reply with ONLY a JSON object:
+{"summary": "<one-sentence verdict>",
+ "answer": "<the coordinated answer, plain language, at most 300 words>",
+ "points": [{"id": "P1", "text": "..."}],
+ "issues": [{"id": "I1", "question": "...", "status": "open|resolved|dissent", "resolution": "<when resolved>"}],
+ "nextSteps": ["..."],
+ "assumptions": ["..."]}
+Rules:
+- Keep existing point/issue ids stable; add new ones with the next free number.
+- Points: only what the panel substantively agrees on (max 6).
+- Apply an AMEND when it does not contradict the majority. Resolve an issue when a majority picks the same option.
+- An issue with ${FREEZE_AFTER_OBJECTIONS} or more objections must become "dissent" — record it, never reopen it.
+- Questions the operator declined become "assumptions", stated explicitly.
+- Do not invent agreement that is not in the replies.`;
+
+  const user = isFirst
+    ? `TASK: ${workflow.taskDescription}\n\nINDEPENDENT PROPOSALS (round ${round.roundNumber}):\n${replies}`
+    : `TASK: ${workflow.taskDescription}\n\nCURRENT DRAFT:\n${renderDraft(prev!)}\n\nISSUE LEDGER:\n${ledger}\n\nREVIEWS (round ${round.roundNumber}):\n${replies}`;
+
+  try {
+    const raw = extractJson(await brainComplete(system, user, { timeoutMs: 180_000, signal }));
+    const issues = (Array.isArray(raw.issues) ? raw.issues : []).map((i: any, n: number) => {
+      const id = String(i.id || `I${n + 1}`).toUpperCase();
+      const before = prev?.issues.find((p) => p.id === id);
+      const objections = before?.objections ?? 0;
+      let status: ConvergeDraft['issues'][number]['status'] = ['open', 'resolved', 'dissent'].includes(i.status) ? i.status : 'open';
+      // Server rule wins: frozen stays frozen; repeat objections freeze.
+      if (before?.status === 'dissent' || objections >= FREEZE_AFTER_OBJECTIONS) status = 'dissent';
+      return { id, question: String(i.question || before?.question || ''), status, objections, resolution: i.resolution ? String(i.resolution) : before?.resolution };
+    });
+    // Frozen issues the coordinator dropped are kept on record.
+    for (const p of prev?.issues ?? []) {
+      if (p.status === 'dissent' && !issues.some((i: { id: string }) => i.id === p.id)) issues.push(p);
+    }
+    const next: ConvergeDraft = {
+      version: (prev?.version ?? 0) + 1,
+      summary: String(raw.summary || prev?.summary || ''),
+      answer: String(raw.answer || prev?.answer || ''),
+      points: (Array.isArray(raw.points) ? raw.points : []).map((p: any, n: number) => ({ id: String(p.id || `P${n + 1}`).toUpperCase(), text: String(p.text ?? p) })),
+      issues,
+      nextSteps: strArr(raw.nextSteps),
+      assumptions: strArr(raw.assumptions),
+      changed: true,
+      writtenBy: brainLabel(),
+    };
+    next.changed = !prev || draftFingerprint(next) !== draftFingerprint(prev);
+    if (!next.changed) next.version = prev!.version; // identical text is not a new version
+    workflow.draft = next;
+    workflow.logs.push({
+      id: uid('log'),
+      timestamp: new Date().toISOString(),
+      level: 'info',
+      source: 'Coordinator',
+      message: next.changed
+        ? `Draft v${next.version}: ${next.points.length} agreed point(s), ${issues.filter((i: { status: string }) => i.status === 'open').length} open issue(s), ${issues.filter((i: { status: string }) => i.status === 'dissent').length} recorded dissent(s).`
+        : 'Draft unchanged after this round (fixed point).',
+    });
+  } catch (err: any) {
+    if (signal?.aborted) throw err;
+    if (prev) prev.changed = false;
+    workflow.logs.push({
+      id: uid('log'),
+      timestamp: new Date().toISOString(),
+      level: 'warn',
+      source: 'Coordinator',
+      message: `Coordinator could not produce a new draft (${err?.message ?? err}). The draft stays as it was.`,
+    });
+  }
+}
+
+// ---------------------------------------------------------------
+// Stop rules
+// ---------------------------------------------------------------
+
+export function stopDecision(workflow: Workflow): { stop: boolean; consensus: boolean; reason: string } {
+  const reviews = workflow.rounds.filter((r) => r.ratification);
+  const last = reviews[reviews.length - 1]?.ratification;
+  if (last?.ratified) {
+    return { stop: true, consensus: true, reason: `Every agent signed off on the draft (average ${last.mean}, lowest ${last.min}).` };
+  }
+  if (reviews.length >= 1 && workflow.draft && !workflow.draft.changed) {
+    return { stop: true, consensus: false, reason: 'The draft stopped changing — further rounds could not move it.' };
+  }
+  if (reviews.length >= 2) {
+    const prevMean = reviews[reviews.length - 2].ratification!.mean;
+    if (last?.mean != null && prevMean != null && last.mean - prevMean < STAGNATION_DELTA) {
+      return { stop: true, consensus: false, reason: `Sign-off scores stopped improving (${prevMean} → ${last.mean}).` };
+    }
+  }
+  return { stop: false, consensus: false, reason: '' };
+}

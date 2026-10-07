@@ -100,6 +100,18 @@ export interface Round {
   roundConsensusScore: number;
   scoringSource?: string;
   synthesisSummary?: string;
+  /** Converge protocol: the agents' sign-off votes on the draft this round. */
+  ratification?: Ratification;
+  draftVersion?: number;
+}
+
+export interface Ratification {
+  votes: Array<{ agentId: string; agentName: string; vote: 'endorse' | 'amend' | 'object' | 'none'; score: number | null }>;
+  mean: number | null;
+  min: number | null;
+  endorsed: number;
+  of: number;
+  ratified: boolean;
 }
 
 export interface ConsensusReport {
@@ -116,6 +128,10 @@ export interface ConsensusReport {
   generationMethod?: string;
   /** Which model wrote it, when a judge model did. */
   writtenBy?: string;
+  /** Converge protocol: the panel's sign-off on the final draft. */
+  ratification?: Ratification;
+  /** Why the debate stopped, in plain words. */
+  stopReason?: string;
 }
 
 export interface ClarificationExchange {
@@ -144,6 +160,7 @@ export interface Workflow {
   maxClarifications?: number;
   clarifications?: ClarificationExchange[];
   logs?: Array<{ id: string; timestamp: string; level: string; source: string; message: string }>;
+  draft?: { version: number; summary: string; changed: boolean };
   createdAt: string;
   updatedAt: string;
 }
