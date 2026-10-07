@@ -50,6 +50,8 @@ export interface HostFacts {
   maxLoadedModels?: number;
   notes?: string;
   reservedWindows?: Array<{ name: string; from: string; to: string; tz: string }>;
+  /** One-off owner override of reservedWindows, until this time (ISO), with who/why. */
+  windowOverride?: { until: string; by: string; why: string };
 }
 
 /** "HH:MM" now in a time zone. */

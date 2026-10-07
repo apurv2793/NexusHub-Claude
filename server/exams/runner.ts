@@ -153,6 +153,7 @@ function summarise(def: ExamDef, cases: any[]) {
 function inYugaWindow(target: ExamTarget): boolean {
   if (target.kind !== 'model') return false;
   const host = modelRegistry().hosts?.[target.provider];
+  if (host?.windowOverride && Date.now() < Date.parse(host.windowOverride.until)) return false; // owner's one-off override
   return !!host && !!activeWindow(host);
 }
 

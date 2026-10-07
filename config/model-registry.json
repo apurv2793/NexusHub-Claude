@@ -322,7 +322,12 @@
           "to": "05:00",
           "tz": "Asia/Dubai"
         }
-      ]
+      ],
+      "windowOverride": {
+        "until": "2026-10-08T05:00:00+04:00",
+        "by": "owner",
+        "why": "2026-10-08: YUGA not running anything actively; finish model exams tonight"
+      }
     },
     "ollama-macbook": {
       "label": "MacBook M5 Max — Ollama",
