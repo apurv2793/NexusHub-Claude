@@ -101,6 +101,10 @@ export function StudioDataProvider({ children }: { children: ReactNode }) {
 /** Real inference providers (the simulator is not part of "the fleet"). */
 export const realProviders = (ps: Provider[]) => ps.filter((p) => p.type !== 'simulation');
 
+/** Providers that count toward "online" — Kimi doesn't when it's switched off. */
+export const activeProviders = (ps: Provider[], localOnly?: boolean) =>
+  realProviders(ps).filter((p) => !(localOnly && p.type === 'kimi'));
+
 export function errorText(e: unknown, fallback = 'Something went wrong'): string {
   return e instanceof Error ? e.message : fallback;
 }

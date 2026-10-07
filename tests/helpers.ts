@@ -157,6 +157,8 @@ export async function waitForWorkflow(base: string, id: string, statuses: string
 
 export interface Stub {
   url: string;
+  /** Base URL for an Ollama-type provider (the stub also speaks /api/chat). */
+  origin: string;
   bodies: string[];
   auth: string[];
   calls: () => number;
@@ -164,7 +166,7 @@ export interface Stub {
 }
 
 /** Minimal OpenAI-compatible stub: records what it was sent. */
-export async function openAiStub(opts: { delayMs?: number } = {}): Promise<Stub> {
+export async function openAiStub(opts: { delayMs?: number; reply?: string } = {}): Promise<Stub> {
   const bodies: string[] = [];
   const auth: string[] = [];
   let chatCalls = 0;
@@ -178,11 +180,24 @@ export async function openAiStub(opts: { delayMs?: number } = {}): Promise<Stub>
         res.end(JSON.stringify({ data: [{ id: 'stub-model' }] }));
         return;
       }
+      if (req.url === '/api/tags') {
+        res.end(JSON.stringify({ models: [{ name: 'stub-model' }] }));
+        return;
+      }
+      if (req.url === '/api/ps' || req.url === '/api/version') {
+        res.end(JSON.stringify({ models: [], version: 'stub' }));
+        return;
+      }
       chatCalls += 1;
       bodies.push(b);
       const reply = () => {
         if (res.writableEnded || res.destroyed) return;
-        res.end(JSON.stringify({ choices: [{ message: { content: 'stub answer' }, finish_reason: 'stop' }], usage: { completion_tokens: 3 } }));
+        const content = opts.reply ?? 'stub answer';
+        if (req.url === '/api/chat') {
+          res.end(JSON.stringify({ message: { role: 'assistant', content }, done: true, eval_count: 3 }));
+          return;
+        }
+        res.end(JSON.stringify({ choices: [{ message: { content }, finish_reason: 'stop' }], usage: { completion_tokens: 3 } }));
       };
       if (opts.delayMs) setTimeout(reply, opts.delayMs);
       else reply();
@@ -192,6 +207,7 @@ export async function openAiStub(opts: { delayMs?: number } = {}): Promise<Stub>
   const port = (server.address() as AddressInfo).port;
   return {
     url: `http://127.0.0.1:${port}/v1`,
+    origin: `http://127.0.0.1:${port}`,
     bodies,
     auth,
     calls: () => chatCalls,

@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { errorText, realProviders, useStudio } from '../lib/data';
+import { activeProviders, errorText, useStudio } from '../lib/data';
 import { ago, plural, verdict } from '../lib/words';
 import { InlineError } from '../components/dialogs';
 import { PageHeader, Pill, Score } from '../components/bits';
@@ -24,7 +24,7 @@ export function Home() {
     .filter((w) => w.status === 'completed' && !w.id.startsWith('wf-exec-'))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, 5);
-  const fleet = realProviders(providers);
+  const fleet = activeProviders(providers, health?.localOnly);
   const online = fleet.filter((p) => p.status === 'online').length;
 
   // Design principle 1: one plain sentence about what's going on.
@@ -129,6 +129,11 @@ export function Home() {
                 value={!health ? '…' : health.status === 'ok' ? 'Working' : 'Failing'}
               />
               <HealthRow ok label="Debates so far" value={String(workflows.filter((w) => !w.id.startsWith('wf-exec-')).length)} />
+              {health?.localOnly && (
+                <p className="border-t pt-3 text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">Local models only.</span> Kimi is switched off; its seat and the final write-up run on {health.brain}.
+                </p>
+              )}
             </CardContent>
           </Card>
         </aside>

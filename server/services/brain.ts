@@ -1,0 +1,103 @@
+import { config } from '../config.ts';
+import { state } from '../state.ts';
+import type { ModelProvider } from '../../shared/types.ts';
+import { kimiComplete, type KimiCompleteOpts } from './kimiCli.ts';
+import { openAiBaseUrl } from './providerService.ts';
+
+// ---------------------------------------------------------------
+// The "brain": the model behind every non-agent LLM job — writing the
+// final answer, the judge-model fallback score, the advisor — plus any
+// agent seat assigned to Kimi.
+//
+// Default: Kimi (local CLI, cloud fallback) — upstream behaviour.
+// NEXUSHUB_LOCAL_ONLY=true: Kimi is never called; all of the above runs on
+// one local model (LOCAL_BRAIN_PROVIDER / LOCAL_BRAIN_MODEL).
+// ---------------------------------------------------------------
+
+export const LOCAL_ONLY_REASON = 'Switched off: this NexusHub runs local models only (NEXUSHUB_LOCAL_ONLY=true).';
+
+/** The local provider + model standing in for Kimi. Throws with a fixable message. */
+export function localBrain(): { provider: ModelProvider; model: string } {
+  const provider = state.providers.find((p) => p.id === config.localBrain.providerId);
+  if (!provider) {
+    throw new Error(`Local brain provider "${config.localBrain.providerId}" does not exist — set LOCAL_BRAIN_PROVIDER to a provider id from Fleet.`);
+  }
+  if (provider.type === 'kimi' || provider.type === 'simulation' || provider.type === 'gemini') {
+    throw new Error(`LOCAL_BRAIN_PROVIDER "${provider.id}" is a ${provider.type} provider; local-only mode needs an Ollama, LM Studio or OpenAI-compatible one.`);
+  }
+  const model = config.localBrain.model || provider.defaultModel;
+  if (!model) throw new Error(`No LOCAL_BRAIN_MODEL set and provider "${provider.id}" has no default model.`);
+  return { provider, model };
+}
+
+/** Human-readable name of whatever model the brain currently is. */
+export function brainLabel(): string {
+  if (!config.localOnly) return config.kimiCli.model || 'kimi-code/k3 (cli default)';
+  try {
+    const { provider, model } = localBrain();
+    return `${model} on ${provider.name}`;
+  } catch {
+    return 'local model (not configured)';
+  }
+}
+
+function withTimeout(timeoutMs: number, outer?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  if (!outer) return timeout;
+  return typeof AbortSignal.any === 'function' ? AbortSignal.any([timeout, outer]) : timeout;
+}
+
+/** Reasoning models (qwen3, etc.) may wrap their working in <think> tags. */
+function stripThinking(text: string): string {
+  return text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+}
+
+/** One completion on a local provider (Ollama native API or OpenAI-compatible). */
+export async function localComplete(
+  provider: ModelProvider,
+  model: string,
+  system: string,
+  user: string,
+  opts: KimiCompleteOpts = {},
+): Promise<string> {
+  const signal = withTimeout(opts.timeoutMs ?? 120_000, opts.signal);
+  const messages = [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
+  ];
+  let text = '';
+  if (provider.type === 'ollama') {
+    const res = await fetch(`${provider.baseUrl.replace(/\/+$/, '')}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, messages, stream: false, options: { temperature: 0.2 } }),
+      signal,
+    });
+    if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
+    const data: any = await res.json();
+    text = data?.message?.content ?? '';
+  } else {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (provider.apiKey) headers.Authorization = `Bearer ${provider.apiKey}`;
+    const res = await fetch(`${openAiBaseUrl(provider.baseUrl)}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ model, messages, temperature: 0.2, max_tokens: 2048 }),
+      signal,
+    });
+    if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
+    const data: any = await res.json();
+    const msg = data?.choices?.[0]?.message;
+    text = msg?.content || msg?.reasoning_content || '';
+  }
+  text = stripThinking(text);
+  if (!text) throw new Error(`${provider.name} (${model}) returned an empty completion`);
+  return text;
+}
+
+/** Every brain job goes through here, so the Kimi/local policy lives in one place. */
+export async function brainComplete(system: string, user: string, opts: KimiCompleteOpts = {}): Promise<string> {
+  if (!config.localOnly) return kimiComplete(system, user, opts);
+  const { provider, model } = localBrain();
+  return localComplete(provider, model, system, user, opts);
+}

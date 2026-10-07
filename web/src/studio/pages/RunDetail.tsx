@@ -16,7 +16,7 @@ import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { errorText, useStudio } from '../lib/data';
-import { ago, duration, explainFailure, plural, runState, sourceOf, verdict } from '../lib/words';
+import { ago, duration, explainFailure, plural, runState, sourceOf, verdict, writtenBy } from '../lib/words';
 import { Confirm, InlineError, KeyOnceDialog } from '../components/dialogs';
 import { Measured, Pill, Score } from '../components/bits';
 
@@ -281,6 +281,7 @@ function AnswerCard({ workflow }: { workflow: Workflow }) {
   const r = workflow.consensusReport!;
   const v = verdict[r.status];
   const src = sourceOf(r.scoringSource);
+  const author = writtenBy(r.generationMethod, r.writtenBy);
   return (
     <Card className="border-primary/30">
       <CardHeader>
@@ -296,6 +297,11 @@ function AnswerCard({ workflow }: { workflow: Workflow }) {
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
+        {author && (
+          <p className={r.generationMethod === 'extraction_fallback' ? 'rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200' : 'text-sm text-muted-foreground'}>
+            {author}
+          </p>
+        )}
         <p className="whitespace-pre-wrap text-[15px] leading-relaxed">{r.synthesisedSolution}</p>
         <div className="grid gap-6 md:grid-cols-3">
           <ListBlock title="They agreed on" items={r.keyAgreements} empty="Nothing recorded." />

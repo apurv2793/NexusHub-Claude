@@ -4,6 +4,7 @@ import { state } from '../state.ts';
 import { config } from '../config.ts';
 import { openAiBaseUrl } from '../services/providerService.ts';
 import { kimiComplete } from '../services/kimiCli.ts';
+import { localBrain } from '../services/brain.ts';
 import { uid } from '../util.ts';
 
 const DEFAULT_TIMEOUT_MS = 120000;
@@ -57,9 +58,9 @@ export async function executeAgentTurn(
   currentRoundNumber: number,
   roundFocus: string,
   opts: TurnOptions = {}
-): Promise<{ content: string; argumentNode: any; tokenCount: number; executionTimeMs: number }> {
+): Promise<{ content: string; argumentNode: any; tokenCount: number; executionTimeMs: number; modelUsed: string; providerUsed: string }> {
   const startTime = Date.now();
-  const provider = state.providers.find((p) => p.id === agent.providerId);
+  let provider = state.providers.find((p) => p.id === agent.providerId);
   if (!provider) {
     // Loud failure instead of silently falling back to an arbitrary provider.
     throw new Error(`Agent "${agent.name}" references unknown providerId "${agent.providerId}"`);
@@ -117,7 +118,22 @@ Rules of Dialectic Reasoning:
 
   const timeoutMs = agent.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxRetries = agent.maxRetries ?? 1;
-  const modelId = agent.modelId || provider.defaultModel;
+  let modelId = agent.modelId || provider.defaultModel;
+
+  // Local-only mode: a seat assigned to Kimi runs on the local brain model.
+  // The turn records the model that actually answered, and the run log says so.
+  if (config.localOnly && provider.type === 'kimi') {
+    const brain = localBrain();
+    workflow.logs.push({
+      id: uid('log'),
+      timestamp: new Date().toISOString(),
+      level: 'info',
+      source: 'LocalOnly',
+      message: `Kimi is switched off: ${agent.name}'s turn runs on ${brain.model} (${brain.provider.name}).`,
+    });
+    provider = brain.provider;
+    modelId = brain.model;
+  }
 
   // Explicit dry-run: simulator provider OR workflow-level dryRun flag.
   const isDryRun = provider.type === 'simulation' || workflow.dryRun === true;
@@ -248,6 +264,8 @@ Rules of Dialectic Reasoning:
     argumentNode,
     tokenCount,
     executionTimeMs,
+    modelUsed: modelId,
+    providerUsed: provider.id,
   };
 }
 

@@ -182,7 +182,9 @@ export interface ConsensusReport {
   /** Who measured the final score. */
   scoringSource?: 'laya' | 'judge_llm' | 'unavailable' | 'dry_run';
   /** How the report text was produced. */
-  generationMethod?: 'kimi_judge' | 'extraction_fallback' | 'dry_run';
+  generationMethod?: 'kimi_judge' | 'local_judge' | 'extraction_fallback' | 'dry_run';
+  /** Which model wrote the report (kimi_judge / local_judge). */
+  writtenBy?: string;
 }
 
 export interface WorkflowLog {
@@ -379,7 +381,7 @@ export interface OrchestratorRequest {
     unresolvedDissents: string[];
     actionPlan: string[];
     scoringSource?: 'laya' | 'judge_llm' | 'unavailable' | 'dry_run';
-    generationMethod?: 'kimi_judge' | 'extraction_fallback' | 'dry_run';
+    generationMethod?: 'kimi_judge' | 'local_judge' | 'extraction_fallback' | 'dry_run';
     status: 'reached' | 'partial' | 'impasse';
   };
   activeTailscaleNodeId?: string;

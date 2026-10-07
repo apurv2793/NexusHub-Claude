@@ -1,5 +1,5 @@
 import { config } from '../config.ts';
-import { kimiComplete } from './kimiCli.ts';
+import { brainComplete } from './brain.ts';
 import type { ArgumentTurn, Workflow } from '../../shared/types.ts';
 
 /**
@@ -71,11 +71,11 @@ function buildRoundDigest(workflow: Workflow, turns: ArgumentTurn[]): string {
   );
 }
 
-/** Judge-LLM fallback: ask Kimi for a 0-100 consensus rating. */
+/** Judge-LLM fallback: ask the brain model (Kimi, or the local brain) for a 0-100 rating. */
 async function judgeLlmScore(digest: string): Promise<RoundScore | null> {
   try {
     const text = (
-      await kimiComplete(
+      await brainComplete(
         'You are a consensus measurement instrument. Reply with ONLY an integer 0-100: the degree of substantive agreement among the agents (0 = total disagreement, 100 = full consensus). No words, just the number.',
         digest,
         { timeoutMs: 60000 },
