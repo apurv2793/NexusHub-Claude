@@ -11,7 +11,7 @@ The machines are big but not infinite, and models are heavy:
 |---|---|---|
 | **419c** (GB10) | 121 GB shared by CPU+GPU | Ornith 22.6 GB · Qwen3.8 17.7 GB (also "-fixed": same weights) · Nemotron 25.4 GB · Kolibri ~79 GB · training jobs · YUGA's own work |
 | **Mac** (M5 Max) | 128 GB, also your desktop | qwen3:30b 18.6 GB · koinon 18.6 GB (MANAS, live) · Laguna (LM Studio) · Laya :8010 · Laya heads :8011 · Manifold live services |
-| **EdgeXpert-india** (GB10) | ~121 GB | Not used — needs owner approval first |
+| **EdgeXpert-india** (GB10) | ~121 GB | **Not involved** (owner, 2026-10-07) |
 
 **Verified today:** 419c's Ollama is set to `OLLAMA_MAX_LOADED_MODELS=1` with a 262K-token context. A Converge debate that uses Ornith, Qwen and Nemotron on 419c therefore **unloads and reloads a ~20 GB model on every turn**. And NexusHub today sends every call straight to the machine: priorities are recorded on requests but not used, there is no per-machine queue, and agent turns run one after another.
 
@@ -104,7 +104,7 @@ Use case, class, product, the model actually used (and why — primary or fallba
 | 5 | **Chunked, model-grouped, resumable batches** for data/judging/exams | Bulk work stops blocking and survives restarts |
 | 6 | **Products call by use case:** `POST /v1/run/<use_case>` (contract to Manifold for `strategy_generation` first) | Products stop hard-coding models |
 | 7 | **vLLM multi-adapter on 419c** (Qwen3.8 base) | One memory footprint, many trained layers |
-| 8 | **Second GB10 (EdgeXpert-india)** as overflow / training node | More capacity — only if the owner approves access |
+| 8 | ~~Second GB10 (EdgeXpert-india)~~ | **Not involved** (owner, 2026-10-07) |
 
 ## 10. Decisions for the owner
 

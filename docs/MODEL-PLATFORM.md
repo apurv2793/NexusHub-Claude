@@ -36,7 +36,7 @@ Weights note: GGUF files are for *running* a model, not training it. Training a 
 | Machine | Facts | Role |
 |---|---|---|
 | **EdgeXpert-419c** | NVIDIA **GB10** (Grace Blackwell), driver 580, CUDA 13.0, ARM64, Ubuntu 24.04, **121 GB** unified memory (97 GB free), **3.0 TB** disk free, Docker present; no PyTorch/vLLM/llama.cpp yet; Ollama 0.32.13 | Main trainer + multi-adapter serving (vLLM in Docker). **Corrects the Manifold repos, which list ~24 GB VRAM.** Shared with YUGA: **02:00–05:00 UAE is YUGA's training window** — NexusHub schedules around it; Manifest work is lowest priority there |
-| **EdgeXpert-india** | GB10, ~121 GB (from SSH config; not surveyed) | Second trainer / failover |
+| **EdgeXpert-india** | GB10, ~121 GB (from SSH config; not surveyed) | **Not involved** (owner, 2026-10-07) |
 | **MacBook Pro M5 Max** | 128 GB unified; Ollama, LM Studio, MLX | **No training** (owner rule). Data preparation, generation, curation and tests; hosts live Manifold services |
 
 GB10 is ARM64 with very new CUDA → NVIDIA's ARM64 containers; nothing installed on the host itself. Verified: containers see the GB10 with `--gpus all` (no Docker reconfiguration, so YUGA's running containers are untouched). Trainer image: `nvcr.io/nvidia/pytorch:26.09-py3` + Laya (installed `--no-deps` so the container's GPU PyTorch is kept). Workspace: `~/nexushub-trainer` on 419c.

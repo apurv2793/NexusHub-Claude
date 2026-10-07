@@ -24,10 +24,9 @@
           "scheduler",
           "vllm",
           "macmodels",
-          "india",
           "decisions"
         ],
-        "note": "The scheduler knows what is loaded where, avoids 02:00–05:00 on 419c, and overflows only with approval."
+        "note": "The scheduler knows what is loaded where and keeps 419c free 02:00–05:00 UAE."
       },
       {
         "id": "flywheel",
@@ -176,21 +175,6 @@
       "tag": "NEW: one base, many layers"
     },
     {
-      "id": "india",
-      "type": "cloud",
-      "label": "EdgeXpert-india",
-      "sublabel": "ASK FIRST · overflow",
-      "pos": [
-        1000,
-        380
-      ],
-      "size": [
-        160,
-        64
-      ],
-      "tag": "needs approval"
-    },
-    {
       "id": "flywheel",
       "type": "backend",
       "label": "Training flywheel",
@@ -225,13 +209,6 @@
       "label": "419c · GB10",
       "wraps": [
         "vllm"
-      ]
-    },
-    {
-      "kind": "region",
-      "label": "EdgeXpert-india",
-      "wraps": [
-        "india"
       ]
     }
   ],
@@ -308,15 +285,6 @@
       ]
     },
     {
-      "id": "scheduler-india",
-      "from": "scheduler",
-      "to": "india",
-      "label": "overflow",
-      "variant": "dashed",
-      "fromSide": "bottom",
-      "toSide": "top"
-    },
-    {
       "id": "ledger-results",
       "from": "ledger",
       "to": "flywheel",
@@ -363,7 +331,7 @@
       "title": "Models",
       "items": [
         "vLLM on 419c: one Qwen3.8 base, per-job adapters",
-        "Kolibri-1 evaluated in windows; india only with approval"
+        "Kolibri-1 evaluated in windows"
       ]
     },
     {
