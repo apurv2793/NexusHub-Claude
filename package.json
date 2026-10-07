@@ -14,7 +14,8 @@
     "lint": "tsc --noEmit",
     "boot": "bash scripts/start.sh",
     "smoke": "bash scripts/smoke.sh",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "laya:export": "tsx scripts/laya-export.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -27,7 +27,7 @@ import type {
  *  - Same version: collections load exactly as persisted, even if the user
  *    deliberately emptied one (an empty collection stays empty).
  */
-const SEED_VERSION = '2';
+const SEED_VERSION = '3'; // v3: adds the Think Tank — Converge panel
 const previousSeedVersion = getMeta('seed_version');
 const seedChanged = previousSeedVersion !== SEED_VERSION;
 

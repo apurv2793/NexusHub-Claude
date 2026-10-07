@@ -53,6 +53,14 @@ export function testServer(port: number): TestServer {
           KIMI_BASE_URL: 'http://127.0.0.1:1/v1', // ...nor the real Kimi cloud endpoint
           LAYA_BASE_URL: 'http://127.0.0.1:1', // referee unreachable → honest "unavailable" paths
           GEMINI_API_KEY: '',
+          // Pin every setting the project's own .env could supply, so a developer's
+          // local config (e.g. local-only mode pointing at a real GPU box) can
+          // never make tests touch real machines. Tests that need local-only
+          // mode pass it explicitly via extraEnv.
+          NEXUSHUB_LOCAL_ONLY: 'false',
+          LOCAL_BRAIN_PROVIDER: 'ollama-macbook',
+          LOCAL_BRAIN_MODEL: 'stub-model',
+          ALLOWED_PROVIDER_HOSTS: '',
           ...extraEnv,
         },
         stdio: process.env.NX_TEST_VERBOSE ? 'inherit' : 'ignore',
@@ -166,7 +174,7 @@ export interface Stub {
 }
 
 /** Minimal OpenAI-compatible stub: records what it was sent. */
-export async function openAiStub(opts: { delayMs?: number; reply?: string } = {}): Promise<Stub> {
+export async function openAiStub(opts: { delayMs?: number; reply?: string | ((body: string) => string) } = {}): Promise<Stub> {
   const bodies: string[] = [];
   const auth: string[] = [];
   let chatCalls = 0;
@@ -192,7 +200,7 @@ export async function openAiStub(opts: { delayMs?: number; reply?: string } = {}
       bodies.push(b);
       const reply = () => {
         if (res.writableEnded || res.destroyed) return;
-        const content = opts.reply ?? 'stub answer';
+        const content = typeof opts.reply === 'function' ? opts.reply(b) : opts.reply ?? 'stub answer';
         if (req.url === '/api/chat') {
           res.end(JSON.stringify({ message: { role: 'assistant', content }, done: true, eval_count: 3 }));
           return;
@@ -232,4 +240,33 @@ export async function readFor(res: Response, ms: number): Promise<string> {
   }
   clearTimeout(stop);
   return text;
+}
+
+/**
+ * Stand-in for the Laya referee (POST /v1/systemone). `yesNo(state, question)`
+ * decides each noul answer; score questions get level 3, choice the first option.
+ */
+export async function layaStub(yesNo: (state: string, question: string) => number) {
+  const calls: Array<{ state: string; questions: Record<string, any> }> = [];
+  const server = http.createServer((req, res) => {
+    let b = '';
+    req.on('data', (c) => (b += c));
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url === '/health') return void res.end('{"status":"ok"}');
+      const { state, questions } = JSON.parse(b || '{}');
+      const text = typeof state === 'string' ? state : state?.body ?? JSON.stringify(state);
+      calls.push({ state: text, questions });
+      const answers: Record<string, any> = {};
+      for (const [k, q] of Object.entries<any>(questions ?? {})) {
+        if (q.type === 'noul') answers[k] = { noul: yesNo(text, q.instructions), answer_confidence: 0.9 };
+        else if (q.type === 'score') answers[k] = { score: 3, answer_confidence: 0.8 };
+        else answers[k] = { choice: Object.keys(q.criteria ?? { a: 1 })[0], answer_confidence: 0.6 };
+      }
+      res.end(JSON.stringify({ answers }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const port = (server.address() as AddressInfo).port;
+  return { url: `http://127.0.0.1:${port}`, calls, close: () => server.close() };
 }

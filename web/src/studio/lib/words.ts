@@ -84,6 +84,17 @@ export function writtenBy(method?: string, model?: string): string | null {
   }
 }
 
+/** Debate styles in plain words. */
+export const protocolName: Record<string, string> = {
+  converge: 'Draft & sign-off',
+  delphi: 'Independent rounds (Delphi)',
+  dialectic: 'Argue it out',
+  red_teaming: 'Attack & defend',
+  task_decomposition: 'Break it down',
+};
+
+export const voteWord: Record<string, string> = { endorse: 'signs', amend: 'signs with changes', object: 'objects', none: 'no vote' };
+
 export function ago(iso?: string | null): string {
   if (!iso) return '—';
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);

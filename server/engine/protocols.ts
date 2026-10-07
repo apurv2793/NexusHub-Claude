@@ -1,4 +1,5 @@
-import type { Workflow } from '../../shared/types.ts';
+import type { DebateRound, Workflow } from '../../shared/types.ts';
+import * as converge from './converge.ts';
 
 /**
  * Protocol drivers — each debate protocol gets genuinely distinct round
@@ -18,6 +19,22 @@ export interface ProtocolDriver {
   shouldTerminateEarly(workflow: Workflow, scoreHistory: number[]): boolean;
   /** Human-readable explanation of the protocol's flow (for UI/API docs). */
   description: string;
+
+  // ---- Optional hooks (used by structured protocols such as converge) ----
+  /** What the agent sees instead of peer turns: '' = nothing, null = default context. */
+  contextFor?(workflow: Workflow, roundNum: number): string | null;
+  /** Replaces the default essay-style output rules for this round. */
+  formatRules?(roundNum: number): string;
+  /** Whether agents may raise QUESTIONS_FOR_OPERATOR this round (default: yes). */
+  allowsQuestions?(roundNum: number): boolean;
+  /** Runs after every round's turns, before scoring. */
+  afterRound?(workflow: Workflow, round: DebateRound, signal?: AbortSignal): Promise<void>;
+  /** Compact digest for the referee, instead of the default turn digest. */
+  scoringDigest?(workflow: Workflow, round: DebateRound): string;
+  /** Protocol-owned round score (e.g. from per-agent referee checks); null = default scoring. */
+  roundScore?(workflow: Workflow, round: DebateRound): { score: number; confidence: number; source: 'laya' } | null;
+  /** Protocol-owned stop rule; replaces the score-threshold rule when present. */
+  stopDecision?(workflow: Workflow): { stop: boolean; consensus: boolean; reason: string };
 }
 
 const dialectic: ProtocolDriver = {
@@ -105,11 +122,43 @@ const delphi: ProtocolDriver = {
   },
 };
 
+const convergeDriver: ProtocolDriver = {
+  description: 'Draft & ratify: independent proposals, then ONE shared draft that agents review with short structured votes until every agent signs off. Server-enforced anti-loop rules: repeat objections become recorded dissent, and the debate stops when the draft stops changing or sign-off stops improving.',
+  anonymizeContext: true,
+  roundTitle: (r) => (r === 1 ? 'Round 1: Independent Proposals' : `Round ${r}: Review & Sign-off`),
+  focusTopic: (r) =>
+    r === 1
+      ? 'Propose your answer independently, ending with the fixed POSITION block'
+      : 'Review the shared draft: vote, score your readiness to sign it, and give a verdict on every point and open issue',
+  promptModifier: () => '',
+  shouldTerminateEarly: () => false,
+  contextFor: (workflow, r) => converge.contextFor(workflow, r),
+  formatRules: (r) => (r === 1 ? converge.PROPOSAL_FORMAT : converge.REVIEW_FORMAT),
+  allowsQuestions: (r) => r === 1,
+  afterRound: async (workflow, round, signal) => {
+    if (workflow.dryRun) return; // practice runs never call the coordinator
+    if (round.roundNumber > 1) {
+      round.draftVersion = workflow.draft?.version;
+      round.ratification = converge.tally(round.turns, workflow.consensusThreshold);
+      await converge.refereeCheck(workflow, round, round.ratification);
+      round.pointSupport = (workflow.draft?.points ?? [])
+        .filter((p) => p.support !== undefined)
+        .map((p) => ({ id: p.id, text: p.text, support: p.support! }));
+    }
+    // No point drafting again once the panel has ratified the current draft.
+    if (!round.ratification?.ratified) await converge.coordinate(workflow, round, signal);
+  },
+  scoringDigest: (workflow, round) => converge.scoringDigest(workflow, round),
+  roundScore: (_workflow, round) => converge.refereeRoundScore(round),
+  stopDecision: (workflow) => converge.stopDecision(workflow),
+};
+
 export const PROTOCOLS: Record<string, ProtocolDriver> = {
   dialectic,
   red_teaming: redTeaming,
   task_decomposition: taskDecomposition,
   delphi,
+  converge: convergeDriver,
 };
 
 export function getProtocolDriver(protocol: string): ProtocolDriver {

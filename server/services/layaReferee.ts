@@ -62,9 +62,12 @@ export interface RoundScore {
 }
 
 function buildRoundDigest(workflow: Workflow, turns: ArgumentTurn[]): string {
+  // Share the referee's window evenly between agents (the old fixed 320-char
+  // cut showed it only the opening of each turn).
+  const perTurn = Math.max(200, Math.floor(1700 / Math.max(1, turns.length)));
   const lines = turns.map((t) => {
     const assertions = t.argumentNode?.keyAssertions?.slice(0, 3).join('; ') || '';
-    return `${t.agentName} (${t.agentRole}): ${compact(t.content, 320)}${assertions ? ` | Key assertions: ${assertions}` : ''}`;
+    return `${t.agentName} (${t.agentRole}): ${compact(t.content, perTurn)}${assertions ? ` | Key assertions: ${assertions}` : ''}`;
   });
   return compact(
     `Task under debate: ${workflow.taskDescription}\n\nPositions after this round:\n${lines.join('\n')}`
@@ -92,8 +95,8 @@ async function judgeLlmScore(digest: string): Promise<RoundScore | null> {
   }
 }
 
-export async function scoreRoundConsensus(workflow: Workflow, turns: ArgumentTurn[]): Promise<RoundScore> {
-  const digest = buildRoundDigest(workflow, turns);
+export async function scoreRoundConsensus(workflow: Workflow, turns: ArgumentTurn[], digestOverride?: string): Promise<RoundScore> {
+  const digest = digestOverride ? compact(digestOverride) : buildRoundDigest(workflow, turns);
 
   const answers = await layaPredict(digest, {
     consensus_level: {
@@ -127,6 +130,19 @@ export async function scoreRoundConsensus(workflow: Workflow, turns: ArgumentTur
   if (judged) return judged;
 
   return { score: 0, confidence: 0, source: 'unavailable' };
+}
+
+/**
+ * One sharp yes/no question over a short text. Measured on real debates
+ * (2026-10-07): per-reply "endorses the draft?" separates endorsements (~0.85-0.9)
+ * from objections (~0.1), where one 0-4 score over a multi-agent digest did not.
+ * Keep `state` short: the checkpoint reads ~430 tokens and silently drops the end.
+ */
+export async function layaYesNo(state: string, instructions: string): Promise<{ p: number; confidence: number } | null> {
+  const answers = await layaPredict(compact(state, 1700), { q: { type: 'noul', instructions } });
+  const a = answers?.q;
+  if (a?.noul == null) return null;
+  return { p: clamp01(a.noul), confidence: clamp01(a.answer_confidence ?? a.confidence ?? 0) };
 }
 
 /** Pairwise agreement between two agents based on their latest turns. */
