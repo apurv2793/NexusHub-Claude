@@ -225,8 +225,8 @@
         {
           "provider": "laya-heads",
           "model": "laya-english@7b928d82 + head nexushub.referee.endorse",
-          "stage": "planned",
-          "notes": "Pilot A — training data in curation"
+          "stage": "shadow",
+          "notes": "Shadow since 2026-10-07: head v20261007-092117 (held-out 0.82 vs base 0.53; real 5/5; hidden-block catch 3/10). Served by trainer/head_server.py :8011; recorded per debate as ratification.refereeShadow, never decides."
         }
       ]
     },

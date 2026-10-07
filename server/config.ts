@@ -79,6 +79,8 @@ export const config = {
   /** NexusHub-dedicated Laya referee service (greenfield instance). */
   laya: {
     baseUrl: process.env.LAYA_BASE_URL || 'http://127.0.0.1:8010',
+    /** Trained per-use-case heads (trainer/head_server.py). Shadow only: recorded, never decides. */
+    headsUrl: process.env.LAYA_HEADS_URL || 'http://127.0.0.1:8011',
   },
 
   /** External API gateway (published workflow invocation). */

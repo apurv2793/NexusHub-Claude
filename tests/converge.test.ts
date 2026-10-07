@@ -1,3 +1,5 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { call, layaStub, openAiStub, simAgent, testServer, waitForWorkflow, type Stub } from './helpers.ts';
@@ -41,19 +43,35 @@ const srv = testServer(3995);
 const BASE = srv.base;
 let stub: Stub;
 let laya: Awaited<ReturnType<typeof layaStub>>;
+let heads: http.Server;
+const headCalls: string[] = [];
 
 before(async () => {
   stub = await openAiStub({ reply: script });
   // Referee rule of thumb mirroring real Laya behaviour: objections / blocking
   // problems → low; agreement → high.
   laya = await layaStub((state) => (/OBJECT|blocking|AMEND/i.test(state) ? 0.15 : 0.9));
-  await srv.start({ NEXUSHUB_LOCAL_ONLY: 'true', LOCAL_BRAIN_PROVIDER: 'ollama-macbook', LOCAL_BRAIN_MODEL: 'stub-model', LAYA_BASE_URL: laya.url });
+  // Shadow head that rejects every sign-off: it must be recorded but change nothing.
+  heads = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      headCalls.push(req.url ?? '');
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ p: 0.05, version: 'vTEST' }));
+    });
+  });
+  await new Promise<void>((r) => heads.listen(0, '127.0.0.1', r));
+  await srv.start({
+    NEXUSHUB_LOCAL_ONLY: 'true', LOCAL_BRAIN_PROVIDER: 'ollama-macbook', LOCAL_BRAIN_MODEL: 'stub-model', LAYA_BASE_URL: laya.url,
+    LAYA_HEADS_URL: `http://127.0.0.1:${(heads.address() as AddressInfo).port}`,
+  });
   assert.equal((await call(BASE, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: stub.origin })).status, 200);
 });
 after(async () => {
   await srv.stop();
   stub.close();
   laya.close();
+  heads.close();
 });
 
 const agents = [1, 2, 3].map((n) => simAgent(n, { providerId: 'ollama-macbook', modelId: 'stub-model' }));
@@ -91,6 +109,11 @@ test('converge: the panel ratifies the shared draft and the debate stops right t
   // The review round's score is the referee's per-agent confirmation, not a 0-4 blur.
   assert.equal(done.rounds[1].roundConsensusScore, 90);
   assert.equal(r.ratification.refereeConfirmed, 3);
+  // Shadow head said "not endorsed" for all three: recorded, yet the debate still ratified.
+  const shadow = done.rounds[1].ratification.refereeShadow;
+  assert.equal(shadow.length, 3);
+  assert.ok(shadow.every((s: any) => s.p === 0.05 && s.version === 'vTEST'));
+  assert.ok(headCalls.every((u) => u === '/v1/heads/nexushub.referee.endorse'));
 });
 
 test('converge + referee: an agent cannot just claim agreement — the referee must confirm it', async () => {

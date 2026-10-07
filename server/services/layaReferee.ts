@@ -145,6 +145,27 @@ export async function layaYesNo(state: string, instructions: string): Promise<{ 
   return { p: clamp01(a.noul), confidence: clamp01(a.answer_confidence ?? a.confidence ?? 0) };
 }
 
+/**
+ * A trained Laya head (trainer/head_server.py), asked in SHADOW: the answer is recorded
+ * next to the stock referee's so the two can be compared on real debates, but it never
+ * changes a decision. Short timeout; unreachable → null and the debate carries on.
+ */
+export async function layaHead(useCase: string, state: string): Promise<{ p: number; version: string } | null> {
+  try {
+    const res = await fetch(`${config.laya.headsUrl}/v1/heads/${encodeURIComponent(useCase)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const d = await res.json();
+    return typeof d?.p === 'number' ? { p: clamp01(d.p), version: String(d.version ?? '?') } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Pairwise agreement between two agents based on their latest turns. */
 export async function scorePairwiseAgreement(
   a: ArgumentTurn,
