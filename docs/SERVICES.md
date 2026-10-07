@@ -1,7 +1,15 @@
 # NexusHub services — one standard card per use case
 
 **Status:** draft for owner review (2026-10-07). No code yet. Once agreed, each card becomes an entry in `config/` that NexusHub enforces, and the Studio gets a "Services" page.
-**Decided:** demo services `ledger-consensus-evaluator` and `adversarial-security-triage` are retired once Think Tank is published.
+**Decided (owner, 2026-10-07):**
+- The three kinds and the shared envelope (§1–2) are the standard.
+- **Manifold call text:** kept for 30 days; only calls Manifold later marks as *verified* go into training; the rest is deleted at 30 days.
+- **Time limits:** start with the proposed values, then set from measured runs.
+- **YUGA** stays outside NexusHub serving (registered only for the koinon role lock).
+- **Build order:** Think Tank service → `manifold.strategy_generation` model service → Services page in Studio.
+- Demo services `ledger-consensus-evaluator` and `adversarial-security-triage`: **retired** (Think Tank published as `think-tank`).
+
+**Built:** `nexushub.decide` (Think Tank) — `POST /v1/services/nexushub.decide`, key in `data/service-keys/think-tank.key` (owner only), 1 run at a time, 30-min limit.
 
 ## 1. Three kinds of service
 
@@ -146,7 +154,7 @@ Rules: every number is measured or `null`; a fallback is always named with its r
 ### `greyspace.story` / `greyspace.world_design` (plan only)
 - **Kind:** workflow (Converge panel) · **Data rule:** **local models only** (new IP) · rest decided when Greyspace leaves plan-only
 
-## 6. Decisions to review together
+## 6. Decisions (all accepted as recommended, 2026-10-07)
 
 1. The three kinds and the shared envelope (§1–2).
 2. **Logging for training:** may NexusHub keep the full text of Manifold calls (needed to train Manifold layers later)? Options: yes / only when Manifold marks a call as verified / no.

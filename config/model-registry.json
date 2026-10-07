@@ -263,5 +263,16 @@
       "memoryGb": 128,
       "notes": "Same memory as the Mac's Ollama."
     }
+  },
+  "services": {
+    "nexushub.decide": {
+      "label": "Think Tank",
+      "kind": "workflow",
+      "api": "think-tank",
+      "stage": "live",
+      "deadlineSeconds": 1800,
+      "dataRule": "Local models only; the full debate is kept.",
+      "notes": "docs/SERVICES.md. Time limit is the proposed start value; set from measured runs."
+    }
   }
 }

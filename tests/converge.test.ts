@@ -174,3 +174,43 @@ test('turn metadata: no invented key points, no headings mistaken for points', a
   assert.deepEqual(t.argumentNode.keyAssertions, ['point one', 'point two']);
   assert.ok(!JSON.stringify(done).includes('asserts primary constraint validation'));
 });
+
+// Think Tank as a service (docs/SERVICES.md): the standard envelope, an honest
+// "unsure" when the panel doesn't sign off, and the service's own key.
+test('service: nexushub.decide runs Think Tank and answers in the standard envelope', async () => {
+  const backing = await call(BASE, 'POST', '/api/v1/workflows', {
+    title: 'Think Tank service', taskDescription: 'set per request', protocol: 'converge', maxRounds: 5, consensusThreshold: 85, agents,
+  });
+  assert.equal(backing.status, 201, backing.text);
+  const pub = await call(BASE, 'POST', '/api/v1/published-apis', { name: 'Think Tank', slug: 'think-tank', workflowTemplateId: backing.body.workflow.id });
+  assert.equal(pub.status, 201, pub.text);
+  const key = pub.body.apiKey as string;
+  const svc = async (body: unknown, apiKey?: string) => {
+    const r = await fetch(`${BASE}/v1/services/nexushub.decide`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'x-api-key': apiKey } : {}) },
+      body: JSON.stringify(body),
+    });
+    return { status: r.status, body: await r.json() };
+  };
+
+  const list = await (await fetch(`${BASE}/v1/services`)).json();
+  assert.ok(list.services.some((s: any) => s.id === 'nexushub.decide' && s.available && s.kind === 'workflow'));
+  assert.equal((await svc({ input: { question: 'x' } })).status, 401, 'the service key is required');
+  assert.equal((await svc({ input: {} }, key)).status, 400, 'a question is required');
+
+  const ok = await svc({ input: { question: 'SCENARIO-HAPPY: should we do X?' }, options: { wait: true } }, key);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.status, 'ok');
+  assert.equal(ok.body.result.answer, 'The agreed answer.');
+  assert.equal(ok.body.result.ratification.ratified, true);
+  assert.equal(ok.body.provenance.panel.length, 3);
+  assert.equal(ok.body.provenance.usedFallback, false);
+  assert.ok(ok.body.provenance.latencyMs > 0);
+  const polled = await fetch(`${BASE}${ok.body.statusUrl}`, { headers: { 'x-api-key': key } });
+  assert.equal((await polled.json()).result.answer, 'The agreed answer.');
+
+  // Agents claim agreement but the referee rejects it: finished, yet "unsure" — never a fake "ok".
+  const sneaky = await svc({ input: { question: 'SCENARIO-SNEAKY: should we do X?' }, options: { wait: true } }, key);
+  assert.equal(sneaky.body.status, 'unsure');
+});

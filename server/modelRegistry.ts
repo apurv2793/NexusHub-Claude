@@ -13,6 +13,20 @@ export interface ModelRegistry {
   useCases: Record<string, { product: string; description: string; kind?: string }>;
   /** Machine facts per provider (docs/OPERATING-MODEL.md §3): memory, load limit, reserved windows. */
   hosts?: Record<string, HostFacts>;
+  /** Use-case service cards (docs/SERVICES.md). */
+  services?: Record<string, ServiceCard>;
+}
+
+export interface ServiceCard {
+  label: string;
+  kind: 'model' | 'decision' | 'workflow';
+  /** Workflow services: slug of the published API that runs them (key, limits). */
+  api?: string;
+  apiId?: string;
+  stage: 'planned' | 'shadow' | 'canary' | 'live';
+  deadlineSeconds: number;
+  dataRule: string;
+  notes?: string;
 }
 
 export interface HostFacts {
@@ -45,7 +59,7 @@ export function modelRegistry(): ModelRegistry {
     const { mtimeMs } = fs.statSync(REGISTRY_PATH);
     if (!cache || cache.mtimeMs !== mtimeMs) {
       const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
-      cache = { mtimeMs, data: { models: raw.models ?? {}, useCases: raw.useCases ?? {}, hosts: raw.hosts ?? {} } };
+      cache = { mtimeMs, data: { models: raw.models ?? {}, useCases: raw.useCases ?? {}, hosts: raw.hosts ?? {}, services: raw.services ?? {} } };
     }
     return cache.data;
   } catch {
