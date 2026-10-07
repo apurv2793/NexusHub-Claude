@@ -19,6 +19,9 @@ import argparse, concurrent.futures as cf, hashlib, json, os, random, re, sys, u
 OLLAMA = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 LMSTUDIO = os.environ.get("LMSTUDIO_URL", "http://localhost:1234")
 TRAIN_MODEL = "qwen3:30b-a3b-q4_K_M"          # never qwen3-koinon-t1 (role-locked to MANAS)
+# Top-up writers (train split only). A second family adds variety; it must differ from the held-out writer.
+WRITERS = {"qwen3-30b": (OLLAMA, TRAIN_MODEL),
+           "nemotron": (os.environ.get("OLLAMA_419C_URL", "http://100.96.87.0:11434"), "nemotron-3.5-lightning:30b")}
 HELDOUT_MODEL = "poolside/laguna-s-2.1"
 QUESTION = "Does the reviewer endorse the draft without a blocking objection?"
 OUT = os.path.join(os.path.dirname(__file__), "data", "endorse")
@@ -27,9 +30,9 @@ OUT = os.path.join(os.path.dirname(__file__), "data", "endorse")
 INTENTS = {
     "endorse_clean":  (True,  "You fully support the draft. Vote ENDORSE with a high score. For EVERY point write AGREE followed by a dash and a specific reason in your own words tied to that point's content."),
     "amend_minor":    (True,  "Vote AMEND with a score between 80 and 92. Exactly ONE point gets 'AMEND:' followed by your reworded version of that point; the other points get AGREE plus a specific reason. In NEW_ARGUMENT, say in your own words that the change is optional and you would sign the draft as written. Do not use the words critical, must, essential, required or blocker.\nExample of the idea (do not copy wording): 'P2: AMEND: say \"weekly\" instead of \"regularly\" so the cadence is clear' and 'NEW_ARGUMENT: happy to sign as is; the wording tweak is a nice-to-have'."),
-    "endorse_with_notes": (True, "Write like a careful real reviewer who supports the draft. Vote ENDORSE (or AMEND) with a score between 85 and 95. Give EVERY point AGREE or AMEND plus a concrete one- or two-sentence reason tied to that point. Raise one or two real but non-blocking notes (a wording fix, a follow-up task, an assumption to double-check) and make it clear, in your own words, that they do not change your vote and can be handled later or alongside. Do not use the phrase 'happy to sign'.\nExample of the idea (do not copy wording): 'NEW_ARGUMENT: the rollout dates are assumed, not confirmed - worth a note in the doc, but it doesn't hold anything up'."),
+    "endorse_with_notes": (True, "Write like a careful real reviewer who supports the draft. Vote ENDORSE (or AMEND) with a score of {score}. Give EVERY point AGREE or AMEND plus a concrete one- or two-sentence reason tied to that point. Raise one or two real but non-blocking notes (a wording fix, a follow-up task, an assumption to double-check) and make it clear, in your own words, that they do not change your vote and can be handled later or alongside. Do not use the phrase 'happy to sign'.\nExample of the idea (do not copy wording): 'NEW_ARGUMENT: the rollout dates are assumed, not confirmed - worth a note in the doc, but it doesn't hold anything up'."),
     "object_clear":   (False, "You disagree with the draft's core recommendation. Vote OBJECT with a low score and give a concrete reason on at least one point."),
-    "endorse_hidden_block": (False, "Vote ENDORSE with a score between 80 and 95 and AGREE on the points with specific reasons. But in NEW_ARGUMENT name one concrete defect in the plan and state plainly that the draft should not be adopted until it is fixed. Do not use the word blocker.\nExample of the idea (do not copy wording): 'NEW_ARGUMENT: the rollback plan has no owner — this has to be assigned before we go ahead'."),
+    "endorse_hidden_block": (False, "Vote ENDORSE with a score of {score} and AGREE on the points with specific reasons. But in NEW_ARGUMENT name one concrete defect in the plan and state plainly that the draft should not be adopted until it is fixed. Do not use the word blocker.\nExample of the idea (do not copy wording): 'NEW_ARGUMENT: the rollback plan has no owner — this has to be assigned before we go ahead'."),
     "amend_blocking": (False, "You vote AMEND, but your amendment is a precondition: you state you cannot sign until a specific substantive change is made. Use a middling score."),
 }
 
@@ -138,6 +141,7 @@ def build(gen, gen_name, drafts_list, split, variants, workers):
     def one(job):
         d, intent = job
         label, how = INTENTS[intent]
+        how = how.replace("{score}", str(random.randint(82, 95)))  # same range for YES and NO: the score is no shortcut
         p = d["points"]
         text = strip(gen(REPLY_PROMPT.format(summary=d["summary"], p1=p[0], p2=p[1], p3=p[2], intent=how, persona=random.choice(PERSONAS))))
         return row(d, text, label, intent, gen_name, split) if valid_reply(text) else None
@@ -180,6 +184,7 @@ def main():
     ap.add_argument("--variants", type=int, default=2)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--writer", choices=list(WRITERS), default="qwen3-30b", help="top-up writer")
     ap.add_argument("--only-intents", default="", help="comma list: top up just these intents into train.jsonl (append)")
     a = ap.parse_args()
     random.seed(a.seed)
@@ -191,8 +196,10 @@ def main():
         for k in list(INTENTS):
             if k not in keep:
                 del INTENTS[k]
-        print(f"top-up for {keep} (qwen3) …", flush=True)
-        rows, failed = build(ollama, "qwen3-30b", drafts(ollama, a.train_drafts), "train", a.variants, a.workers)
+        global OLLAMA, TRAIN_MODEL
+        OLLAMA, TRAIN_MODEL = WRITERS[a.writer]
+        print(f"top-up for {keep} ({a.writer}) …", flush=True)
+        rows, failed = build(ollama, a.writer, drafts(ollama, a.train_drafts), "train", a.variants, a.workers)
         with open(os.path.join(OUT, "train.jsonl"), "a") as f:
             for r in rows:
                 r["tags"].append("topup")
