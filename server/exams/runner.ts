@@ -11,7 +11,8 @@ import { parseYesNo, pickLabel, scoreStrategy, scoreSupervisor, scoreUnity, summ
 
 // Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
 // every model, one run at a time in the background (bulk work). 419c is never used
-// 02:00–05:00 UAE: a run that reaches the window stops and says so.
+// a reserved window on its machine (registry hosts.reservedWindows; none on 419c since the owner relaxed
+// the old 02:00–05:00 rule on 2026-10-08): a run that reaches one stops and says so.
 
 export type ExamTarget =
   | { kind: 'model'; provider: string; model: string }
@@ -165,7 +166,7 @@ async function execute(run: ExamRun) {
     for (const c of examCases(def)) {
       if (inYugaWindow(run.target)) {
         run.status = 'stopped';
-        run.error = `Stopped at ${run.cases.length}/${run.total}: 419c is reserved 02:00–05:00 UAE.`;
+        run.error = `Stopped at ${run.cases.length}/${run.total}: the machine is in a reserved window.`;
         break;
       }
       run.cases.push(await runCase(def, run.target, c));

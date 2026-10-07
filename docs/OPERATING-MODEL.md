@@ -29,7 +29,7 @@ Every use case gets a class. The class sets priority, time limits and what may b
 | **P3 Bulk** | data generation, blind judging, benchmarks, exams, bake-offs | Low | Hours | Yes, and paused for P0–P2 | Only to models allowed by the data card |
 | **P4 Heavy windows** | training on 419c, Kolibri evaluation | Scheduled | Booked window | Runs only in its window | No |
 
-**Fixed time rules:** 02:00–05:00 UAE belongs to YUGA on 419c (no P3/P4 there; P1/P2 calls to 419c in that window go to fallbacks). Mac training: never.
+**Time rules:** the old 02:00–05:00 UAE "YUGA training window" on 419c was **relaxed by the owner on 2026-10-08** — a survey found no AI training in it (most nightly YUGA jobs on 419c exit as standby no-ops). It will be **repurposed as booked windows**: heavy jobs (Kolibri evaluations, training runs, Ollama upgrades) book a time slot through the scheduler (phase 2), and the booking unloads/pauses what it must and restores it afterwards. Mac training: never.
 
 ## 3. Where each model lives — a residency plan
 

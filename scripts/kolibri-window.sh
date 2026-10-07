@@ -2,9 +2,9 @@
 # Kolibri-1 evaluation window on 419c, opened only in a QUIET period (owner, 2026-10-07):
 #   - live Manifold v1.3 (Mac → 419c Ollama) idle for QUIET_MIN minutes,
 #   - no NexusHub exams running on 419c,
-#   - between 06:00 and 23:00 UAE (well clear of YUGA's 02:00–05:00 window).
+#   - inside WIN_FROM–WIN_TO (any time by default; the old 02:00–05:00 YUGA rule was relaxed on 2026-10-08).
 # During the window: NexusHub's 419c provider is paused, Ollama models unloaded, Kolibri served
-# by vLLM (:8100) under a guard that stops it on low memory, on the 01:45 cut-off, or on the
+# by vLLM (:8100) under a guard that stops it on low memory, after a 2.5 h cap, or on the
 # FIRST new v1.3 call. Then: Kolibri's strategy exam (format forced) + a teacher pass over the
 # referee training data. Everything is restored afterwards, also on abort.
 #
@@ -12,8 +12,8 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 QUIET_MIN=${QUIET_MIN:-20}
-WIN_FROM=${WIN_FROM:-0600}   # may open from (UAE HHMM)
-WIN_TO=${WIN_TO:-2300}       # must open before (UAE HHMM)
+WIN_FROM=${WIN_FROM:-0000}   # may open from (UAE HHMM)
+WIN_TO=${WIN_TO:-2400}       # must open before (UAE HHMM)
 V13_GUARD=${V13_GUARD:-1}   # 0 when v1.3 is paused by the owner for the window
 WAIT_HOURS=${2:-12}
 V13_IP=100.70.151.79
@@ -58,14 +58,14 @@ ssh -o BatchMode=yes 419c "
     -v \$HOME/nexushub-trainer/models/kolibri-1:/models/kolibri-1:ro -e HF_HUB_OFFLINE=1 -e VLLM_NO_USAGE_STATS=1 nexushub-kolibri:26.09 \
     vllm serve /models/kolibri-1 --served-model-name kolibri-1 --max-model-len 8192 --gpu-memory-utilization 0.80 \
     --max-num-seqs 2 --max-num-batched-tokens 4096 --enforce-eager >/dev/null
-  # Guard: memory, cut-off, and the first new v1.3 call stop Kolibri at once.
+  # Guard: memory, a 2.5 h cap, and the first new v1.3 call stop Kolibri at once.
   nohup bash -c '
     while docker ps --format \"{{.Names}}\" | grep -qx nexushub-kolibri; do
       a=\$(( \$(awk \"/MemAvailable/{print \\\$2}\" /proc/meminfo) / 1048576 ))
-      hm=\$(TZ=Asia/Dubai date +%H%M)
+      e=\$(( \$(date +%s) - $start_epoch ))
       v=0; [ $V13_GUARD = 1 ] && v=\$(journalctl -u ollama --since @$start_epoch --no-pager 2>/dev/null | grep -E \"POST +\\\"/api/(chat|generate)\\\"\" | grep -c $V13_IP)
-      if [ \$a -lt 10 ] || { [ \$hm -ge 0145 ] && [ \$hm -lt 0500 ]; } || [ \$v -gt 0 ]; then
-        echo \"\$(date -Is) STOP mem=\${a}GB hm=\$hm v13_calls=\$v\"; docker stop nexushub-kolibri; exit 0; fi
+      if [ \$a -lt 10 ] || [ \$e -gt 9000 ] || [ \$v -gt 0 ]; then
+        echo \"\$(date -Is) STOP mem=\${a}GB elapsed=\${e}s v13_calls=\$v\"; docker stop nexushub-kolibri; exit 0; fi
       sleep 5
     done' > \$HOME/nexushub-trainer/kolibri/guard.log 2>&1 &
 "

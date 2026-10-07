@@ -94,7 +94,7 @@ export function ExamBoardSection() {
   return (
     <section aria-labelledby="exams">
       <h2 id="exams" className="mb-1 text-lg font-semibold">Exam board</h2>
-      <p className="mb-3 text-sm text-muted-foreground">Each job has a fixed exam, scored the same way for every model. Runs go one at a time in the background and never use 419c between 02:00 and 05:00 UAE.</p>
+      <p className="mb-3 text-sm text-muted-foreground">Each job has a fixed exam, scored the same way for every model. Runs go in the background, one at a time per model server.</p>
       {error && <InlineError>{error}</InlineError>}
       {board?.running.length ? (
         <p className="mb-3 text-sm">Running: {board.running.map((r) => `${r.useCase} on ${r.label} (${r.done}/${r.total})`).join(' · ')}</p>

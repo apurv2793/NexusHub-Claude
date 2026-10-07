@@ -20,7 +20,7 @@ Companion plans: `MODEL-PLATFORM.md` (models, data gates), `OPERATING-MODEL.md` 
 | **Measured usage** | 3 Converge debates (3/3 signed off), 1 Manifold call (verified + backtested). **Too little data to judge quality yet.** |
 | **Not built** | Exams per use case, queues/priorities, scheduler, structured outputs, owner ratings, any LLM layer, vLLM. |
 
-**Fixed constraints:** one owner, closed team · two machines (Mac 128 GB, 419c GB10 121 GB) · local models only (Kimi off) · EdgeXpert-india not involved · YUGA's systems and data untouched, 02:00–05:00 UAE kept free on 419c · products keep their own code (NexusHub offers contracts, never edits them).
+**Fixed constraints:** one owner, closed team · two machines (Mac 128 GB, 419c GB10 121 GB) · local models only (Kimi off) · EdgeXpert-india not involved · YUGA's systems and data untouched (the old 02:00–05:00 UAE quiet window on 419c was relaxed on 2026-10-08, to be repurposed as booked windows) · products keep their own code (NexusHub offers contracts, never edits them).
 
 ## 3. What success looks like
 

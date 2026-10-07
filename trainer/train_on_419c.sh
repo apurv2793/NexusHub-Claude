@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
 # Run a training job on EdgeXpert-419c (owner rule: all model training happens on 419c).
 #   ./train_on_419c.sh <use_case> <curated-data-dir> [extra laya_heads.py train args]
-# Guards: refuses YUGA's 02:00–05:00 UAE window; refuses data without an approved quality report.
+# Guards: refuses data without an approved quality report. (The old 02:00–05:00 UAE YUGA window was relaxed by the
+# owner on 2026-10-08; heavy jobs will book time through the phase-2 scheduler instead.)
 set -euo pipefail
 USE_CASE="$1"; DATA="$2"; shift 2
 HOST="${TRAIN_HOST:-419c}"
 REMOTE="nexushub-trainer"
 IMAGE="nexushub-trainer:26.09"
 
-hour=$(TZ=Asia/Dubai date +%H)
-if [ "$hour" -ge 2 ] && [ "$hour" -lt 5 ]; then
-  echo "Refusing: 02:00–05:00 UAE is YUGA's training window on 419c." >&2; exit 1
-fi
 status=$(python3 -c "import json,sys; print(json.load(open('$DATA/quality-report.json')).get('status'))" 2>/dev/null || echo missing)
 if [ "$status" != "approved" ]; then
   echo "Refusing: $DATA/quality-report.json status is '$status', not 'approved'." >&2; exit 1
