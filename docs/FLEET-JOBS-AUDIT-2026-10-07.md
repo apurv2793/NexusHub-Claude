@@ -1,6 +1,6 @@
 # Scheduled jobs audit — Mac and EdgeXpert-419c (2026-10-07)
 
-Read-only sweep (nothing changed by it). Sources: launchd on the Mac, systemd user timers on 419c, 14 days of logs, plus the Manifold Claude edition's own inventory. Raw data: session scratchpad (`mac.json`, `remote.out`, `r3.out`).
+Read-only sweep (nothing changed by it). **Actions taken the same day with owner approval: see `YUGA-JOBS-BRIEF-2026-10-07.md` → 'Already done'.** Sources: launchd on the Mac, systemd user timers on 419c, 14 days of logs, plus the Manifold Claude edition's own inventory. Raw data: session scratchpad (`mac.json`, `remote.out`, `r3.out`).
 
 ## 1. What the Manifold Claude edition needs (confirmed from both sides)
 
