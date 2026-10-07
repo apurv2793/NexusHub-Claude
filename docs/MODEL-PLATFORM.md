@@ -103,6 +103,30 @@ Every dataset belongs to exactly **one use case and one target model family**. N
 | **4. Multi-adapter serving** | vLLM on 419c in Docker: one base, several adapters, per-request routing; memory measured before/after |
 | **5. Flywheel** | Scheduled retraining from newly verified data, gated by evaluation, with rollback |
 
+## 7b. Training strategy across the local models (2026-10-07)
+
+**Rules that apply to every model**
+1. **Train a layer, never the model.** The base stays frozen and shared; each use case gets its own head (Laya) or LoRA adapter (chat/code models). Rollback = unload the layer.
+2. **Train only what the evaluation gate can measure.** A use case gets a layer when it has (a) a measured failure of the base, (b) enough verified data through the §5 gates, (c) a held-out exam with real rows. Until then: better prompts, workflow templates and gates — no training.
+3. **Players are not referees.** A model never writes *and* judges the same rows, and never generates data for its own layer. Families (from the installed weights): **Qwen-3.5** (qwen3.8 27B, qwen3.8-fixed, Ornith 35B MoE) · **Qwen3** (qwen3:30b-a3b, koinon profile) · **Nemotron-H** · **Poolside** (Laguna) · **ModernBERT** (Laya). Qwen3.8 and Ornith are the same family, so they never check each other's data.
+4. **All training on 419c** (Docker, outside 02:00–05:00 UAE), all data prep on the Mac. Chat-model original weights are downloaded only per model, after owner approval (GGUF can't be trained).
+
+**Per model**
+
+| Model (where) | Family | Layers planned | Data comes from | When | Notes |
+|---|---|---|---|---|---|
+| **Laya** encoder (Mac serve, 419c train) | ModernBERT | Heads: `referee.endorse` (now) → `referee.point_support` → Manifold anti-slop Gate 3 (shadow vs live :8005) → optional MANAS shadow head | Converge replies, Manifold Gate 3 verdicts (post-remediation only) | Now | Cheap: <1 min to train, ~50 MB per head, one encoder serves all heads (:8011) |
+| **Qwen3.8 27B** (419c) | Qwen-3.5 | LoRA: `manifold.validator` (adversarial), later NexusHub coordinator / code review | Validator verdicts that held up; signed-off Converge drafts | After Laya; first LLM adapter candidate | **Shared base #1** for vLLM multi-adapter serving: dense, already serves 4 jobs. Needs original weights (~55 GB, ask) |
+| **Laguna S 2.1** (Mac LM Studio) | Poolside | LoRA: `manifold.supervisor` JSON / tool-dispatch | Manifold supervisor calls with schema pass/fail | Alternative first LLM adapter | Repo method is MLX (Mac) → re-done as PEFT LoRA on 419c; serving path for the adapter in LM Studio to verify first |
+| **Ornith 1.5 35B MoE** (419c) | Qwen-3.5 | QLoRA: `manifold.quant_reasoning`, `manifold.strategy_generation` | Strategies that passed Manifold's firewall + validator | After the first adapter proves the loop | MoE adapters are harder; weights ~70 GB (ask) |
+| **Nemotron 3.5 Lightning 30B** (419c) | Nemotron-H | **None** | — | — | Kept untrained on purpose: second data writer + independent judge |
+| **qwen3:30b-a3b** (Mac) | Qwen3 | **None** | — | — | Data writer + judge. Same base as koinon |
+| **qwen3-koinon-t1** (Mac) | Qwen3 | **None from NexusHub** | — | — | Role-locked to MANAS; YUGA owns it |
+| **Kolibri-1** (419c vLLM, downloading) | Aleph Alpha | None yet (no adapter recipe) | — | Evaluate first | Benchmark on Greyspace briefs + Manifold reasoning; needs ~79 GB → evaluation windows only |
+| **Greyspace coder** (bake-off winner) | tbd | LoRA: `greyspace.unity_code` | Stored build rounds (brief, code, compile, review) | Plan only | Starts after the bake-off and owner go-ahead |
+
+**Order:** Laya endorse → Laya point-support → Laya anti-slop (shadow) → first LLM adapter (Qwen3.8 validator *or* Laguna supervisor — whichever has more verified data) → vLLM multi-adapter on 419c with Qwen3.8 as base → Ornith → Greyspace coder.
+
 ## 8. Open conflicts found
 
 - Greyspace's Phase 0 bake-off lists `qwen3-koinon-t1` on 419c as a *code builder*. Koinon is MANAS-only and is not on 419c. → Greyspace plan should drop it (owner confirmed koinon is not for coding).
