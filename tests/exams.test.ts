@@ -152,3 +152,20 @@ test('JSON mode works on LM Studio (json_schema, not json_object)', async () => 
   assert.equal(rf.json_schema.strict, true);
   assert.deepEqual(rf.json_schema.schema.required, ['strategyName', 'economicThesis', 'definition'], 'LM Studio receives the strategy schema');
 });
+
+test('an unreachable model gives a failed run, not a 0% score on the board', async () => {
+  const added = await call(BASE, 'POST', '/api/v1/providers', { name: 'Gone', type: 'custom_openai', baseUrl: 'http://127.0.0.1:1', defaultModel: 'ghost' });
+  const pid = added.body.provider.id;
+  const q = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: pid, model: 'ghost' } });
+  assert.equal(q.status, 202, q.text);
+  let run: any;
+  for (let i = 0; i < 100; i++) {
+    run = (await call(BASE, 'GET', `/api/v1/exams/runs/${q.body.runId}`)).body.run;
+    if (run.status !== 'queued' && run.status !== 'running') break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(run.status, 'failed');
+  assert.match(run.error, /Not a score/);
+  const board = await call(BASE, 'GET', '/api/v1/exams');
+  assert.ok(!board.body.exams.find((e: any) => e.useCase === 'manifold.strategy_generation').results.some((r: any) => r.label.startsWith('ghost')));
+});

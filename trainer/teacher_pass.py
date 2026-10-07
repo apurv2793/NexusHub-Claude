@@ -1,0 +1,76 @@
+"""
+Teacher pass — a strong independent model re-reads every curated row and says YES/NO
+(docs/TRAINING-PLAN.md ladder step 7, "distil"; Kolibri-1 scored 98.7% on the referee exam).
+
+It never changes the dataset. It writes one verdict per row and a summary, so the owner
+(spot-check) decides what to relabel or drop before the next head is trained.
+
+  .venv/bin/python teacher_pass.py --card cards/nexushub.referee.endorse.json \
+      --data data/endorse/curated --model kolibri-1 --url http://100.96.87.0:8100
+"""
+import argparse, collections, concurrent.futures as cf, json, os, re, sys, urllib.request
+
+from curate import JUDGE_PROMPT, read, tag
+
+
+def ask(url, model, prompt):
+    body = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0, "max_tokens": 300}
+    req = urllib.request.Request(f"{url.rstrip('/')}/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    msg = json.load(urllib.request.urlopen(req, timeout=180))["choices"][0]["message"]
+    text = re.sub(r"<think>[\s\S]*?</think>", "", msg.get("content") or "").upper()
+    m = re.findall(r"\b(YES|NO)\b", text)
+    return None if not m else m[-1] == "YES"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--card", required=True)
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--url", required=True)
+    ap.add_argument("--splits", default="train,val")
+    ap.add_argument("--workers", type=int, default=2)
+    a = ap.parse_args()
+    card = json.load(open(a.card))
+    q, d = card["question"], card["label_definition"]
+    rows = [(s, r) for s in a.splits.split(",") for r in read(os.path.join(a.data, f"{s}.jsonl"))]
+
+    def one(item):
+        split, r = item
+        try:
+            v = ask(a.url, a.model, JUDGE_PROMPT.format(question=q, yes=d["true"], no=d["false"], state=r["state"]))
+        except Exception as e:  # noqa: BLE001 — an error is recorded, never guessed
+            return split, r, None, str(e)
+        return split, r, v, None
+
+    out, n = [], 0
+    with cf.ThreadPoolExecutor(a.workers) as ex:
+        for split, r, v, err in ex.map(one, rows):
+            n += 1
+            label = next(iter(r["expected"].values()))
+            out.append({"split": split, "stratum": tag(r, "intent:") or "real", "label": label, "teacher": v, "error": err,
+                        "agrees": v == label if v is not None else None, "state": r["state"]})
+            if n % 50 == 0:
+                print(f"  {n}/{len(rows)}", flush=True)
+    path = os.path.join(a.data, f"teacher-{a.model}.jsonl")
+    with open(path, "w") as f:
+        for o in out:
+            f.write(json.dumps(o) + "\n")
+    answered = [o for o in out if o["agrees"] is not None]
+    by = collections.defaultdict(lambda: [0, 0])
+    for o in answered:
+        by[o["stratum"]][0] += o["agrees"]
+        by[o["stratum"]][1] += 1
+    summary = {
+        "teacher": a.model, "rows": len(out), "answered": len(answered), "errors": sum(1 for o in out if o["error"]),
+        "agreement": round(sum(o["agrees"] for o in answered) / max(1, len(answered)), 3),
+        "disagreements": len(answered) - sum(o["agrees"] for o in answered),
+        "agreement_by_stratum": {k: f"{v[0]}/{v[1]}" for k, v in sorted(by.items())},
+        "file": path,
+    }
+    json.dump(summary, open(os.path.join(a.data, f"teacher-{a.model}.summary.json"), "w"), indent=2)
+    print(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
