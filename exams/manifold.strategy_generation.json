@@ -2,10 +2,11 @@
   "useCase": "manifold.strategy_generation",
   "title": "Manifold strategy generation — format exam",
   "kind": "strategy-format",
-  "about": "Manifold's own generateStrategy prompt (manifold-claude app/server/localModelEngine.ts) over 20 fixed parameter sets. Scored with Manifold's checks V2–V5 (V5 = StrategySchema, mirrored from app/shared/contracts/strategySchema.ts); V6 (saved) happens in Manifold. Measures format reliability, not profitability.",
+  "about": "Manifold's own generateStrategy prompt (manifold-claude app/server/localModelEngine.ts) over 20 fixed parameter sets. Scored with Manifold's checks V2–V5 (V5 = StrategySchema, mirrored from app/shared/contracts/strategySchema.ts); V6 (saved) happens in Manifold. Measures format reliability, not profitability. Since 2026-10-07 the answer format is forced with the same schema the service uses (results labelled 'format forced').",
   "options": {
     "json": true,
-    "temperature": 0.65
+    "temperature": 0.65,
+    "schemaFile": "config/schemas/manifold.strategy_generation.json"
   },
   "cases": [
     {

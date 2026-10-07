@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
-import { ArrowLeft, FlaskConical, Hand, Plug } from 'lucide-react';
+import { ArrowLeft, FlaskConical, Hand, Plug, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { api, type Workflow } from '@/lib/api';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -373,8 +373,43 @@ function AnswerCard({ workflow }: { workflow: Workflow }) {
         </div>
         {!src.measured && <p className="text-sm text-muted-foreground">{src.long}</p>}
         {r.stopReason && <p className="border-t pt-4 text-sm text-muted-foreground"><span className="font-medium text-foreground">Why it stopped here: </span>{r.stopReason}</p>}
+        <RateAnswer workflow={workflow} />
       </CardContent>
     </Card>
+  );
+}
+
+/** The owner's 👍/👎 on the answer — the signal Think Tank's training uses (docs/TRAINING-PLAN.md). */
+function RateAnswer({ workflow }: { workflow: Workflow }) {
+  const [rating, setRating] = useState(workflow.ownerRating);
+  const [note, setNote] = useState(workflow.ownerRating?.note ?? '');
+  const [busy, setBusy] = useState(false);
+  const save = async (value: 'up' | 'down') => {
+    setBusy(true);
+    try {
+      setRating((await api.rateWorkflow(workflow.id, value, note)).ownerRating);
+      toast.success(value === 'up' ? 'Marked as a good answer' : 'Marked as a poor answer');
+    } catch (e) {
+      toast.error(errorText(e, 'Could not save the rating'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="border-t pt-4">
+      <h3 className="mb-2 text-sm font-semibold">Your verdict on this answer</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant={rating?.value === 'up' ? 'default' : 'outline'} disabled={busy} onClick={() => void save('up')} aria-pressed={rating?.value === 'up'}>
+          <ThumbsUp className="size-4" /> Good answer
+        </Button>
+        <Button size="sm" variant={rating?.value === 'down' ? 'default' : 'outline'} disabled={busy} onClick={() => void save('down')} aria-pressed={rating?.value === 'down'}>
+          <ThumbsDown className="size-4" /> Poor answer
+        </Button>
+        {rating && <span className="text-xs text-muted-foreground">Saved {ago(rating.at)}</span>}
+      </div>
+      <Label htmlFor="rating-note" className="mt-3 block text-xs text-muted-foreground">Why? (optional — helps the panel learn)</Label>
+      <Textarea id="rating-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="mt-1 text-sm" placeholder="e.g. missed the cost angle; or: exactly right" />
+    </div>
   );
 }
 

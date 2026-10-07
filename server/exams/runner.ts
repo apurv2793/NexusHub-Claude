@@ -4,7 +4,7 @@ import { ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
 import { localComplete } from '../services/brain.ts';
 import { layaHead, layaYesNo } from '../services/layaReferee.ts';
-import { activeWindow, assertModelAllowed, modelRegistry } from '../modelRegistry.ts';
+import { activeWindow, assertModelAllowed, loadSchema, modelRegistry } from '../modelRegistry.ts';
 import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
 import { uid } from '../util.ts';
 import { parseYesNo, scoreStrategy, summariseConverge, summariseStrategy, summariseYesNo, type CaseResult } from './scoring.ts';
@@ -24,7 +24,7 @@ export interface ExamDef {
   title: string;
   kind: 'strategy-format' | 'yes-no' | 'converge';
   about: string;
-  options?: { json?: boolean; temperature?: number };
+  options?: { json?: boolean; temperature?: number; schemaFile?: string };
   question?: string;
   rowsFile?: string;
   cases?: Array<Record<string, string>>;
@@ -89,7 +89,8 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
   }
   const cases = examCases(def);
   if (!cases.length) throw new Error(`Exam "${useCase}" has no cases on this machine (${def.rowsFile ?? 'cases'} missing).`);
-  const run: ExamRun = { id: uid('exam'), useCase, target, label: targetLabel(target), status: 'queued', queuedAt: new Date().toISOString(), total: cases.length, cases: [], summary: null };
+  const forced = def.options?.schemaFile ? ' · format forced' : '';
+  const run: ExamRun = { id: uid('exam'), useCase, target, label: targetLabel(target) + forced, status: 'queued', queuedAt: new Date().toISOString(), total: cases.length, cases: [], summary: null };
   state.examRuns.unshift(run);
   state.examRuns.splice(KEEP_RUNS);
   queue.push(run.id);
@@ -165,9 +166,10 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     try {
       const text = await localComplete(provider, target.model, c.system, c.prompt, {
         timeoutMs: 300_000, json: def.options?.json, temperature: def.options?.temperature, meta,
+        schema: def.options?.schemaFile ? loadSchema(def.options.schemaFile) : undefined,
       });
       const s = scoreStrategy(text);
-      return { id: c.id, ok: !s.firstFailed, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { ...s }, output: text.slice(0, 1500) } satisfies CaseResult;
+      return { id: c.id, ok: !s.firstFailed, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { ...s }, output: text.slice(0, 8000) } satisfies CaseResult;
     } catch (e) {
       return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
     }

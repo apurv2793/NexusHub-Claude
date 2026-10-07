@@ -58,7 +58,7 @@ export async function localComplete(
   model: string,
   system: string,
   user: string,
-  opts: KimiCompleteOpts & { temperature?: number; json?: boolean; meta?: { loadMs?: number; tokens?: number } } = {},
+  opts: KimiCompleteOpts & { temperature?: number; json?: boolean; schema?: Record<string, unknown>; meta?: { loadMs?: number; tokens?: number } } = {},
 ): Promise<string> {
   const signal = withTimeout(opts.timeoutMs ?? 120_000, opts.signal);
   const temperature = opts.temperature ?? 0.2;
@@ -71,7 +71,8 @@ export async function localComplete(
     const res = await fetch(`${provider.baseUrl.replace(/\/+$/, '')}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages, stream: false, options: { temperature }, ...(opts.json ? { format: 'json' } : {}) }),
+      // A schema forces the exact answer shape (Ollama structured outputs); plain JSON mode only forces valid JSON.
+      body: JSON.stringify({ model, messages, stream: false, options: { temperature }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}) }),
       signal,
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
@@ -87,8 +88,9 @@ export async function localComplete(
     const res = await fetch(`${openAiBaseUrl(provider.baseUrl)}/chat/completions`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ model, messages, temperature, max_tokens: 2048, // LM Studio rejects 'json_object'; a JSON-schema object works on LM Studio and OpenAI-style servers alike.
-        ...(opts.json ? { response_format: { type: 'json_schema', json_schema: { name: 'reply', schema: { type: 'object' } } } } : {}) }),
+      body: JSON.stringify({ model, messages, temperature, max_tokens: 4096, // LM Studio rejects 'json_object'; a JSON-schema object works on LM Studio and OpenAI-style servers alike.
+        ...(opts.schema ? { response_format: { type: 'json_schema', json_schema: { name: 'reply', schema: opts.schema, strict: true } } }
+          : opts.json ? { response_format: { type: 'json_schema', json_schema: { name: 'reply', schema: { type: 'object' } } } } : {}) }),
       signal,
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);

@@ -30,6 +30,8 @@ export interface ServiceCard {
   apiId?: string;
   /** Model services: the deployment-map key that picks the model. */
   deployment?: string;
+  /** Model services: JSON schema file (repo-relative) that forces the answer's exact shape when the caller asks for JSON. */
+  outputSchema?: string;
   /** Model services: calls running at once before callers get "busy" (429). */
   concurrency?: number;
   stage: 'planned' | 'shadow' | 'canary' | 'live';
@@ -67,6 +69,13 @@ const REGISTRY_PATH = process.env.NEXUSHUB_MODEL_REGISTRY || path.join(ROOT_DIR,
 let cache: { mtimeMs: number; data: ModelRegistry } | null = null;
 
 /** Read the registry (re-read when the file changes, so edits need no restart). */
+/** A repo-relative JSON schema file (outputSchema / exam schemaFile), without its $comment. */
+export function loadSchema(rel: string): Record<string, unknown> {
+  const s = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8'));
+  delete s.$comment;
+  return s;
+}
+
 export function modelRegistry(): ModelRegistry {
   try {
     const { mtimeMs } = fs.statSync(REGISTRY_PATH);

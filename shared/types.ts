@@ -274,6 +274,8 @@ export interface ClarificationExchange {
 
 export interface Workflow {
   id: string;
+  /** Owner's verdict on the final answer (training signal, docs/TRAINING-PLAN.md): 👍/👎 + optional note. */
+  ownerRating?: { value: 'up' | 'down'; note?: string; at: string };
   title: string;
   taskDescription: string;
   protocol: DebateProtocol;

@@ -16,7 +16,7 @@ import {
 import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 import { localComplete } from '../services/brain.ts';
-import { assertModelAllowed, modelRegistry, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
+import { assertModelAllowed, loadSchema, modelRegistry, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
 import type { OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
 import { uid } from '../util.ts';
 import { expired, feedbackProblem, trainingRows, type ServiceCall } from '../services/retention.ts';
@@ -197,6 +197,8 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       timeoutMs: deadlineSeconds * 1000,
       temperature: typeof opts.temperature === 'number' ? opts.temperature : undefined,
       json: opts.json === true,
+      // The card's answer format is enforced at generation time, not just checked afterwards.
+      schema: opts.json === true && c.outputSchema ? loadSchema(c.outputSchema) : undefined,
       meta,
     });
     let json: unknown = null;

@@ -47,6 +47,8 @@ const srv = testServer(3997);
 const BASE = srv.base;
 let stub: http.Server;
 let lmStub: http.Server;
+const lmBodies: any[] = [];
+const ollamaBodies: any[] = [];
 
 before(async () => {
   // Stand-in Mac Ollama: valid strategies, except for "Cell Tier: S" prompts (7 of the 20 cases).
@@ -58,6 +60,7 @@ before(async () => {
       if (req.url === '/api/tags') return void res.end(JSON.stringify({ models: [{ name: 'stub-model', size: 1e9, details: { family: 'stub', parameter_size: '1B' } }] }));
       if (req.url === '/api/ps' || req.url === '/api/version') return void res.end(JSON.stringify({ models: [], version: 'stub' }));
       const body = JSON.parse(b || '{}');
+      ollamaBodies.push(body);
       const user = body.messages?.find((m: any) => m.role === 'user')?.content ?? '';
       const content = user.includes('Cell Tier: S') ? 'Sorry, here it is in words.' : answer(EXAMPLE);
       res.end(JSON.stringify({ message: { role: 'assistant', content }, done: true, eval_count: 40 }));
@@ -72,6 +75,7 @@ before(async () => {
       res.setHeader('Content-Type', 'application/json');
       if (req.url?.endsWith('/models')) return void res.end(JSON.stringify({ data: [{ id: 'lm-model', state: 'loaded' }] }));
       const body = JSON.parse(b || '{}');
+      lmBodies.push(body);
       if (body.response_format && body.response_format.type !== 'json_schema' && body.response_format.type !== 'text') {
         res.statusCode = 400;
         return void res.end(JSON.stringify({ error: "'response_format.type' must be 'json_schema' or 'text'" }));
@@ -115,6 +119,8 @@ test('exam board: a strategy exam scores a model the way Manifold would, and the
   assert.equal(run.summary.passAll, 0.65, '13 of 20 pass');
   assert.equal(run.summary.V2_JSON_OBJECT, 0.65);
   assert.equal(run.cases.find((c: any) => !c.ok).detail.firstFailed, 'V2_JSON_OBJECT');
+  assert.match(run.label, /format forced/);
+  assert.equal(ollamaBodies.at(-1).format.$defs.strategy.properties.schemaVersion.const, 1, 'Ollama receives the strategy schema');
 
   const board = await call(BASE, 'GET', '/api/v1/exams');
   const row = board.body.exams.find((e: any) => e.useCase === 'manifold.strategy_generation').results[0];
@@ -141,4 +147,8 @@ test('JSON mode works on LM Studio (json_schema, not json_object)', async () => 
   }
   assert.equal(run.summary.errors, 0, JSON.stringify(run.cases[0]));
   assert.equal(run.summary.passAll, 1);
+  const rf = lmBodies.at(-1).response_format;
+  assert.equal(rf.type, 'json_schema');
+  assert.equal(rf.json_schema.strict, true);
+  assert.deepEqual(rf.json_schema.schema.required, ['strategyName', 'economicThesis', 'definition'], 'LM Studio receives the strategy schema');
 });
