@@ -45,7 +45,7 @@ Round 2+ REVIEW     each agent sees ONLY the draft (no peer essays) and replies:
 
 | Rule | Condition | Outcome |
 |---|---|---|
-| **Ratified** | every agent voted ENDORSE or AMEND with SCORE ≥ 70, no OBJECT, and average SCORE ≥ the panel's target | Agreement reached |
+| **Ratified** | every agent voted ENDORSE or AMEND with SCORE ≥ 70, no OBJECT, average SCORE ≥ the panel's target, **and** the referee confirms every endorsement (when reachable) | Agreement reached |
 | **Stable** | the coordinator's new draft is identical to the previous one | Stop — further rounds can't change anything |
 | **Stagnant** | average SCORE rose by less than 3 points since the previous review round | Stop — diminishing returns |
 | **Cap** | `maxRounds` reached | Stop |
@@ -58,12 +58,43 @@ Round 2+ REVIEW     each agent sees ONLY the draft (no peer essays) and replies:
 4. **Questions asked once.** Operator questions are allowed only in round 1 and are de-duplicated. A declined question becomes an explicit assumption; agents are told not to ask it again.
 5. **Hard caps.** `maxRounds` and per-turn timeouts still apply.
 
+## The Laya referee: how it's used (and why this way)
+
+Laya is a fast classifier ("System 1"), not a writer: it answers short yes/no, choice and 0-4 questions about a text. It reads about **430 tokens** of input per question (~1,900 characters) and **silently drops the end** of longer text. Findings from probing the installed checkpoint (2026-10-07):
+
+| Question shape | Behaviour on real debate replies |
+|---|---|
+| One 0-4 "how much do the agents agree?" over a digest of all agents | Blurry: unanimous sign-off scored 59-66/100 (the probability-weighted level, ×25, drifts to the middle; the end of the digest is cut) |
+| Per reply: *"Does the reviewer endorse the draft without a blocking objection?"* (yes/no) | Sharp: real endorsements 0.84-0.89, a rejection 0.09 |
+| Per point: *"Do all reviewers accept this point without objection?"* over that point's verdict lines | Useful: unanimously accepted points 0.81-0.90, an amended/unverified point 0.40, objections 0.30 |
+| 4-way verdict choice (approve / minor notes / changes / reject) | Unreliable (confidence 0.27-0.55, one endorsement read as "reject") — not used |
+
+So Converge uses Laya in two places, each with one short, sharp question:
+
+1. **Sign-off confirmation (per agent).** Every review reply is checked separately. A draft is only *ratified* when, in addition to the vote rules below, the referee confirms every agent's endorsement (p ≥ 0.5). An agent cannot simply claim agreement. The review round's score is the referee's mean p × 100.
+2. **Point support (per point) → better answers.** Each point of the reviewed draft is checked against the reviewers' verdicts on it. Points below 0.5 go back to the coordinator as *"REFEREE CHECK — tighten or drop these"*, and any still unconfirmed in the final answer are marked as such.
+
+If Laya is unreachable, nothing is recorded and ratification rests on the agents' votes alone — and the stop reason says so.
+
+## Measuring (and later training) the referee
+
+The installed Laya package has no training loop and `laya-serve` can't load a modified checkpoint without a custom launcher, so "training" starts with **measuring on your own data**:
+
+```bash
+npm run laya:export                         # real Converge reviews/points → data/laya-evals.jsonl
+<laya venv>/bin/laya-evals run data/laya-evals.jsonl --model english --json data/laya-evals-report.json
+```
+
+The report gives accuracy and ECE (calibration error) for exactly the questions the referee asks. Labels come from the agents' own structured votes, so they are weak — correct them by hand before relying on them. First run (8 rows, all endorsements): accuracy 1.00, ECE 0.13, ~70 ms per check. It needs **objections and amended points** (and ideally 50-200 rows) before the numbers say anything about catching disagreement.
+
+Next steps, in order, once enough labelled rows exist: (1) re-measure; (2) if confidence is off, re-calibrate via per-language temperatures in a launcher (`Router(agent_kwargs={"lang_temperatures": …})`); (3) only if accuracy is the problem, fine-tune a copy of the checkpoint with a custom training loop and serve it from a local directory.
+
 ## What the confidence score means
 
 The final answer carries two independent numbers:
 
 - **Panel sign-off** — each agent's own SCORE on the *final draft* (average and lowest, and how many endorsed). This is the direct answer to "how confident is the panel in this exact text?"
-- **Referee agreement** — the Laya referee's independent measurement of the review round. It now scores the short structured replies, which fit in its input window in full.
+- **Referee confirmation** — the Laya referee's independent check that each reply really endorses the draft (mean p over agents), plus how many sign-offs it confirmed.
 
 "Agreement reached" requires the ratification rule above. Both numbers are always shown with their source; neither is ever estimated or invented.
 

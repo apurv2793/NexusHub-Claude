@@ -173,6 +173,8 @@ export interface DebateRound {
   ratification?: Ratification;
   /** Converge protocol: draft version the agents reviewed this round. */
   draftVersion?: number;
+  /** Converge protocol: Laya's support check for each point of the reviewed draft. */
+  pointSupport?: Array<{ id: string; text: string; support: number }>;
 }
 
 export interface RatificationVote {
@@ -192,8 +194,13 @@ export interface Ratification {
   /** Agents that voted ENDORSE or AMEND with a SCORE. */
   endorsed: number;
   of: number;
-  /** All rules met: everyone >= 70, no OBJECT, mean >= target. */
+  /** All rules met: everyone >= 70, no OBJECT, mean >= target (and, when the
+   *  referee is reachable, it confirms every agent's endorsement). */
   ratified: boolean;
+  /** Laya's independent per-agent check: P(this reply endorses the draft without a blocking objection). */
+  referee?: Array<{ agentId: string; p: number }>;
+  /** Agents whose endorsement the referee confirmed (p >= 0.5). */
+  refereeConfirmed?: number;
 }
 
 /** Converge protocol: the single shared answer the panel reviews and signs. */
@@ -201,7 +208,8 @@ export interface ConvergeDraft {
   version: number;
   summary: string;
   answer: string;
-  points: Array<{ id: string; text: string }>;
+  /** support: Laya's P(the reviewers accept this point), measured on the last review. */
+  points: Array<{ id: string; text: string; support?: number }>;
   issues: Array<{ id: string; question: string; status: 'open' | 'resolved' | 'dissent'; objections: number; resolution?: string }>;
   nextSteps: string[];
   assumptions: string[];

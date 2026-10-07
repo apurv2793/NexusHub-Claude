@@ -132,6 +132,19 @@ export async function scoreRoundConsensus(workflow: Workflow, turns: ArgumentTur
   return { score: 0, confidence: 0, source: 'unavailable' };
 }
 
+/**
+ * One sharp yes/no question over a short text. Measured on real debates
+ * (2026-10-07): per-reply "endorses the draft?" separates endorsements (~0.85-0.9)
+ * from objections (~0.1), where one 0-4 score over a multi-agent digest did not.
+ * Keep `state` short: the checkpoint reads ~430 tokens and silently drops the end.
+ */
+export async function layaYesNo(state: string, instructions: string): Promise<{ p: number; confidence: number } | null> {
+  const answers = await layaPredict(compact(state, 1700), { q: { type: 'noul', instructions } });
+  const a = answers?.q;
+  if (a?.noul == null) return null;
+  return { p: clamp01(a.noul), confidence: clamp01(a.answer_confidence ?? a.confidence ?? 0) };
+}
+
 /** Pairwise agreement between two agents based on their latest turns. */
 export async function scorePairwiseAgreement(
   a: ArgumentTurn,

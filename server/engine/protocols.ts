@@ -31,6 +31,8 @@ export interface ProtocolDriver {
   afterRound?(workflow: Workflow, round: DebateRound, signal?: AbortSignal): Promise<void>;
   /** Compact digest for the referee, instead of the default turn digest. */
   scoringDigest?(workflow: Workflow, round: DebateRound): string;
+  /** Protocol-owned round score (e.g. from per-agent referee checks); null = default scoring. */
+  roundScore?(workflow: Workflow, round: DebateRound): { score: number; confidence: number; source: 'laya' } | null;
   /** Protocol-owned stop rule; replaces the score-threshold rule when present. */
   stopDecision?(workflow: Workflow): { stop: boolean; consensus: boolean; reason: string };
 }
@@ -138,11 +140,16 @@ const convergeDriver: ProtocolDriver = {
     if (round.roundNumber > 1) {
       round.draftVersion = workflow.draft?.version;
       round.ratification = converge.tally(round.turns, workflow.consensusThreshold);
+      await converge.refereeCheck(workflow, round, round.ratification);
+      round.pointSupport = (workflow.draft?.points ?? [])
+        .filter((p) => p.support !== undefined)
+        .map((p) => ({ id: p.id, text: p.text, support: p.support! }));
     }
     // No point drafting again once the panel has ratified the current draft.
     if (!round.ratification?.ratified) await converge.coordinate(workflow, round, signal);
   },
   scoringDigest: (workflow, round) => converge.scoringDigest(workflow, round),
+  roundScore: (_workflow, round) => converge.refereeRoundScore(round),
   stopDecision: (workflow) => converge.stopDecision(workflow),
 };
 

@@ -103,6 +103,7 @@ export interface Round {
   /** Converge protocol: the agents' sign-off votes on the draft this round. */
   ratification?: Ratification;
   draftVersion?: number;
+  pointSupport?: Array<{ id: string; text: string; support: number }>;
 }
 
 export interface Ratification {
@@ -112,6 +113,8 @@ export interface Ratification {
   endorsed: number;
   of: number;
   ratified: boolean;
+  referee?: Array<{ agentId: string; p: number }>;
+  refereeConfirmed?: number;
 }
 
 export interface ConsensusReport {

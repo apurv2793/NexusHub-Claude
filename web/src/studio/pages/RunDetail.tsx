@@ -250,13 +250,17 @@ function VoteTally({ ratification: r, draftVersion }: { ratification: Ratificati
   return (
     <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
       <span className="text-muted-foreground">Vote on draft{draftVersion ? ` v${draftVersion}` : ''}:</span>
-      {r.votes.map((v) => (
-        <Pill
-          key={v.agentId}
-          label={`${v.agentName} ${voteWord[v.vote]}${v.score != null ? ` · ${v.score}` : ''}`}
-          tone={v.vote === 'object' ? 'bad' : v.vote === 'none' ? 'neutral' : v.score != null && v.score >= 70 ? 'good' : 'attention'}
-        />
-      ))}
+      {r.votes.map((v) => {
+        const ref = r.referee?.find((x) => x.agentId === v.agentId);
+        const disputed = ref && ref.p < 0.5 && v.vote !== 'object';
+        return (
+          <Pill
+            key={v.agentId}
+            label={`${v.agentName} ${voteWord[v.vote]}${v.score != null ? ` · ${v.score}` : ''}${ref ? ` · referee ${disputed ? 'disagrees' : 'confirms'} ${Math.round(ref.p * 100)}%` : ''}`}
+            tone={v.vote === 'object' || disputed ? 'bad' : v.vote === 'none' ? 'neutral' : v.score != null && v.score >= 70 ? 'good' : 'attention'}
+          />
+        );
+      })}
       {r.ratified && <Pill label="Signed off" tone="good" />}
     </div>
   );
@@ -269,7 +273,17 @@ function SignOff({ ratification: r }: { ratification: Ratification }) {
         {r.ratified ? `Signed off by all ${r.of} agents` : `Signed off by ${r.endorsed} of ${r.of} agents — not unanimous`}
         {r.mean != null && <span className="font-normal text-muted-foreground"> · average sign-off {r.mean}, lowest {r.min}</span>}
       </div>
-      <div className="mt-1 text-xs text-muted-foreground">The agents' own scores (0–100) for how ready they are to sign this exact answer.</div>
+      {r.referee && (
+        <div className="mt-1">
+          {r.refereeConfirmed === r.of
+            ? `The Laya referee independently confirmed all ${r.of} sign-offs`
+            : `The Laya referee confirmed only ${r.refereeConfirmed} of ${r.of} sign-offs`}
+          <span className="text-muted-foreground"> (lowest {Math.round(Math.min(...r.referee.map((x) => x.p)) * 100)}% sure).</span>
+        </div>
+      )}
+      <div className="mt-1 text-xs text-muted-foreground">
+        Sign-off scores are the agents' own (0–100) readiness to sign this exact answer; the referee reads each reply separately and checks it really endorses the draft.
+      </div>
     </div>
   );
 }

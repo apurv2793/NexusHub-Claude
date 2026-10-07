@@ -3,6 +3,7 @@ import { state } from '../state.ts';
 import { broadcastWorkflowEvent } from './sse.ts';
 import { executeAgentTurn } from './executor.ts';
 import { getProtocolDriver } from './protocols.ts';
+import { unconfirmedPoints } from './converge.ts';
 import {
   scoreRoundConsensus,
   scorePairwiseAgreement,
@@ -171,7 +172,8 @@ export async function runWorkflowExecution(workflowId: string) {
       // labeled 'dry_run' instead of measuring synthetic content with Kimi.
       const roundScore: { score: number; source: 'laya' | 'judge_llm' | 'unavailable' | 'dry_run'; confidence: number } = workflow.dryRun
         ? { score: 0, source: 'dry_run', confidence: 0 }
-        : await scoreRoundConsensus(workflow, currentRound.turns, driver.scoringDigest?.(workflow, currentRound));
+        : driver.roundScore?.(workflow, currentRound) ??
+          (await scoreRoundConsensus(workflow, currentRound.turns, driver.scoringDigest?.(workflow, currentRound)));
       currentRound.roundConsensusScore = roundScore.score;
       currentRound.scoringSource = roundScore.source;
       currentRound.scoringConfidence = roundScore.confidence;
@@ -386,6 +388,7 @@ async function compileConsensusReport(
   // Converge: the answer IS the ratified draft — no separate write-up call.
   if (workflow.protocol === 'converge' && workflow.draft && !workflow.dryRun) {
     const d = workflow.draft;
+    const unconfirmed = unconfirmedPoints(workflow);
     const sign = [...workflow.rounds].reverse().find((r) => r.ratification)?.ratification;
     const ratified = sign?.ratified === true;
     return {
@@ -394,7 +397,7 @@ async function compileConsensusReport(
       status: ratified ? 'reached' : (sign?.mean ?? 0) >= 60 ? 'partial' : 'impasse',
       verdictSummary: d.summary,
       synthesisedSolution: d.answer,
-      keyAgreements: d.points.map((p) => p.text),
+      keyAgreements: d.points.map((p) => (unconfirmed.has(p.text) ? `${p.text} (the referee could not confirm every reviewer accepts this)` : p.text)),
       unresolvedDissents: d.issues
         .filter((i) => i.status !== 'resolved')
         .map((i) => `${i.status === 'dissent' ? 'Recorded dissent' : 'Still open'}: ${i.question}`),

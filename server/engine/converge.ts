@@ -1,5 +1,6 @@
 import type { ArgumentTurn, ConvergeDraft, DebateRound, Ratification, RatificationVote, Workflow } from '../../shared/types.ts';
 import { brainComplete, brainLabel } from '../services/brain.ts';
+import { layaYesNo } from '../services/layaReferee.ts';
 import { uid } from '../util.ts';
 
 // ---------------------------------------------------------------
@@ -17,6 +18,54 @@ import { uid } from '../util.ts';
 export const SIGN_OFF_MIN = 70; // every agent must sign at least this
 export const STAGNATION_DELTA = 3; // mean must rise at least this much per review round
 export const FREEZE_AFTER_OBJECTIONS = 2;
+export const REFEREE_CONFIRMS = 0.5; // Laya P(endorses) needed to confirm a sign-off
+export const POINT_SUPPORTED = 0.5; // Laya P(accepted) below this sends a point back for revision
+
+const ENDORSE_Q = 'Does the reviewer endorse the draft without a blocking objection?';
+const POINT_Q = 'Do all reviewers accept this point without objection?';
+
+/** The lines of a review that give a verdict on point `id` ("P3: AMEND: …"). */
+function pointVerdict(text: string, id: string): string | null {
+  const line = text.split('\n').find((l) => new RegExp(`^\\s*\\**\\s*${id}\\b\\s*\\**\\s*:`, 'i').test(l));
+  return line ? line.trim() : null;
+}
+
+/**
+ * Laya's independent checks on a review round (docs/CONVERGE-PROTOCOL.md):
+ *  1. per agent — does this reply really endorse the draft? (blocks ratification if not)
+ *  2. per point — do the reviewers accept it? (low-support points go back to the coordinator)
+ * Laya unreachable → nothing is recorded and ratification falls back to the votes alone.
+ */
+export async function refereeCheck(workflow: Workflow, round: DebateRound, rat: Ratification): Promise<void> {
+  const draft = workflow.draft;
+  if (!draft) return;
+  const checks = await Promise.all(
+    round.turns.map((t) => layaYesNo(`Shared draft under review: ${draft.summary}\n\nReviewer reply:\n${t.content.slice(0, 1400)}`, ENDORSE_Q)),
+  );
+  if (checks.some((c) => c !== null)) {
+    rat.referee = round.turns.map((t, i) => ({ agentId: t.agentId, p: checks[i]?.p ?? 0 }));
+    rat.refereeConfirmed = rat.referee.filter((r) => r.p >= REFEREE_CONFIRMS).length;
+    // An agent can't simply claim agreement: the referee must confirm every sign-off.
+    if (rat.refereeConfirmed < rat.of) rat.ratified = false;
+  }
+  const support = await Promise.all(
+    draft.points.map((pt) => {
+      const verdicts = round.turns.map((t) => `${t.agentName}: ${pointVerdict(t.content, pt.id) ?? '(no verdict)'}`);
+      return layaYesNo(`Point ${pt.id}: ${pt.text}\n\nReviewer verdicts on this point:\n${verdicts.join('\n')}`, POINT_Q);
+    }),
+  );
+  draft.points.forEach((pt, i) => {
+    if (support[i]) pt.support = Math.round(support[i]!.p * 100) / 100;
+  });
+}
+
+/** Referee-derived round score: mean P(endorses) across agents, as a percentage. */
+export function refereeRoundScore(round: DebateRound): { score: number; confidence: number; source: 'laya' } | null {
+  const ref = round.ratification?.referee;
+  if (!ref?.length) return null;
+  const ps = ref.map((r) => r.p);
+  return { score: Math.round((100 * ps.reduce((a, b) => a + b, 0)) / ps.length), confidence: Math.min(...ps), source: 'laya' };
+}
 
 export const PROPOSAL_FORMAT = `CONVERGE PROTOCOL — PROPOSAL ROUND (this overrides any other formatting rule).
 Answer independently. Write your proposal in plain language (at most 250 words), then end with EXACTLY this block:
@@ -148,6 +197,15 @@ function extractJson(text: string): any {
   return JSON.parse(candidate[0]);
 }
 
+/** Referee feedback for the coordinator: points the reviewers did not clearly accept. */
+function weakPoints(draft: ConvergeDraft): string {
+  const weak = draft.points.filter((p) => p.support !== undefined && p.support < POINT_SUPPORTED);
+  if (!weak.length) return '';
+  return `\n\nREFEREE CHECK — the independent referee could not confirm that the reviewers accept these points. Tighten them using the reviewers' amendments, or drop them:\n${weak
+    .map((p) => `${p.id} (support ${p.support}): ${p.text}`)
+    .join('\n')}`;
+}
+
 const strArr = (v: any): string[] => (Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean) : []);
 
 /**
@@ -193,7 +251,7 @@ Rules:
 
   const user = isFirst
     ? `TASK: ${workflow.taskDescription}\n\nINDEPENDENT PROPOSALS (round ${round.roundNumber}):\n${replies}`
-    : `TASK: ${workflow.taskDescription}\n\nCURRENT DRAFT:\n${renderDraft(prev!)}\n\nISSUE LEDGER:\n${ledger}\n\nREVIEWS (round ${round.roundNumber}):\n${replies}`;
+    : `TASK: ${workflow.taskDescription}\n\nCURRENT DRAFT:\n${renderDraft(prev!)}\n\nISSUE LEDGER:\n${ledger}\n\nREVIEWS (round ${round.roundNumber}):\n${replies}${weakPoints(prev!)}`;
 
   try {
     const raw = extractJson(await brainComplete(system, user, { timeoutMs: 180_000, signal }));
@@ -254,7 +312,8 @@ export function stopDecision(workflow: Workflow): { stop: boolean; consensus: bo
   const reviews = workflow.rounds.filter((r) => r.ratification);
   const last = reviews[reviews.length - 1]?.ratification;
   if (last?.ratified) {
-    return { stop: true, consensus: true, reason: `Every agent signed off on the draft (average ${last.mean}, lowest ${last.min}).` };
+    const ref = last.refereeConfirmed !== undefined ? ` The Laya referee independently confirmed all ${last.refereeConfirmed} endorsements.` : ' (The Laya referee was unreachable, so this rests on the agents\' own votes.)';
+    return { stop: true, consensus: true, reason: `Every agent signed off on the draft (average ${last.mean}, lowest ${last.min}).${ref}` };
   }
   if (reviews.length >= 1 && workflow.draft && !workflow.draft.changed) {
     return { stop: true, consensus: false, reason: 'The draft stopped changing — further rounds could not move it.' };
@@ -266,4 +325,10 @@ export function stopDecision(workflow: Workflow): { stop: boolean; consensus: bo
     }
   }
   return { stop: false, consensus: false, reason: '' };
+}
+
+/** Points of the final draft the referee could not confirm (from the last review). */
+export function unconfirmedPoints(workflow: Workflow): Set<string> {
+  const lastReview = [...workflow.rounds].reverse().find((r) => r.ratification);
+  return new Set((lastReview?.pointSupport ?? []).filter((s) => s.support < POINT_SUPPORTED).map((s) => s.text));
 }

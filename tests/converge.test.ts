@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { call, openAiStub, simAgent, testServer, waitForWorkflow, type Stub } from './helpers.ts';
+import { call, layaStub, openAiStub, simAgent, testServer, waitForWorkflow, type Stub } from './helpers.ts';
 
 // Converge protocol (docs/CONVERGE-PROTOCOL.md): ratification, and the
 // server-enforced anti-loop rules. One scripted stub plays every agent, the
@@ -18,7 +18,7 @@ const draft = (answer: string, issueStatus = 'open') =>
   });
 
 function script(body: string): string {
-  const task = (['HAPPY', 'STUCK', 'DRIFT', 'QUESTIONS'].find((k) => body.includes(`SCENARIO-${k}`)) ?? 'HAPPY') as string;
+  const task = (['HAPPY', 'STUCK', 'DRIFT', 'QUESTIONS', 'SNEAKY'].find((k) => body.includes(`SCENARIO-${k}`)) ?? 'HAPPY') as string;
   if (body.includes('consensus measurement instrument')) return '80';
   if (body.includes('neutral coordinator')) {
     if (task === 'HAPPY') return draft('The agreed answer.', 'resolved');
@@ -28,6 +28,8 @@ function script(body: string): string {
   if (body.includes('PROPOSAL ROUND')) return 'My proposal.\nPOSITION: Do X\nCONFIDENCE: 80\nKEY_POINTS:\n- a\n- b';
   if (body.includes('REVIEW ROUND')) {
     if (task === 'HAPPY') return 'VOTE: ENDORSE\nSCORE: 92\nP1: AGREE\nNEW_ARGUMENT: none';
+    // Claims full agreement, but the reply itself raises a blocking problem.
+    if (task === 'SNEAKY') return 'VOTE: ENDORSE\nSCORE: 95\nP1: AMEND: unclear\nNEW_ARGUMENT: this is a blocking problem we have not solved';
     if (task === 'DRIFT') return `VOTE: OBJECT\nSCORE: ${50 + driftRound}\nP1: AGREE\nI1: OBJECT: same reason as before\nNEW_ARGUMENT: none`;
     return 'VOTE: OBJECT\nSCORE: 50\nP1: AGREE\nI1: OBJECT: same reason as before\nNEW_ARGUMENT: none';
   }
@@ -38,15 +40,20 @@ function script(body: string): string {
 const srv = testServer(3995);
 const BASE = srv.base;
 let stub: Stub;
+let laya: Awaited<ReturnType<typeof layaStub>>;
 
 before(async () => {
   stub = await openAiStub({ reply: script });
-  await srv.start({ NEXUSHUB_LOCAL_ONLY: 'true', LOCAL_BRAIN_PROVIDER: 'ollama-macbook', LOCAL_BRAIN_MODEL: 'stub-model' });
+  // Referee rule of thumb mirroring real Laya behaviour: objections / blocking
+  // problems → low; agreement → high.
+  laya = await layaStub((state) => (/OBJECT|blocking|AMEND/i.test(state) ? 0.15 : 0.9));
+  await srv.start({ NEXUSHUB_LOCAL_ONLY: 'true', LOCAL_BRAIN_PROVIDER: 'ollama-macbook', LOCAL_BRAIN_MODEL: 'stub-model', LAYA_BASE_URL: laya.url });
   assert.equal((await call(BASE, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: stub.origin })).status, 200);
 });
 after(async () => {
   await srv.stop();
   stub.close();
+  laya.close();
 });
 
 const agents = [1, 2, 3].map((n) => simAgent(n, { providerId: 'ollama-macbook', modelId: 'stub-model' }));
@@ -79,7 +86,25 @@ test('converge: the panel ratifies the shared draft and the debate stops right t
   assert.equal(r.synthesisedSolution, 'The agreed answer.');
   assert.deepEqual(r.keyAgreements, ['Shared point']);
   assert.match(r.stopReason, /signed off/i);
+  assert.match(r.stopReason, /referee independently confirmed all 3/i);
   assert.equal(r.generationMethod, 'local_judge');
+  // The review round's score is the referee's per-agent confirmation, not a 0-4 blur.
+  assert.equal(done.rounds[1].roundConsensusScore, 90);
+  assert.equal(r.ratification.refereeConfirmed, 3);
+});
+
+test('converge + referee: an agent cannot just claim agreement — the referee must confirm it', async () => {
+  const done = await waitForWorkflow(BASE, await run('SNEAKY'), ['completed', 'failed']);
+  assert.equal(done.status, 'completed');
+  const review = done.rounds[1].ratification;
+  assert.equal(review.mean, 95, 'agents self-reported full sign-off');
+  assert.equal(review.refereeConfirmed, 0, 'referee should reject every sign-off');
+  assert.equal(review.ratified, false);
+  assert.equal(done.consensusReport.achieved, false);
+  // The point the reviewers amended is flagged, and the coordinator was told about it.
+  assert.ok(done.rounds[1].pointSupport.some((s: any) => s.id === 'P1' && s.support < 0.5));
+  assert.ok(stub.bodies.some((b) => b.includes('REFEREE CHECK')), 'coordinator should receive the referee feedback');
+  assert.ok(done.consensusReport.keyAgreements.some((k: string) => /referee could not confirm/.test(k)));
 });
 
 test('converge anti-loop: an unchanging draft stops the debate instead of running to the cap', async () => {
