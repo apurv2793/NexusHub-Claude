@@ -14,6 +14,7 @@ function headline(useCase: string, s: Record<string, any> | null): { name: strin
   const kind = loadExams().find((e) => e.useCase === useCase)?.kind;
   if (kind === 'strategy-format') return { name: 'passes Manifold checks', value: s?.passAll ?? null };
   if (kind === 'yes-no') return { name: 'accuracy', value: s?.accuracy ?? null };
+  if (kind === 'code-static') return { name: 'passes static checks (compile pending)', value: s?.passAll ?? null };
   return { name: 'signed off', value: s?.signedOff ?? null };
 }
 

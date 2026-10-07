@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { call, testServer } from './helpers.ts';
-import { extractJsonObject, parseYesNo, scoreStrategy, strategyDefinitionOk, summariseYesNo } from '../server/exams/scoring.ts';
+import { extractJsonObject, parseYesNo, scoreStrategy, scoreUnity, strategyDefinitionOk, summariseYesNo } from '../server/exams/scoring.ts';
 
 // Exam board + model register (docs/STRATEGY.md phase 1).
 
@@ -168,4 +168,15 @@ test('an unreachable model gives a failed run, not a 0% score on the board', asy
   assert.match(run.error, /Not a score/);
   const board = await call(BASE, 'GET', '/api/v1/exams');
   assert.ok(!board.body.exams.find((e: any) => e.useCase === 'manifold.strategy_generation').results.some((r: any) => r.label.startsWith('ghost')));
+});
+
+test('Greyspace static checks: house rules + brief pieces; InputRouter is fine, raw Input is not', () => {
+  const brief = { mustContain: ['class HealthOrb', 'GunCharacter.Instance'], keepFields: ['healAmount = 25'] };
+  const good = '```csharp\nusing UnityEngine;\npublic class HealthOrb : MonoBehaviour {\n  public int healAmount   =   25;\n  void Update(){ var p = GunCharacter.Instance; var m = InputRouter.MoveAxis(); }\n}\n```';
+  assert.deepEqual(scoreUnity(good, brief), { codeBlock: true, rulesClean: true, specComplete: true, rulesBroken: [], missing: [] });
+  const bad = '```csharp\nnamespace G { public class HealthOrb { void U(){ if (Input.GetKey(KeyCode.A)) {} var r = GetComponent<Rigidbody>(); var p = FindObjectOfType<GunCharacter>(); } } }\n```';
+  const s = scoreUnity(bad, brief);
+  assert.deepEqual(s.rulesBroken, ['namespace', 'raw UnityEngine.Input', 'Rigidbody / CharacterController', 'searches for the player']);
+  assert.deepEqual(s.missing, ['GunCharacter.Instance', 'healAmount = 25']);
+  assert.equal(scoreUnity('Here is the code: class HealthOrb {}', brief).codeBlock, false, 'no code block = fail');
 });

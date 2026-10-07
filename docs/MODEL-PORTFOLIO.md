@@ -61,7 +61,9 @@
 - **Monthly scouting and re-exam** keep the portfolio current; the register keeps every verdict and its evidence.
 - **Budget alarms** on the Fleet view warn before a machine runs out of headroom.
 
-## 7. Decisions for the owner
+## 7. Decisions for the owner — **all five approved (owner, 2026-10-08)**
+
+Applied: Gemma 4 31B and Ettin encoders (400m, 1B) downloading to 419c (2026-10-08); one Qwen3.8 name and v1.3-behind-NexusHub go to the Manifold side / phase 2.
 
 1. Approve the **tiers and slot budgets** (§2–3).
 2. **Gemma 4 31B** (~20 GB disk) to 419c as the candidate for the 3rd slot. It sits the exams in a window; it replaces Nemotron only if it clearly wins.

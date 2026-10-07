@@ -151,3 +151,41 @@ export function parseYesNo(text: string): boolean | null {
   const m = text.replace(/<think>[\s\S]*?<\/think>/gi, '').toUpperCase().match(/\b(YES|NO)\b/g);
   return m ? m[m.length - 1] === 'YES' : null;
 }
+
+// ---------------------------------------------------------------- Unity C# (Greyspace) static checks
+// Greyspace house rules (re-based on main @ e8f5b8e) + each brief's required pieces.
+// Compile and play are NOT checked here (they need Greyspace's Unity CLI bridge).
+
+const UNITY_RULES: Array<[string, RegExp]> = [
+  ['namespace', /^\s*namespace\s/m],
+  ['Shader.Find', /Shader\.Find\s*\(/],
+  ['raw UnityEngine.Input', /\bInput\.(Get|mouse|touch|anyKey)/],
+  ['Rigidbody / CharacterController', /\b(Rigidbody|CharacterController)\b/],
+  ['Physics query', /\bPhysics\.(Raycast|SphereCast|Overlap|CheckSphere|BoxCast|CapsuleCast)/],
+  ['searches for the player', /FindObjectOfType\s*<\s*GunCharacter\s*>/],
+];
+
+export function scoreUnity(text: string, c: { mustContain?: string[]; keepFields?: string[] }) {
+  const m = text.match(/```(?:csharp|cs|c#)\s*\n([\s\S]*?)```/i);
+  const code = m ? m[1] : '';
+  const squash = (x: string) => x.replace(/\s+/g, ' ');
+  const rulesBroken = m ? UNITY_RULES.filter(([, re]) => re.test(code)).map(([name]) => name) : [];
+  const missing = m ? [...(c.mustContain ?? []), ...(c.keepFields ?? [])].filter((p) => !squash(code).includes(squash(p))) : [];
+  const codeBlock = !!m;
+  return { codeBlock, rulesClean: codeBlock && rulesBroken.length === 0, specComplete: codeBlock && missing.length === 0, rulesBroken, missing };
+}
+
+export function summariseUnity(cases: CaseResult[]) {
+  const n = cases.length;
+  const ch = (k: string) => cases.filter((c) => (c.detail as any)?.[k] === true).length;
+  return {
+    cases: n,
+    passAll: rate(cases.filter((c) => c.ok).length, n),
+    codeBlock: rate(ch('codeBlock'), n),
+    rulesClean: rate(ch('rulesClean'), n),
+    specComplete: rate(ch('specComplete'), n),
+    errors: cases.filter((c) => c.error).length,
+    medianLatencyMs: median(cases.filter((c) => !c.error).map((c) => c.latencyMs ?? NaN)),
+    notChecked: 'compile + play (needs Greyspace Unity bridge)',
+  };
+}

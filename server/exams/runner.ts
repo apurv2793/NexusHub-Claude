@@ -7,7 +7,7 @@ import { layaHead, layaYesNo } from '../services/layaReferee.ts';
 import { activeWindow, assertModelAllowed, loadSchema, modelRegistry } from '../modelRegistry.ts';
 import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
 import { uid } from '../util.ts';
-import { parseYesNo, scoreStrategy, summariseConverge, summariseStrategy, summariseYesNo, type CaseResult } from './scoring.ts';
+import { parseYesNo, scoreStrategy, scoreUnity, summariseConverge, summariseStrategy, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
 
 // Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
 // every model, one run at a time in the background (bulk work). 419c is never used
@@ -22,7 +22,9 @@ export type ExamTarget =
 export interface ExamDef {
   useCase: string;
   title: string;
-  kind: 'strategy-format' | 'yes-no' | 'converge';
+  kind: 'strategy-format' | 'yes-no' | 'converge' | 'code-static';
+  /** code-static: the house rules sent as the system prompt. */
+  system?: string;
   about: string;
   options?: { json?: boolean; temperature?: number; schemaFile?: string };
   question?: string;
@@ -75,6 +77,7 @@ const ALLOWED: Record<ExamDef['kind'], ExamTarget['kind'][]> = {
   'strategy-format': ['model'],
   'yes-no': ['model', 'laya', 'laya-head'],
   converge: ['service'],
+  'code-static': ['model'],
 };
 
 /** Validate and queue a run. Throws with a plain message when the run can't be valid. */
@@ -126,6 +129,7 @@ async function drain() {
 function summarise(def: ExamDef, cases: any[]) {
   if (def.kind === 'strategy-format') return summariseStrategy(cases);
   if (def.kind === 'yes-no') return summariseYesNo(cases);
+  if (def.kind === 'code-static') return summariseUnity(cases);
   return summariseConverge(cases);
 }
 
@@ -174,6 +178,17 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
       });
       const s = scoreStrategy(text);
       return { id: c.id, ok: !s.firstFailed, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { ...s }, output: text.slice(0, 8000) } satisfies CaseResult;
+    } catch (e) {
+      return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  if (def.kind === 'code-static' && target.kind === 'model') {
+    const provider = state.providers.find((p) => p.id === target.provider)!;
+    const meta: { loadMs?: number; tokens?: number } = {};
+    try {
+      const text = await localComplete(provider, target.model, def.system ?? '', c.prompt, { timeoutMs: 300_000, temperature: def.options?.temperature, meta });
+      const s = scoreUnity(text, c);
+      return { id: c.id, ok: s.rulesClean && s.specComplete, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { ...s }, output: text.slice(0, 8000) } satisfies CaseResult;
     } catch (e) {
       return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
     }

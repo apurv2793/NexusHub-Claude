@@ -1,0 +1,63 @@
+{
+  "useCase": "greyspace.unity_code",
+  "title": "Manifest Greyspace — Unity C# builder exam (static checks)",
+  "kind": "code-static",
+  "about": "Greyspace's own bake-off briefs (manifest-greyspace Docs/superpowers/plans/2026-10-07-phase-0-foundation.md, Workstream E), re-based on main @ e8f5b8e (InputRouter, MaterialCache, GunCharacter.Instance). Scored automatically on house rules + each brief's required pieces. NOT yet scored: compile and play — those need Greyspace's Unity CLI bridge (plan only). Greyspace stays plan-only: this exam only sends briefs to models.",
+  "system": "You write Unity 6 C# for Greyspace (URP, orthographic isometric action game).\nHard rules, never break them:\n- No namespaces.\n- No Shader.Find(). Materials come from MaterialCache.Get(color) (it already sets _BaseColor and color).\n- Movement: transform.position += only. No Rigidbody, no CharacterController, no Physics queries.\n- Input: InputRouter only (MoveAxis(), LightPressed(), HeavyPressed(), DashPressed(), ...). Never UnityEngine.Input directly.\n- Geometry: GameObject.CreatePrimitive() only; remove its Collider; parent with SetParent(transform, false).\n- The player is GunCharacter.Instance (do not search for it).\n- Use WaitForSecondsRealtime for timers that must work during hit-stop (Time.timeScale = 0).\nOutput ONE C# file in a single ```csharp block. No explanation outside the block.",
+  "options": {
+    "temperature": 0.2
+  },
+  "cases": [
+    {
+      "id": "01-damage-calc",
+      "kind": "logic",
+      "className": "DamageCalc",
+      "prompt": "Write `public static class DamageCalc` with:\n- `public static int Compute(int baseDamage, float multiplier, bool crit, float critMultiplier, float resistFraction)`\n  returns Mathf.Max(1, Mathf.RoundToInt(baseDamage * multiplier * (crit ? critMultiplier : 1f) * (1f - Mathf.Clamp01(resistFraction)))).\n- `public static bool RollCrit(float chance, System.Random rng)` returns rng.NextDouble() < chance (chance clamped 0..1).\nAcceptance: Compute(10,1.5f,true,2f,0.25f)==23 ; Compute(10,1f,false,2f,1f)==1 ; Compute(0,1,false,2,0)==1.",
+      "mustContain": [
+        "public static class DamageCalc",
+        "public static int Compute(",
+        "public static bool RollCrit(",
+        "Mathf.Max(1",
+        "Mathf.RoundToInt",
+        "Mathf.Clamp01",
+        "NextDouble()"
+      ]
+    },
+    {
+      "id": "02-health-orb",
+      "kind": "behaviour",
+      "className": "HealthOrb",
+      "prompt": "Write `public class HealthOrb : MonoBehaviour`:\n- Public fields: `int healAmount = 25`, `float pickupRadius = 1.4f`, `Color color = new Color(0.3f, 1f, 0.45f)`.\n- Start(): build a glowing look from primitives: a Sphere (scale 0.35) floating at y=0.6 and a flat Cylinder ring (scale 0.6, 0.02, 0.6) at y=0.02, both using MaterialCache.Get(color).\n- Update(): bob the sphere (sin, amplitude 0.12, speed 2.5); spin it slowly; when GunCharacter.Instance is within pickupRadius (Vector3.Distance) heal: player.health = Mathf.Min(player.maxHealth, player.health + healAmount); then call VFXManager.Spawn(EffectType.HitSparks, transform.position + Vector3.up * 0.6f, color) and Destroy(gameObject).\n`GunCharacter` has public int health, public int maxHealth and `public static GunCharacter Instance`. `VFXManager.Spawn(EffectType, Vector3, Color)` exists.",
+      "mustContain": [
+        "class HealthOrb : MonoBehaviour",
+        "healAmount = 25",
+        "pickupRadius = 1.4f",
+        "PrimitiveType.Sphere",
+        "PrimitiveType.Cylinder",
+        "MaterialCache.Get(",
+        "GunCharacter.Instance",
+        "Mathf.Min(",
+        "VFXManager.Spawn(EffectType.HitSparks",
+        "Destroy(gameObject)"
+      ]
+    },
+    {
+      "id": "03-charger-telegraph",
+      "kind": "modify",
+      "className": "ChargerEnemy",
+      "prompt": "Modify the ChargerEnemy below. During its telegraph (wind-up) state, make the body pulse between its normal colour and bright red (period 0.15 s) instead of whatever it does now, and restore the normal colour when the charge starts. Change NOTHING else: same fields, same states, same timings. Return the complete modified file.\n\n```csharp\nusing UnityEngine;\n\n// GLM 5.1 via Manifest OS (call_id 164) — corrected: instance materials (not static), redundant SetParent removed\npublic class ChargerEnemy : EnemyBase\n{\n    public float chargeSpeed       = 14f;\n    public float telegraphDuration = 0.8f;\n    public float chargeDuration    = 0.6f;\n    public float recoverDuration   = 0.4f;\n    public float aggroRange        = 10f;\n\n    enum ChargeState { Idle, Telegraph, Charge, Recover }\n    ChargeState state = ChargeState.Idle;\n\n    float   stateTimer;\n    Vector3 chargeDirection;\n    Renderer bodyRenderer;\n\n    Material greyMat, orangeMat, redMat;\n\n    protected override void BuildVisual()\n    {\n        greyMat   = MaterialCache.Get(new Color(0.5f, 0.5f, 0.5f));\n        orangeMat = MaterialCache.Get(new Color(1f, 0.55f, 0f));\n        redMat    = MaterialCache.Get(new Color(1f, 0.1f, 0.1f));\n\n        GameObject body = P(PrimitiveType.Cube, \"Body\", new Vector3(0, 0.45f, 0), new Vector3(0.9f, 0.9f, 0.9f), greyMat);\n        bodyRenderer = body.GetComponent<Renderer>();\n\n        GameObject horn = P(PrimitiveType.Cube, \"Horn\", new Vector3(0, 0.7f, 0.45f), new Vector3(0.2f, 0.2f, 0.55f), MaterialCache.Get(new Color(0.25f, 0.25f, 0.25f)));\n        horn.transform.localRotation = Quaternion.Euler(45f, 0f, 0f);\n    }\n\n    protected override void UpdateBehaviour()\n    {\n        float dist = player != null ? Vector3.Distance(transform.position, player.position) : float.MaxValue;\n\n        switch (state)\n        {\n            case ChargeState.Idle:\n                if (bodyRenderer) bodyRenderer.material = greyMat;\n                if (player != null)\n                {\n                    Vector3 target = player.position + (transform.position - player.position).normalized * 7f;\n                    transform.position += (target - transform.position).normalized * speed * Time.deltaTime;\n                    if (dist < aggroRange && Time.time >= nextAttack)\n                    { state = ChargeState.Telegraph; stateTimer = 0f; }\n                }\n                break;\n\n            case ChargeState.Telegraph:\n                if (bodyRenderer) bodyRenderer.material = orangeMat;\n                if (player != null)\n                {\n                    Vector3 d = player.position - transform.position; d.y = 0;\n                    if (d.sqrMagnitude > 0.001f) transform.rotation = Quaternion.LookRotation(d.normalized);\n                }\n                stateTimer += Time.deltaTime;\n                if (stateTimer >= telegraphDuration)\n                { chargeDirection = transform.forward; state = ChargeState.Charge; stateTimer = 0f; }\n                break;\n\n            case ChargeState.Charge:\n                if (bodyRenderer) bodyRenderer.material = redMat;\n                transform.position += chargeDirection * chargeSpeed * Time.deltaTime;\n                if (player != null && Vector3.Distance(transform.position, player.position) < 1.2f)\n                {\n                    GunCharacter gc = player.GetComponent<GunCharacter>();\n                    if (gc != null) gc.TakeDamage(attackDamage);\n                    nextAttack = Time.time + 2f;\n                    state = ChargeState.Recover; stateTimer = 0f; break;\n                }\n                stateTimer += Time.deltaTime;\n                if (stateTimer >= chargeDuration) { state = ChargeState.Recover; stateTimer = 0f; }\n                break;\n\n            case ChargeState.Recover:\n                if (bodyRenderer) bodyRenderer.material = greyMat;\n                stateTimer += Time.deltaTime;\n                if (stateTimer >= recoverDuration) { state = ChargeState.Idle; stateTimer = 0f; }\n                break;\n        }\n    }\n}\n\n```",
+      "mustContain": [
+        "class ChargerEnemy",
+        "0.15f",
+        "Color.red"
+      ],
+      "keepFields": [
+        "chargeSpeed       = 14f",
+        "telegraphDuration = 0.8f",
+        "chargeDuration    = 0.6f",
+        "recoverDuration   = 0.4f",
+        "aggroRange        = 10f"
+      ]
+    }
+  ]
+}
