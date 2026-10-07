@@ -12,6 +12,9 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 QUIET_MIN=${QUIET_MIN:-20}
+WIN_FROM=${WIN_FROM:-0600}   # may open from (UAE HHMM)
+WIN_TO=${WIN_TO:-2300}       # must open before (UAE HHMM)
+V13_GUARD=${V13_GUARD:-1}   # 0 when v1.3 is paused by the owner for the window
 WAIT_HOURS=${2:-12}
 V13_IP=100.70.151.79
 TOKEN=$(grep -E "^NEXUSHUB_ADMIN_TOKEN=" .env | cut -d= -f2-)
@@ -29,7 +32,7 @@ restore() {
 
 quiet() {
   local hm busy last
-  hm=$(TZ=Asia/Dubai date +%H%M); [ "$hm" -ge 0600 ] && [ "$hm" -lt 2300 ] || return 1
+  hm=$(TZ=Asia/Dubai date +%H%M); [ "$hm" -ge "$WIN_FROM" ] && [ "$hm" -lt "$WIN_TO" ] || return 1
   busy=$(api localhost:3200/api/v1/exams | python3 -c 'import json,sys;print(sum(1 for r in json.load(sys.stdin)["running"] if "419c" in r["label"]))')
   [ "$busy" = "0" ] || return 1
   last=$(ssh -o BatchMode=yes 419c "journalctl -u ollama --since '-${QUIET_MIN} min' --no-pager 2>/dev/null | grep -E 'POST +\"/api/(chat|generate)\"' | grep -c '$V13_IP'")
@@ -60,7 +63,7 @@ ssh -o BatchMode=yes 419c "
     while docker ps --format \"{{.Names}}\" | grep -qx nexushub-kolibri; do
       a=\$(( \$(awk \"/MemAvailable/{print \\\$2}\" /proc/meminfo) / 1048576 ))
       hm=\$(TZ=Asia/Dubai date +%H%M)
-      v=\$(journalctl -u ollama --since @$start_epoch --no-pager 2>/dev/null | grep -E \"POST +\\\"/api/(chat|generate)\\\"\" | grep -c $V13_IP)
+      v=0; [ $V13_GUARD = 1 ] && v=\$(journalctl -u ollama --since @$start_epoch --no-pager 2>/dev/null | grep -E \"POST +\\\"/api/(chat|generate)\\\"\" | grep -c $V13_IP)
       if [ \$a -lt 10 ] || { [ \$hm -ge 0145 ] && [ \$hm -lt 0500 ]; } || [ \$v -gt 0 ]; then
         echo \"\$(date -Is) STOP mem=\${a}GB hm=\$hm v13_calls=\$v\"; docker stop nexushub-kolibri; exit 0; fi
       sleep 5
