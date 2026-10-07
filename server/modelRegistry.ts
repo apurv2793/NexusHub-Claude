@@ -48,3 +48,116 @@ export function assertModelAllowed(modelId: string | undefined, useCase: string)
     );
   }
 }
+
+// ---------------------------------------------------------------
+// Deployment map: what serves each use case / panel seat.
+// ---------------------------------------------------------------
+
+export interface DeploymentTarget {
+  provider: string;
+  model: string;
+  layer?: string;
+}
+
+export interface Deployment {
+  useCase?: string;
+  primary: DeploymentTarget | null;
+  fallbacks?: DeploymentTarget[];
+  stage: 'planned' | 'shadow' | 'canary' | 'live';
+  notes?: string;
+  layer_plan?: string;
+  candidates?: Array<DeploymentTarget & { stage: string; notes?: string }>;
+}
+
+export function deployments(): Record<string, Deployment> {
+  try {
+    const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
+    return raw.deployments ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export interface ProviderView {
+  id: string;
+  status: string;
+  enabled?: boolean;
+  availableModels?: string[];
+}
+
+export interface Resolution {
+  key: string;
+  provider: string;
+  model: string;
+  usedFallback: boolean;
+  /** Why the primary was skipped, when a fallback served. */
+  reason?: string;
+}
+
+function usable(t: DeploymentTarget, providers: ProviderView[]): string | null {
+  const p = providers.find((x) => x.id === t.provider);
+  if (!p) return `provider ${t.provider} does not exist`;
+  if (p.enabled === false) return `provider ${t.provider} is disabled`;
+  if (p.status === 'offline') return `provider ${t.provider} is offline`;
+  // Unknown model lists (e.g. Kimi via CLI) are not treated as "missing".
+  if ((p.availableModels?.length ?? 0) > 0 && !p.availableModels!.includes(t.model)) return `${t.model} is not installed on ${t.provider}`;
+  return null;
+}
+
+/**
+ * Resolve a deployment key to the model that should serve it right now:
+ * the primary if usable, else the first usable fallback. Throws (loudly) when
+ * nothing can serve it — never silently picks an arbitrary model.
+ */
+export function resolveDeployment(key: string, providers: ProviderView[]): Resolution {
+  const d = deployments()[key];
+  if (!d) throw new Error(`Unknown deployment "${key}" — add it to config/model-registry.json`);
+  if (!d.primary) throw new Error(`Deployment "${key}" is ${d.stage} and has no model yet`);
+  const why = usable(d.primary, providers);
+  if (!why) return { key, provider: d.primary.provider, model: d.primary.model, usedFallback: false };
+  for (const f of d.fallbacks ?? []) {
+    if (!usable(f, providers)) return { key, provider: f.provider, model: f.model, usedFallback: true, reason: why };
+  }
+  throw new Error(`Deployment "${key}": ${why}, and no fallback is usable`);
+}
+
+/** Which seat deployment a template agent's (provider, model) default maps to. */
+const SEAT_BY_MODEL: Record<string, string> = {
+  'lmstudio-macbook|poolside/laguna-s-2.1': 'seat.laguna',
+  'ollama-419c|ornith-1.5:35b': 'seat.ornith',
+  'ollama-419c|qwen3.8-fixed:27b': 'seat.qwen',
+  'ollama-419c|qwen3.8:27b': 'seat.qwen-base',
+  'ollama-419c|nemotron-3.5-lightning:30b': 'seat.nemotron',
+  'ollama-macbook|qwen3:30b-a3b-q4_K_M': 'seat.qwen3-mac',
+  // Owner 2026-10-07: rebuild the demo panels on installed models.
+  'ollama-419c|mistral:latest': 'seat.nemotron',
+  'ollama-419c|qwen2.5:7b': 'seat.qwen3-mac',
+};
+
+/**
+ * Give every built-in template seat a deployment key (owner decision 2026-10-07:
+ * role-based templates; demo panels rebuilt on installed models). Seats already
+ * carrying a key, and user-made templates, are left alone. Returns a log of changes.
+ */
+export function assignSeatDeployments(
+  templates: Array<{ id: string; title: string; isBuiltIn?: boolean; agents: Array<{ name: string; providerId: string; modelId: string; deployment?: string }> }>,
+): string[] {
+  const deps = deployments();
+  const changes: string[] = [];
+  for (const t of templates) {
+    if (!t.isBuiltIn) continue;
+    for (const a of t.agents) {
+      if (a.deployment) continue;
+      const key = a.providerId === 'kimi-cloud' ? 'seat.coordinator' : SEAT_BY_MODEL[`${a.providerId}|${a.modelId}`];
+      if (!key || !deps[key]?.primary) continue;
+      const p = deps[key].primary!;
+      if (p.provider !== a.providerId || p.model !== a.modelId) {
+        changes.push(`${t.title} / ${a.name}: ${a.providerId}/${a.modelId} → ${key} (${p.provider}/${p.model})`);
+        a.providerId = p.provider;
+        a.modelId = p.model;
+      }
+      a.deployment = key;
+    }
+  }
+  return changes;
+}

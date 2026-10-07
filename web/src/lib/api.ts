@@ -351,7 +351,27 @@ async function req<T>(path: string, init?: RequestInit, retried = false): Promis
   return body as T;
 }
 
+export interface ModelPlatform {
+  useCases: Record<string, { product: string; description: string; kind?: string }>;
+  roleLocks: Record<string, { roleLock: string[]; label?: string }>;
+  deployments: Array<{
+    key: string;
+    useCase?: string;
+    stage: 'planned' | 'shadow' | 'canary' | 'live';
+    primary: { provider: string; model: string } | null;
+    fallbacks?: Array<{ provider: string; model: string }>;
+    serving: { provider: string; model: string; usedFallback: boolean; reason?: string } | null;
+    problem: string | null;
+    roleLock: string[] | null;
+    notes?: string;
+    layer_plan?: string;
+    candidates?: Array<{ provider: string; model: string; stage: string; notes?: string }>;
+  }>;
+  trainedLayers: Array<{ useCase: string; version: string; bytes?: number; dataQuality?: string; status?: string; gate?: { passed: boolean } | null }>;
+}
+
 export const api = {
+  modelPlatform: () => req<ModelPlatform>('/api/v1/model-platform'),
   health: () => req<Health>('/api/v1/system/health'),
   authStatus: () => req<{ authRequired: boolean; authenticated: boolean }>('/api/v1/auth/status'),
   signOut: () => req('/api/v1/auth/logout', { method: 'POST' }),

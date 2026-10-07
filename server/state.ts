@@ -1,3 +1,4 @@
+import { assignSeatDeployments } from './modelRegistry.ts';
 import {
   initialTailscaleNodes,
   defaultProviders,
@@ -58,6 +59,13 @@ export const state = {
   tailscaleNodes: loadOrSeed<TailscaleNode>('tailscale_nodes', initialTailscaleNodes),
   advisorSessions: loadOrSeed<AdvisorSession>('advisor_sessions', []),
 };
+
+// Role-based templates (owner, 2026-10-07): built-in panel seats resolve their
+// model through the deployment map; demo seats on uninstalled models are rebuilt.
+for (const change of assignSeatDeployments(state.templates as any)) {
+  console.log(`[deployments] ${change}`);
+}
+
 
 if (seedChanged) {
   setMeta('seed_version', SEED_VERSION);

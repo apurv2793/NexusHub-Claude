@@ -100,6 +100,12 @@ export interface AgentConfig {
   timeoutMs?: number;
   /** Inference retry attempts on network/timeout failure. Default: 1. */
   maxRetries?: number;
+  /**
+   * Deployment key (config/model-registry.json → deployments), e.g. "seat.ornith".
+   * When set, it decides the provider/model at run time (with logged fallbacks);
+   * providerId/modelId above are then just the template's documented default.
+   */
+  deployment?: string;
 }
 
 export interface ArgumentNode {

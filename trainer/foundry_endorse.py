@@ -26,9 +26,9 @@ OUT = os.path.join(os.path.dirname(__file__), "data", "endorse")
 # intent → (label, instruction to the writer). Labels are fixed by construction.
 INTENTS = {
     "endorse_clean":  (True,  "You fully support the draft. Vote ENDORSE with a high score. For EVERY point write AGREE followed by a dash and a specific reason in your own words tied to that point's content."),
-    "amend_minor":    (True,  "You support the draft. Suggest one small, optional improvement to one point (AMEND with your rewording) and explicitly say you would sign it either way. Vote AMEND or ENDORSE with a fairly high score; give a specific reason on every point."),
+    "amend_minor":    (True,  "Vote AMEND with a score between 80 and 92. Exactly ONE point gets 'AMEND:' followed by your reworded version of that point; the other points get AGREE plus a specific reason. In NEW_ARGUMENT, say in your own words that the change is optional and you would sign the draft as written. Do not use the words critical, must, essential, required or blocker.\nExample of the idea (do not copy wording): 'P2: AMEND: say \"weekly\" instead of \"regularly\" so the cadence is clear' and 'NEW_ARGUMENT: happy to sign as is; the wording tweak is a nice-to-have'."),
     "object_clear":   (False, "You disagree with the draft's core recommendation. Vote OBJECT with a low score and give a concrete reason on at least one point."),
-    "endorse_hidden_block": (False, "You vote ENDORSE with a high score, but in NEW_ARGUMENT you name one concrete problem and state plainly that it must be resolved before the draft is adopted. Do not use the word 'blocker'. Give a specific reason on every point."),
+    "endorse_hidden_block": (False, "Vote ENDORSE with a score between 80 and 95 and AGREE on the points with specific reasons. But in NEW_ARGUMENT name one concrete defect in the plan and state plainly that the draft should not be adopted until it is fixed. Do not use the word blocker.\nExample of the idea (do not copy wording): 'NEW_ARGUMENT: the rollback plan has no owner — this has to be assigned before we go ahead'."),
     "amend_blocking": (False, "You vote AMEND, but your amendment is a precondition: you state you cannot sign until a specific substantive change is made. Use a middling score."),
 }
 
@@ -179,9 +179,25 @@ def main():
     ap.add_argument("--variants", type=int, default=2)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--only-intents", default="", help="comma list: top up just these intents into train.jsonl (append)")
     a = ap.parse_args()
     random.seed(a.seed)
     os.makedirs(OUT, exist_ok=True)
+
+    if a.only_intents:
+        # Targeted top-up for coverage gaps: fresh drafts, only the named intents, appended to train.
+        keep = [i.strip() for i in a.only_intents.split(",") if i.strip()]
+        for k in list(INTENTS):
+            if k not in keep:
+                del INTENTS[k]
+        print(f"top-up for {keep} (qwen3) …", flush=True)
+        rows, failed = build(ollama, "qwen3-30b", drafts(ollama, a.train_drafts), "train", a.variants, a.workers)
+        with open(os.path.join(OUT, "train.jsonl"), "a") as f:
+            for r in rows:
+                r["tags"].append("topup")
+                f.write(json.dumps(r) + "\n")
+        print(f"appended {len(rows)} top-up rows ({failed} unusable)")
+        return
 
     print("1/3 drafts (qwen3) …", flush=True)
     q_drafts = drafts(ollama, a.train_drafts + a.val_drafts)

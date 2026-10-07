@@ -17,3 +17,51 @@ test('registry: MANAS T1 is allowed its own job; unlisted models are unrestricte
   assert.doesNotThrow(() => assertModelAllowed('qwen3:30b-a3b-q4_K_M', 'nexushub.debate'));
   assert.doesNotThrow(() => assertModelAllowed(undefined, 'nexushub.debate'));
 });
+
+import { assignSeatDeployments, resolveDeployment } from '../server/modelRegistry.ts';
+
+const online = (id: string, models: string[]) => ({ id, status: 'online', enabled: true, availableModels: models });
+
+test('deployments: primary serves when its host is up', () => {
+  const r = resolveDeployment('seat.ornith', [online('ollama-419c', ['ornith-1.5:35b', 'qwen3.8-fixed:27b'])]);
+  assert.deepEqual([r.provider, r.model, r.usedFallback], ['ollama-419c', 'ornith-1.5:35b', false]);
+});
+
+test('deployments: fallback is used only when the primary cannot serve, and says why', () => {
+  const r = resolveDeployment('seat.laguna', [
+    { id: 'lmstudio-macbook', status: 'offline', availableModels: [] },
+    online('ollama-macbook', ['qwen3:30b-a3b-q4_K_M']),
+  ]);
+  assert.equal(r.usedFallback, true);
+  assert.equal(r.model, 'qwen3:30b-a3b-q4_K_M');
+  assert.match(r.reason!, /offline/);
+});
+
+test('deployments: nothing usable is a loud error, never an arbitrary model', () => {
+  assert.throws(() => resolveDeployment('seat.ornith', [online('ollama-419c', ['nomic-embed-text:latest'])]), /not installed.*no fallback is usable/);
+  assert.throws(() => resolveDeployment('greyspace.unity_code', []), /planned and has no model yet/);
+  assert.throws(() => resolveDeployment('no.such.key', []), /Unknown deployment/);
+});
+
+test('deployments: built-in panels get seats; broken demo seats are rebuilt on installed models; user panels untouched', () => {
+  const tpls = [
+    { id: 't1', title: 'Delphi demo', isBuiltIn: true, agents: [{ name: 'Elena', providerId: 'ollama-419c', modelId: 'mistral:latest' }, { name: 'Arbiter', providerId: 'kimi-cloud', modelId: 'kimi-code/k3 (cli default)' }] },
+    { id: 't2', title: 'Brainstorm demo', isBuiltIn: true, agents: [{ name: 'Jordan', providerId: 'ollama-419c', modelId: 'qwen2.5:7b' }] },
+    { id: 't3', title: 'Mine', isBuiltIn: false, agents: [{ name: 'X', providerId: 'ollama-419c', modelId: 'mistral:latest' }] },
+  ] as any[];
+  const log = assignSeatDeployments(tpls);
+  assert.equal(tpls[0].agents[0].deployment, 'seat.nemotron');
+  assert.equal(tpls[0].agents[0].modelId, 'nemotron-3.5-lightning:30b');
+  assert.equal(tpls[0].agents[1].deployment, 'seat.coordinator');
+  assert.equal(tpls[1].agents[0].modelId, 'qwen3:30b-a3b-q4_K_M');
+  assert.equal(tpls[2].agents[0].deployment, undefined, 'user-made panels are never rewritten');
+  assert.equal(log.length, 2);
+});
+
+test('deployments: koinon stays reserved — the MANAS deployment is the only one using it', async () => {
+  const fs = await import('node:fs');
+  const reg = JSON.parse(fs.readFileSync('config/model-registry.json', 'utf8'));
+  const users = Object.entries<any>(reg.deployments).filter(([, d]) =>
+    [d.primary, ...(d.fallbacks ?? [])].some((t: any) => t?.model?.startsWith('qwen3-koinon-t1')));
+  assert.deepEqual(users.map(([k]) => k), ['yuga.manas.signal']);
+});

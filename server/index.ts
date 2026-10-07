@@ -16,6 +16,7 @@ import { registerTailscaleRoutes } from './routes/tailscale.ts';
 import { registerAdvisorRoutes } from './routes/advisor.ts';
 import { registerGatewayRoutes } from './routes/gateway.ts';
 import { registerCatalogRoutes } from './routes/catalog.ts';
+import { registerModelPlatformRoutes } from './routes/modelPlatform.ts';
 
 // S1: the management API is unauthenticated without a token, so it may only
 // be exposed beyond this machine when one is configured.
@@ -77,6 +78,7 @@ registerTailscaleRoutes(app);
 registerAdvisorRoutes(app);
 registerGatewayRoutes(app);
 registerCatalogRoutes(app);
+registerModelPlatformRoutes(app);
 
 // Unknown API paths are JSON 404s — never the SPA page (which made a missing
 // route look like a 200 to scripts).

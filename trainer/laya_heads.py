@@ -53,7 +53,13 @@ def head_logits(model, h, attention_mask, marker_pos, marker_mask, qtype):
 def noul_true_index(agent):
     """Which option marker means 'true' for a noul question — read from Laya itself, not assumed."""
     state, q = "The sky is blue.", {"q": {"type": "noul", "instructions": "Is the sky described as blue?"}}
-    p_agent = agent.predict(state, q)["answers"]["q"]["noul"]
+    # Compare like with like: Laya autocasts to bf16 on CUDA (fp16 on MPS for batches of 5+),
+    # while this trainer works in fp32 — the precision single-row serving uses on the Mac.
+    amp, agent.amp_enabled = agent.amp_enabled, False
+    try:
+        p_agent = agent.predict(state, q)["answers"]["q"]["noul"]
+    finally:
+        agent.amp_enabled = amp
     batch = encode(agent, [{"state": state, "questions": q, "expected": {"q": True}}])
     with torch.no_grad():
         h = agent.model.encoder(input_ids=batch["ids"], attention_mask=batch["att"]).last_hidden_state

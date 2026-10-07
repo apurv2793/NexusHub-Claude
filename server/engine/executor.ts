@@ -6,7 +6,7 @@ import { openAiBaseUrl } from '../services/providerService.ts';
 import { kimiComplete } from '../services/kimiCli.ts';
 import { localBrain } from '../services/brain.ts';
 import { uid } from '../util.ts';
-import { assertModelAllowed } from '../modelRegistry.ts';
+import { assertModelAllowed, resolveDeployment } from '../modelRegistry.ts';
 
 const DEFAULT_TIMEOUT_MS = 120000;
 
@@ -67,7 +67,24 @@ export async function executeAgentTurn(
   opts: TurnOptions = {}
 ): Promise<{ content: string; argumentNode: any; tokenCount: number; executionTimeMs: number; modelUsed: string; providerUsed: string }> {
   const startTime = Date.now();
-  let provider = state.providers.find((p) => p.id === agent.providerId);
+  // Seats with a deployment key are resolved at run time (primary → logged fallback).
+  let resolvedModel: string | undefined;
+  let providerId = agent.providerId;
+  if (agent.deployment) {
+    const r = resolveDeployment(agent.deployment, state.providers);
+    providerId = r.provider;
+    resolvedModel = r.model;
+    if (r.usedFallback) {
+      workflow.logs.push({
+        id: uid('log'),
+        timestamp: new Date().toISOString(),
+        level: 'warn',
+        source: 'Deployment',
+        message: `${agent.name}: ${r.reason} — fallback ${r.model} (${r.provider}) used for this turn.`,
+      });
+    }
+  }
+  let provider = state.providers.find((p) => p.id === providerId);
   if (!provider) {
     // Loud failure instead of silently falling back to an arbitrary provider.
     throw new Error(`Agent "${agent.name}" references unknown providerId "${agent.providerId}"`);
@@ -138,7 +155,7 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
 
   const timeoutMs = agent.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxRetries = agent.maxRetries ?? 1;
-  let modelId = agent.modelId || provider.defaultModel;
+  let modelId = resolvedModel || agent.modelId || provider.defaultModel;
   // Role locks (config/model-registry.json): e.g. MANAS T1 never takes debate turns.
   assertModelAllowed(modelId, 'nexushub.debate');
 
