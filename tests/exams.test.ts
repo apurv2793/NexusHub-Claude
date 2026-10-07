@@ -46,6 +46,7 @@ test('yes/no scoring: accuracy, false "yes", unanswered never guessed', () => {
 const srv = testServer(3997);
 const BASE = srv.base;
 let stub: http.Server;
+let lmStub: http.Server;
 
 before(async () => {
   // Stand-in Mac Ollama: valid strategies, except for "Cell Tier: S" prompts (7 of the 20 cases).
@@ -63,14 +64,33 @@ before(async () => {
     });
   });
   await new Promise<void>((r) => stub.listen(0, '127.0.0.1', r));
+  // Stand-in LM Studio: like the real one, refuses response_format 'json_object' (400) and accepts 'json_schema'.
+  lmStub = http.createServer((req, res) => {
+    let b = '';
+    req.on('data', (c) => (b += c));
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url?.endsWith('/models')) return void res.end(JSON.stringify({ data: [{ id: 'lm-model', state: 'loaded' }] }));
+      const body = JSON.parse(b || '{}');
+      if (body.response_format && body.response_format.type !== 'json_schema' && body.response_format.type !== 'text') {
+        res.statusCode = 400;
+        return void res.end(JSON.stringify({ error: "'response_format.type' must be 'json_schema' or 'text'" }));
+      }
+      res.end(JSON.stringify({ choices: [{ message: { content: answer(EXAMPLE) }, finish_reason: 'stop' }], usage: { completion_tokens: 30 } }));
+    });
+  });
+  await new Promise<void>((r) => lmStub.listen(0, '127.0.0.1', r));
   await srv.start();
   const origin = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
   assert.equal((await call(BASE, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: origin })).status, 200);
   await call(BASE, 'POST', '/api/v1/providers/ollama-macbook/test');
+  assert.equal((await call(BASE, 'PUT', '/api/v1/providers/lmstudio-macbook', { baseUrl: `http://127.0.0.1:${(lmStub.address() as AddressInfo).port}` })).status, 200);
+  await call(BASE, 'POST', '/api/v1/providers/lmstudio-macbook/test');
 });
 after(async () => {
   await srv.stop();
   stub.close();
+  lmStub.close();
 });
 
 test('exam board: a strategy exam scores a model the way Manifold would, and the register shows it', async () => {
@@ -104,4 +124,17 @@ test('exam board: a strategy exam scores a model the way Manifold would, and the
   assert.equal(reg.find((m: any) => m.id === 'ornith-1.5:35b').status, 'live');
   assert.equal(reg.find((m: any) => m.id === 'kolibri-1').status, 'candidate');
   assert.equal(reg.find((m: any) => m.id === 'qwen3-koinon-t1').status, 'reserved');
+});
+
+test('JSON mode works on LM Studio (json_schema, not json_object)', async () => {
+  const q = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: 'lmstudio-macbook', model: 'lm-model' } });
+  assert.equal(q.status, 202, q.text);
+  let run: any;
+  for (let i = 0; i < 100; i++) {
+    run = (await call(BASE, 'GET', `/api/v1/exams/runs/${q.body.runId}`)).body.run;
+    if (run.status !== 'queued' && run.status !== 'running') break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(run.summary.errors, 0, JSON.stringify(run.cases[0]));
+  assert.equal(run.summary.passAll, 1);
 });
