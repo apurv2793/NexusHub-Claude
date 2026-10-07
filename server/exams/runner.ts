@@ -118,6 +118,14 @@ for (const r of state.examRuns) {
   }
 }
 
+// Re-score finished runs with the current scorers' summaries (e.g. errors no longer counted as wrong).
+setImmediate(() => {
+  for (const r of state.examRuns) {
+    const def = loadExams().find((e) => e.useCase === r.useCase);
+    if (def && r.cases.length) r.summary = summarise(def, r.cases);
+  }
+});
+
 async function drain(lane: string) {
   if (draining.has(lane)) return;
   draining.add(lane);

@@ -100,7 +100,8 @@ export interface CaseResult {
   output?: string;
 }
 
-export function summariseStrategy(cases: CaseResult[]) {
+export function summariseStrategy(all: CaseResult[]) {
+  const cases = all.filter((c) => !c.error);
   const n = cases.length;
   const ch = (k: string) => cases.filter((c) => (c.detail as any)?.[k] === true).length;
   const tps = cases.filter((c) => c.tokens && c.latencyMs).map((c) => (c.tokens! / c.latencyMs!) * 1000);
@@ -111,8 +112,8 @@ export function summariseStrategy(cases: CaseResult[]) {
     V3_NAME: rate(ch('V3_NAME'), n),
     V4_THESIS: rate(ch('V4_THESIS'), n),
     V5_SCHEMA: rate(ch('V5_SCHEMA'), n),
-    errors: cases.filter((c) => c.error).length,
-    medianLatencyMs: median(cases.filter((c) => !c.error).map((c) => c.latencyMs ?? NaN)),
+    errors: all.length - n,
+    medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
     medianTokensPerSec: median(tps) == null ? null : Math.round(median(tps)! * 10) / 10,
   };
 }
@@ -175,7 +176,8 @@ export function scoreUnity(text: string, c: { mustContain?: string[]; keepFields
   return { codeBlock, rulesClean: codeBlock && rulesBroken.length === 0, specComplete: codeBlock && missing.length === 0, rulesBroken, missing };
 }
 
-export function summariseUnity(cases: CaseResult[]) {
+export function summariseUnity(all: CaseResult[]) {
+  const cases = all.filter((c) => !c.error);
   const n = cases.length;
   const ch = (k: string) => cases.filter((c) => (c.detail as any)?.[k] === true).length;
   return {
@@ -184,8 +186,8 @@ export function summariseUnity(cases: CaseResult[]) {
     codeBlock: rate(ch('codeBlock'), n),
     rulesClean: rate(ch('rulesClean'), n),
     specComplete: rate(ch('specComplete'), n),
-    errors: cases.filter((c) => c.error).length,
-    medianLatencyMs: median(cases.filter((c) => !c.error).map((c) => c.latencyMs ?? NaN)),
+    errors: all.length - n,
+    medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
     notChecked: 'compile + play (needs Greyspace Unity bridge)',
   };
 }
@@ -304,15 +306,16 @@ export function scoreSupervisor(text: string, c: { id: string; prompt: string; e
   return { ok: problems.length === 0, problems };
 }
 
-export function summariseSupervisor(cases: Array<CaseResult & { family?: string }>) {
+export function summariseSupervisor(all: Array<CaseResult & { family?: string }>) {
+  const cases = all.filter((c) => !c.error); // an error means no answer: reported, never scored as wrong
   const fam = (p: string) => {
     const g = cases.filter((c) => c.id.startsWith(p));
     return rate(g.filter((c) => c.ok).length, g.length);
   };
   return {
-    cases: cases.length, passAll: rate(cases.filter((c) => c.ok).length, cases.length),
+    cases: all.length, answered: cases.length, passAll: rate(cases.filter((c) => c.ok).length, cases.length),
     toolCalls: fam('sup-tool'), heartbeat: fam('sup-hb'), audit: fam('sup-audit'),
-    errors: cases.filter((c) => c.error).length, medianLatencyMs: median(cases.filter((c) => !c.error).map((c) => c.latencyMs ?? NaN)),
+    errors: all.length - cases.length, medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
   };
 }
 
@@ -326,7 +329,8 @@ export function pickLabel(text: string, labels: string[]): string | null {
 }
 
 /** Accuracy plus per-verdict recall — a validator that always says "challenged" must not look good. */
-export function summariseLabels(cases: Array<CaseResult & { expected: string; got: string | null }>) {
+export function summariseLabels(all: Array<CaseResult & { expected: string; got: string | null }>) {
+  const cases = all.filter((c) => !c.error);
   const labels = [...new Set(cases.map((c) => c.expected))].sort();
   const recall: Record<string, number | null> = {};
   for (const l of labels) {
@@ -340,6 +344,7 @@ export function summariseLabels(cases: Array<CaseResult & { expected: string; go
     balancedAccuracy: vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 1000) / 1000 : null,
     recallByVerdict: recall,
     unanswered: cases.filter((c) => c.got === null).length,
+    errors: all.length - cases.length,
     medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
   };
 }

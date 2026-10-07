@@ -239,3 +239,16 @@ test('exam lanes: runs on different model servers go in parallel', async () => {
     }
   }
 });
+
+import { summariseSupervisor } from '../server/exams/scoring.ts';
+test('errors are reported, not scored as wrong answers', () => {
+  const s = summariseSupervisor([
+    { id: 'sup-tool-01', ok: false, error: 'Ollama returned status 500' },
+    { id: 'sup-tool-02', ok: true },
+    { id: 'sup-hb-01', ok: true },
+  ]);
+  assert.equal(s.errors, 1);
+  assert.equal(s.answered, 2);
+  assert.equal(s.passAll, 1);
+  assert.equal(s.toolCalls, 1);
+});

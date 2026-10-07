@@ -126,7 +126,7 @@ export function ExamBoardSection() {
                   {[...e.results].sort((a, b) => (b.headline.value ?? -1) - (a.headline.value ?? -1)).map((r) => (
                     <TableRow key={r.runId}>
                       <TableCell className="whitespace-normal font-mono text-xs">{r.label}{r.status === 'stopped' && <span className="ml-1 font-sans text-amber-700 dark:text-amber-300">(stopped early)</span>}</TableCell>
-                      <TableCell className="text-right font-medium">{pct(r.headline.value) ?? '—'}</TableCell>
+                      <TableCell className="text-right font-medium">{pct(r.headline.value) ?? '—'}{r.summary?.errors ? <div className="text-xs font-normal text-amber-700 dark:text-amber-300">{r.summary.errors} not answered (server errors)</div> : null}</TableCell>
                       <TableCell className="hidden md:table-cell whitespace-normal text-xs text-muted-foreground">{details(e.kind, r.summary)}</TableCell>
                       <TableCell className="hidden sm:table-cell text-xs">{ago(r.finishedAt)}</TableCell>
                     </TableRow>
