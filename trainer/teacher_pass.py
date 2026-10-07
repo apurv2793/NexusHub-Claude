@@ -10,16 +10,22 @@ It never changes the dataset. It writes one verdict per row and a summary, so th
 """
 import argparse, collections, concurrent.futures as cf, json, os, re, sys, urllib.request
 
-from curate import JUDGE_PROMPT, read, tag
+from curate import read, tag
+
+# Same short question as the referee exam (where Kolibri scored 98.7%). The longer curation prompt
+# spells out 'Answer YES if… / NO if…', which a model can echo back and confuse the reader.
+TEACHER_PROMPT = "Question: {question}\n\n{state}\n\nAnswer YES or NO."
+TEACHER_SYSTEM = "You judge one reply in a review. Answer with exactly one word: YES or NO."
 
 
 def ask(url, model, prompt):
-    body = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0, "max_tokens": 300}
+    body = {"model": model, "messages": [{"role": "system", "content": TEACHER_SYSTEM}, {"role": "user", "content": prompt}], "temperature": 0, "max_tokens": 300}
     req = urllib.request.Request(f"{url.rstrip('/')}/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     msg = json.load(urllib.request.urlopen(req, timeout=180))["choices"][0]["message"]
-    text = re.sub(r"<think>[\s\S]*?</think>", "", msg.get("content") or "").upper()
+    raw = msg.get("content") or ""
+    text = re.sub(r"<think>[\s\S]*?</think>", "", raw).upper()
     m = re.findall(r"\b(YES|NO)\b", text)
-    return None if not m else m[-1] == "YES"
+    return (None if not m else m[-1] == "YES"), raw[:500]
 
 
 def main():
@@ -38,21 +44,21 @@ def main():
     def one(item):
         split, r = item
         try:
-            v = ask(a.url, a.model, JUDGE_PROMPT.format(question=q, yes=d["true"], no=d["false"], state=r["state"]))
+            v, raw = ask(a.url, a.model, TEACHER_PROMPT.format(question=q, state=r["state"]))
         except Exception as e:  # noqa: BLE001 — an error is recorded, never guessed
-            return split, r, None, str(e)
-        return split, r, v, None
+            return split, r, None, str(e), None
+        return split, r, v, None, raw
 
     out, n = [], 0
     with cf.ThreadPoolExecutor(a.workers) as ex:
-        for split, r, v, err in ex.map(one, rows):
+        for split, r, v, err, raw in ex.map(one, rows):
             n += 1
             label = next(iter(r["expected"].values()))
             out.append({"split": split, "stratum": tag(r, "intent:") or "real", "label": label, "teacher": v, "error": err,
-                        "agrees": v == label if v is not None else None, "state": r["state"]})
+                        "agrees": v == label if v is not None else None, "raw": raw, "state": r["state"]})
             if n % 50 == 0:
                 print(f"  {n}/{len(rows)}", flush=True)
-    path = os.path.join(a.data, f"teacher-{a.model}.jsonl")
+    path = os.path.join(a.data, f"teacher-{a.model}.jsonl")  # every verdict + the model's exact reply
     with open(path, "w") as f:
         for o in out:
             f.write(json.dumps(o) + "\n")
