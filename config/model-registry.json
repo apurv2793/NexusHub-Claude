@@ -6,7 +6,72 @@
       "roleLock": [
         "yuga.manas.signal"
       ],
-      "owner_note": "Owner, 2026-10-07: 'qwen3-koinon-t1 is not supposed to be used for coding'. Never repurpose."
+      "owner_note": "Owner, 2026-10-07: 'qwen3-koinon-t1 is not supposed to be used for coding'. Never repurpose.",
+      "family": "Qwen3",
+      "status": "reserved",
+      "notes": "Profile on qwen3:30b; YUGA MANAS only."
+    },
+    "qwen3:30b-a3b-q4_K_M": {
+      "label": "Qwen3 30B-A3B (Q4)",
+      "family": "Qwen3",
+      "status": "live",
+      "license": "Apache-2.0",
+      "notes": "Mac Ollama. Panel fallback; data writer and blind judge (kept untrained on purpose)."
+    },
+    "poolside/laguna-s-2.1": {
+      "label": "Laguna S 2.1",
+      "family": "Poolside",
+      "status": "live",
+      "notes": "Mac LM Studio. Manifold supervisor; panel seat."
+    },
+    "ornith-1.5:35b": {
+      "label": "Ornith 1.5 35B (MoE)",
+      "family": "Qwen-3.5",
+      "status": "live",
+      "notes": "419c Ollama. Manifold quant reasoning + strategy generation; panel seat."
+    },
+    "qwen3.8:27b": {
+      "label": "Qwen3.8 27B",
+      "family": "Qwen-3.5",
+      "status": "live",
+      "notes": "419c Ollama. Manifold validator; same weights as qwen3.8-fixed."
+    },
+    "qwen3.8-fixed:27b": {
+      "label": "Qwen3.8 27B (fixed template)",
+      "family": "Qwen-3.5",
+      "status": "live",
+      "notes": "419c Ollama. Local brain / coordinator; same weights as qwen3.8:27b."
+    },
+    "nemotron-3.5-lightning:30b": {
+      "label": "Nemotron 3.5 Lightning 30B",
+      "family": "Nemotron-H",
+      "status": "live",
+      "notes": "419c Ollama. Panel seat while Kimi is off; data writer and independent judge."
+    },
+    "laya-english@7b928d82": {
+      "label": "Laya (ModernBERT-large)",
+      "family": "ModernBERT",
+      "status": "live",
+      "notes": "Mac :8010. Referee; base for decision heads."
+    },
+    "kolibri-1": {
+      "label": "Kolibri-1 (78B MoE, FP8)",
+      "family": "Aleph Alpha",
+      "status": "candidate",
+      "license": "Apache-2.0",
+      "notes": "Downloading to 419c (vLLM only). Needs an evaluation window: ~79 GB, everything else unloaded."
+    },
+    "nomic-embed-text:latest": {
+      "label": "nomic-embed-text",
+      "family": "nomic-bert",
+      "status": "utility",
+      "notes": "Embeddings, not a chat model."
+    },
+    "text-embedding-nomic-embed-text-v1.5": {
+      "label": "nomic-embed-text v1.5 (LM Studio)",
+      "family": "nomic-bert",
+      "status": "utility",
+      "notes": "Embeddings, not a chat model."
     }
   },
   "useCases": {

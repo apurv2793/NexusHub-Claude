@@ -9,6 +9,7 @@ import { errorText, useStudio } from '../lib/data';
 import { InlineError } from '../components/dialogs';
 import { PageHeader, Pill } from '../components/bits';
 import type { Tone } from '../lib/words';
+import { ExamBoardSection, ModelRegister } from './ModelsBoard';
 
 const stageTone: Record<string, Tone> = { live: 'good', canary: 'attention', shadow: 'live', planned: 'neutral' };
 
@@ -88,9 +89,11 @@ export function Models() {
     <>
       <PageHeader
         title="Models"
-        summary="Which model does each job, on which machine. Changing a job's model is your decision — it's made in the model registry, never automatically."
+        summary="Every model, how it scores on each job's exam, and which model does each job on which machine. Changing a job's model is your decision — it's made in the model registry, never automatically."
       />
       <div className="space-y-8">
+        <ModelRegister />
+        <ExamBoardSection />
         {[...byProduct.entries()].map(([product, ds]) => (
           <section key={product} aria-labelledby={`p-${product}`}>
             <h2 id={`p-${product}`} className="mb-3 text-lg font-semibold">{product}</h2>

@@ -18,6 +18,7 @@ import { registerGatewayRoutes } from './routes/gateway.ts';
 import { registerCatalogRoutes } from './routes/catalog.ts';
 import { registerModelPlatformRoutes } from './routes/modelPlatform.ts';
 import { registerServiceRoutes } from './routes/services.ts';
+import { registerExamRoutes } from './routes/exams.ts';
 
 // S1: the management API is unauthenticated without a token, so it may only
 // be exposed beyond this machine when one is configured.
@@ -81,6 +82,7 @@ registerGatewayRoutes(app);
 registerCatalogRoutes(app);
 registerModelPlatformRoutes(app);
 registerServiceRoutes(app);
+registerExamRoutes(app);
 
 // Unknown API paths are JSON 404s — never the SPA page (which made a missing
 // route look like a 200 to scripts).

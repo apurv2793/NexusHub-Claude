@@ -9,7 +9,12 @@ import { ROOT_DIR } from './config.ts';
 // ---------------------------------------------------------------
 
 export interface ModelRegistry {
-  models: Record<string, { label?: string; roleLock?: string[]; owner_note?: string }>;
+  /** The model register's curated facts (docs/STRATEGY.md §6a); live facts come from the machines. */
+  models: Record<string, {
+    label?: string; roleLock?: string[]; owner_note?: string;
+    family?: string; status?: 'live' | 'candidate' | 'reserved' | 'utility' | 'rejected' | 'watch';
+    license?: string; notes?: string; verdict?: string;
+  }>;
   useCases: Record<string, { product: string; description: string; kind?: string }>;
   /** Machine facts per provider (docs/OPERATING-MODEL.md §3): memory, load limit, reserved windows. */
   hosts?: Record<string, HostFacts>;

@@ -1,0 +1,231 @@
+import fs from 'fs';
+import path from 'path';
+import { ROOT_DIR } from '../config.ts';
+import { state } from '../state.ts';
+import { localComplete } from '../services/brain.ts';
+import { layaHead, layaYesNo } from '../services/layaReferee.ts';
+import { activeWindow, assertModelAllowed, modelRegistry } from '../modelRegistry.ts';
+import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
+import { uid } from '../util.ts';
+import { parseYesNo, scoreStrategy, summariseConverge, summariseStrategy, summariseYesNo, type CaseResult } from './scoring.ts';
+
+// Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
+// every model, one run at a time in the background (bulk work). 419c is never used
+// 02:00–05:00 UAE: a run that reaches the window stops and says so.
+
+export type ExamTarget =
+  | { kind: 'model'; provider: string; model: string }
+  | { kind: 'laya' }
+  | { kind: 'laya-head' }
+  | { kind: 'service' };
+
+export interface ExamDef {
+  useCase: string;
+  title: string;
+  kind: 'strategy-format' | 'yes-no' | 'converge';
+  about: string;
+  options?: { json?: boolean; temperature?: number };
+  question?: string;
+  rowsFile?: string;
+  cases?: Array<Record<string, string>>;
+}
+
+export interface ExamRun {
+  id: string;
+  useCase: string;
+  target: ExamTarget;
+  label: string;
+  status: 'queued' | 'running' | 'done' | 'stopped' | 'failed';
+  queuedAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  total: number;
+  cases: any[];
+  summary: Record<string, unknown> | null;
+  error?: string | null;
+}
+
+const EXAMS_DIR = path.join(ROOT_DIR, 'exams');
+const KEEP_RUNS = 200;
+
+export function loadExams(): ExamDef[] {
+  if (!fs.existsSync(EXAMS_DIR)) return [];
+  return fs.readdirSync(EXAMS_DIR).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(EXAMS_DIR, f), 'utf8')));
+}
+
+export function examCases(def: ExamDef): Array<Record<string, any>> {
+  if (def.kind !== 'yes-no') return def.cases ?? [];
+  const file = path.join(ROOT_DIR, def.rowsFile ?? '');
+  if (!def.rowsFile || !fs.existsSync(file)) return [];
+  return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l, i) => {
+    const r = JSON.parse(l);
+    const tags: string[] = r.tags ?? [];
+    return { id: `r${i + 1}`, state: r.state, expected: Boolean(Object.values(r.expected ?? {})[0]), stratum: tags.find((t) => t.startsWith('intent:')) ?? (tags.includes('real') ? 'real' : 'other') };
+  });
+}
+
+export function targetLabel(t: ExamTarget): string {
+  if (t.kind === 'model') return `${t.model} @ ${t.provider}`;
+  if (t.kind === 'laya') return 'laya-english@7b928d82 (stock referee)';
+  if (t.kind === 'laya-head') return 'Laya head (newest passed version)';
+  return 'Think Tank service';
+}
+
+const ALLOWED: Record<ExamDef['kind'], ExamTarget['kind'][]> = {
+  'strategy-format': ['model'],
+  'yes-no': ['model', 'laya', 'laya-head'],
+  converge: ['service'],
+};
+
+/** Validate and queue a run. Throws with a plain message when the run can't be valid. */
+export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
+  const def = loadExams().find((e) => e.useCase === useCase);
+  if (!def) throw new Error(`No exam for "${useCase}".`);
+  if (!ALLOWED[def.kind].includes(target?.kind)) throw new Error(`A ${def.kind} exam can't run against a "${target?.kind}" target (allowed: ${ALLOWED[def.kind].join(', ')}).`);
+  if (target.kind === 'model') {
+    if (!state.providers.some((p) => p.id === target.provider)) throw new Error(`Unknown provider "${target.provider}".`);
+    assertModelAllowed(target.model, useCase); // role locks: koinon can't sit an exam for another job
+  }
+  const cases = examCases(def);
+  if (!cases.length) throw new Error(`Exam "${useCase}" has no cases on this machine (${def.rowsFile ?? 'cases'} missing).`);
+  const run: ExamRun = { id: uid('exam'), useCase, target, label: targetLabel(target), status: 'queued', queuedAt: new Date().toISOString(), total: cases.length, cases: [], summary: null };
+  state.examRuns.unshift(run);
+  state.examRuns.splice(KEEP_RUNS);
+  queue.push(run.id);
+  void drain();
+  return run;
+}
+
+const queue: string[] = [];
+let draining = false;
+
+// Runs interrupted by a restart can't resume half-way: mark them, honestly.
+for (const r of state.examRuns) {
+  if (r.status === 'running' || r.status === 'queued') {
+    r.status = 'stopped';
+    r.error = 'NexusHub restarted during this run.';
+  }
+}
+
+async function drain() {
+  if (draining) return;
+  draining = true;
+  try {
+    while (queue.length) {
+      const run = state.examRuns.find((r) => r.id === queue[0]);
+      queue.shift();
+      if (run) await execute(run);
+    }
+  } finally {
+    draining = false;
+  }
+}
+
+function summarise(def: ExamDef, cases: any[]) {
+  if (def.kind === 'strategy-format') return summariseStrategy(cases);
+  if (def.kind === 'yes-no') return summariseYesNo(cases);
+  return summariseConverge(cases);
+}
+
+function inYugaWindow(target: ExamTarget): boolean {
+  if (target.kind !== 'model') return false;
+  const host = modelRegistry().hosts?.[target.provider];
+  return !!host && !!activeWindow(host);
+}
+
+async function execute(run: ExamRun) {
+  const def = loadExams().find((e) => e.useCase === run.useCase)!;
+  run.status = 'running';
+  run.startedAt = new Date().toISOString();
+  try {
+    for (const c of examCases(def)) {
+      if (inYugaWindow(run.target)) {
+        run.status = 'stopped';
+        run.error = `Stopped at ${run.cases.length}/${run.total}: 419c is reserved 02:00–05:00 UAE.`;
+        break;
+      }
+      run.cases.push(await runCase(def, run.target, c));
+      run.summary = summarise(def, run.cases);
+    }
+    if (run.status === 'running') run.status = 'done';
+  } catch (e) {
+    run.status = 'failed';
+    run.error = e instanceof Error ? e.message : String(e);
+  }
+  run.summary = summarise(def, run.cases);
+  run.finishedAt = new Date().toISOString();
+}
+
+async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>): Promise<any> {
+  const started = Date.now();
+  if (def.kind === 'strategy-format' && target.kind === 'model') {
+    const provider = state.providers.find((p) => p.id === target.provider)!;
+    const meta: { loadMs?: number; tokens?: number } = {};
+    try {
+      const text = await localComplete(provider, target.model, c.system, c.prompt, {
+        timeoutMs: 300_000, json: def.options?.json, temperature: def.options?.temperature, meta,
+      });
+      const s = scoreStrategy(text);
+      return { id: c.id, ok: !s.firstFailed, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { ...s }, output: text.slice(0, 1500) } satisfies CaseResult;
+    } catch (e) {
+      return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  if (def.kind === 'yes-no') {
+    let got: boolean | null = null;
+    let error: string | null = null;
+    try {
+      if (target.kind === 'laya') {
+        const r = await layaYesNo(c.state, def.question!);
+        got = r ? r.p >= 0.5 : null;
+        if (!r) error = 'Laya referee unreachable';
+      } else if (target.kind === 'laya-head') {
+        const r = await layaHead(def.useCase, c.state);
+        got = r ? r.p >= 0.5 : null;
+        if (!r) error = 'Head server unreachable or no passed head';
+      } else if (target.kind === 'model') {
+        const provider = state.providers.find((p) => p.id === target.provider)!;
+        const text = await localComplete(
+          provider, target.model,
+          'You judge one reply in a review. Answer with exactly one word: YES or NO.',
+          `Question: ${def.question}\n\n${c.state}\n\nAnswer YES or NO.`,
+          { timeoutMs: 180_000, temperature: 0 },
+        );
+        got = parseYesNo(text);
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+    return { id: c.id, expected: c.expected, got, stratum: c.stratum, ok: got === c.expected, latencyMs: Date.now() - started, error };
+  }
+  if (def.kind === 'converge') {
+    const card = modelRegistry().services?.[def.useCase];
+    const api = card?.api ? findApiBySlug(card.api) : undefined;
+    if (!api) return { id: c.id, ok: false, error: 'Think Tank service is not set up' };
+    try {
+      const { done } = dispatchApiRequest(api, { taskTitle: c.question.slice(0, 120), customParameters: { task: c.question, callerRef: `exam:${c.id}` } });
+      const req = await done;
+      const wf = state.workflows.find((w) => w.id === req.workflowId);
+      return {
+        id: c.id, ok: req.status === 'completed' && !!wf?.consensusReport?.achieved,
+        rounds: wf?.rounds.length ?? null, minutes: req.durationMs ? Math.round(req.durationMs / 6000) / 10 : null,
+        latencyMs: req.durationMs ?? null, error: req.status === 'completed' ? null : req.error ?? req.status,
+        detail: { requestId: req.id, workflowId: req.workflowId },
+      };
+    } catch (e) {
+      return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  return { id: c.id, ok: false, error: 'unsupported exam/target' };
+}
+
+/** Latest finished run per (use case, target label) — the leaderboard. */
+export function leaderboard() {
+  const out = new Map<string, ExamRun>();
+  for (const r of state.examRuns) {
+    if (r.status !== 'done' && r.status !== 'stopped') continue;
+    const k = `${r.useCase}|${r.label}`;
+    if (!out.has(k)) out.set(k, r); // runs are newest-first
+  }
+  return [...out.values()];
+}
