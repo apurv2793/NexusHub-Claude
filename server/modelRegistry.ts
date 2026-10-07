@@ -30,6 +30,10 @@ export interface ServiceCard {
   stage: 'planned' | 'shadow' | 'canary' | 'live';
   deadlineSeconds: number;
   dataRule: string;
+  /** Model services: keep call text this many days; only caller-verified calls are kept longer. */
+  retainDays?: number;
+  /** Caller's verification spec the owner approved (e.g. manifold-claude docs/contracts/...). */
+  verificationSpec?: string;
   notes?: string;
 }
 

@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import type { Express, Request, Response } from 'express';
 import { config } from '../config.ts';
 import { state } from '../state.ts';
@@ -17,6 +19,7 @@ import { localComplete } from '../services/brain.ts';
 import { assertModelAllowed, modelRegistry, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
 import type { OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
 import { uid } from '../util.ts';
+import { expired, feedbackProblem, trainingRows, type ServiceCall } from '../services/retention.ts';
 
 // -------------------------------------------------------------
 // Use-case services (docs/SERVICES.md): one card per use case in
@@ -25,6 +28,9 @@ import { uid } from '../util.ts';
 //   POST /v1/services/:id                  model kind → one answer;
 //                                          workflow kind → 202 + job link
 //   GET  /v1/services/:id/jobs/:jobId      workflow job status / result
+//   POST /v1/services/:id/feedback         caller marks a call VERIFIED / BACKTESTED / NOT_VERIFIED
+//   GET  /api/v1/services/:id/calls/stats  (admin) kept calls, verification rate
+//   GET  /api/v1/services/:id/training-export?level=VERIFIED|BACKTESTED  (admin) JSONL
 //   POST /api/v1/services/:id/keys         (admin) new caller key, shown once
 //   GET  /api/v1/services/keys             (admin) keys, redacted
 //   DELETE /api/v1/services/keys/:keyId    (admin) revoke
@@ -155,7 +161,7 @@ async function runWorkflow(req: Request, res: Response, id: string, c: ServiceCa
 const inFlight = new Map<string, number>();
 
 async function runModel(req: Request, res: Response, id: string, c: ServiceCard) {
-  authorise(req, id);
+  const caller = authorise(req, id);
   const input = req.body?.input ?? {};
   const opts = req.body?.options ?? {};
   const messages: Array<{ role: string; content: string }> = Array.isArray(input.messages) ? input.messages : [];
@@ -202,6 +208,17 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       }
     }
     const badJson = opts.json === true && json === null;
+    // Data rule: keep the call text for `retainDays` so the caller can verify it (only answers that are "ok").
+    if (c.retainDays && !badJson) {
+      const at = new Date();
+      state.serviceCalls.push({
+        id: requestId, service: id, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null,
+        at: at.toISOString(), expiresAt: new Date(at.getTime() + c.retainDays * 86_400_000).toISOString(),
+        model: r.model, provider: r.provider, usedFallback: r.usedFallback,
+        input: { system, prompt }, options: { json: opts.json === true, temperature: typeof opts.temperature === 'number' ? opts.temperature : null },
+        output: text, latencyMs: Date.now() - started,
+      });
+    }
     res.json({
       service: id, requestId,
       status: badJson ? 'failed' : 'ok',
@@ -219,6 +236,21 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   } finally {
     inFlight.set(id, Math.max(0, (inFlight.get(id) ?? 1) - 1));
   }
+}
+
+/** Delete unverified calls past their retention date; every batch is logged (count + ids, never text). */
+export function purgeExpiredCalls(now = new Date()): number {
+  const gone = expired(state.serviceCalls, now);
+  if (!gone.length) return 0;
+  const ids = new Set(gone.map((c) => c.id));
+  for (let i = state.serviceCalls.length - 1; i >= 0; i--) if (ids.has(state.serviceCalls[i].id)) state.serviceCalls.splice(i, 1);
+  try {
+    fs.appendFileSync(path.join(path.dirname(config.dbPath), 'service-calls-purge.log'), JSON.stringify({ at: now.toISOString(), deleted: gone.length, ids: [...ids] }) + '\n');
+  } catch {
+    /* the deletion happened; a missing log line is reported in the server log */
+    console.warn(`[services] purged ${gone.length} expired call(s); could not write the purge log`);
+  }
+  return gone.length;
 }
 
 function fail(res: Response, err: unknown): void {
@@ -258,6 +290,55 @@ export function registerServiceRoutes(app: Express) {
       fail(res, err);
     }
   });
+
+  // ---- caller feedback: the caller's own verification of a call (e.g. Manifold's spec v1) ----
+  app.post('/v1/services/:id/feedback', (req: Request, res: Response) => {
+    try {
+      cardOf(req.params.id);
+      const caller = authorise(req, req.params.id);
+      const problem = feedbackProblem(req.body);
+      if (problem) throw new GatewayError(400, problem);
+      const call = state.serviceCalls.find((x) => x.id === req.body.requestId && x.service === req.params.id);
+      if (!call) throw new GatewayError(404, 'No kept call with that requestId (unknown, failed, or already past its retention date).', 'not_found_error');
+      if (call.caller !== caller) throw new GatewayError(403, 'Only the caller that made this call can verify it.', 'permission_error');
+      call.feedback = {
+        level: req.body.level,
+        failedCheck: req.body.failedCheck ?? null,
+        runId: req.body.runId ?? null,
+        // Owner rule: only out-of-sample results are kept; in-sample numbers are dropped at the door.
+        outOfSample: req.body.level === 'BACKTESTED' ? req.body.results?.outOfSample ?? null : null,
+        at: new Date().toISOString(),
+      };
+      res.json({ requestId: call.id, recorded: call.feedback.level, keptUntil: call.feedback.level === 'NOT_VERIFIED' ? call.expiresAt : 'kept for training (verified)' });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // ---- admin: what is kept, how much is verified, and the training export ----
+  app.get('/api/v1/services/:id/calls/stats', (req: Request, res: Response) => {
+    const calls = state.serviceCalls.filter((c) => c.service === req.params.id);
+    const by = (l: string | undefined) => calls.filter((c) => (c.feedback?.level ?? 'NO_FEEDBACK_YET') === l).length;
+    const weekAgo = Date.now() - 7 * 86_400_000;
+    const week = calls.filter((c) => c.feedback && Date.parse(c.at) >= weekAgo);
+    const weekVerified = week.filter((c) => c.feedback!.level !== 'NOT_VERIFIED').length;
+    res.json({
+      service: req.params.id, kept: calls.length,
+      levels: { VERIFIED: by('VERIFIED'), BACKTESTED: by('BACKTESTED'), NOT_VERIFIED: by('NOT_VERIFIED'), NO_FEEDBACK_YET: by('NO_FEEDBACK_YET') },
+      verifiedRate7d: week.length ? Math.round((weekVerified / week.length) * 100) / 100 : null,
+      oldestExpiry: calls.filter((c) => !c.feedback || c.feedback.level === 'NOT_VERIFIED').map((c) => c.expiresAt).sort()[0] ?? null,
+    });
+  });
+
+  app.get('/api/v1/services/:id/training-export', (req: Request, res: Response) => {
+    const level = req.query.level === 'BACKTESTED' ? 'BACKTESTED' : req.query.level === 'VERIFIED' ? 'VERIFIED' : null;
+    if (!level) return void res.status(400).json({ error: 'level=VERIFIED (format training) or level=BACKTESTED (quality, out-of-sample only)' });
+    const rows = trainingRows(state.serviceCalls.filter((c) => c.service === req.params.id), level);
+    res.type('application/x-ndjson').send(rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''));
+  });
+
+  const sweep = setInterval(() => purgeExpiredCalls(), 3_600_000);
+  sweep.unref();
 
   // ---- admin: caller keys (behind requireAdmin like every /api route) ----
   app.post('/api/v1/services/:id/keys', (req: Request, res: Response) => {

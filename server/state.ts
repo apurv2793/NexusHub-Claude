@@ -1,3 +1,4 @@
+import type { ServiceCall } from './services/retention.ts';
 import { assignSeatDeployments } from './modelRegistry.ts';
 import {
   initialTailscaleNodes,
@@ -58,6 +59,8 @@ export const state = {
   tailscaleNodes: loadOrSeed<TailscaleNode>('tailscale_nodes', initialTailscaleNodes),
   advisorSessions: loadOrSeed<AdvisorSession>('advisor_sessions', []),
   serviceKeys: loadOrSeed<ServiceKey>('service_keys', []),
+  // ponytail: whole-table snapshots (store.ts); fine for occasional calls, row-level writes if volume grows.
+  serviceCalls: loadOrSeed<ServiceCall>('service_calls', []),
 };
 
 // Role-based templates (owner, 2026-10-07): built-in panel seats resolve their

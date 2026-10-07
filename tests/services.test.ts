@@ -102,3 +102,42 @@ test('model service: Ornith missing → the listed fallback serves, named with i
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
   assert.equal((await svc(ask, key)).status, 503);
 });
+
+test('feedback: the caller verifies its own calls; only verified calls reach the training export', async () => {
+  models = ['ornith-1.5:35b', 'qwen3.8-fixed:27b'];
+  await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
+  reply = '{"strategyName":"S3","economicThesis":"t","definition":{}}';
+  const key = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' })).body.apiKey;
+  const other = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'someone-else' })).body.apiKey;
+  const fbk = async (body: unknown, k: string) => {
+    const r = await fetch(`${BASE}/v1/services/manifold.strategy_generation/feedback`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': k }, body: JSON.stringify(body),
+    });
+    return { status: r.status, body: await r.json() };
+  };
+  const a = (await svc({ ...ask, options: { ...ask.options, callerRef: 'manifold-claude:generateStrategy' } }, key)).body.requestId;
+  const b = (await svc(ask, key)).body.requestId;
+  const c = (await svc(ask, key)).body.requestId;
+
+  assert.equal((await fbk({ requestId: a, level: 'VERIFIED' }, other)).status, 403, 'another caller cannot verify it');
+  assert.equal((await fbk({ requestId: a, level: 'NOT_VERIFIED' }, key)).status, 400, 'a rejection names the failed check');
+  assert.equal((await fbk({ requestId: 'req-nope', level: 'VERIFIED' }, key)).status, 404);
+  assert.equal((await fbk({ requestId: a, level: 'VERIFIED' }, key)).status, 200);
+  const bt = await fbk({ requestId: b, level: 'BACKTESTED', runId: 'run-7', results: { inSample: { sharpe: 3.1 }, outOfSample: { sharpe: 0.6 } } }, key);
+  assert.equal(bt.status, 200);
+  assert.equal((await fbk({ requestId: c, level: 'NOT_VERIFIED', failedCheck: 'V5_SCHEMA' }, key)).status, 200);
+
+  const stats = await call(BASE, 'GET', '/api/v1/services/manifold.strategy_generation/calls/stats');
+  assert.equal(stats.body.levels.VERIFIED, 1);
+  assert.equal(stats.body.levels.BACKTESTED, 1);
+  assert.equal(stats.body.levels.NOT_VERIFIED, 1);
+  assert.equal(stats.body.verifiedRate7d, 0.67);
+
+  const fmt = (await call(BASE, 'GET', '/api/v1/services/manifold.strategy_generation/training-export?level=VERIFIED')).text.trim().split('\n').map((l: string) => JSON.parse(l));
+  assert.deepEqual(fmt.map((r: any) => r.requestId).sort(), [a, b].sort(), 'NOT_VERIFIED and unchecked calls never export');
+  assert.equal(fmt[0].system, 'You are the quant core.');
+  const quality = await call(BASE, 'GET', '/api/v1/services/manifold.strategy_generation/training-export?level=BACKTESTED');
+  assert.ok(quality.text.includes('"outOfSample":{"sharpe":0.6}'));
+  assert.ok(!quality.text.includes('3.1'), 'in-sample numbers are never kept');
+  assert.equal((await fetch(`${BASE}/api/v1/services/manifold.strategy_generation/training-export?level=VERIFIED`)).status, 401, 'export is admin-only');
+});
