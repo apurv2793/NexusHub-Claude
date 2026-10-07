@@ -19,6 +19,8 @@ import argparse, collections, concurrent.futures as cf, hashlib, json, os, rando
 
 from transformers import AutoTokenizer
 
+from foundry_endorse import CONDITIONAL
+
 OLLAMA = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 LMSTUDIO = os.environ.get("LMSTUDIO_URL", "http://localhost:1234")
 TEMPLATE_LEAKS = re.compile(r"<[^>]{2,40}>|ENDORSE\s*\|\s*AMEND|pick exactly one|same as P1", re.I)
@@ -81,6 +83,9 @@ def mechanical(rows, card, tok, against=()):
             reason = "format: copied template text"
         elif len(content(text).split()) < card.get("min_content_words", 15):
             reason = "no real content (template-only reply)"
+        elif "intent:endorse_hidden_block" in r.get("tags", []) and not CONDITIONAL.search(text.split("NEW_ARGUMENT", 1)[-1]):
+            # Owner rule (2026-10-07): "no" only when sign-off is made conditional on a fix.
+            reason = "label unclear: hidden-block reply names a gap but doesn't condition sign-off"
         elif len(tok(r["state"])["input_ids"]) > budget:
             reason = f"over token budget ({budget}) — the end would be cut off"
         elif key in seen_exact:
