@@ -87,7 +87,8 @@ export async function localComplete(
     const res = await fetch(`${openAiBaseUrl(provider.baseUrl)}/chat/completions`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ model, messages, temperature, max_tokens: 2048, ...(opts.json ? { response_format: { type: 'json_object' } } : {}) }),
+      body: JSON.stringify({ model, messages, temperature, max_tokens: 2048, // LM Studio rejects 'json_object'; a JSON-schema object works on LM Studio and OpenAI-style servers alike.
+        ...(opts.json ? { response_format: { type: 'json_schema', json_schema: { name: 'reply', schema: { type: 'object' } } } } : {}) }),
       signal,
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);

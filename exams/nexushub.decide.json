@@ -1,0 +1,28 @@
+{
+  "useCase": "nexushub.decide",
+  "title": "Think Tank — sign-off exam",
+  "kind": "converge",
+  "about": "Five neutral design questions run through the Think Tank service. Measures sign-off rate, rounds and time; answer quality needs owner ratings (coming). Each case is a full debate (~15–20 min).",
+  "cases": [
+    {
+      "id": "q1",
+      "question": "Should a two-person team keep a monolith or split into microservices for a product with one main workflow and steady load?"
+    },
+    {
+      "id": "q2",
+      "question": "Is it worth adding end-to-end tests before the first paying customer, given a two-week release cycle?"
+    },
+    {
+      "id": "q3",
+      "question": "Should an internal tool store user files in the database or in object storage?"
+    },
+    {
+      "id": "q4",
+      "question": "Should a small team self-host its CI runners or use a hosted CI service?"
+    },
+    {
+      "id": "q5",
+      "question": "Should a new game prototype use a fixed or a variable physics timestep?"
+    }
+  ]
+}

@@ -384,6 +384,21 @@ export interface ServiceOverview {
   keys: Array<{ id: string; service: string; caller: string; keyPrefix: string; createdAt: string; lastUsedAt?: string }>;
 }
 
+export interface ExamTarget { kind: 'model' | 'laya' | 'laya-head' | 'service'; provider?: string; model?: string }
+export interface ExamBoard {
+  exams: Array<{
+    useCase: string; title: string; kind: 'strategy-format' | 'yes-no' | 'converge'; about: string; cases: number;
+    results: Array<{ runId: string; label: string; target: ExamTarget; status: string; finishedAt?: string; summary: Record<string, any> | null; headline: { name: string; value: number | null } }>;
+  }>;
+  running: Array<{ runId: string; useCase: string; label: string; status: string; done: number; total: number }>;
+}
+export interface RegisterModel {
+  id: string; label: string; family: string | null; status: string; license: string | null; notes: string | null; roleLock: string[] | null;
+  where: Array<{ model: string; provider: string; sizeGb: number | null; params: string | null; quant: string | null; arch: string | null; loaded: boolean }>;
+  usedBy: Array<{ key: string; as: string }>;
+  exams: Array<{ useCase: string; name: string; value: number | null; status: string; finishedAt?: string }>;
+}
+
 export interface ModelPlatform {
   useCases: Record<string, { product: string; description: string; kind?: string }>;
   roleLocks: Record<string, { roleLock: string[]; label?: string }>;
@@ -406,6 +421,10 @@ export interface ModelPlatform {
 export const api = {
   modelPlatform: () => req<ModelPlatform>('/api/v1/model-platform'),
   fleetLoad: () => req<FleetLoad>('/api/v1/fleet/load'),
+  exams: () => req<ExamBoard>('/api/v1/exams'),
+  runExam: (useCase: string, target: ExamTarget) =>
+    req<{ runId: string; label: string; total: number }>(`/api/v1/exams/${encodeURIComponent(useCase)}/runs`, { method: 'POST', body: JSON.stringify({ target }) }),
+  modelRegister: () => req<{ models: RegisterModel[] }>('/api/v1/model-register'),
   servicesOverview: () => req<{ services: ServiceOverview[] }>('/api/v1/services/overview'),
   createServiceKey: (service: string, caller: string) =>
     req<{ key: { id: string; keyPrefix: string }; apiKey: string }>(`/api/v1/services/${encodeURIComponent(service)}/keys`, { method: 'POST', body: JSON.stringify({ caller }) }),

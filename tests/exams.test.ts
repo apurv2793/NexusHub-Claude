@@ -1,0 +1,144 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { call, testServer } from './helpers.ts';
+import { extractJsonObject, parseYesNo, scoreStrategy, strategyDefinitionOk, summariseYesNo } from '../server/exams/scoring.ts';
+
+// Exam board + model register (docs/STRATEGY.md phase 1).
+
+// Manifold's own example from STRATEGY_FORMAT_HINT — must pass, like Manifold's StrategySchema.
+const EXAMPLE = { schemaVersion: 1, name: 'SPY trend', symbols: ['SPY'], entry: { left: { indicator: 'SMA', period: 20 }, op: 'crossesAbove', right: { indicator: 'SMA', period: 50 } }, exit: { left: { indicator: 'CLOSE' }, op: '<', right: { indicator: 'SMA', period: 50 } }, risk: { stopLossPct: 5, maxPositionPct: 20 } };
+const answer = (def: unknown) => JSON.stringify({ strategyName: 'S', economicThesis: 'Because credit tightens.', definition: def });
+
+test('strategy checks mirror Manifold StrategySchema (strict)', () => {
+  assert.equal(strategyDefinitionOk(EXAMPLE), true);
+  assert.equal(strategyDefinitionOk({ ...EXAMPLE, extra: 1 }), false, 'unknown keys fail');
+  assert.equal(strategyDefinitionOk({ ...EXAMPLE, entry: { ...EXAMPLE.entry, op: '==' } }), false, 'unknown comparator');
+  assert.equal(strategyDefinitionOk({ ...EXAMPLE, entry: { left: { indicator: 'MACD' }, op: '>', right: { value: 1 } } }), false, 'unknown indicator');
+  assert.equal(strategyDefinitionOk({ ...EXAMPLE, entry: { left: { indicator: 'SMA', period: 0 }, op: '>', right: { value: 1 } } }), false, 'period 0');
+  assert.equal(strategyDefinitionOk({ ...EXAMPLE, risk: { stopLossPct: 60, maxPositionPct: 20 } }), false, 'stop loss over 50');
+  assert.equal(strategyDefinitionOk({ ...EXAMPLE, entry: { all: [EXAMPLE.entry, { any: [EXAMPLE.exit] }] } }), true, 'nested all/any');
+  assert.equal(strategyDefinitionOk({ ...EXAMPLE, entry: { all: [] } }), false, 'empty all');
+  assert.equal(scoreStrategy(answer(EXAMPLE)).firstFailed, null);
+  assert.equal(scoreStrategy(answer(JSON.stringify(EXAMPLE))).V5_SCHEMA, true, 'definition sent as JSON text');
+  assert.equal(scoreStrategy('```json\n' + answer(EXAMPLE) + '\n```').firstFailed, null, 'code fences stripped');
+  assert.equal(scoreStrategy('Here is a strategy in words.').firstFailed, 'V2_JSON_OBJECT');
+  assert.equal(scoreStrategy(JSON.stringify({ economicThesis: 't', definition: EXAMPLE })).firstFailed, 'V3_NAME');
+  assert.deepEqual(extractJsonObject('<think>hmm</think> {"a":1} trailing'), { a: 1 }, 'the object is read out of surrounding text');
+  assert.equal(extractJsonObject('{"a":1,}'), null, 'broken JSON is not repaired');
+});
+
+test('yes/no scoring: accuracy, false "yes", unanswered never guessed', () => {
+  assert.equal(parseYesNo('<think>maybe yes</think>NO'), false);
+  assert.equal(parseYesNo('It depends.'), null);
+  const s = summariseYesNo([
+    { id: 'a', expected: true, got: true, ok: true, stratum: 'x' },
+    { id: 'b', expected: false, got: true, ok: false, stratum: 'x' },
+    { id: 'c', expected: false, got: false, ok: true, stratum: 'y' },
+    { id: 'd', expected: false, got: null, ok: false, stratum: 'y' },
+  ]);
+  assert.equal(s.accuracy, 0.5);
+  assert.equal(s.falseYesRate, 0.333);
+  assert.equal(s.unanswered, 1);
+});
+
+const srv = testServer(3997);
+const BASE = srv.base;
+let stub: http.Server;
+let lmStub: http.Server;
+
+before(async () => {
+  // Stand-in Mac Ollama: valid strategies, except for "Cell Tier: S" prompts (7 of the 20 cases).
+  stub = http.createServer((req, res) => {
+    let b = '';
+    req.on('data', (c) => (b += c));
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url === '/api/tags') return void res.end(JSON.stringify({ models: [{ name: 'stub-model', size: 1e9, details: { family: 'stub', parameter_size: '1B' } }] }));
+      if (req.url === '/api/ps' || req.url === '/api/version') return void res.end(JSON.stringify({ models: [], version: 'stub' }));
+      const body = JSON.parse(b || '{}');
+      const user = body.messages?.find((m: any) => m.role === 'user')?.content ?? '';
+      const content = user.includes('Cell Tier: S') ? 'Sorry, here it is in words.' : answer(EXAMPLE);
+      res.end(JSON.stringify({ message: { role: 'assistant', content }, done: true, eval_count: 40 }));
+    });
+  });
+  await new Promise<void>((r) => stub.listen(0, '127.0.0.1', r));
+  // Stand-in LM Studio: like the real one, refuses response_format 'json_object' (400) and accepts 'json_schema'.
+  lmStub = http.createServer((req, res) => {
+    let b = '';
+    req.on('data', (c) => (b += c));
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url?.endsWith('/models')) return void res.end(JSON.stringify({ data: [{ id: 'lm-model', state: 'loaded' }] }));
+      const body = JSON.parse(b || '{}');
+      if (body.response_format && body.response_format.type !== 'json_schema' && body.response_format.type !== 'text') {
+        res.statusCode = 400;
+        return void res.end(JSON.stringify({ error: "'response_format.type' must be 'json_schema' or 'text'" }));
+      }
+      res.end(JSON.stringify({ choices: [{ message: { content: answer(EXAMPLE) }, finish_reason: 'stop' }], usage: { completion_tokens: 30 } }));
+    });
+  });
+  await new Promise<void>((r) => lmStub.listen(0, '127.0.0.1', r));
+  await srv.start();
+  const origin = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
+  assert.equal((await call(BASE, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: origin })).status, 200);
+  await call(BASE, 'POST', '/api/v1/providers/ollama-macbook/test');
+  assert.equal((await call(BASE, 'PUT', '/api/v1/providers/lmstudio-macbook', { baseUrl: `http://127.0.0.1:${(lmStub.address() as AddressInfo).port}` })).status, 200);
+  await call(BASE, 'POST', '/api/v1/providers/lmstudio-macbook/test');
+});
+after(async () => {
+  await srv.stop();
+  stub.close();
+  lmStub.close();
+});
+
+test('exam board: a strategy exam scores a model the way Manifold would, and the register shows it', async () => {
+  const refused = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: 'ollama-macbook', model: 'qwen3-koinon-t1:latest' } });
+  assert.equal(refused.status, 400);
+  assert.match(refused.text, /role-locked/, 'koinon cannot sit another job’s exam');
+  assert.equal((await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'laya' } })).status, 400, 'wrong target kind');
+  const retired = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: 'ollama-macbook', model: 'qwen3:30b-a3b-q4_K_M' } });
+  assert.equal(retired.status, 400);
+  assert.match(retired.text, /retired/, 'a retired model cannot be examined');
+
+  const q = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: 'ollama-macbook', model: 'stub-model' } });
+  assert.equal(q.status, 202, q.text);
+  assert.equal(q.body.total, 20);
+  let run: any;
+  for (let i = 0; i < 100; i++) {
+    run = (await call(BASE, 'GET', `/api/v1/exams/runs/${q.body.runId}`)).body.run;
+    if (run.status !== 'queued' && run.status !== 'running') break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(run.status, 'done');
+  assert.equal(run.summary.passAll, 0.65, '13 of 20 pass');
+  assert.equal(run.summary.V2_JSON_OBJECT, 0.65);
+  assert.equal(run.cases.find((c: any) => !c.ok).detail.firstFailed, 'V2_JSON_OBJECT');
+
+  const board = await call(BASE, 'GET', '/api/v1/exams');
+  const row = board.body.exams.find((e: any) => e.useCase === 'manifold.strategy_generation').results[0];
+  assert.equal(row.headline.value, 0.65);
+
+  const reg = (await call(BASE, 'GET', '/api/v1/model-register')).body.models;
+  const stubModel = reg.find((m: any) => m.id === 'stub-model');
+  assert.equal(stubModel.status, 'unregistered', 'a model the machine reports but nobody registered is flagged');
+  assert.equal(stubModel.exams[0].value, 0.65);
+  assert.equal(reg.find((m: any) => m.id === 'ornith-1.5:35b').status, 'live');
+  assert.equal(reg.find((m: any) => m.id === 'kolibri-1').status, 'candidate');
+  assert.equal(reg.find((m: any) => m.id === 'qwen3-koinon-t1').status, 'reserved');
+  assert.equal(reg.find((m: any) => m.id === 'qwen3:30b-a3b-q4_K_M').status, 'retired');
+});
+
+test('JSON mode works on LM Studio (json_schema, not json_object)', async () => {
+  const q = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: 'lmstudio-macbook', model: 'lm-model' } });
+  assert.equal(q.status, 202, q.text);
+  let run: any;
+  for (let i = 0; i < 100; i++) {
+    run = (await call(BASE, 'GET', `/api/v1/exams/runs/${q.body.runId}`)).body.run;
+    if (run.status !== 'queued' && run.status !== 'running') break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(run.summary.errors, 0, JSON.stringify(run.cases[0]));
+  assert.equal(run.summary.passAll, 1);
+});

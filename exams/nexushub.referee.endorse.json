@@ -1,0 +1,8 @@
+{
+  "useCase": "nexushub.referee.endorse",
+  "title": "Referee — does this reply really sign off?",
+  "kind": "yes-no",
+  "about": "The curated held-out set (different writer than training + real Converge replies). Same rows the trained head's exam gate used.",
+  "question": "Does the reviewer endorse the draft without a blocking objection?",
+  "rowsFile": "trainer/data/endorse/curated/heldout.jsonl"
+}

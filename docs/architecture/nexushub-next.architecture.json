@@ -1,0 +1,346 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "NexusHub next — proposed additions",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "queued-path",
+        "label": "Every call through one queue",
+        "focus": [
+          "products",
+          "bulk",
+          "gateway",
+          "ledger",
+          "scheduler"
+        ],
+        "note": "Products and batch scripts enter the same job ledger; lanes P0–P4 decide who goes first."
+      },
+      {
+        "id": "placement",
+        "label": "Where work runs",
+        "focus": [
+          "scheduler",
+          "vllm",
+          "macmodels",
+          "decisions"
+        ],
+        "note": "The scheduler knows what is loaded where and keeps 419c free 02:00–05:00 UAE."
+      },
+      {
+        "id": "flywheel",
+        "label": "Learning loop",
+        "focus": [
+          "ledger",
+          "flywheel",
+          "vllm"
+        ],
+        "note": "Verified results become new adapters on one shared base, each through the exam gate."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "products",
+      "type": "external",
+      "label": "Products",
+      "sublabel": "Manifold · Greyspace (plan)",
+      "pos": [
+        40,
+        220
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "Greyspace: plan only"
+    },
+    {
+      "id": "bulk",
+      "type": "external",
+      "label": "Batch scripts",
+      "sublabel": "TODAY: bypass NexusHub",
+      "pos": [
+        40,
+        380
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "today: bypass NexusHub"
+    },
+    {
+      "id": "gateway",
+      "type": "security",
+      "label": "Service gateway",
+      "sublabel": "model · decision · workflow",
+      "pos": [
+        280,
+        220
+      ],
+      "size": [
+        150,
+        64
+      ]
+    },
+    {
+      "id": "workflows",
+      "type": "backend",
+      "label": "Workflow templates",
+      "sublabel": "NEW · Converge + 2 more",
+      "pos": [
+        520,
+        60
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "NEW"
+    },
+    {
+      "id": "ledger",
+      "type": "messagebus",
+      "label": "Job ledger",
+      "sublabel": "NEW · lanes P0–P4",
+      "pos": [
+        520,
+        220
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "NEW"
+    },
+    {
+      "id": "scheduler",
+      "type": "backend",
+      "label": "Fleet scheduler",
+      "sublabel": "NEW · residency · routing",
+      "pos": [
+        760,
+        220
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "NEW"
+    },
+    {
+      "id": "decisions",
+      "type": "backend",
+      "label": "Decision service",
+      "sublabel": "PROMOTE · Laya heads",
+      "pos": [
+        760,
+        60
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "shadow → live"
+    },
+    {
+      "id": "macmodels",
+      "type": "cloud",
+      "label": "Mac models",
+      "sublabel": "Laguna · qwen3",
+      "pos": [
+        760,
+        380
+      ],
+      "size": [
+        150,
+        64
+      ]
+    },
+    {
+      "id": "vllm",
+      "type": "cloud",
+      "label": "419c vLLM",
+      "sublabel": "NEW · Qwen3.8 + adapters",
+      "pos": [
+        1000,
+        220
+      ],
+      "size": [
+        160,
+        64
+      ],
+      "tag": "NEW: one base, many layers"
+    },
+    {
+      "id": "flywheel",
+      "type": "backend",
+      "label": "Training flywheel",
+      "sublabel": "NEW · verified → exam",
+      "pos": [
+        280,
+        540
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "NEW: scheduled"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "NexusHub · MacBook",
+      "wraps": [
+        "gateway",
+        "workflows",
+        "ledger",
+        "scheduler",
+        "decisions",
+        "macmodels",
+        "flywheel"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "419c · GB10",
+      "wraps": [
+        "vllm"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "products-in",
+      "from": "products",
+      "to": "gateway",
+      "label": "use-case calls",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gateway-jobs",
+      "from": "gateway",
+      "to": "ledger",
+      "label": "jobs",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gateway-templates",
+      "from": "gateway",
+      "to": "workflows",
+      "label": "workflow",
+      "fromSide": "top",
+      "toSide": "left"
+    },
+    {
+      "id": "templates-steps",
+      "from": "workflows",
+      "to": "ledger",
+      "label": "steps",
+      "labelAt": [
+        630,
+        172
+      ]
+    },
+    {
+      "id": "bulk-lane",
+      "from": "bulk",
+      "to": "ledger",
+      "label": "P3 bulk lane",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "bottom"
+    },
+    {
+      "id": "ledger-next",
+      "from": "ledger",
+      "to": "scheduler",
+      "label": "next by lane",
+      "variant": "emphasis"
+    },
+    {
+      "id": "scheduler-vllm",
+      "from": "scheduler",
+      "to": "vllm",
+      "label": "adapter",
+      "variant": "emphasis"
+    },
+    {
+      "id": "scheduler-decisions",
+      "from": "scheduler",
+      "to": "decisions",
+      "label": "decide"
+    },
+    {
+      "id": "scheduler-mac",
+      "from": "scheduler",
+      "to": "macmodels",
+      "label": "local",
+      "labelAt": [
+        772,
+        332
+      ]
+    },
+    {
+      "id": "ledger-results",
+      "from": "ledger",
+      "to": "flywheel",
+      "label": "verified results",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "right"
+    },
+    {
+      "id": "flywheel-adapters",
+      "from": "flywheel",
+      "to": "vllm",
+      "label": "new adapter",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "right",
+      "via": [
+        [
+          355,
+          640
+        ],
+        [
+          1200,
+          640
+        ],
+        [
+          1200,
+          252
+        ]
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Next to build",
+      "items": [
+        "Job ledger + priority lanes; batch scripts join P3",
+        "Fleet scheduler: what's loaded where, 02:00–05:00 rule"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Models",
+      "items": [
+        "vLLM on 419c: one Qwen3.8 base, per-job adapters",
+        "Kolibri-1 evaluated in windows"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Services",
+      "items": [
+        "Greyspace build & review loop (plan only)",
+        "Manifold propose → validate; Laya heads go live"
+      ]
+    }
+  ]
+}

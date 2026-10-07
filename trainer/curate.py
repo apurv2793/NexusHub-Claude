@@ -116,8 +116,14 @@ Answer NO if: {no}
 Answer with exactly one word: YES or NO."""
 
 
+OLLAMA_419C = os.environ.get("OLLAMA_419C_URL", "http://100.96.87.0:11434")
+
+
 def ask(model, prompt):
-    if model.startswith("qwen3"):
+    if model.startswith(("nemotron", "ornith", "qwen3.8")):  # 419c Ollama judges
+        req = {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": False, "think": False, "options": {"temperature": 0}}
+        url, pick = f"{OLLAMA_419C}/api/chat", lambda d: d["message"]["content"]
+    elif model.startswith("qwen3"):
         req = {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": False, "think": False, "options": {"temperature": 0}}
         url, pick = f"{OLLAMA}/api/chat", lambda d: d["message"]["content"]
     else:

@@ -1,0 +1,386 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "NexusHub today — model platform (main @ PR #6)",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "service-path",
+        "label": "A service call",
+        "focus": [
+          "manifold",
+          "gateway",
+          "router",
+          "box419c",
+          "store"
+        ],
+        "note": "Manifold asks for strategy_generation; NexusHub picks Ornith on 419c, keeps the call, takes Manifold's verdict."
+      },
+      {
+        "id": "debate-path",
+        "label": "A Think Tank debate",
+        "focus": [
+          "studio",
+          "engine",
+          "router",
+          "macmodels",
+          "box419c",
+          "laya",
+          "heads"
+        ],
+        "note": "Four seats on two machines; Laya confirms every sign-off, the trained head watches in shadow."
+      },
+      {
+        "id": "training-path",
+        "label": "Training loop",
+        "focus": [
+          "store",
+          "foundry",
+          "trainer",
+          "heads"
+        ],
+        "note": "Only approved data reaches 419c; a layer must pass its exam before it runs in shadow."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "studio",
+      "type": "frontend",
+      "label": "Studio + Control Room",
+      "sublabel": "owner UI · /studio",
+      "pos": [
+        40,
+        160
+      ],
+      "size": [
+        150,
+        64
+      ]
+    },
+    {
+      "id": "manifold",
+      "type": "external",
+      "label": "Manifold (Claude ed.)",
+      "sublabel": "paper mode · :3310",
+      "pos": [
+        40,
+        320
+      ],
+      "size": [
+        150,
+        64
+      ]
+    },
+    {
+      "id": "gateway",
+      "type": "security",
+      "label": "Service gateway",
+      "sublabel": "/v1/services · keys",
+      "pos": [
+        280,
+        320
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "envelope + provenance"
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "SQLite state",
+      "sublabel": "debates · keys · call log",
+      "pos": [
+        280,
+        480
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "30-day retention"
+    },
+    {
+      "id": "engine",
+      "type": "backend",
+      "label": "Debate engine",
+      "sublabel": "Converge + 6 protocols",
+      "pos": [
+        510,
+        160
+      ],
+      "size": [
+        150,
+        64
+      ]
+    },
+    {
+      "id": "router",
+      "type": "backend",
+      "label": "Model router",
+      "sublabel": "deployment map · role locks",
+      "pos": [
+        510,
+        320
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "logged fallbacks"
+    },
+    {
+      "id": "foundry",
+      "type": "backend",
+      "label": "Data foundry",
+      "sublabel": "11 anti-junk gates",
+      "pos": [
+        510,
+        480
+      ],
+      "size": [
+        150,
+        64
+      ]
+    },
+    {
+      "id": "laya",
+      "type": "backend",
+      "label": "Laya referee",
+      "sublabel": ":8010 · decides",
+      "pos": [
+        750,
+        40
+      ],
+      "size": [
+        150,
+        64
+      ]
+    },
+    {
+      "id": "heads",
+      "type": "backend",
+      "label": "Laya heads",
+      "sublabel": ":8011 · shadow only",
+      "pos": [
+        750,
+        160
+      ],
+      "size": [
+        150,
+        64
+      ]
+    },
+    {
+      "id": "macmodels",
+      "type": "cloud",
+      "label": "Mac models",
+      "sublabel": "Laguna · qwen3:30b",
+      "pos": [
+        750,
+        420
+      ],
+      "size": [
+        150,
+        64
+      ]
+    },
+    {
+      "id": "box419c",
+      "type": "cloud",
+      "label": "419c Ollama",
+      "sublabel": "Ornith · Qwen3.8 · Nemotron",
+      "pos": [
+        1010,
+        320
+      ],
+      "size": [
+        160,
+        64
+      ],
+      "tag": "3 loaded · 74 GB"
+    },
+    {
+      "id": "trainer",
+      "type": "backend",
+      "label": "Trainer (Docker)",
+      "sublabel": "heads · exam gate",
+      "pos": [
+        1010,
+        480
+      ],
+      "size": [
+        160,
+        64
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "MacBook M5 Max · NexusHub :3200",
+      "wraps": [
+        "gateway",
+        "store",
+        "engine",
+        "router",
+        "foundry",
+        "laya",
+        "heads",
+        "macmodels"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "EdgeXpert-419c · GB10 121 GB",
+      "wraps": [
+        "box419c",
+        "trainer"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "manifold-calls",
+      "from": "manifold",
+      "to": "gateway",
+      "label": "call + feedback",
+      "variant": "emphasis"
+    },
+    {
+      "id": "studio-runs",
+      "from": "studio",
+      "to": "engine",
+      "label": "run debates"
+    },
+    {
+      "id": "gateway-workflow",
+      "from": "gateway",
+      "to": "engine",
+      "label": "Think Tank job",
+      "fromSide": "top",
+      "toSide": "left"
+    },
+    {
+      "id": "gateway-model",
+      "from": "gateway",
+      "to": "router",
+      "label": "model call",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gateway-store",
+      "from": "gateway",
+      "to": "store",
+      "label": "keep call",
+      "labelAt": [
+        400,
+        432
+      ]
+    },
+    {
+      "id": "engine-seats",
+      "from": "engine",
+      "to": "router",
+      "label": "seat turns",
+      "labelAt": [
+        630,
+        272
+      ]
+    },
+    {
+      "id": "engine-referee",
+      "from": "engine",
+      "to": "laya",
+      "label": "sign-off?",
+      "variant": "security",
+      "fromSide": "top",
+      "toSide": "left"
+    },
+    {
+      "id": "engine-shadow",
+      "from": "engine",
+      "to": "heads",
+      "label": "shadow",
+      "variant": "dashed"
+    },
+    {
+      "id": "router-419c",
+      "from": "router",
+      "to": "box419c",
+      "label": "Tailscale",
+      "variant": "emphasis"
+    },
+    {
+      "id": "router-mac",
+      "from": "router",
+      "to": "macmodels",
+      "label": "local"
+    },
+    {
+      "id": "store-foundry",
+      "from": "store",
+      "to": "foundry",
+      "label": "verified only",
+      "variant": "dashed"
+    },
+    {
+      "id": "foundry-trainer",
+      "from": "foundry",
+      "to": "trainer",
+      "label": "approved data"
+    },
+    {
+      "id": "trainer-heads",
+      "from": "trainer",
+      "to": "heads",
+      "label": "passed exam",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "top",
+      "via": [
+        [
+          1210,
+          512
+        ],
+        [
+          1210,
+          132
+        ],
+        [
+          825,
+          132
+        ]
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Services",
+      "items": [
+        "Think Tank (workflow) and strategy_generation (model)",
+        "Per-caller keys, honest 'unsure', named fallbacks"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Models",
+      "items": [
+        "Deployment map picks the model per job",
+        "koinon locked to MANAS; YUGA stays outside"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Training",
+      "items": [
+        "All training on 419c, outside 02:00–05:00 UAE",
+        "Owner spot-check before any training run"
+      ]
+    }
+  ]
+}

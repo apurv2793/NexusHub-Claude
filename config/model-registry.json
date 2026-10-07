@@ -6,7 +6,73 @@
       "roleLock": [
         "yuga.manas.signal"
       ],
-      "owner_note": "Owner, 2026-10-07: 'qwen3-koinon-t1 is not supposed to be used for coding'. Never repurpose."
+      "owner_note": "Owner, 2026-10-07: 'qwen3-koinon-t1 is not supposed to be used for coding'. Never repurpose.",
+      "family": "Qwen3",
+      "status": "reserved",
+      "notes": "Profile on qwen3:30b; YUGA MANAS only."
+    },
+    "qwen3:30b-a3b-q4_K_M": {
+      "label": "Qwen3 30B-A3B (Q4)",
+      "family": "Qwen3",
+      "status": "retired",
+      "license": "Apache-2.0",
+      "notes": "Retired from all NexusHub use (owner, 2026-10-07). The name stays in Ollama because YUGA's code calls it and it shares its 18.6 GB file with qwen3-koinon-t1 (deleting the name frees no space)."
+    },
+    "poolside/laguna-s-2.1": {
+      "label": "Laguna S 2.1",
+      "family": "Poolside",
+      "status": "live",
+      "notes": "Mac LM Studio. Manifold supervisor; panel seat."
+    },
+    "ornith-1.5:35b": {
+      "label": "Ornith 1.5 35B (MoE)",
+      "family": "Qwen-3.5",
+      "status": "live",
+      "notes": "419c Ollama. Manifold quant reasoning + strategy generation; panel seat."
+    },
+    "qwen3.8:27b": {
+      "label": "Qwen3.8 27B",
+      "family": "Qwen-3.5",
+      "status": "live",
+      "notes": "419c Ollama. Manifold validator; same weights as qwen3.8-fixed."
+    },
+    "qwen3.8-fixed:27b": {
+      "label": "Qwen3.8 27B (fixed template)",
+      "family": "Qwen-3.5",
+      "status": "live",
+      "notes": "419c Ollama. Local brain / coordinator; same weights as qwen3.8:27b."
+    },
+    "nemotron-3.5-lightning:30b": {
+      "label": "Nemotron 3.5 Lightning 30B",
+      "family": "Nemotron-H",
+      "status": "live",
+      "notes": "419c Ollama. Panel seat while Kimi is off; data writer and independent judge."
+    },
+    "laya-english@7b928d82": {
+      "label": "Laya (ModernBERT-large)",
+      "family": "ModernBERT",
+      "status": "live",
+      "notes": "Mac :8010. Referee; base for decision heads."
+    },
+    "kolibri-1": {
+      "label": "Kolibri-1 (78B MoE, FP8)",
+      "family": "Aleph Alpha",
+      "status": "candidate",
+      "license": "Apache-2.0",
+      "notes": "Evaluated 2026-10-07 on 419c (vLLM 0.29 + aleph-alpha-inference 1.0.0; 73.6 GB weights; needs gpu-memory-utilization 0.80, max-model-len 8192, everything else unloaded; ~9 min to load). Exams: referee 98.7% (hidden blockers 9/10, wrong 'yes' 2.4%) — best of all; strategy format 10% (invents unsupported indicators, some truncated) — re-test with structured outputs.",
+      "verdict": "Candidate: strong independent judge/teacher for referee data in evaluation windows; not a strategy writer until it passes the format exam with structured outputs. Cannot sit beside the serving models on 419c."
+    },
+    "nomic-embed-text:latest": {
+      "label": "nomic-embed-text",
+      "family": "nomic-bert",
+      "status": "utility",
+      "notes": "Embeddings, not a chat model."
+    },
+    "text-embedding-nomic-embed-text-v1.5": {
+      "label": "nomic-embed-text v1.5 (LM Studio)",
+      "family": "nomic-bert",
+      "status": "utility",
+      "notes": "Embeddings, not a chat model."
     }
   },
   "useCases": {
@@ -69,8 +135,8 @@
       },
       "fallbacks": [
         {
-          "provider": "ollama-macbook",
-          "model": "qwen3:30b-a3b-q4_K_M"
+          "provider": "ollama-419c",
+          "model": "nemotron-3.5-lightning:30b"
         }
       ],
       "stage": "live"
@@ -121,24 +187,25 @@
       },
       "fallbacks": [
         {
-          "provider": "ollama-macbook",
-          "model": "qwen3:30b-a3b-q4_K_M"
+          "provider": "ollama-419c",
+          "model": "qwen3.8-fixed:27b"
         }
       ],
       "stage": "live"
     },
     "seat.qwen3-mac": {
       "primary": {
-        "provider": "ollama-macbook",
-        "model": "qwen3:30b-a3b-q4_K_M"
+        "provider": "ollama-419c",
+        "model": "ornith-1.5:35b"
       },
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "nemotron-3.5-lightning:30b"
+          "model": "qwen3.8-fixed:27b"
         }
       ],
-      "stage": "live"
+      "stage": "live",
+      "notes": "Seat name kept for existing panels. qwen3:30b retired from NexusHub (owner, 2026-10-07); served by Ornith."
     },
     "seat.coordinator": {
       "primary": {
