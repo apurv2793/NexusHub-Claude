@@ -98,13 +98,17 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
   const run: ExamRun = { id: uid('exam'), useCase, target, label: targetLabel(target) + forced, status: 'queued', queuedAt: new Date().toISOString(), total: cases.length, cases: [], summary: null };
   state.examRuns.unshift(run);
   state.examRuns.splice(KEEP_RUNS);
-  queue.push(run.id);
-  void drain();
+  const lane = laneOf(target);
+  (queues.get(lane) ?? queues.set(lane, []).get(lane)!).push(run.id);
+  void drain(lane);
   return run;
 }
 
-const queue: string[] = [];
-let draining = false;
+// One lane per model server: runs on different machines/servers go in parallel; runs on the
+// same server go one at a time (they'd only compete for the same memory and GPU).
+const queues = new Map<string, string[]>();
+const draining = new Set<string>();
+const laneOf = (t: ExamTarget) => (t.kind === 'model' ? t.provider : t.kind);
 
 // Runs interrupted by a restart can't resume half-way: mark them, honestly.
 for (const r of state.examRuns) {
@@ -114,17 +118,18 @@ for (const r of state.examRuns) {
   }
 }
 
-async function drain() {
-  if (draining) return;
-  draining = true;
+async function drain(lane: string) {
+  if (draining.has(lane)) return;
+  draining.add(lane);
+  const q = queues.get(lane)!;
   try {
-    while (queue.length) {
-      const run = state.examRuns.find((r) => r.id === queue[0]);
-      queue.shift();
+    while (q.length) {
+      const run = state.examRuns.find((r) => r.id === q[0]);
+      q.shift();
       if (run) await execute(run);
     }
   } finally {
-    draining = false;
+    draining.delete(lane);
   }
 }
 

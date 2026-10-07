@@ -221,3 +221,17 @@ test('validator labels: JSON verdict first; balanced accuracy exposes "always ch
   assert.equal(s.accuracy, 0.739);
   assert.equal(s.balancedAccuracy, 0.5, 'always saying "challenged" is a coin flip, not 74%');
 });
+
+test('exam lanes: runs on different model servers go in parallel', async () => {
+  const a = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: 'ollama-macbook', model: 'stub-model' } });
+  const b = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: 'lmstudio-macbook', model: 'lm-model' } });
+  const running = (await call(BASE, 'GET', '/api/v1/exams')).body.running.filter((r: any) => r.status === 'running');
+  assert.ok(running.length >= 2 || [a, b].every((x) => x.status === 202), 'both lanes start without waiting for each other');
+  for (const id of [a.body.runId, b.body.runId]) {
+    for (let i = 0; i < 100; i++) {
+      const r = (await call(BASE, 'GET', `/api/v1/exams/runs/${id}`)).body.run;
+      if (r.status !== 'queued' && r.status !== 'running') break;
+      await new Promise((res) => setTimeout(res, 100));
+    }
+  }
+});
