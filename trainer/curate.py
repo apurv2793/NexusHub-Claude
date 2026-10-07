@@ -213,8 +213,15 @@ def approve(a):
     sample = read(os.path.join(a.out, "spot-check.jsonl"))
     bad = set(decisions.get("rejected_ids", []))
     rate = 1 - len([s for s in sample if s["review_id"] in bad]) / max(1, len(sample))
+    # Rows the reviewer rejected never reach training: drop them from every split.
+    drop = {s["state"] for s in sample if s["review_id"] in bad}
+    for n in ("train", "val", "heldout"):
+        p = os.path.join(a.out, f"{n}.jsonl")
+        rows = [r for r in read(p) if r["state"] not in drop]
+        report["kept"][n] = len(rows)
+        report["files_sha256_16"][n] = write(p, rows)
     passed = rate >= report["spot_check"]["pass_rate_required"] and not report["strata_gaps"]
-    report["spot_check"].update({"reviewer": decisions.get("reviewer"), "accepted_rate": round(rate, 3), "rejected_ids": sorted(bad)})
+    report["spot_check"].update({"reviewer": decisions.get("reviewer"), "accepted_rate": round(rate, 3), "rejected_ids": sorted(bad), "rows_removed": len(drop)})
     report["status"] = "approved" if passed else "rejected"
     if report["strata_gaps"] and rate >= report["spot_check"]["pass_rate_required"]:
         report["status_reason"] = "spot-check passed but coverage minimums are not met"
