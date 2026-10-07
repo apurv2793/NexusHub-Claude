@@ -148,11 +148,15 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
+          "model": "nemotron-3.5-lightning:30b"
+        },
+        {
+          "provider": "ollama-419c",
           "model": "qwen3.8-fixed:27b"
         }
       ],
       "stage": "live",
-      "notes": "In local-only mode this seat runs on the local brain (LOCAL_BRAIN_*). If Kimi is offline otherwise, the local brain model takes over (logged)."
+      "notes": "Panel seat labelled 'Kimi'. While Kimi is off, Nemotron sits here (owner, 2026-10-07: four different models, not Qwen twice); qwen3.8-fixed only if Nemotron is unavailable. Converge's coordinator (draft writer) is separate: the local brain."
     },
     "manifold.supervisor": {
       "useCase": "manifold.supervisor",
