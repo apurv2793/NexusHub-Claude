@@ -6,6 +6,7 @@ import { openAiBaseUrl } from '../services/providerService.ts';
 import { kimiComplete } from '../services/kimiCli.ts';
 import { localBrain } from '../services/brain.ts';
 import { uid } from '../util.ts';
+import { assertModelAllowed } from '../modelRegistry.ts';
 
 const DEFAULT_TIMEOUT_MS = 120000;
 
@@ -138,6 +139,8 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
   const timeoutMs = agent.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxRetries = agent.maxRetries ?? 1;
   let modelId = agent.modelId || provider.defaultModel;
+  // Role locks (config/model-registry.json): e.g. MANAS T1 never takes debate turns.
+  assertModelAllowed(modelId, 'nexushub.debate');
 
   // Local-only mode: a seat assigned to Kimi runs on the local brain model.
   // The turn records the model that actually answered, and the run log says so.

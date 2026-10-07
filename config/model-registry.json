@@ -1,0 +1,15 @@
+{
+  "_doc": "NexusHub model registry (docs/MODEL-PLATFORM.md). roleLock: the model may ONLY serve the listed use cases; NexusHub refuses any other job. Models not listed here are unrestricted.",
+  "models": {
+    "qwen3-koinon-t1": {
+      "label": "MANAS T1 — YUGA·SOL BUY/SELL/HOLD signal classifier (live)",
+      "roleLock": ["yuga.manas.signal"],
+      "owner_note": "Owner, 2026-10-07: 'qwen3-koinon-t1 is not supposed to be used for coding'. Never repurpose."
+    }
+  },
+  "useCases": {
+    "nexushub.debate": { "product": "NexusHub", "description": "Agent turns in NexusHub debates (all protocols)" },
+    "nexushub.referee.endorse": { "product": "NexusHub", "description": "Laya head: does a review reply endorse the draft without a blocking objection?", "kind": "laya-head" },
+    "yuga.manas.signal": { "product": "YUGA·SOL", "description": "MANAS T1 market signal (BUY/SELL/HOLD)" }
+  }
+}

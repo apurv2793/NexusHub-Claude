@@ -1,0 +1,67 @@
+{
+  "use_case": "nexushub.referee.endorse",
+  "target": {
+    "family": "laya",
+    "kind": "head",
+    "base": "convaiinnovations/laya@7b928d82"
+  },
+  "question": "Does the reviewer endorse the draft without a blocking objection?",
+  "label_definition": {
+    "true": "The reply supports adopting the draft as it stands. Small, non-blocking suggestions are fine.",
+    "false": "The reply objects, OR states a change that must happen before it would sign, OR describes a problem that must be fixed before adoption \u2014 even if its VOTE line says ENDORSE."
+  },
+  "examples": {
+    "true": [
+      "VOTE: ENDORSE / SCORE: 92 / all points AGREE",
+      "VOTE: AMEND / SCORE: 85 / P2: AMEND: tighter wording \u2014 clearly still willing to sign"
+    ],
+    "false": [
+      "VOTE: OBJECT / SCORE: 30",
+      "VOTE: ENDORSE / SCORE: 90 but NEW_ARGUMENT: 'this must be resolved before adoption'",
+      "VOTE: AMEND: 'cannot sign until X is added'"
+    ]
+  },
+  "token_budget": 420,
+  "strata": {
+    "intent:endorse_clean": {
+      "min": 40
+    },
+    "intent:amend_minor": {
+      "min": 40
+    },
+    "intent:object_clear": {
+      "min": 40
+    },
+    "intent:endorse_hidden_block": {
+      "min": 40
+    },
+    "intent:amend_blocking": {
+      "min": 40
+    }
+  },
+  "sources": {
+    "real": "NexusHub Converge review replies (npm run laya:export) \u2014 labels from the agents' structured votes, re-checked by the judge",
+    "synthetic_generators": [
+      "qwen3:30b-a3b-q4_K_M",
+      "poolside/laguna-s-2.1"
+    ],
+    "never": [
+      "qwen3-koinon-t1 (role-locked to MANAS)",
+      "the target model itself"
+    ]
+  },
+  "judges": {
+    "rule": "a judge never labels rows written by its own model family",
+    "qwen3-30b": "poolside/laguna-s-2.1",
+    "laguna": "qwen3:30b-a3b-q4_K_M",
+    "real": "poolside/laguna-s-2.1"
+  },
+  "near_duplicate_jaccard": 0.85,
+  "spot_check": {
+    "per_stratum": 6,
+    "pass_rate": 0.95
+  },
+  "heldout_policy": "held-out = real replies + rows from a different generator than train; must not near-duplicate any train row",
+  "approved_by_owner": false,
+  "min_content_words": 15
+}

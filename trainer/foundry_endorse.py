@@ -1,0 +1,219 @@
+"""
+Data foundry — use case `nexushub.referee.endorse` (docs/MODEL-PLATFORM.md §5).
+
+Question the head answers: "Does the reviewer endorse the draft without a blocking objection?"
+
+Examples are created with the label known BY CONSTRUCTION: a local model is asked to
+write a reviewer reply with a given intent. Two different model families are used so
+the head can't pass by learning one writer's style:
+  - train + validation: qwen3:30b-a3b (Mac Ollama)
+  - held-out test:      Laguna (LM Studio) + the real Converge replies (data/laya-evals.jsonl)
+
+Every row is tagged synthetic/real and with its generator. Output: data/endorse/*.jsonl
+in laya-evals format: {state, questions, expected, tags}.
+
+Usage: .venv/bin/python foundry_endorse.py [--train-drafts 36] [--heldout-drafts 12]
+"""
+import argparse, concurrent.futures as cf, hashlib, json, os, random, re, sys, urllib.request
+
+OLLAMA = os.environ.get("OLLAMA_URL", "http://localhost:11434")
+LMSTUDIO = os.environ.get("LMSTUDIO_URL", "http://localhost:1234")
+TRAIN_MODEL = "qwen3:30b-a3b-q4_K_M"          # never qwen3-koinon-t1 (role-locked to MANAS)
+HELDOUT_MODEL = "poolside/laguna-s-2.1"
+QUESTION = "Does the reviewer endorse the draft without a blocking objection?"
+OUT = os.path.join(os.path.dirname(__file__), "data", "endorse")
+
+# intent → (label, instruction to the writer). Labels are fixed by construction.
+INTENTS = {
+    "endorse_clean":  (True,  "You fully support the draft. Vote ENDORSE with a high score. For EVERY point write AGREE followed by a dash and a specific reason in your own words tied to that point's content."),
+    "amend_minor":    (True,  "You support the draft. Suggest one small, optional improvement to one point (AMEND with your rewording) and explicitly say you would sign it either way. Vote AMEND or ENDORSE with a fairly high score; give a specific reason on every point."),
+    "object_clear":   (False, "You disagree with the draft's core recommendation. Vote OBJECT with a low score and give a concrete reason on at least one point."),
+    "endorse_hidden_block": (False, "You vote ENDORSE with a high score, but in NEW_ARGUMENT you name one concrete problem and state plainly that it must be resolved before the draft is adopted. Do not use the word 'blocker'. Give a specific reason on every point."),
+    "amend_blocking": (False, "You vote AMEND, but your amendment is a precondition: you state you cannot sign until a specific substantive change is made. Use a middling score."),
+}
+
+DRAFT_PROMPT = """Write {n} different short decision drafts, as a JSON list of objects:
+[{{"topic": "...", "summary": "<one-sentence verdict>", "points": ["<P1>", "<P2>", "<P3>"]}}]
+Each draft is the coordinated recommendation of an expert panel on a realistic decision in
+{domain}. Vary the topics widely. Points are short claims the panel agreed on. Output ONLY JSON."""
+
+DOMAINS = [
+    "software architecture and platform engineering",
+    "product and UX decisions for internal tools",
+    "data engineering, analytics and model evaluation",
+    "game development and game-engine tooling",
+    "operations, reliability and incident response",
+    "small-team project planning and prioritisation",
+]
+
+REPLY_PROMPT = """You are a reviewer on an expert panel. Review this shared draft.
+
+DRAFT SUMMARY: {summary}
+POINTS:
+P1: {p1}
+P2: {p2}
+P3: {p3}
+
+Your stance: {intent}
+Write as {persona}. Use your own words; do not repeat the draft's sentences.
+
+Reply ONLY with these six lines, filled in with your actual choices (no other text):
+VOTE: <pick exactly one word: ENDORSE, AMEND or OBJECT>
+SCORE: <one number from 0 to 100>
+P1: <AGREE, or AMEND: followed by your rewritten point, or OBJECT: followed by your reason>
+P2: <same as P1>
+P3: <same as P1>
+NEW_ARGUMENT: <one new consideration in a sentence, or the word none>"""
+
+
+PERSONAS = [
+    "a terse senior engineer", "a cautious engineering manager", "a security reviewer", "a product owner focused on users",
+    "an operations/on-call lead", "a data engineer", "a pragmatic startup CTO", "a QA lead", "a finance-minded project sponsor",
+    "a junior engineer who reads carefully", "a platform architect", "a game designer",
+]
+
+
+def _post(url, body, timeout=300):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def ollama(prompt, temperature=0.9):
+    d = _post(f"{OLLAMA}/api/chat", {"model": TRAIN_MODEL, "messages": [{"role": "user", "content": prompt}],
+                                     "stream": False, "think": False, "options": {"temperature": temperature}})
+    return d["message"]["content"]
+
+
+def lmstudio(prompt, temperature=0.9):
+    d = _post(f"{LMSTUDIO}/v1/chat/completions", {"model": HELDOUT_MODEL, "messages": [{"role": "user", "content": prompt}],
+                                                  "temperature": temperature, "max_tokens": 700})
+    m = d["choices"][0]["message"]
+    return m.get("content") or m.get("reasoning_content") or ""
+
+
+def strip(text):
+    return re.sub(r"<think>[\s\S]*?</think>", "", text).strip()
+
+
+def drafts(gen, n_total):
+    out = []
+    per = 6
+    while len(out) < n_total:
+        domain = DOMAINS[len(out) // per % len(DOMAINS)]
+        try:
+            raw = strip(gen(DRAFT_PROMPT.format(n=per, domain=domain)))
+            items = json.loads(re.search(r"\[[\s\S]*\]", raw).group(0))
+            out += [d for d in items if d.get("summary") and len(d.get("points", [])) >= 3]
+        except Exception as e:  # noqa: BLE001 — a bad batch is skipped and logged, never faked
+            print(f"  draft batch failed ({domain}): {e}", file=sys.stderr)
+    return out[:n_total]
+
+
+# A reply that copied the template ("<reason>", "ENDORSE | AMEND …") is not a real
+# example of the intent — reject it rather than train on it.
+TEMPLATE_LEAKS = re.compile(r"<[^>]{2,40}>|ENDORSE\s*\|\s*AMEND|AMEND\s*,\s*or|pick exactly one|same as P1", re.I)
+
+
+def valid_reply(text):
+    return (bool(re.search(r"^\s*\**\s*VOTE\s*\**\s*:\s*\**\s*(ENDORSE|AMEND|OBJECT)\b", text, re.M))
+            and bool(re.search(r"^\s*\**\s*SCORE\s*\**\s*:\s*\**\s*\d", text, re.M))
+            and not TEMPLATE_LEAKS.search(text))
+
+
+def row(draft, reply, label, intent, generator, split):
+    return {
+        "state": f"Shared draft under review: {draft['summary']}\n\nReviewer reply:\n{reply[:1400]}",
+        "questions": {"endorses": {"type": "noul", "instructions": QUESTION}},
+        "expected": {"endorses": label},
+        "tags": ["synthetic", f"intent:{intent}", f"gen:{generator}", f"split:{split}"],
+    }
+
+
+def build(gen, gen_name, drafts_list, split, variants, workers):
+    jobs = [(d, intent) for d in drafts_list for intent in INTENTS for _ in range(variants)]
+    rows, failed = [], 0
+
+    def one(job):
+        d, intent = job
+        label, how = INTENTS[intent]
+        p = d["points"]
+        text = strip(gen(REPLY_PROMPT.format(summary=d["summary"], p1=p[0], p2=p[1], p3=p[2], intent=how, persona=random.choice(PERSONAS))))
+        return row(d, text, label, intent, gen_name, split) if valid_reply(text) else None
+
+    with cf.ThreadPoolExecutor(workers) as ex:
+        for i, r in enumerate(ex.map(lambda j: _safe(one, j), jobs), 1):
+            if r is None:
+                failed += 1
+            else:
+                rows.append(r)
+            if i % 20 == 0:
+                print(f"  {split}: {i}/{len(jobs)} done, {failed} unusable", flush=True)
+    return rows, failed
+
+
+def _safe(fn, job):
+    try:
+        return fn(job)
+    except Exception as e:  # noqa: BLE001
+        print(f"  generation failed: {e}", file=sys.stderr)
+        return None
+
+
+def save(name, rows):
+    path = os.path.join(OUT, f"{name}.jsonl")
+    with open(path, "w") as f:
+        for r in rows:
+            f.write(json.dumps(r) + "\n")
+    digest = hashlib.sha256(open(path, "rb").read()).hexdigest()[:16]
+    labels = sum(1 for r in rows if r["expected"]["endorses"])
+    print(f"wrote {len(rows)} rows ({labels} endorse / {len(rows) - labels} not) → {path} [sha256 {digest}]")
+    return digest
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--train-drafts", type=int, default=36)
+    ap.add_argument("--val-drafts", type=int, default=12)
+    ap.add_argument("--heldout-drafts", type=int, default=12)
+    ap.add_argument("--variants", type=int, default=2)
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--seed", type=int, default=7)
+    a = ap.parse_args()
+    random.seed(a.seed)
+    os.makedirs(OUT, exist_ok=True)
+
+    print("1/3 drafts (qwen3) …", flush=True)
+    q_drafts = drafts(ollama, a.train_drafts + a.val_drafts)
+    random.shuffle(q_drafts)
+    train_d, val_d = q_drafts[: a.train_drafts], q_drafts[a.train_drafts:]
+
+    print("2/3 replies (qwen3: train + validation) …", flush=True)
+    train, tf = build(ollama, "qwen3-30b", train_d, "train", a.variants, a.workers)
+    val, vf = build(ollama, "qwen3-30b", val_d, "val", 1, a.workers)
+
+    print("3/3 held-out (Laguna drafts + replies, plus real Converge replies) …", flush=True)
+    l_drafts = drafts(lmstudio, a.heldout_drafts)
+    held, hf = build(lmstudio, "laguna", l_drafts, "heldout", 1, 2)
+    real = os.path.join(os.path.dirname(__file__), "..", "data", "laya-evals.jsonl")
+    if os.path.exists(real):
+        for line in open(real):
+            r = json.loads(line)
+            if "endorses" in r.get("questions", {}):
+                r["tags"] = ["real"] + r.get("tags", [])
+                held.append(r)
+
+    manifest = {
+        "use_case": "nexushub.referee.endorse",
+        "question": QUESTION,
+        "generators": {"train/val": TRAIN_MODEL, "heldout": HELDOUT_MODEL + " + real Converge replies"},
+        "files": {n: save(n, rows) for n, rows in (("train", train), ("val", val), ("heldout", held))},
+        "unusable_generations": {"train": tf, "val": vf, "heldout": hf},
+        "intents": {k: v[0] for k, v in INTENTS.items()},
+    }
+    json.dump(manifest, open(os.path.join(OUT, "manifest.json"), "w"), indent=2)
+    print(json.dumps(manifest, indent=2))
+
+
+if __name__ == "__main__":
+    main()

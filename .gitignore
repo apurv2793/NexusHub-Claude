@@ -10,3 +10,9 @@ data/
 services/laya/.venv/
 services/laya/logs/
 services/laya/laya-serve.log
+
+# model-platform trainer (local env, runs, weights)
+trainer/.venv/
+trainer/runs/
+trainer/data/
+__pycache__/
