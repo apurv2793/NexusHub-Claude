@@ -158,6 +158,8 @@ Content-Type: application/json
 
 **Replies:** `200` + `status: "ok"` · `200` + `status: "failed"` (bad JSON) · `401` bad/missing key · `429` busy (2 calls at once) → retry · `502` model error · `503` neither Ornith nor its fallback usable · `504` over the 300 s limit. Every reply names the model that answered and whether a fallback was used.
 
+**Rollout (owner, 2026-10-07): option A.** Manifold adds an off-by-default setting (`direct` | `nexushub`); the owner flips it; if NexusHub doesn't answer (refused / 503 / 504), Manifold falls back to its existing path and records that. Contract sent to the "Manifold-core codebase review" session. NexusHub (and the trained-head server :8011) now start at login: launchd `com.nexushub.server` / `com.nexushub.heads` (`launchctl bootout gui/$UID/com.nexushub.server` to stop).
+
 **Timeout:** Manifold aborts local calls at 90 s; Ornith measured median 31 s, slowest 10 % 64 s (debate turns, last 24 h). Recommend Manifold allows ≥ 180 s for this service.
 
 ### `manifold.proposal_validation` (template C)
