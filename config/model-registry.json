@@ -145,9 +145,14 @@
         "provider": "kimi-cloud",
         "model": "kimi-code/k3 (cli default)"
       },
-      "fallbacks": [],
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8-fixed:27b"
+        }
+      ],
       "stage": "live",
-      "notes": "In local-only mode this seat runs on the local brain (LOCAL_BRAIN_*)."
+      "notes": "In local-only mode this seat runs on the local brain (LOCAL_BRAIN_*). If Kimi is offline otherwise, the local brain model takes over (logged)."
     },
     "manifold.supervisor": {
       "useCase": "manifold.supervisor",
