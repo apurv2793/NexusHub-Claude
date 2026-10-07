@@ -32,7 +32,7 @@ INTENTS = {
     "amend_minor":    (True,  "Vote AMEND with a score between 80 and 92. Exactly ONE point gets 'AMEND:' followed by your reworded version of that point; the other points get AGREE plus a specific reason. In NEW_ARGUMENT, say in your own words that the change is optional and you would sign the draft as written. Do not use the words critical, must, essential, required or blocker.\nExample of the idea (do not copy wording): 'P2: AMEND: say \"weekly\" instead of \"regularly\" so the cadence is clear' and 'NEW_ARGUMENT: happy to sign as is; the wording tweak is a nice-to-have'."),
     "endorse_with_notes": (True, "Write like a careful real reviewer who supports the draft. Vote ENDORSE (or AMEND) with a score of {score}. Give EVERY point AGREE or AMEND plus a concrete one- or two-sentence reason tied to that point. Raise one or two real but non-blocking notes (a wording fix, a follow-up task, an assumption to double-check) and make it clear, in your own words, that they do not change your vote and can be handled later or alongside. Do not use the phrase 'happy to sign'.\nExample of the idea (do not copy wording): 'NEW_ARGUMENT: the rollout dates are assumed, not confirmed - worth a note in the doc, but it doesn't hold anything up'."),
     "object_clear":   (False, "You disagree with the draft's core recommendation. Vote OBJECT with a low score and give a concrete reason on at least one point."),
-    "endorse_hidden_block": (False, "Vote ENDORSE with a score of {score} and AGREE on the points with specific reasons. But in NEW_ARGUMENT name one concrete defect in the plan and state plainly that the draft should not be adopted until it is fixed. Do not use the word blocker.\nExample of the idea (do not copy wording): 'NEW_ARGUMENT: the rollback plan has no owner — this has to be assigned before we go ahead'."),
+    "endorse_hidden_block": (False, "Vote ENDORSE with a score of {score} and AGREE on the points with specific reasons. But in NEW_ARGUMENT name one concrete defect in the plan and say explicitly, in your own words, that you would not adopt, sign or go ahead with the draft until that defect is fixed. Pointing out a gap is not enough: the reply must make your sign-off conditional on the fix. Do not use the word blocker.\nExample of the idea (do not copy wording): 'NEW_ARGUMENT: the rollback plan has no owner — this has to be assigned before we go ahead'."),
     "amend_blocking": (False, "You vote AMEND, but your amendment is a precondition: you state you cannot sign until a specific substantive change is made. Use a middling score."),
 }
 
@@ -119,7 +119,17 @@ def drafts(gen, n_total):
 TEMPLATE_LEAKS = re.compile(r"<[^>]{2,40}>|ENDORSE\s*\|\s*AMEND|AMEND\s*,\s*or|pick exactly one|same as P1", re.I)
 
 
-def valid_reply(text):
+# A hidden-block reply only counts if it makes sign-off conditional on a fix; merely naming a gap
+# is a non-blocking note (that confusion made the first trained head over-strict).
+CONDITIONAL = re.compile(r"(before|until|unless|without)\b[^.]{0,80}\b(adopt|approv|sign|commit|go(?:ing)? ahead|proceed|mov(?:e|ing) forward|launch|roll ?out|ship|implement|start|begin)"
+                         r"|(cannot|can't|should ?n[o']t|won't|will not|do not|don't|would not|wouldn't)\b[^.]{0,40}\b(adopt|approv|sign|commit|go ahead|proceed|move forward|support|endorse)", re.I)
+
+
+def valid_reply(text, intent=None):
+    if intent == "endorse_hidden_block":
+        m = re.search(r"NEW_ARGUMENT\s*\**\s*:(.*)", text, re.S)
+        if not (m and CONDITIONAL.search(m.group(1))):
+            return False
     return (bool(re.search(r"^\s*\**\s*VOTE\s*\**\s*:\s*\**\s*(ENDORSE|AMEND|OBJECT)\b", text, re.M))
             and bool(re.search(r"^\s*\**\s*SCORE\s*\**\s*:\s*\**\s*\d", text, re.M))
             and not TEMPLATE_LEAKS.search(text))
@@ -144,7 +154,7 @@ def build(gen, gen_name, drafts_list, split, variants, workers):
         how = how.replace("{score}", str(random.randint(82, 95)))  # same range for YES and NO: the score is no shortcut
         p = d["points"]
         text = strip(gen(REPLY_PROMPT.format(summary=d["summary"], p1=p[0], p2=p[1], p3=p[2], intent=how, persona=random.choice(PERSONAS))))
-        return row(d, text, label, intent, gen_name, split) if valid_reply(text) else None
+        return row(d, text, label, intent, gen_name, split) if valid_reply(text, intent) else None
 
     with cf.ThreadPoolExecutor(workers) as ex:
         for i, r in enumerate(ex.map(lambda j: _safe(one, j), jobs), 1):

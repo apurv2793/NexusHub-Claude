@@ -156,10 +156,7 @@ def run(a):
     # Rows the owner rejected in an earlier spot-check stay out for good; rows from an earlier
     # approved run were already reviewed, so the new spot-check samples only rows not seen before.
     banned = {r["state"] for r in read(os.path.join(a.out, "owner-rejected.jsonl"))}
-    prev = os.path.join(a.out, "quality-report.json")
-    reviewed = set()
-    if os.path.exists(prev) and json.load(open(prev)).get("status") == "approved":
-        reviewed = {r["state"] for n in ("train", "val", "heldout") for r in read(os.path.join(a.out, f"{n}.jsonl"))}
+    reviewed = approved_states(a.out)
     raw = {s: [r for r in read(os.path.join(a.raw, f"{s}.jsonl")) if r["state"] not in banned] for s in ("train", "val", "heldout")}
 
     # A — held-out first, so train/val can be checked against it for leakage.
@@ -178,26 +175,10 @@ def run(a):
     counts = collections.Counter(tag(r, "intent:") or "real" for r in train)
     gaps = {s: {"have": counts.get(s, 0), "min": c["min"]} for s, c in card["strata"].items() if counts.get(s, 0) < c["min"]}
 
-    # D — spot-check sample (stable seed so the sheet is reproducible).
-    rnd = random.Random(42)
-    by = collections.defaultdict(list)
-    for r in train + held:
-        if r["state"] not in reviewed:
-            by[tag(r, "intent:") or "real"].append(r)
-    sample = [dict(r, review_id=f"{k}#{i}") for k, rs in sorted(by.items()) for i, r in enumerate(rnd.sample(rs, min(card["spot_check"]["per_stratum"], len(rs))))]
-
     files = {n: write(os.path.join(a.out, f"{n}.jsonl"), rows) for n, rows in (("train", train), ("val", val), ("heldout", held))}
     write(os.path.join(a.out, "rejected.jsonl"), rej_t + rej_v + rej_h)
     write(os.path.join(a.out, "disputed.jsonl"), dis_t + dis_v + dis_h)
-    write(os.path.join(a.out, "spot-check.jsonl"), sample)
-    sheet = ["# Spot-check — " + card["use_case"], "", f"Question: **{card['question']}**", "",
-             f"- YES means: {card['label_definition']['true']}", f"- NO means: {card['label_definition']['false']}", "",
-             "For each row: is the label right? Reply with the review ids you'd reject (or 'all fine').", ""]
-    for r in sample:
-        lab = "YES" if next(iter(r["expected"].values())) else "NO"
-        sheet += [f"## {r['review_id']} — label **{lab}**  _(source: {generator(r)})_", "```", reply_text(r).strip()[:900], "```", ""]
-    open(os.path.join(a.out, "SPOT-CHECK.md"), "w").write("\n".join(sheet))
-
+    sample = spot_check(card, a.out, train + held, reviewed)
     reasons = collections.Counter(r["rejected"] for r in rej_t + rej_v + rej_h)
     report = {
         "use_case": card["use_case"], "card": os.path.relpath(a.card), "status": "needs_spot_check",
@@ -212,6 +193,42 @@ def run(a):
     }
     json.dump(report, open(os.path.join(a.out, "quality-report.json"), "w"), indent=2)
     print(json.dumps(report, indent=2))
+
+
+def approved_states(out):
+    """Rows in any dataset the owner approved before — already covered by an earlier spot-check."""
+    return {r["state"] for r in read(os.path.join(out, "approved-rows.jsonl"))}
+
+
+def spot_check(card, out, rows, reviewed):
+    """Sample rows not reviewed before, per stratum (stable seed so the sheet is reproducible)."""
+    rnd = random.Random(42)
+    by = collections.defaultdict(list)
+    for r in rows:
+        if r["state"] not in reviewed:
+            by[tag(r, "intent:") or "real"].append(r)
+    sample = [dict(r, review_id=f"{k}#{i}") for k, rs in sorted(by.items()) for i, r in enumerate(rnd.sample(rs, min(card["spot_check"]["per_stratum"], len(rs))))]
+    write(os.path.join(out, "spot-check.jsonl"), sample)
+    sheet = ["# Spot-check — " + card["use_case"], "", f"Question: **{card['question']}**", "",
+             f"- YES means: {card['label_definition']['true']}", f"- NO means: {card['label_definition']['false']}", "",
+             "For each row: is the label right? Reply with the review ids you'd reject (or 'all fine').", ""]
+    for r in sample:
+        lab = "YES" if next(iter(r["expected"].values())) else "NO"
+        sheet += [f"## {r['review_id']} — label **{lab}**  _(source: {generator(r)})_", "```", reply_text(r).strip()[:900], "```", ""]
+    open(os.path.join(out, "SPOT-CHECK.md"), "w").write("\n".join(sheet))
+    return sample
+
+
+def resample(a):
+    """Redraw the spot-check sheet from the current curated rows (no re-judging)."""
+    card = json.load(open(a.card))
+    rows = read(os.path.join(a.out, "train.jsonl")) + read(os.path.join(a.out, "heldout.jsonl"))
+    sample = spot_check(card, a.out, rows, approved_states(a.out))
+    rp = os.path.join(a.out, "quality-report.json")
+    report = json.load(open(rp))
+    report["spot_check"]["rows"] = len(sample)
+    json.dump(report, open(rp, "w"), indent=2)
+    print(f"spot-check: {len(sample)} rows not reviewed before")
 
 
 def approve(a):
@@ -235,6 +252,13 @@ def approve(a):
     passed = rate >= report["spot_check"]["pass_rate_required"] and not report["strata_gaps"]
     report["spot_check"].update({"reviewer": decisions.get("reviewer"), "accepted_rate": round(rate, 3), "rejected_ids": sorted(bad), "rows_removed": len(drop)})
     report["status"] = "approved" if passed else "rejected"
+    if passed:  # remember what was approved, so the next spot-check samples only new rows
+        seen = approved_states(a.out)
+        with open(os.path.join(a.out, "approved-rows.jsonl"), "a") as f:
+            for n in ("train", "val", "heldout"):
+                for r in read(os.path.join(a.out, f"{n}.jsonl")):
+                    if r["state"] not in seen:
+                        f.write(json.dumps({"state": r["state"]}) + "\n")
     if report["strata_gaps"] and rate >= report["spot_check"]["pass_rate_required"]:
         report["status_reason"] = "spot-check passed but coverage minimums are not met"
     json.dump(report, open(rp, "w"), indent=2)
@@ -248,8 +272,11 @@ if __name__ == "__main__":
     r.add_argument("--card", required=True)
     r.add_argument("--raw", required=True)
     r.add_argument("--out", required=True)
+    s = sub.add_parser("resample")
+    s.add_argument("--card", required=True)
+    s.add_argument("--out", required=True)
     p = sub.add_parser("approve")
     p.add_argument("--out", required=True)
     p.add_argument("--decisions", required=True)
     a = ap.parse_args()
-    {"run": run, "approve": approve}[a.cmd](a)
+    {"run": run, "resample": resample, "approve": approve}[a.cmd](a)
