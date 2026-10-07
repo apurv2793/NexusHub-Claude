@@ -225,6 +225,7 @@ export function leaderboard() {
   const out = new Map<string, ExamRun>();
   for (const r of state.examRuns) {
     if (r.status !== 'done' && r.status !== 'stopped') continue;
+    if (!r.cases.length) continue; // a run cancelled before its first case has no result to show
     const k = `${r.useCase}|${r.label}`;
     if (!out.has(k)) out.set(k, r); // runs are newest-first
   }
