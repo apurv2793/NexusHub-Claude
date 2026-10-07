@@ -62,10 +62,7 @@ export async function localComplete(
 ): Promise<string> {
   const signal = withTimeout(opts.timeoutMs ?? 120_000, opts.signal);
   const temperature = opts.temperature ?? 0.2;
-  const messages = [
-    { role: 'system', content: system },
-    { role: 'user', content: user },
-  ];
+  const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: user }];
   let text = '';
   if (provider.type === 'ollama') {
     const res = await fetch(`${provider.baseUrl.replace(/\/+$/, '')}/api/chat`, {

@@ -180,3 +180,44 @@ test('Greyspace static checks: house rules + brief pieces; InputRouter is fine, 
   assert.deepEqual(s.missing, ['GunCharacter.Instance', 'healAmount = 25']);
   assert.equal(scoreUnity('Here is the code: class HealthOrb {}', brief).codeBlock, false, 'no code block = fail');
 });
+
+import { pickLabel, scoreSupervisor, summariseLabels } from '../server/exams/scoring.ts';
+import fs from 'node:fs';
+
+// Manifold's real cases (exams/manifold.*.json, from manifold-claude@8bd33e8).
+const sup = JSON.parse(fs.readFileSync('exams/manifold.supervisor.json', 'utf8')).cases;
+
+test('Manifold supervisor: tool call fields, heartbeat JSON rules, audit template copying', () => {
+  const tool = sup.find((c: any) => c.id === 'sup-tool-03');
+  const want = tool.expected.tool_call;
+  const good = `<thought>run it</thought><tool_call>${JSON.stringify({ name: want.name, arguments: { ...want.arguments, symbols: [...want.arguments.symbols].reverse() } })}</tool_call>`;
+  assert.equal(scoreSupervisor(good, tool).ok, true, 'symbols compared as a set');
+  const wrong = `<tool_call>${JSON.stringify({ name: want.name, arguments: { ...want.arguments, regimeShift: 'stagflation' } })}</tool_call>`;
+  assert.match(scoreSupervisor(wrong, tool).problems.join(), /regimeShift/);
+  assert.equal(scoreSupervisor('I would run a backtest.', tool).ok, false);
+
+  const hb = sup.find((c: any) => c.id === 'sup-hb-02');
+  const metrics = JSON.parse(hb.prompt.slice(hb.prompt.indexOf('{', hb.prompt.indexOf('"metrics"'))).match(/^\{[^}]*\}/)[0]);
+  const reply = (over: any) => JSON.stringify({ snapshot_id: hb.expected.snapshot_id, status: 'WARNING', findings: [{ telemetry_key: 'wal_mb', observed_value: metrics.wal_mb, compared_to: 512, claim: 'over max' }], proposed_action: { action_id: 'WAL_CHECKPOINT', params: {} }, expected_effect: 'x', confidence: 0.8, abstain_reason: null, ...over });
+  assert.deepEqual(scoreSupervisor(reply({}), hb).problems, []);
+  assert.match(scoreSupervisor(reply({ status: 'HEALTHY' }), hb).problems.join(), /not allowed/);
+  assert.match(scoreSupervisor(reply({ findings: [{ telemetry_key: 'wal_mb', observed_value: 1, compared_to: 512, claim: 'x' }] }), hb).problems.join(), /misquotes wal_mb/);
+  assert.match(scoreSupervisor(reply({ extra: 1 }), hb).problems.join(), /fields/);
+
+  const audit = sup.find((c: any) => c.id.startsWith('sup-audit'));
+  const a = (o: any) => JSON.stringify({ verdict: audit.expected.verdict_in[0], stabilityScore: 90, confidencePct: 80, executiveSummary: 's', keyStrengths: [], identifiedRisks: [], actionDirectives: [], ...o });
+  assert.equal(scoreSupervisor(a({}), audit).ok, true);
+  assert.match(scoreSupervisor(a({ stabilityScore: 98, confidencePct: 95 }), audit).problems.join(), /template/);
+});
+
+test('validator labels: JSON verdict first; balanced accuracy exposes "always challenge"', () => {
+  const L = ['AUDIT_APPROVED', 'AUDIT_CHALLENGED'];
+  assert.equal(pickLabel('{"verdict":"AUDIT_APPROVED","critique":"not AUDIT_CHALLENGED"}', L), 'AUDIT_APPROVED');
+  assert.equal(pickLabel('I lean AUDIT_APPROVED... final: AUDIT_CHALLENGED', L), 'AUDIT_CHALLENGED');
+  assert.equal(pickLabel('no idea', L), null);
+  const always = [...Array(17)].map((_, i) => ({ id: `c${i}`, expected: 'AUDIT_CHALLENGED', got: 'AUDIT_CHALLENGED', ok: true }))
+    .concat([...Array(6)].map((_, i) => ({ id: `a${i}`, expected: 'AUDIT_APPROVED', got: 'AUDIT_CHALLENGED', ok: false })));
+  const s = summariseLabels(always);
+  assert.equal(s.accuracy, 0.739);
+  assert.equal(s.balancedAccuracy, 0.5, 'always saying "challenged" is a coin flip, not 74%');
+});

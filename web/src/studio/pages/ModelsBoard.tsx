@@ -146,6 +146,8 @@ function details(kind: string, s: Record<string, any> | null): string {
   if (kind === 'strategy-format')
     return `JSON ${pct(s.V2_JSON_OBJECT)} · name ${pct(s.V3_NAME)} · thesis ${pct(s.V4_THESIS)} · schema ${pct(s.V5_SCHEMA)} · typical ${s.medianLatencyMs != null ? Math.round(s.medianLatencyMs / 1000) + ' s' : '—'}${s.errors ? ` · ${s.errors} errors` : ''}`;
   if (kind === 'yes-no') return `wrong "yes" ${pct(s.falseYesRate) ?? '—'}${s.unanswered ? ` · ${s.unanswered} unanswered` : ''} · ${s.cases} cases`;
+  if (kind === 'manifold-supervisor') return `tool calls ${pct(s.toolCalls)} · heartbeat ${pct(s.heartbeat)} · audit ${pct(s.audit)}${s.errors ? ` · ${s.errors} errors` : ''}`;
+  if (kind === 'label') return `plain accuracy ${pct(s.accuracy)} · per verdict ${Object.entries(s.recallByVerdict ?? {}).map(([k, v]) => `${k} ${pct(v as number)}`).join(' · ')}${s.unanswered ? ` · ${s.unanswered} unanswered` : ''}`;
   if (kind === 'code-static') return `house rules ${pct(s.rulesClean)} · brief complete ${pct(s.specComplete)} · compile/play not yet checked`;
   return `rounds ${s.medianRounds ?? '—'} · ${s.medianMinutes ?? '—'} min each`;
 }

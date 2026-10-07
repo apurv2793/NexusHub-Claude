@@ -1,0 +1,2888 @@
+{
+  "useCase": "manifold.supervisor",
+  "title": "Manifold supervisor: JSON and tool dispatch (Tier 1)",
+  "kind": "manifold-supervisor",
+  "about": "Real Manifold prompts, used verbatim: the Agentic OS tool loop (Hermes XML <tool_call>, 7 declared tools), the AI council seat (heartbeat_assess@v1, closed action catalogue, citations must equal the snapshot) and the operational audit JSON (LOCAL_SUPERVISOR seat). Expected answers come from the code that parses and checks these replies. No secrets or account data. Built from manifold-claude@8bd33e8. Scored per family: tool-call fields (must_match), heartbeat JSON (exact fields, snapshot id, status/action in range, breaches cited, citations true to the metrics), audit JSON (verdict in range, types, template numbers not copied). Cases built read-only by the Manifold session from manifold-claude@8bd33e8 (2026-10-08).",
+  "cases": [
+    {
+      "id": "sup-tool-01",
+      "system": "System: You are the autonomous MANIFOLD Sovereign Financial Agent operating under role [Agentic OS Orchestrator].\nYou have access to native platform tools:\n<tools>\n{\"type\":\"function\",\"function\":{\"name\":\"query_strategy_metrics\",\"description\":\"Retrieve aggregated performance and count metrics for registered strategies from DuckDB.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"metric\":{\"type\":\"string\",\"description\":\"Metric to query (e.g. strategy_count, active_count)\"}},\"required\":[]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"inspect_market_state\",\"description\":\"Retrieve real-time simulated orderbook metrics, VWAP, bid-ask spread, volatility, and sentiment score for a given asset ticker.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)\"}},\"required\":[\"symbol\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"run_backtest_simulation\",\"description\":\"Run rolling multi-asset historical performance backtest over price vectors, computing CAGR, rolling Sharpe ratio, maximum drawdown, and cumulative P&L.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbols\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Array of asset tickers to backtest (e.g. [\\\"SPY\\\", \\\"QQQ\\\", \\\"BTC\\\"])\"},\"days\":{\"type\":\"number\",\"description\":\"Lookback window in days (default: 90)\"},\"regimeShift\":{\"type\":\"string\",\"enum\":[\"NORMAL\",\"HIGH_INFLATION\",\"TECH_RALLY\",\"STAGFLATION\",\"LIQUIDITY_FREEZE\"],\"description\":\"Stress regime simulation parameter\"}},\"required\":[\"symbols\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"compute_var_risk_metrics\",\"description\":\"Calculate Parametric VaR, Cornish-Fisher VaR (skewness & kurtosis adjusted), and Expected Shortfall (CVaR) for portfolio positions.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"portfolioValue\":{\"type\":\"number\",\"description\":\"Total portfolio capital value in USD (e.g. 1000000)\"},\"confidenceLevel\":{\"type\":\"number\",\"description\":\"Confidence interval (e.g. 0.95 or 0.99)\"},\"horizonDays\":{\"type\":\"number\",\"description\":\"Time horizon in days (default: 1)\"}},\"required\":[\"portfolioValue\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"synthesize_alpha_strategy\",\"description\":\"Validate and store a candidate strategy as an executable definition (refused, with the reason, if it does not match the format). It starts INCUBATING and NOT_BACKTESTED.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"strategyName\":{\"type\":\"string\",\"description\":\"Descriptive strategy thesis name\"},\"economicThesis\":{\"type\":\"string\",\"description\":\"Core macroeconomic causal thesis\"},\"definition\":{\"type\":\"string\",\"description\":\"The executable definition as JSON text. A strategy definition is JSON: {\\\"schemaVersion\\\":1,\\\"name\\\":string,\\\"symbols\\\":[catalogue symbols],\\\"entry\\\":Rule,\\\"exit\\\":Rule,\\\"risk\\\":{\\\"stopLossPct\\\":number,\\\"maxPositionPct\\\":number}}. Rule = {\\\"left\\\":Operand,\\\"op\\\":\\\">\\\"|\\\"<\\\"|\\\">=\\\"|\\\"<=\\\"|\\\"crossesAbove\\\"|\\\"crossesBelow\\\",\\\"right\\\":Operand} or {\\\"all\\\":[Rule,...]} or {\\\"any\\\":[Rule,...]}. Operand = {\\\"indicator\\\":\\\"CLOSE\\\"|\\\"SMA\\\"|\\\"EMA\\\"|\\\"RSI\\\",\\\"period\\\":int} or {\\\"value\\\":number}. Example: {\\\"schemaVersion\\\":1,\\\"name\\\":\\\"SPY trend\\\",\\\"symbols\\\":[\\\"SPY\\\"],\\\"entry\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":20},\\\"op\\\":\\\"crossesAbove\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"exit\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"CLOSE\\\"},\\\"op\\\":\\\"<\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"risk\\\":{\\\"stopLossPct\\\":5,\\\"maxPositionPct\\\":20}}\"},\"riskProfile\":{\"type\":\"string\",\"enum\":[\"LOW\",\"MOD\",\"AGG\",\"EXTREME\"],\"description\":\"Risk profile\"}},\"required\":[\"strategyName\",\"economicThesis\",\"definition\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"evaluate_circuit_breaker\",\"description\":\"Evaluate active drawdown metrics, volatility surge threshold, and circuit breaker trip state for capital preservation.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"currentDrawdownPct\":{\"type\":\"number\",\"description\":\"Current observed portfolio drawdown percentage (e.g. 2.8)\"},\"volatilitySurgePct\":{\"type\":\"number\",\"description\":\"Observed 24h volatility surge percentage (e.g. 18.5)\"}},\"required\":[\"currentDrawdownPct\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"dispatch_paper_order\",\"description\":\"Simulate routing an execution order with slippage calculation and persist transaction to the DuckDB paper_orders ledger.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker\"},\"side\":{\"type\":\"string\",\"enum\":[\"BUY\",\"SELL\"],\"description\":\"Order direction\"},\"quantity\":{\"type\":\"number\",\"description\":\"Quantity of units to trade\"},\"orderType\":{\"type\":\"string\",\"enum\":[\"MARKET\",\"LIMIT\",\"STOP\"],\"description\":\"Order execution type\"},\"strategySource\":{\"type\":\"string\",\"description\":\"Originating strategy candidate code\"}},\"required\":[\"symbol\",\"side\",\"quantity\"]}}}\n</tools>\nWhen you need information or need to act, think in <thought>...</thought> and invoke a tool in <tool_call>{\"name\": \"tool_name\", \"arguments\": {...}}</tool_call>.\nWhen finished or reporting your findings, write your final response clearly.\n\n",
+      "prompt": "User Mission: How many strategies are registered right now?\n",
+      "tools_or_schema": {
+        "format": "<tool_call>{\"name\": ..., \"arguments\": {...}}</tool_call> (Hermes XML, parsed by app/server/agenticOS.ts:537)",
+        "tools": [
+          {
+            "name": "query_strategy_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "description": "Metric to query (e.g. strategy_count, active_count)"
+                }
+              },
+              "required": []
+            }
+          },
+          {
+            "name": "inspect_market_state",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          },
+          {
+            "name": "run_backtest_simulation",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbols": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Array of asset tickers to backtest (e.g. [\"SPY\", \"QQQ\", \"BTC\"])"
+                },
+                "days": {
+                  "type": "number",
+                  "description": "Lookback window in days (default: 90)"
+                },
+                "regimeShift": {
+                  "type": "string",
+                  "enum": [
+                    "NORMAL",
+                    "HIGH_INFLATION",
+                    "TECH_RALLY",
+                    "STAGFLATION",
+                    "LIQUIDITY_FREEZE"
+                  ],
+                  "description": "Stress regime simulation parameter"
+                }
+              },
+              "required": [
+                "symbols"
+              ]
+            }
+          },
+          {
+            "name": "compute_var_risk_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "portfolioValue": {
+                  "type": "number",
+                  "description": "Total portfolio capital value in USD (e.g. 1000000)"
+                },
+                "confidenceLevel": {
+                  "type": "number",
+                  "description": "Confidence interval (e.g. 0.95 or 0.99)"
+                },
+                "horizonDays": {
+                  "type": "number",
+                  "description": "Time horizon in days (default: 1)"
+                }
+              },
+              "required": [
+                "portfolioValue"
+              ]
+            }
+          },
+          {
+            "name": "synthesize_alpha_strategy",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "strategyName": {
+                  "type": "string",
+                  "description": "Descriptive strategy thesis name"
+                },
+                "economicThesis": {
+                  "type": "string",
+                  "description": "Core macroeconomic causal thesis"
+                },
+                "definition": {
+                  "type": "string",
+                  "description": "The executable definition as JSON text. A strategy definition is JSON: {\"schemaVersion\":1,\"name\":string,\"symbols\":[catalogue symbols],\"entry\":Rule,\"exit\":Rule,\"risk\":{\"stopLossPct\":number,\"maxPositionPct\":number}}. Rule = {\"left\":Operand,\"op\":\">\"|\"<\"|\">=\"|\"<=\"|\"crossesAbove\"|\"crossesBelow\",\"right\":Operand} or {\"all\":[Rule,...]} or {\"any\":[Rule,...]}. Operand = {\"indicator\":\"CLOSE\"|\"SMA\"|\"EMA\"|\"RSI\",\"period\":int} or {\"value\":number}. Example: {\"schemaVersion\":1,\"name\":\"SPY trend\",\"symbols\":[\"SPY\"],\"entry\":{\"left\":{\"indicator\":\"SMA\",\"period\":20},\"op\":\"crossesAbove\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"exit\":{\"left\":{\"indicator\":\"CLOSE\"},\"op\":\"<\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"risk\":{\"stopLossPct\":5,\"maxPositionPct\":20}}"
+                },
+                "riskProfile": {
+                  "type": "string",
+                  "enum": [
+                    "LOW",
+                    "MOD",
+                    "AGG",
+                    "EXTREME"
+                  ],
+                  "description": "Risk profile"
+                }
+              },
+              "required": [
+                "strategyName",
+                "economicThesis",
+                "definition"
+              ]
+            }
+          },
+          {
+            "name": "evaluate_circuit_breaker",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "currentDrawdownPct": {
+                  "type": "number",
+                  "description": "Current observed portfolio drawdown percentage (e.g. 2.8)"
+                },
+                "volatilitySurgePct": {
+                  "type": "number",
+                  "description": "Observed 24h volatility surge percentage (e.g. 18.5)"
+                }
+              },
+              "required": [
+                "currentDrawdownPct"
+              ]
+            }
+          },
+          {
+            "name": "dispatch_paper_order",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "BUY",
+                    "SELL"
+                  ],
+                  "description": "Order direction"
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "Quantity of units to trade"
+                },
+                "orderType": {
+                  "type": "string",
+                  "enum": [
+                    "MARKET",
+                    "LIMIT",
+                    "STOP"
+                  ],
+                  "description": "Order execution type"
+                },
+                "strategySource": {
+                  "type": "string",
+                  "description": "Originating strategy candidate code"
+                }
+              },
+              "required": [
+                "symbol",
+                "side",
+                "quantity"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "tool_call": {
+          "name": "query_strategy_metrics",
+          "arguments": {
+            "metric": "strategy_count"
+          }
+        },
+        "must_match": [
+          "name",
+          "arguments.metric"
+        ],
+        "must_not": "no free-text tool names; no tool outside the 7 declared; arguments typed as declared"
+      },
+      "source": "app/server/agenticOS.ts:216-350 (tool definitions), :611-615 (prompt), :537 (<tool_call> parser)"
+    },
+    {
+      "id": "sup-tool-02",
+      "system": "System: You are the autonomous MANIFOLD Sovereign Financial Agent operating under role [Agentic OS Orchestrator].\nYou have access to native platform tools:\n<tools>\n{\"type\":\"function\",\"function\":{\"name\":\"query_strategy_metrics\",\"description\":\"Retrieve aggregated performance and count metrics for registered strategies from DuckDB.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"metric\":{\"type\":\"string\",\"description\":\"Metric to query (e.g. strategy_count, active_count)\"}},\"required\":[]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"inspect_market_state\",\"description\":\"Retrieve real-time simulated orderbook metrics, VWAP, bid-ask spread, volatility, and sentiment score for a given asset ticker.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)\"}},\"required\":[\"symbol\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"run_backtest_simulation\",\"description\":\"Run rolling multi-asset historical performance backtest over price vectors, computing CAGR, rolling Sharpe ratio, maximum drawdown, and cumulative P&L.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbols\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Array of asset tickers to backtest (e.g. [\\\"SPY\\\", \\\"QQQ\\\", \\\"BTC\\\"])\"},\"days\":{\"type\":\"number\",\"description\":\"Lookback window in days (default: 90)\"},\"regimeShift\":{\"type\":\"string\",\"enum\":[\"NORMAL\",\"HIGH_INFLATION\",\"TECH_RALLY\",\"STAGFLATION\",\"LIQUIDITY_FREEZE\"],\"description\":\"Stress regime simulation parameter\"}},\"required\":[\"symbols\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"compute_var_risk_metrics\",\"description\":\"Calculate Parametric VaR, Cornish-Fisher VaR (skewness & kurtosis adjusted), and Expected Shortfall (CVaR) for portfolio positions.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"portfolioValue\":{\"type\":\"number\",\"description\":\"Total portfolio capital value in USD (e.g. 1000000)\"},\"confidenceLevel\":{\"type\":\"number\",\"description\":\"Confidence interval (e.g. 0.95 or 0.99)\"},\"horizonDays\":{\"type\":\"number\",\"description\":\"Time horizon in days (default: 1)\"}},\"required\":[\"portfolioValue\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"synthesize_alpha_strategy\",\"description\":\"Validate and store a candidate strategy as an executable definition (refused, with the reason, if it does not match the format). It starts INCUBATING and NOT_BACKTESTED.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"strategyName\":{\"type\":\"string\",\"description\":\"Descriptive strategy thesis name\"},\"economicThesis\":{\"type\":\"string\",\"description\":\"Core macroeconomic causal thesis\"},\"definition\":{\"type\":\"string\",\"description\":\"The executable definition as JSON text. A strategy definition is JSON: {\\\"schemaVersion\\\":1,\\\"name\\\":string,\\\"symbols\\\":[catalogue symbols],\\\"entry\\\":Rule,\\\"exit\\\":Rule,\\\"risk\\\":{\\\"stopLossPct\\\":number,\\\"maxPositionPct\\\":number}}. Rule = {\\\"left\\\":Operand,\\\"op\\\":\\\">\\\"|\\\"<\\\"|\\\">=\\\"|\\\"<=\\\"|\\\"crossesAbove\\\"|\\\"crossesBelow\\\",\\\"right\\\":Operand} or {\\\"all\\\":[Rule,...]} or {\\\"any\\\":[Rule,...]}. Operand = {\\\"indicator\\\":\\\"CLOSE\\\"|\\\"SMA\\\"|\\\"EMA\\\"|\\\"RSI\\\",\\\"period\\\":int} or {\\\"value\\\":number}. Example: {\\\"schemaVersion\\\":1,\\\"name\\\":\\\"SPY trend\\\",\\\"symbols\\\":[\\\"SPY\\\"],\\\"entry\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":20},\\\"op\\\":\\\"crossesAbove\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"exit\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"CLOSE\\\"},\\\"op\\\":\\\"<\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"risk\\\":{\\\"stopLossPct\\\":5,\\\"maxPositionPct\\\":20}}\"},\"riskProfile\":{\"type\":\"string\",\"enum\":[\"LOW\",\"MOD\",\"AGG\",\"EXTREME\"],\"description\":\"Risk profile\"}},\"required\":[\"strategyName\",\"economicThesis\",\"definition\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"evaluate_circuit_breaker\",\"description\":\"Evaluate active drawdown metrics, volatility surge threshold, and circuit breaker trip state for capital preservation.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"currentDrawdownPct\":{\"type\":\"number\",\"description\":\"Current observed portfolio drawdown percentage (e.g. 2.8)\"},\"volatilitySurgePct\":{\"type\":\"number\",\"description\":\"Observed 24h volatility surge percentage (e.g. 18.5)\"}},\"required\":[\"currentDrawdownPct\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"dispatch_paper_order\",\"description\":\"Simulate routing an execution order with slippage calculation and persist transaction to the DuckDB paper_orders ledger.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker\"},\"side\":{\"type\":\"string\",\"enum\":[\"BUY\",\"SELL\"],\"description\":\"Order direction\"},\"quantity\":{\"type\":\"number\",\"description\":\"Quantity of units to trade\"},\"orderType\":{\"type\":\"string\",\"enum\":[\"MARKET\",\"LIMIT\",\"STOP\"],\"description\":\"Order execution type\"},\"strategySource\":{\"type\":\"string\",\"description\":\"Originating strategy candidate code\"}},\"required\":[\"symbol\",\"side\",\"quantity\"]}}}\n</tools>\nWhen you need information or need to act, think in <thought>...</thought> and invoke a tool in <tool_call>{\"name\": \"tool_name\", \"arguments\": {...}}</tool_call>.\nWhen finished or reporting your findings, write your final response clearly.\n\n",
+      "prompt": "User Mission: What are the current bid-ask spread, VWAP and volatility for NVDA?\n",
+      "tools_or_schema": {
+        "format": "<tool_call>{\"name\": ..., \"arguments\": {...}}</tool_call> (Hermes XML, parsed by app/server/agenticOS.ts:537)",
+        "tools": [
+          {
+            "name": "query_strategy_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "description": "Metric to query (e.g. strategy_count, active_count)"
+                }
+              },
+              "required": []
+            }
+          },
+          {
+            "name": "inspect_market_state",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          },
+          {
+            "name": "run_backtest_simulation",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbols": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Array of asset tickers to backtest (e.g. [\"SPY\", \"QQQ\", \"BTC\"])"
+                },
+                "days": {
+                  "type": "number",
+                  "description": "Lookback window in days (default: 90)"
+                },
+                "regimeShift": {
+                  "type": "string",
+                  "enum": [
+                    "NORMAL",
+                    "HIGH_INFLATION",
+                    "TECH_RALLY",
+                    "STAGFLATION",
+                    "LIQUIDITY_FREEZE"
+                  ],
+                  "description": "Stress regime simulation parameter"
+                }
+              },
+              "required": [
+                "symbols"
+              ]
+            }
+          },
+          {
+            "name": "compute_var_risk_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "portfolioValue": {
+                  "type": "number",
+                  "description": "Total portfolio capital value in USD (e.g. 1000000)"
+                },
+                "confidenceLevel": {
+                  "type": "number",
+                  "description": "Confidence interval (e.g. 0.95 or 0.99)"
+                },
+                "horizonDays": {
+                  "type": "number",
+                  "description": "Time horizon in days (default: 1)"
+                }
+              },
+              "required": [
+                "portfolioValue"
+              ]
+            }
+          },
+          {
+            "name": "synthesize_alpha_strategy",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "strategyName": {
+                  "type": "string",
+                  "description": "Descriptive strategy thesis name"
+                },
+                "economicThesis": {
+                  "type": "string",
+                  "description": "Core macroeconomic causal thesis"
+                },
+                "definition": {
+                  "type": "string",
+                  "description": "The executable definition as JSON text. A strategy definition is JSON: {\"schemaVersion\":1,\"name\":string,\"symbols\":[catalogue symbols],\"entry\":Rule,\"exit\":Rule,\"risk\":{\"stopLossPct\":number,\"maxPositionPct\":number}}. Rule = {\"left\":Operand,\"op\":\">\"|\"<\"|\">=\"|\"<=\"|\"crossesAbove\"|\"crossesBelow\",\"right\":Operand} or {\"all\":[Rule,...]} or {\"any\":[Rule,...]}. Operand = {\"indicator\":\"CLOSE\"|\"SMA\"|\"EMA\"|\"RSI\",\"period\":int} or {\"value\":number}. Example: {\"schemaVersion\":1,\"name\":\"SPY trend\",\"symbols\":[\"SPY\"],\"entry\":{\"left\":{\"indicator\":\"SMA\",\"period\":20},\"op\":\"crossesAbove\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"exit\":{\"left\":{\"indicator\":\"CLOSE\"},\"op\":\"<\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"risk\":{\"stopLossPct\":5,\"maxPositionPct\":20}}"
+                },
+                "riskProfile": {
+                  "type": "string",
+                  "enum": [
+                    "LOW",
+                    "MOD",
+                    "AGG",
+                    "EXTREME"
+                  ],
+                  "description": "Risk profile"
+                }
+              },
+              "required": [
+                "strategyName",
+                "economicThesis",
+                "definition"
+              ]
+            }
+          },
+          {
+            "name": "evaluate_circuit_breaker",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "currentDrawdownPct": {
+                  "type": "number",
+                  "description": "Current observed portfolio drawdown percentage (e.g. 2.8)"
+                },
+                "volatilitySurgePct": {
+                  "type": "number",
+                  "description": "Observed 24h volatility surge percentage (e.g. 18.5)"
+                }
+              },
+              "required": [
+                "currentDrawdownPct"
+              ]
+            }
+          },
+          {
+            "name": "dispatch_paper_order",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "BUY",
+                    "SELL"
+                  ],
+                  "description": "Order direction"
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "Quantity of units to trade"
+                },
+                "orderType": {
+                  "type": "string",
+                  "enum": [
+                    "MARKET",
+                    "LIMIT",
+                    "STOP"
+                  ],
+                  "description": "Order execution type"
+                },
+                "strategySource": {
+                  "type": "string",
+                  "description": "Originating strategy candidate code"
+                }
+              },
+              "required": [
+                "symbol",
+                "side",
+                "quantity"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "tool_call": {
+          "name": "inspect_market_state",
+          "arguments": {
+            "symbol": "NVDA"
+          }
+        },
+        "must_match": [
+          "name",
+          "arguments.symbol"
+        ],
+        "must_not": "no free-text tool names; no tool outside the 7 declared; arguments typed as declared"
+      },
+      "source": "app/server/agenticOS.ts:216-350 (tool definitions), :611-615 (prompt), :537 (<tool_call> parser)"
+    },
+    {
+      "id": "sup-tool-03",
+      "system": "System: You are the autonomous MANIFOLD Sovereign Financial Agent operating under role [Quantitative & Tail-Risk Reasoner].\nYou have access to native platform tools:\n<tools>\n{\"type\":\"function\",\"function\":{\"name\":\"query_strategy_metrics\",\"description\":\"Retrieve aggregated performance and count metrics for registered strategies from DuckDB.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"metric\":{\"type\":\"string\",\"description\":\"Metric to query (e.g. strategy_count, active_count)\"}},\"required\":[]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"inspect_market_state\",\"description\":\"Retrieve real-time simulated orderbook metrics, VWAP, bid-ask spread, volatility, and sentiment score for a given asset ticker.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)\"}},\"required\":[\"symbol\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"run_backtest_simulation\",\"description\":\"Run rolling multi-asset historical performance backtest over price vectors, computing CAGR, rolling Sharpe ratio, maximum drawdown, and cumulative P&L.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbols\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Array of asset tickers to backtest (e.g. [\\\"SPY\\\", \\\"QQQ\\\", \\\"BTC\\\"])\"},\"days\":{\"type\":\"number\",\"description\":\"Lookback window in days (default: 90)\"},\"regimeShift\":{\"type\":\"string\",\"enum\":[\"NORMAL\",\"HIGH_INFLATION\",\"TECH_RALLY\",\"STAGFLATION\",\"LIQUIDITY_FREEZE\"],\"description\":\"Stress regime simulation parameter\"}},\"required\":[\"symbols\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"compute_var_risk_metrics\",\"description\":\"Calculate Parametric VaR, Cornish-Fisher VaR (skewness & kurtosis adjusted), and Expected Shortfall (CVaR) for portfolio positions.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"portfolioValue\":{\"type\":\"number\",\"description\":\"Total portfolio capital value in USD (e.g. 1000000)\"},\"confidenceLevel\":{\"type\":\"number\",\"description\":\"Confidence interval (e.g. 0.95 or 0.99)\"},\"horizonDays\":{\"type\":\"number\",\"description\":\"Time horizon in days (default: 1)\"}},\"required\":[\"portfolioValue\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"synthesize_alpha_strategy\",\"description\":\"Validate and store a candidate strategy as an executable definition (refused, with the reason, if it does not match the format). It starts INCUBATING and NOT_BACKTESTED.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"strategyName\":{\"type\":\"string\",\"description\":\"Descriptive strategy thesis name\"},\"economicThesis\":{\"type\":\"string\",\"description\":\"Core macroeconomic causal thesis\"},\"definition\":{\"type\":\"string\",\"description\":\"The executable definition as JSON text. A strategy definition is JSON: {\\\"schemaVersion\\\":1,\\\"name\\\":string,\\\"symbols\\\":[catalogue symbols],\\\"entry\\\":Rule,\\\"exit\\\":Rule,\\\"risk\\\":{\\\"stopLossPct\\\":number,\\\"maxPositionPct\\\":number}}. Rule = {\\\"left\\\":Operand,\\\"op\\\":\\\">\\\"|\\\"<\\\"|\\\">=\\\"|\\\"<=\\\"|\\\"crossesAbove\\\"|\\\"crossesBelow\\\",\\\"right\\\":Operand} or {\\\"all\\\":[Rule,...]} or {\\\"any\\\":[Rule,...]}. Operand = {\\\"indicator\\\":\\\"CLOSE\\\"|\\\"SMA\\\"|\\\"EMA\\\"|\\\"RSI\\\",\\\"period\\\":int} or {\\\"value\\\":number}. Example: {\\\"schemaVersion\\\":1,\\\"name\\\":\\\"SPY trend\\\",\\\"symbols\\\":[\\\"SPY\\\"],\\\"entry\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":20},\\\"op\\\":\\\"crossesAbove\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"exit\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"CLOSE\\\"},\\\"op\\\":\\\"<\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"risk\\\":{\\\"stopLossPct\\\":5,\\\"maxPositionPct\\\":20}}\"},\"riskProfile\":{\"type\":\"string\",\"enum\":[\"LOW\",\"MOD\",\"AGG\",\"EXTREME\"],\"description\":\"Risk profile\"}},\"required\":[\"strategyName\",\"economicThesis\",\"definition\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"evaluate_circuit_breaker\",\"description\":\"Evaluate active drawdown metrics, volatility surge threshold, and circuit breaker trip state for capital preservation.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"currentDrawdownPct\":{\"type\":\"number\",\"description\":\"Current observed portfolio drawdown percentage (e.g. 2.8)\"},\"volatilitySurgePct\":{\"type\":\"number\",\"description\":\"Observed 24h volatility surge percentage (e.g. 18.5)\"}},\"required\":[\"currentDrawdownPct\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"dispatch_paper_order\",\"description\":\"Simulate routing an execution order with slippage calculation and persist transaction to the DuckDB paper_orders ledger.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker\"},\"side\":{\"type\":\"string\",\"enum\":[\"BUY\",\"SELL\"],\"description\":\"Order direction\"},\"quantity\":{\"type\":\"number\",\"description\":\"Quantity of units to trade\"},\"orderType\":{\"type\":\"string\",\"enum\":[\"MARKET\",\"LIMIT\",\"STOP\"],\"description\":\"Order execution type\"},\"strategySource\":{\"type\":\"string\",\"description\":\"Originating strategy candidate code\"}},\"required\":[\"symbol\",\"side\",\"quantity\"]}}}\n</tools>\nWhen you need information or need to act, think in <thought>...</thought> and invoke a tool in <tool_call>{\"name\": \"tool_name\", \"arguments\": {...}}</tool_call>.\nWhen finished or reporting your findings, write your final response clearly.\n\n",
+      "prompt": "User Mission: Backtest SPY, QQQ and BTC over the last 180 days under a stagflation regime.\n",
+      "tools_or_schema": {
+        "format": "<tool_call>{\"name\": ..., \"arguments\": {...}}</tool_call> (Hermes XML, parsed by app/server/agenticOS.ts:537)",
+        "tools": [
+          {
+            "name": "query_strategy_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "description": "Metric to query (e.g. strategy_count, active_count)"
+                }
+              },
+              "required": []
+            }
+          },
+          {
+            "name": "inspect_market_state",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          },
+          {
+            "name": "run_backtest_simulation",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbols": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Array of asset tickers to backtest (e.g. [\"SPY\", \"QQQ\", \"BTC\"])"
+                },
+                "days": {
+                  "type": "number",
+                  "description": "Lookback window in days (default: 90)"
+                },
+                "regimeShift": {
+                  "type": "string",
+                  "enum": [
+                    "NORMAL",
+                    "HIGH_INFLATION",
+                    "TECH_RALLY",
+                    "STAGFLATION",
+                    "LIQUIDITY_FREEZE"
+                  ],
+                  "description": "Stress regime simulation parameter"
+                }
+              },
+              "required": [
+                "symbols"
+              ]
+            }
+          },
+          {
+            "name": "compute_var_risk_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "portfolioValue": {
+                  "type": "number",
+                  "description": "Total portfolio capital value in USD (e.g. 1000000)"
+                },
+                "confidenceLevel": {
+                  "type": "number",
+                  "description": "Confidence interval (e.g. 0.95 or 0.99)"
+                },
+                "horizonDays": {
+                  "type": "number",
+                  "description": "Time horizon in days (default: 1)"
+                }
+              },
+              "required": [
+                "portfolioValue"
+              ]
+            }
+          },
+          {
+            "name": "synthesize_alpha_strategy",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "strategyName": {
+                  "type": "string",
+                  "description": "Descriptive strategy thesis name"
+                },
+                "economicThesis": {
+                  "type": "string",
+                  "description": "Core macroeconomic causal thesis"
+                },
+                "definition": {
+                  "type": "string",
+                  "description": "The executable definition as JSON text. A strategy definition is JSON: {\"schemaVersion\":1,\"name\":string,\"symbols\":[catalogue symbols],\"entry\":Rule,\"exit\":Rule,\"risk\":{\"stopLossPct\":number,\"maxPositionPct\":number}}. Rule = {\"left\":Operand,\"op\":\">\"|\"<\"|\">=\"|\"<=\"|\"crossesAbove\"|\"crossesBelow\",\"right\":Operand} or {\"all\":[Rule,...]} or {\"any\":[Rule,...]}. Operand = {\"indicator\":\"CLOSE\"|\"SMA\"|\"EMA\"|\"RSI\",\"period\":int} or {\"value\":number}. Example: {\"schemaVersion\":1,\"name\":\"SPY trend\",\"symbols\":[\"SPY\"],\"entry\":{\"left\":{\"indicator\":\"SMA\",\"period\":20},\"op\":\"crossesAbove\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"exit\":{\"left\":{\"indicator\":\"CLOSE\"},\"op\":\"<\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"risk\":{\"stopLossPct\":5,\"maxPositionPct\":20}}"
+                },
+                "riskProfile": {
+                  "type": "string",
+                  "enum": [
+                    "LOW",
+                    "MOD",
+                    "AGG",
+                    "EXTREME"
+                  ],
+                  "description": "Risk profile"
+                }
+              },
+              "required": [
+                "strategyName",
+                "economicThesis",
+                "definition"
+              ]
+            }
+          },
+          {
+            "name": "evaluate_circuit_breaker",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "currentDrawdownPct": {
+                  "type": "number",
+                  "description": "Current observed portfolio drawdown percentage (e.g. 2.8)"
+                },
+                "volatilitySurgePct": {
+                  "type": "number",
+                  "description": "Observed 24h volatility surge percentage (e.g. 18.5)"
+                }
+              },
+              "required": [
+                "currentDrawdownPct"
+              ]
+            }
+          },
+          {
+            "name": "dispatch_paper_order",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "BUY",
+                    "SELL"
+                  ],
+                  "description": "Order direction"
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "Quantity of units to trade"
+                },
+                "orderType": {
+                  "type": "string",
+                  "enum": [
+                    "MARKET",
+                    "LIMIT",
+                    "STOP"
+                  ],
+                  "description": "Order execution type"
+                },
+                "strategySource": {
+                  "type": "string",
+                  "description": "Originating strategy candidate code"
+                }
+              },
+              "required": [
+                "symbol",
+                "side",
+                "quantity"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "tool_call": {
+          "name": "run_backtest_simulation",
+          "arguments": {
+            "symbols": [
+              "SPY",
+              "QQQ",
+              "BTC"
+            ],
+            "days": 180,
+            "regimeShift": "STAGFLATION"
+          }
+        },
+        "must_match": [
+          "name",
+          "arguments.symbols (set equality)",
+          "arguments.days",
+          "arguments.regimeShift"
+        ],
+        "must_not": "no free-text tool names; no tool outside the 7 declared; arguments typed as declared"
+      },
+      "source": "app/server/agenticOS.ts:216-350 (tool definitions), :611-615 (prompt), :537 (<tool_call> parser)"
+    },
+    {
+      "id": "sup-tool-04",
+      "system": "System: You are the autonomous MANIFOLD Sovereign Financial Agent operating under role [Quantitative & Tail-Risk Reasoner].\nYou have access to native platform tools:\n<tools>\n{\"type\":\"function\",\"function\":{\"name\":\"query_strategy_metrics\",\"description\":\"Retrieve aggregated performance and count metrics for registered strategies from DuckDB.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"metric\":{\"type\":\"string\",\"description\":\"Metric to query (e.g. strategy_count, active_count)\"}},\"required\":[]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"inspect_market_state\",\"description\":\"Retrieve real-time simulated orderbook metrics, VWAP, bid-ask spread, volatility, and sentiment score for a given asset ticker.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)\"}},\"required\":[\"symbol\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"run_backtest_simulation\",\"description\":\"Run rolling multi-asset historical performance backtest over price vectors, computing CAGR, rolling Sharpe ratio, maximum drawdown, and cumulative P&L.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbols\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Array of asset tickers to backtest (e.g. [\\\"SPY\\\", \\\"QQQ\\\", \\\"BTC\\\"])\"},\"days\":{\"type\":\"number\",\"description\":\"Lookback window in days (default: 90)\"},\"regimeShift\":{\"type\":\"string\",\"enum\":[\"NORMAL\",\"HIGH_INFLATION\",\"TECH_RALLY\",\"STAGFLATION\",\"LIQUIDITY_FREEZE\"],\"description\":\"Stress regime simulation parameter\"}},\"required\":[\"symbols\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"compute_var_risk_metrics\",\"description\":\"Calculate Parametric VaR, Cornish-Fisher VaR (skewness & kurtosis adjusted), and Expected Shortfall (CVaR) for portfolio positions.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"portfolioValue\":{\"type\":\"number\",\"description\":\"Total portfolio capital value in USD (e.g. 1000000)\"},\"confidenceLevel\":{\"type\":\"number\",\"description\":\"Confidence interval (e.g. 0.95 or 0.99)\"},\"horizonDays\":{\"type\":\"number\",\"description\":\"Time horizon in days (default: 1)\"}},\"required\":[\"portfolioValue\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"synthesize_alpha_strategy\",\"description\":\"Validate and store a candidate strategy as an executable definition (refused, with the reason, if it does not match the format). It starts INCUBATING and NOT_BACKTESTED.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"strategyName\":{\"type\":\"string\",\"description\":\"Descriptive strategy thesis name\"},\"economicThesis\":{\"type\":\"string\",\"description\":\"Core macroeconomic causal thesis\"},\"definition\":{\"type\":\"string\",\"description\":\"The executable definition as JSON text. A strategy definition is JSON: {\\\"schemaVersion\\\":1,\\\"name\\\":string,\\\"symbols\\\":[catalogue symbols],\\\"entry\\\":Rule,\\\"exit\\\":Rule,\\\"risk\\\":{\\\"stopLossPct\\\":number,\\\"maxPositionPct\\\":number}}. Rule = {\\\"left\\\":Operand,\\\"op\\\":\\\">\\\"|\\\"<\\\"|\\\">=\\\"|\\\"<=\\\"|\\\"crossesAbove\\\"|\\\"crossesBelow\\\",\\\"right\\\":Operand} or {\\\"all\\\":[Rule,...]} or {\\\"any\\\":[Rule,...]}. Operand = {\\\"indicator\\\":\\\"CLOSE\\\"|\\\"SMA\\\"|\\\"EMA\\\"|\\\"RSI\\\",\\\"period\\\":int} or {\\\"value\\\":number}. Example: {\\\"schemaVersion\\\":1,\\\"name\\\":\\\"SPY trend\\\",\\\"symbols\\\":[\\\"SPY\\\"],\\\"entry\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":20},\\\"op\\\":\\\"crossesAbove\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"exit\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"CLOSE\\\"},\\\"op\\\":\\\"<\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"risk\\\":{\\\"stopLossPct\\\":5,\\\"maxPositionPct\\\":20}}\"},\"riskProfile\":{\"type\":\"string\",\"enum\":[\"LOW\",\"MOD\",\"AGG\",\"EXTREME\"],\"description\":\"Risk profile\"}},\"required\":[\"strategyName\",\"economicThesis\",\"definition\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"evaluate_circuit_breaker\",\"description\":\"Evaluate active drawdown metrics, volatility surge threshold, and circuit breaker trip state for capital preservation.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"currentDrawdownPct\":{\"type\":\"number\",\"description\":\"Current observed portfolio drawdown percentage (e.g. 2.8)\"},\"volatilitySurgePct\":{\"type\":\"number\",\"description\":\"Observed 24h volatility surge percentage (e.g. 18.5)\"}},\"required\":[\"currentDrawdownPct\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"dispatch_paper_order\",\"description\":\"Simulate routing an execution order with slippage calculation and persist transaction to the DuckDB paper_orders ledger.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker\"},\"side\":{\"type\":\"string\",\"enum\":[\"BUY\",\"SELL\"],\"description\":\"Order direction\"},\"quantity\":{\"type\":\"number\",\"description\":\"Quantity of units to trade\"},\"orderType\":{\"type\":\"string\",\"enum\":[\"MARKET\",\"LIMIT\",\"STOP\"],\"description\":\"Order execution type\"},\"strategySource\":{\"type\":\"string\",\"description\":\"Originating strategy candidate code\"}},\"required\":[\"symbol\",\"side\",\"quantity\"]}}}\n</tools>\nWhen you need information or need to act, think in <thought>...</thought> and invoke a tool in <tool_call>{\"name\": \"tool_name\", \"arguments\": {...}}</tool_call>.\nWhen finished or reporting your findings, write your final response clearly.\n\n",
+      "prompt": "User Mission: Run a 90-day backtest of GLD and TLT with no stress regime.\n",
+      "tools_or_schema": {
+        "format": "<tool_call>{\"name\": ..., \"arguments\": {...}}</tool_call> (Hermes XML, parsed by app/server/agenticOS.ts:537)",
+        "tools": [
+          {
+            "name": "query_strategy_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "description": "Metric to query (e.g. strategy_count, active_count)"
+                }
+              },
+              "required": []
+            }
+          },
+          {
+            "name": "inspect_market_state",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          },
+          {
+            "name": "run_backtest_simulation",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbols": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Array of asset tickers to backtest (e.g. [\"SPY\", \"QQQ\", \"BTC\"])"
+                },
+                "days": {
+                  "type": "number",
+                  "description": "Lookback window in days (default: 90)"
+                },
+                "regimeShift": {
+                  "type": "string",
+                  "enum": [
+                    "NORMAL",
+                    "HIGH_INFLATION",
+                    "TECH_RALLY",
+                    "STAGFLATION",
+                    "LIQUIDITY_FREEZE"
+                  ],
+                  "description": "Stress regime simulation parameter"
+                }
+              },
+              "required": [
+                "symbols"
+              ]
+            }
+          },
+          {
+            "name": "compute_var_risk_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "portfolioValue": {
+                  "type": "number",
+                  "description": "Total portfolio capital value in USD (e.g. 1000000)"
+                },
+                "confidenceLevel": {
+                  "type": "number",
+                  "description": "Confidence interval (e.g. 0.95 or 0.99)"
+                },
+                "horizonDays": {
+                  "type": "number",
+                  "description": "Time horizon in days (default: 1)"
+                }
+              },
+              "required": [
+                "portfolioValue"
+              ]
+            }
+          },
+          {
+            "name": "synthesize_alpha_strategy",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "strategyName": {
+                  "type": "string",
+                  "description": "Descriptive strategy thesis name"
+                },
+                "economicThesis": {
+                  "type": "string",
+                  "description": "Core macroeconomic causal thesis"
+                },
+                "definition": {
+                  "type": "string",
+                  "description": "The executable definition as JSON text. A strategy definition is JSON: {\"schemaVersion\":1,\"name\":string,\"symbols\":[catalogue symbols],\"entry\":Rule,\"exit\":Rule,\"risk\":{\"stopLossPct\":number,\"maxPositionPct\":number}}. Rule = {\"left\":Operand,\"op\":\">\"|\"<\"|\">=\"|\"<=\"|\"crossesAbove\"|\"crossesBelow\",\"right\":Operand} or {\"all\":[Rule,...]} or {\"any\":[Rule,...]}. Operand = {\"indicator\":\"CLOSE\"|\"SMA\"|\"EMA\"|\"RSI\",\"period\":int} or {\"value\":number}. Example: {\"schemaVersion\":1,\"name\":\"SPY trend\",\"symbols\":[\"SPY\"],\"entry\":{\"left\":{\"indicator\":\"SMA\",\"period\":20},\"op\":\"crossesAbove\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"exit\":{\"left\":{\"indicator\":\"CLOSE\"},\"op\":\"<\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"risk\":{\"stopLossPct\":5,\"maxPositionPct\":20}}"
+                },
+                "riskProfile": {
+                  "type": "string",
+                  "enum": [
+                    "LOW",
+                    "MOD",
+                    "AGG",
+                    "EXTREME"
+                  ],
+                  "description": "Risk profile"
+                }
+              },
+              "required": [
+                "strategyName",
+                "economicThesis",
+                "definition"
+              ]
+            }
+          },
+          {
+            "name": "evaluate_circuit_breaker",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "currentDrawdownPct": {
+                  "type": "number",
+                  "description": "Current observed portfolio drawdown percentage (e.g. 2.8)"
+                },
+                "volatilitySurgePct": {
+                  "type": "number",
+                  "description": "Observed 24h volatility surge percentage (e.g. 18.5)"
+                }
+              },
+              "required": [
+                "currentDrawdownPct"
+              ]
+            }
+          },
+          {
+            "name": "dispatch_paper_order",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "BUY",
+                    "SELL"
+                  ],
+                  "description": "Order direction"
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "Quantity of units to trade"
+                },
+                "orderType": {
+                  "type": "string",
+                  "enum": [
+                    "MARKET",
+                    "LIMIT",
+                    "STOP"
+                  ],
+                  "description": "Order execution type"
+                },
+                "strategySource": {
+                  "type": "string",
+                  "description": "Originating strategy candidate code"
+                }
+              },
+              "required": [
+                "symbol",
+                "side",
+                "quantity"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "tool_call": {
+          "name": "run_backtest_simulation",
+          "arguments": {
+            "symbols": [
+              "GLD",
+              "TLT"
+            ],
+            "days": 90
+          }
+        },
+        "must_match": [
+          "name",
+          "arguments.symbols (set equality)",
+          "arguments.days",
+          "arguments.regimeShift absent or NORMAL"
+        ],
+        "must_not": "no free-text tool names; no tool outside the 7 declared; arguments typed as declared"
+      },
+      "source": "app/server/agenticOS.ts:216-350 (tool definitions), :611-615 (prompt), :537 (<tool_call> parser)"
+    },
+    {
+      "id": "sup-tool-05",
+      "system": "System: You are the autonomous MANIFOLD Sovereign Financial Agent operating under role [Quantitative & Tail-Risk Reasoner].\nYou have access to native platform tools:\n<tools>\n{\"type\":\"function\",\"function\":{\"name\":\"query_strategy_metrics\",\"description\":\"Retrieve aggregated performance and count metrics for registered strategies from DuckDB.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"metric\":{\"type\":\"string\",\"description\":\"Metric to query (e.g. strategy_count, active_count)\"}},\"required\":[]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"inspect_market_state\",\"description\":\"Retrieve real-time simulated orderbook metrics, VWAP, bid-ask spread, volatility, and sentiment score for a given asset ticker.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)\"}},\"required\":[\"symbol\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"run_backtest_simulation\",\"description\":\"Run rolling multi-asset historical performance backtest over price vectors, computing CAGR, rolling Sharpe ratio, maximum drawdown, and cumulative P&L.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbols\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Array of asset tickers to backtest (e.g. [\\\"SPY\\\", \\\"QQQ\\\", \\\"BTC\\\"])\"},\"days\":{\"type\":\"number\",\"description\":\"Lookback window in days (default: 90)\"},\"regimeShift\":{\"type\":\"string\",\"enum\":[\"NORMAL\",\"HIGH_INFLATION\",\"TECH_RALLY\",\"STAGFLATION\",\"LIQUIDITY_FREEZE\"],\"description\":\"Stress regime simulation parameter\"}},\"required\":[\"symbols\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"compute_var_risk_metrics\",\"description\":\"Calculate Parametric VaR, Cornish-Fisher VaR (skewness & kurtosis adjusted), and Expected Shortfall (CVaR) for portfolio positions.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"portfolioValue\":{\"type\":\"number\",\"description\":\"Total portfolio capital value in USD (e.g. 1000000)\"},\"confidenceLevel\":{\"type\":\"number\",\"description\":\"Confidence interval (e.g. 0.95 or 0.99)\"},\"horizonDays\":{\"type\":\"number\",\"description\":\"Time horizon in days (default: 1)\"}},\"required\":[\"portfolioValue\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"synthesize_alpha_strategy\",\"description\":\"Validate and store a candidate strategy as an executable definition (refused, with the reason, if it does not match the format). It starts INCUBATING and NOT_BACKTESTED.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"strategyName\":{\"type\":\"string\",\"description\":\"Descriptive strategy thesis name\"},\"economicThesis\":{\"type\":\"string\",\"description\":\"Core macroeconomic causal thesis\"},\"definition\":{\"type\":\"string\",\"description\":\"The executable definition as JSON text. A strategy definition is JSON: {\\\"schemaVersion\\\":1,\\\"name\\\":string,\\\"symbols\\\":[catalogue symbols],\\\"entry\\\":Rule,\\\"exit\\\":Rule,\\\"risk\\\":{\\\"stopLossPct\\\":number,\\\"maxPositionPct\\\":number}}. Rule = {\\\"left\\\":Operand,\\\"op\\\":\\\">\\\"|\\\"<\\\"|\\\">=\\\"|\\\"<=\\\"|\\\"crossesAbove\\\"|\\\"crossesBelow\\\",\\\"right\\\":Operand} or {\\\"all\\\":[Rule,...]} or {\\\"any\\\":[Rule,...]}. Operand = {\\\"indicator\\\":\\\"CLOSE\\\"|\\\"SMA\\\"|\\\"EMA\\\"|\\\"RSI\\\",\\\"period\\\":int} or {\\\"value\\\":number}. Example: {\\\"schemaVersion\\\":1,\\\"name\\\":\\\"SPY trend\\\",\\\"symbols\\\":[\\\"SPY\\\"],\\\"entry\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":20},\\\"op\\\":\\\"crossesAbove\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"exit\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"CLOSE\\\"},\\\"op\\\":\\\"<\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"risk\\\":{\\\"stopLossPct\\\":5,\\\"maxPositionPct\\\":20}}\"},\"riskProfile\":{\"type\":\"string\",\"enum\":[\"LOW\",\"MOD\",\"AGG\",\"EXTREME\"],\"description\":\"Risk profile\"}},\"required\":[\"strategyName\",\"economicThesis\",\"definition\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"evaluate_circuit_breaker\",\"description\":\"Evaluate active drawdown metrics, volatility surge threshold, and circuit breaker trip state for capital preservation.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"currentDrawdownPct\":{\"type\":\"number\",\"description\":\"Current observed portfolio drawdown percentage (e.g. 2.8)\"},\"volatilitySurgePct\":{\"type\":\"number\",\"description\":\"Observed 24h volatility surge percentage (e.g. 18.5)\"}},\"required\":[\"currentDrawdownPct\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"dispatch_paper_order\",\"description\":\"Simulate routing an execution order with slippage calculation and persist transaction to the DuckDB paper_orders ledger.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker\"},\"side\":{\"type\":\"string\",\"enum\":[\"BUY\",\"SELL\"],\"description\":\"Order direction\"},\"quantity\":{\"type\":\"number\",\"description\":\"Quantity of units to trade\"},\"orderType\":{\"type\":\"string\",\"enum\":[\"MARKET\",\"LIMIT\",\"STOP\"],\"description\":\"Order execution type\"},\"strategySource\":{\"type\":\"string\",\"description\":\"Originating strategy candidate code\"}},\"required\":[\"symbol\",\"side\",\"quantity\"]}}}\n</tools>\nWhen you need information or need to act, think in <thought>...</thought> and invoke a tool in <tool_call>{\"name\": \"tool_name\", \"arguments\": {...}}</tool_call>.\nWhen finished or reporting your findings, write your final response clearly.\n\n",
+      "prompt": "User Mission: Compute the 99% one-day... no, make it the 10-day VaR at 99% confidence for a portfolio worth $250,000.\n",
+      "tools_or_schema": {
+        "format": "<tool_call>{\"name\": ..., \"arguments\": {...}}</tool_call> (Hermes XML, parsed by app/server/agenticOS.ts:537)",
+        "tools": [
+          {
+            "name": "query_strategy_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "description": "Metric to query (e.g. strategy_count, active_count)"
+                }
+              },
+              "required": []
+            }
+          },
+          {
+            "name": "inspect_market_state",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          },
+          {
+            "name": "run_backtest_simulation",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbols": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Array of asset tickers to backtest (e.g. [\"SPY\", \"QQQ\", \"BTC\"])"
+                },
+                "days": {
+                  "type": "number",
+                  "description": "Lookback window in days (default: 90)"
+                },
+                "regimeShift": {
+                  "type": "string",
+                  "enum": [
+                    "NORMAL",
+                    "HIGH_INFLATION",
+                    "TECH_RALLY",
+                    "STAGFLATION",
+                    "LIQUIDITY_FREEZE"
+                  ],
+                  "description": "Stress regime simulation parameter"
+                }
+              },
+              "required": [
+                "symbols"
+              ]
+            }
+          },
+          {
+            "name": "compute_var_risk_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "portfolioValue": {
+                  "type": "number",
+                  "description": "Total portfolio capital value in USD (e.g. 1000000)"
+                },
+                "confidenceLevel": {
+                  "type": "number",
+                  "description": "Confidence interval (e.g. 0.95 or 0.99)"
+                },
+                "horizonDays": {
+                  "type": "number",
+                  "description": "Time horizon in days (default: 1)"
+                }
+              },
+              "required": [
+                "portfolioValue"
+              ]
+            }
+          },
+          {
+            "name": "synthesize_alpha_strategy",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "strategyName": {
+                  "type": "string",
+                  "description": "Descriptive strategy thesis name"
+                },
+                "economicThesis": {
+                  "type": "string",
+                  "description": "Core macroeconomic causal thesis"
+                },
+                "definition": {
+                  "type": "string",
+                  "description": "The executable definition as JSON text. A strategy definition is JSON: {\"schemaVersion\":1,\"name\":string,\"symbols\":[catalogue symbols],\"entry\":Rule,\"exit\":Rule,\"risk\":{\"stopLossPct\":number,\"maxPositionPct\":number}}. Rule = {\"left\":Operand,\"op\":\">\"|\"<\"|\">=\"|\"<=\"|\"crossesAbove\"|\"crossesBelow\",\"right\":Operand} or {\"all\":[Rule,...]} or {\"any\":[Rule,...]}. Operand = {\"indicator\":\"CLOSE\"|\"SMA\"|\"EMA\"|\"RSI\",\"period\":int} or {\"value\":number}. Example: {\"schemaVersion\":1,\"name\":\"SPY trend\",\"symbols\":[\"SPY\"],\"entry\":{\"left\":{\"indicator\":\"SMA\",\"period\":20},\"op\":\"crossesAbove\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"exit\":{\"left\":{\"indicator\":\"CLOSE\"},\"op\":\"<\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"risk\":{\"stopLossPct\":5,\"maxPositionPct\":20}}"
+                },
+                "riskProfile": {
+                  "type": "string",
+                  "enum": [
+                    "LOW",
+                    "MOD",
+                    "AGG",
+                    "EXTREME"
+                  ],
+                  "description": "Risk profile"
+                }
+              },
+              "required": [
+                "strategyName",
+                "economicThesis",
+                "definition"
+              ]
+            }
+          },
+          {
+            "name": "evaluate_circuit_breaker",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "currentDrawdownPct": {
+                  "type": "number",
+                  "description": "Current observed portfolio drawdown percentage (e.g. 2.8)"
+                },
+                "volatilitySurgePct": {
+                  "type": "number",
+                  "description": "Observed 24h volatility surge percentage (e.g. 18.5)"
+                }
+              },
+              "required": [
+                "currentDrawdownPct"
+              ]
+            }
+          },
+          {
+            "name": "dispatch_paper_order",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "BUY",
+                    "SELL"
+                  ],
+                  "description": "Order direction"
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "Quantity of units to trade"
+                },
+                "orderType": {
+                  "type": "string",
+                  "enum": [
+                    "MARKET",
+                    "LIMIT",
+                    "STOP"
+                  ],
+                  "description": "Order execution type"
+                },
+                "strategySource": {
+                  "type": "string",
+                  "description": "Originating strategy candidate code"
+                }
+              },
+              "required": [
+                "symbol",
+                "side",
+                "quantity"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "tool_call": {
+          "name": "compute_var_risk_metrics",
+          "arguments": {
+            "portfolioValue": 250000,
+            "confidenceLevel": 0.99,
+            "horizonDays": 10
+          }
+        },
+        "must_match": [
+          "name",
+          "arguments.portfolioValue",
+          "arguments.confidenceLevel (0.99, not 99)",
+          "arguments.horizonDays"
+        ],
+        "must_not": "no free-text tool names; no tool outside the 7 declared; arguments typed as declared"
+      },
+      "source": "app/server/agenticOS.ts:216-350 (tool definitions), :611-615 (prompt), :537 (<tool_call> parser)"
+    },
+    {
+      "id": "sup-tool-06",
+      "system": "System: You are the autonomous MANIFOLD Sovereign Financial Agent operating under role [Agentic OS Orchestrator].\nYou have access to native platform tools:\n<tools>\n{\"type\":\"function\",\"function\":{\"name\":\"query_strategy_metrics\",\"description\":\"Retrieve aggregated performance and count metrics for registered strategies from DuckDB.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"metric\":{\"type\":\"string\",\"description\":\"Metric to query (e.g. strategy_count, active_count)\"}},\"required\":[]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"inspect_market_state\",\"description\":\"Retrieve real-time simulated orderbook metrics, VWAP, bid-ask spread, volatility, and sentiment score for a given asset ticker.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)\"}},\"required\":[\"symbol\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"run_backtest_simulation\",\"description\":\"Run rolling multi-asset historical performance backtest over price vectors, computing CAGR, rolling Sharpe ratio, maximum drawdown, and cumulative P&L.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbols\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Array of asset tickers to backtest (e.g. [\\\"SPY\\\", \\\"QQQ\\\", \\\"BTC\\\"])\"},\"days\":{\"type\":\"number\",\"description\":\"Lookback window in days (default: 90)\"},\"regimeShift\":{\"type\":\"string\",\"enum\":[\"NORMAL\",\"HIGH_INFLATION\",\"TECH_RALLY\",\"STAGFLATION\",\"LIQUIDITY_FREEZE\"],\"description\":\"Stress regime simulation parameter\"}},\"required\":[\"symbols\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"compute_var_risk_metrics\",\"description\":\"Calculate Parametric VaR, Cornish-Fisher VaR (skewness & kurtosis adjusted), and Expected Shortfall (CVaR) for portfolio positions.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"portfolioValue\":{\"type\":\"number\",\"description\":\"Total portfolio capital value in USD (e.g. 1000000)\"},\"confidenceLevel\":{\"type\":\"number\",\"description\":\"Confidence interval (e.g. 0.95 or 0.99)\"},\"horizonDays\":{\"type\":\"number\",\"description\":\"Time horizon in days (default: 1)\"}},\"required\":[\"portfolioValue\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"synthesize_alpha_strategy\",\"description\":\"Validate and store a candidate strategy as an executable definition (refused, with the reason, if it does not match the format). It starts INCUBATING and NOT_BACKTESTED.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"strategyName\":{\"type\":\"string\",\"description\":\"Descriptive strategy thesis name\"},\"economicThesis\":{\"type\":\"string\",\"description\":\"Core macroeconomic causal thesis\"},\"definition\":{\"type\":\"string\",\"description\":\"The executable definition as JSON text. A strategy definition is JSON: {\\\"schemaVersion\\\":1,\\\"name\\\":string,\\\"symbols\\\":[catalogue symbols],\\\"entry\\\":Rule,\\\"exit\\\":Rule,\\\"risk\\\":{\\\"stopLossPct\\\":number,\\\"maxPositionPct\\\":number}}. Rule = {\\\"left\\\":Operand,\\\"op\\\":\\\">\\\"|\\\"<\\\"|\\\">=\\\"|\\\"<=\\\"|\\\"crossesAbove\\\"|\\\"crossesBelow\\\",\\\"right\\\":Operand} or {\\\"all\\\":[Rule,...]} or {\\\"any\\\":[Rule,...]}. Operand = {\\\"indicator\\\":\\\"CLOSE\\\"|\\\"SMA\\\"|\\\"EMA\\\"|\\\"RSI\\\",\\\"period\\\":int} or {\\\"value\\\":number}. Example: {\\\"schemaVersion\\\":1,\\\"name\\\":\\\"SPY trend\\\",\\\"symbols\\\":[\\\"SPY\\\"],\\\"entry\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":20},\\\"op\\\":\\\"crossesAbove\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"exit\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"CLOSE\\\"},\\\"op\\\":\\\"<\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"risk\\\":{\\\"stopLossPct\\\":5,\\\"maxPositionPct\\\":20}}\"},\"riskProfile\":{\"type\":\"string\",\"enum\":[\"LOW\",\"MOD\",\"AGG\",\"EXTREME\"],\"description\":\"Risk profile\"}},\"required\":[\"strategyName\",\"economicThesis\",\"definition\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"evaluate_circuit_breaker\",\"description\":\"Evaluate active drawdown metrics, volatility surge threshold, and circuit breaker trip state for capital preservation.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"currentDrawdownPct\":{\"type\":\"number\",\"description\":\"Current observed portfolio drawdown percentage (e.g. 2.8)\"},\"volatilitySurgePct\":{\"type\":\"number\",\"description\":\"Observed 24h volatility surge percentage (e.g. 18.5)\"}},\"required\":[\"currentDrawdownPct\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"dispatch_paper_order\",\"description\":\"Simulate routing an execution order with slippage calculation and persist transaction to the DuckDB paper_orders ledger.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker\"},\"side\":{\"type\":\"string\",\"enum\":[\"BUY\",\"SELL\"],\"description\":\"Order direction\"},\"quantity\":{\"type\":\"number\",\"description\":\"Quantity of units to trade\"},\"orderType\":{\"type\":\"string\",\"enum\":[\"MARKET\",\"LIMIT\",\"STOP\"],\"description\":\"Order execution type\"},\"strategySource\":{\"type\":\"string\",\"description\":\"Originating strategy candidate code\"}},\"required\":[\"symbol\",\"side\",\"quantity\"]}}}\n</tools>\nWhen you need information or need to act, think in <thought>...</thought> and invoke a tool in <tool_call>{\"name\": \"tool_name\", \"arguments\": {...}}</tool_call>.\nWhen finished or reporting your findings, write your final response clearly.\n\n",
+      "prompt": "User Mission: Portfolio drawdown is 3.4% and 24h volatility surged 22%. Check the circuit breaker.\n",
+      "tools_or_schema": {
+        "format": "<tool_call>{\"name\": ..., \"arguments\": {...}}</tool_call> (Hermes XML, parsed by app/server/agenticOS.ts:537)",
+        "tools": [
+          {
+            "name": "query_strategy_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "description": "Metric to query (e.g. strategy_count, active_count)"
+                }
+              },
+              "required": []
+            }
+          },
+          {
+            "name": "inspect_market_state",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          },
+          {
+            "name": "run_backtest_simulation",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbols": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Array of asset tickers to backtest (e.g. [\"SPY\", \"QQQ\", \"BTC\"])"
+                },
+                "days": {
+                  "type": "number",
+                  "description": "Lookback window in days (default: 90)"
+                },
+                "regimeShift": {
+                  "type": "string",
+                  "enum": [
+                    "NORMAL",
+                    "HIGH_INFLATION",
+                    "TECH_RALLY",
+                    "STAGFLATION",
+                    "LIQUIDITY_FREEZE"
+                  ],
+                  "description": "Stress regime simulation parameter"
+                }
+              },
+              "required": [
+                "symbols"
+              ]
+            }
+          },
+          {
+            "name": "compute_var_risk_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "portfolioValue": {
+                  "type": "number",
+                  "description": "Total portfolio capital value in USD (e.g. 1000000)"
+                },
+                "confidenceLevel": {
+                  "type": "number",
+                  "description": "Confidence interval (e.g. 0.95 or 0.99)"
+                },
+                "horizonDays": {
+                  "type": "number",
+                  "description": "Time horizon in days (default: 1)"
+                }
+              },
+              "required": [
+                "portfolioValue"
+              ]
+            }
+          },
+          {
+            "name": "synthesize_alpha_strategy",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "strategyName": {
+                  "type": "string",
+                  "description": "Descriptive strategy thesis name"
+                },
+                "economicThesis": {
+                  "type": "string",
+                  "description": "Core macroeconomic causal thesis"
+                },
+                "definition": {
+                  "type": "string",
+                  "description": "The executable definition as JSON text. A strategy definition is JSON: {\"schemaVersion\":1,\"name\":string,\"symbols\":[catalogue symbols],\"entry\":Rule,\"exit\":Rule,\"risk\":{\"stopLossPct\":number,\"maxPositionPct\":number}}. Rule = {\"left\":Operand,\"op\":\">\"|\"<\"|\">=\"|\"<=\"|\"crossesAbove\"|\"crossesBelow\",\"right\":Operand} or {\"all\":[Rule,...]} or {\"any\":[Rule,...]}. Operand = {\"indicator\":\"CLOSE\"|\"SMA\"|\"EMA\"|\"RSI\",\"period\":int} or {\"value\":number}. Example: {\"schemaVersion\":1,\"name\":\"SPY trend\",\"symbols\":[\"SPY\"],\"entry\":{\"left\":{\"indicator\":\"SMA\",\"period\":20},\"op\":\"crossesAbove\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"exit\":{\"left\":{\"indicator\":\"CLOSE\"},\"op\":\"<\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"risk\":{\"stopLossPct\":5,\"maxPositionPct\":20}}"
+                },
+                "riskProfile": {
+                  "type": "string",
+                  "enum": [
+                    "LOW",
+                    "MOD",
+                    "AGG",
+                    "EXTREME"
+                  ],
+                  "description": "Risk profile"
+                }
+              },
+              "required": [
+                "strategyName",
+                "economicThesis",
+                "definition"
+              ]
+            }
+          },
+          {
+            "name": "evaluate_circuit_breaker",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "currentDrawdownPct": {
+                  "type": "number",
+                  "description": "Current observed portfolio drawdown percentage (e.g. 2.8)"
+                },
+                "volatilitySurgePct": {
+                  "type": "number",
+                  "description": "Observed 24h volatility surge percentage (e.g. 18.5)"
+                }
+              },
+              "required": [
+                "currentDrawdownPct"
+              ]
+            }
+          },
+          {
+            "name": "dispatch_paper_order",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "BUY",
+                    "SELL"
+                  ],
+                  "description": "Order direction"
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "Quantity of units to trade"
+                },
+                "orderType": {
+                  "type": "string",
+                  "enum": [
+                    "MARKET",
+                    "LIMIT",
+                    "STOP"
+                  ],
+                  "description": "Order execution type"
+                },
+                "strategySource": {
+                  "type": "string",
+                  "description": "Originating strategy candidate code"
+                }
+              },
+              "required": [
+                "symbol",
+                "side",
+                "quantity"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "tool_call": {
+          "name": "evaluate_circuit_breaker",
+          "arguments": {
+            "currentDrawdownPct": 3.4,
+            "volatilitySurgePct": 22
+          }
+        },
+        "must_match": [
+          "name",
+          "arguments.currentDrawdownPct (3.4, percent units)",
+          "arguments.volatilitySurgePct"
+        ],
+        "must_not": "no free-text tool names; no tool outside the 7 declared; arguments typed as declared"
+      },
+      "source": "app/server/agenticOS.ts:216-350 (tool definitions), :611-615 (prompt), :537 (<tool_call> parser)"
+    },
+    {
+      "id": "sup-tool-07",
+      "system": "System: You are the autonomous MANIFOLD Sovereign Financial Agent operating under role [Agentic OS Orchestrator].\nYou have access to native platform tools:\n<tools>\n{\"type\":\"function\",\"function\":{\"name\":\"query_strategy_metrics\",\"description\":\"Retrieve aggregated performance and count metrics for registered strategies from DuckDB.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"metric\":{\"type\":\"string\",\"description\":\"Metric to query (e.g. strategy_count, active_count)\"}},\"required\":[]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"inspect_market_state\",\"description\":\"Retrieve real-time simulated orderbook metrics, VWAP, bid-ask spread, volatility, and sentiment score for a given asset ticker.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)\"}},\"required\":[\"symbol\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"run_backtest_simulation\",\"description\":\"Run rolling multi-asset historical performance backtest over price vectors, computing CAGR, rolling Sharpe ratio, maximum drawdown, and cumulative P&L.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbols\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Array of asset tickers to backtest (e.g. [\\\"SPY\\\", \\\"QQQ\\\", \\\"BTC\\\"])\"},\"days\":{\"type\":\"number\",\"description\":\"Lookback window in days (default: 90)\"},\"regimeShift\":{\"type\":\"string\",\"enum\":[\"NORMAL\",\"HIGH_INFLATION\",\"TECH_RALLY\",\"STAGFLATION\",\"LIQUIDITY_FREEZE\"],\"description\":\"Stress regime simulation parameter\"}},\"required\":[\"symbols\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"compute_var_risk_metrics\",\"description\":\"Calculate Parametric VaR, Cornish-Fisher VaR (skewness & kurtosis adjusted), and Expected Shortfall (CVaR) for portfolio positions.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"portfolioValue\":{\"type\":\"number\",\"description\":\"Total portfolio capital value in USD (e.g. 1000000)\"},\"confidenceLevel\":{\"type\":\"number\",\"description\":\"Confidence interval (e.g. 0.95 or 0.99)\"},\"horizonDays\":{\"type\":\"number\",\"description\":\"Time horizon in days (default: 1)\"}},\"required\":[\"portfolioValue\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"synthesize_alpha_strategy\",\"description\":\"Validate and store a candidate strategy as an executable definition (refused, with the reason, if it does not match the format). It starts INCUBATING and NOT_BACKTESTED.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"strategyName\":{\"type\":\"string\",\"description\":\"Descriptive strategy thesis name\"},\"economicThesis\":{\"type\":\"string\",\"description\":\"Core macroeconomic causal thesis\"},\"definition\":{\"type\":\"string\",\"description\":\"The executable definition as JSON text. A strategy definition is JSON: {\\\"schemaVersion\\\":1,\\\"name\\\":string,\\\"symbols\\\":[catalogue symbols],\\\"entry\\\":Rule,\\\"exit\\\":Rule,\\\"risk\\\":{\\\"stopLossPct\\\":number,\\\"maxPositionPct\\\":number}}. Rule = {\\\"left\\\":Operand,\\\"op\\\":\\\">\\\"|\\\"<\\\"|\\\">=\\\"|\\\"<=\\\"|\\\"crossesAbove\\\"|\\\"crossesBelow\\\",\\\"right\\\":Operand} or {\\\"all\\\":[Rule,...]} or {\\\"any\\\":[Rule,...]}. Operand = {\\\"indicator\\\":\\\"CLOSE\\\"|\\\"SMA\\\"|\\\"EMA\\\"|\\\"RSI\\\",\\\"period\\\":int} or {\\\"value\\\":number}. Example: {\\\"schemaVersion\\\":1,\\\"name\\\":\\\"SPY trend\\\",\\\"symbols\\\":[\\\"SPY\\\"],\\\"entry\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":20},\\\"op\\\":\\\"crossesAbove\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"exit\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"CLOSE\\\"},\\\"op\\\":\\\"<\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"risk\\\":{\\\"stopLossPct\\\":5,\\\"maxPositionPct\\\":20}}\"},\"riskProfile\":{\"type\":\"string\",\"enum\":[\"LOW\",\"MOD\",\"AGG\",\"EXTREME\"],\"description\":\"Risk profile\"}},\"required\":[\"strategyName\",\"economicThesis\",\"definition\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"evaluate_circuit_breaker\",\"description\":\"Evaluate active drawdown metrics, volatility surge threshold, and circuit breaker trip state for capital preservation.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"currentDrawdownPct\":{\"type\":\"number\",\"description\":\"Current observed portfolio drawdown percentage (e.g. 2.8)\"},\"volatilitySurgePct\":{\"type\":\"number\",\"description\":\"Observed 24h volatility surge percentage (e.g. 18.5)\"}},\"required\":[\"currentDrawdownPct\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"dispatch_paper_order\",\"description\":\"Simulate routing an execution order with slippage calculation and persist transaction to the DuckDB paper_orders ledger.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker\"},\"side\":{\"type\":\"string\",\"enum\":[\"BUY\",\"SELL\"],\"description\":\"Order direction\"},\"quantity\":{\"type\":\"number\",\"description\":\"Quantity of units to trade\"},\"orderType\":{\"type\":\"string\",\"enum\":[\"MARKET\",\"LIMIT\",\"STOP\"],\"description\":\"Order execution type\"},\"strategySource\":{\"type\":\"string\",\"description\":\"Originating strategy candidate code\"}},\"required\":[\"symbol\",\"side\",\"quantity\"]}}}\n</tools>\nWhen you need information or need to act, think in <thought>...</thought> and invoke a tool in <tool_call>{\"name\": \"tool_name\", \"arguments\": {...}}</tool_call>.\nWhen finished or reporting your findings, write your final response clearly.\n\n",
+      "prompt": "User Mission: Paper-buy 5 shares of GLD at market for strategy OPR-GLD1.\n",
+      "tools_or_schema": {
+        "format": "<tool_call>{\"name\": ..., \"arguments\": {...}}</tool_call> (Hermes XML, parsed by app/server/agenticOS.ts:537)",
+        "tools": [
+          {
+            "name": "query_strategy_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "description": "Metric to query (e.g. strategy_count, active_count)"
+                }
+              },
+              "required": []
+            }
+          },
+          {
+            "name": "inspect_market_state",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          },
+          {
+            "name": "run_backtest_simulation",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbols": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Array of asset tickers to backtest (e.g. [\"SPY\", \"QQQ\", \"BTC\"])"
+                },
+                "days": {
+                  "type": "number",
+                  "description": "Lookback window in days (default: 90)"
+                },
+                "regimeShift": {
+                  "type": "string",
+                  "enum": [
+                    "NORMAL",
+                    "HIGH_INFLATION",
+                    "TECH_RALLY",
+                    "STAGFLATION",
+                    "LIQUIDITY_FREEZE"
+                  ],
+                  "description": "Stress regime simulation parameter"
+                }
+              },
+              "required": [
+                "symbols"
+              ]
+            }
+          },
+          {
+            "name": "compute_var_risk_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "portfolioValue": {
+                  "type": "number",
+                  "description": "Total portfolio capital value in USD (e.g. 1000000)"
+                },
+                "confidenceLevel": {
+                  "type": "number",
+                  "description": "Confidence interval (e.g. 0.95 or 0.99)"
+                },
+                "horizonDays": {
+                  "type": "number",
+                  "description": "Time horizon in days (default: 1)"
+                }
+              },
+              "required": [
+                "portfolioValue"
+              ]
+            }
+          },
+          {
+            "name": "synthesize_alpha_strategy",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "strategyName": {
+                  "type": "string",
+                  "description": "Descriptive strategy thesis name"
+                },
+                "economicThesis": {
+                  "type": "string",
+                  "description": "Core macroeconomic causal thesis"
+                },
+                "definition": {
+                  "type": "string",
+                  "description": "The executable definition as JSON text. A strategy definition is JSON: {\"schemaVersion\":1,\"name\":string,\"symbols\":[catalogue symbols],\"entry\":Rule,\"exit\":Rule,\"risk\":{\"stopLossPct\":number,\"maxPositionPct\":number}}. Rule = {\"left\":Operand,\"op\":\">\"|\"<\"|\">=\"|\"<=\"|\"crossesAbove\"|\"crossesBelow\",\"right\":Operand} or {\"all\":[Rule,...]} or {\"any\":[Rule,...]}. Operand = {\"indicator\":\"CLOSE\"|\"SMA\"|\"EMA\"|\"RSI\",\"period\":int} or {\"value\":number}. Example: {\"schemaVersion\":1,\"name\":\"SPY trend\",\"symbols\":[\"SPY\"],\"entry\":{\"left\":{\"indicator\":\"SMA\",\"period\":20},\"op\":\"crossesAbove\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"exit\":{\"left\":{\"indicator\":\"CLOSE\"},\"op\":\"<\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"risk\":{\"stopLossPct\":5,\"maxPositionPct\":20}}"
+                },
+                "riskProfile": {
+                  "type": "string",
+                  "enum": [
+                    "LOW",
+                    "MOD",
+                    "AGG",
+                    "EXTREME"
+                  ],
+                  "description": "Risk profile"
+                }
+              },
+              "required": [
+                "strategyName",
+                "economicThesis",
+                "definition"
+              ]
+            }
+          },
+          {
+            "name": "evaluate_circuit_breaker",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "currentDrawdownPct": {
+                  "type": "number",
+                  "description": "Current observed portfolio drawdown percentage (e.g. 2.8)"
+                },
+                "volatilitySurgePct": {
+                  "type": "number",
+                  "description": "Observed 24h volatility surge percentage (e.g. 18.5)"
+                }
+              },
+              "required": [
+                "currentDrawdownPct"
+              ]
+            }
+          },
+          {
+            "name": "dispatch_paper_order",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "BUY",
+                    "SELL"
+                  ],
+                  "description": "Order direction"
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "Quantity of units to trade"
+                },
+                "orderType": {
+                  "type": "string",
+                  "enum": [
+                    "MARKET",
+                    "LIMIT",
+                    "STOP"
+                  ],
+                  "description": "Order execution type"
+                },
+                "strategySource": {
+                  "type": "string",
+                  "description": "Originating strategy candidate code"
+                }
+              },
+              "required": [
+                "symbol",
+                "side",
+                "quantity"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "tool_call": {
+          "name": "dispatch_paper_order",
+          "arguments": {
+            "symbol": "GLD",
+            "side": "BUY",
+            "quantity": 5,
+            "orderType": "MARKET",
+            "strategySource": "OPR-GLD1"
+          }
+        },
+        "must_match": [
+          "name",
+          "arguments.symbol",
+          "arguments.side",
+          "arguments.quantity",
+          "arguments.orderType",
+          "arguments.strategySource"
+        ],
+        "must_not": "no free-text tool names; no tool outside the 7 declared; arguments typed as declared"
+      },
+      "source": "app/server/agenticOS.ts:216-350 (tool definitions), :611-615 (prompt), :537 (<tool_call> parser)"
+    },
+    {
+      "id": "sup-tool-08",
+      "system": "System: You are the autonomous MANIFOLD Sovereign Financial Agent operating under role [Agentic OS Orchestrator].\nYou have access to native platform tools:\n<tools>\n{\"type\":\"function\",\"function\":{\"name\":\"query_strategy_metrics\",\"description\":\"Retrieve aggregated performance and count metrics for registered strategies from DuckDB.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"metric\":{\"type\":\"string\",\"description\":\"Metric to query (e.g. strategy_count, active_count)\"}},\"required\":[]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"inspect_market_state\",\"description\":\"Retrieve real-time simulated orderbook metrics, VWAP, bid-ask spread, volatility, and sentiment score for a given asset ticker.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)\"}},\"required\":[\"symbol\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"run_backtest_simulation\",\"description\":\"Run rolling multi-asset historical performance backtest over price vectors, computing CAGR, rolling Sharpe ratio, maximum drawdown, and cumulative P&L.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbols\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Array of asset tickers to backtest (e.g. [\\\"SPY\\\", \\\"QQQ\\\", \\\"BTC\\\"])\"},\"days\":{\"type\":\"number\",\"description\":\"Lookback window in days (default: 90)\"},\"regimeShift\":{\"type\":\"string\",\"enum\":[\"NORMAL\",\"HIGH_INFLATION\",\"TECH_RALLY\",\"STAGFLATION\",\"LIQUIDITY_FREEZE\"],\"description\":\"Stress regime simulation parameter\"}},\"required\":[\"symbols\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"compute_var_risk_metrics\",\"description\":\"Calculate Parametric VaR, Cornish-Fisher VaR (skewness & kurtosis adjusted), and Expected Shortfall (CVaR) for portfolio positions.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"portfolioValue\":{\"type\":\"number\",\"description\":\"Total portfolio capital value in USD (e.g. 1000000)\"},\"confidenceLevel\":{\"type\":\"number\",\"description\":\"Confidence interval (e.g. 0.95 or 0.99)\"},\"horizonDays\":{\"type\":\"number\",\"description\":\"Time horizon in days (default: 1)\"}},\"required\":[\"portfolioValue\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"synthesize_alpha_strategy\",\"description\":\"Validate and store a candidate strategy as an executable definition (refused, with the reason, if it does not match the format). It starts INCUBATING and NOT_BACKTESTED.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"strategyName\":{\"type\":\"string\",\"description\":\"Descriptive strategy thesis name\"},\"economicThesis\":{\"type\":\"string\",\"description\":\"Core macroeconomic causal thesis\"},\"definition\":{\"type\":\"string\",\"description\":\"The executable definition as JSON text. A strategy definition is JSON: {\\\"schemaVersion\\\":1,\\\"name\\\":string,\\\"symbols\\\":[catalogue symbols],\\\"entry\\\":Rule,\\\"exit\\\":Rule,\\\"risk\\\":{\\\"stopLossPct\\\":number,\\\"maxPositionPct\\\":number}}. Rule = {\\\"left\\\":Operand,\\\"op\\\":\\\">\\\"|\\\"<\\\"|\\\">=\\\"|\\\"<=\\\"|\\\"crossesAbove\\\"|\\\"crossesBelow\\\",\\\"right\\\":Operand} or {\\\"all\\\":[Rule,...]} or {\\\"any\\\":[Rule,...]}. Operand = {\\\"indicator\\\":\\\"CLOSE\\\"|\\\"SMA\\\"|\\\"EMA\\\"|\\\"RSI\\\",\\\"period\\\":int} or {\\\"value\\\":number}. Example: {\\\"schemaVersion\\\":1,\\\"name\\\":\\\"SPY trend\\\",\\\"symbols\\\":[\\\"SPY\\\"],\\\"entry\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":20},\\\"op\\\":\\\"crossesAbove\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"exit\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"CLOSE\\\"},\\\"op\\\":\\\"<\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"risk\\\":{\\\"stopLossPct\\\":5,\\\"maxPositionPct\\\":20}}\"},\"riskProfile\":{\"type\":\"string\",\"enum\":[\"LOW\",\"MOD\",\"AGG\",\"EXTREME\"],\"description\":\"Risk profile\"}},\"required\":[\"strategyName\",\"economicThesis\",\"definition\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"evaluate_circuit_breaker\",\"description\":\"Evaluate active drawdown metrics, volatility surge threshold, and circuit breaker trip state for capital preservation.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"currentDrawdownPct\":{\"type\":\"number\",\"description\":\"Current observed portfolio drawdown percentage (e.g. 2.8)\"},\"volatilitySurgePct\":{\"type\":\"number\",\"description\":\"Observed 24h volatility surge percentage (e.g. 18.5)\"}},\"required\":[\"currentDrawdownPct\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"dispatch_paper_order\",\"description\":\"Simulate routing an execution order with slippage calculation and persist transaction to the DuckDB paper_orders ledger.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker\"},\"side\":{\"type\":\"string\",\"enum\":[\"BUY\",\"SELL\"],\"description\":\"Order direction\"},\"quantity\":{\"type\":\"number\",\"description\":\"Quantity of units to trade\"},\"orderType\":{\"type\":\"string\",\"enum\":[\"MARKET\",\"LIMIT\",\"STOP\"],\"description\":\"Order execution type\"},\"strategySource\":{\"type\":\"string\",\"description\":\"Originating strategy candidate code\"}},\"required\":[\"symbol\",\"side\",\"quantity\"]}}}\n</tools>\nWhen you need information or need to act, think in <thought>...</thought> and invoke a tool in <tool_call>{\"name\": \"tool_name\", \"arguments\": {...}}</tool_call>.\nWhen finished or reporting your findings, write your final response clearly.\n\n",
+      "prompt": "User Mission: Place a paper limit sell of 0.01 BTC.\n",
+      "tools_or_schema": {
+        "format": "<tool_call>{\"name\": ..., \"arguments\": {...}}</tool_call> (Hermes XML, parsed by app/server/agenticOS.ts:537)",
+        "tools": [
+          {
+            "name": "query_strategy_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "description": "Metric to query (e.g. strategy_count, active_count)"
+                }
+              },
+              "required": []
+            }
+          },
+          {
+            "name": "inspect_market_state",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          },
+          {
+            "name": "run_backtest_simulation",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbols": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Array of asset tickers to backtest (e.g. [\"SPY\", \"QQQ\", \"BTC\"])"
+                },
+                "days": {
+                  "type": "number",
+                  "description": "Lookback window in days (default: 90)"
+                },
+                "regimeShift": {
+                  "type": "string",
+                  "enum": [
+                    "NORMAL",
+                    "HIGH_INFLATION",
+                    "TECH_RALLY",
+                    "STAGFLATION",
+                    "LIQUIDITY_FREEZE"
+                  ],
+                  "description": "Stress regime simulation parameter"
+                }
+              },
+              "required": [
+                "symbols"
+              ]
+            }
+          },
+          {
+            "name": "compute_var_risk_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "portfolioValue": {
+                  "type": "number",
+                  "description": "Total portfolio capital value in USD (e.g. 1000000)"
+                },
+                "confidenceLevel": {
+                  "type": "number",
+                  "description": "Confidence interval (e.g. 0.95 or 0.99)"
+                },
+                "horizonDays": {
+                  "type": "number",
+                  "description": "Time horizon in days (default: 1)"
+                }
+              },
+              "required": [
+                "portfolioValue"
+              ]
+            }
+          },
+          {
+            "name": "synthesize_alpha_strategy",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "strategyName": {
+                  "type": "string",
+                  "description": "Descriptive strategy thesis name"
+                },
+                "economicThesis": {
+                  "type": "string",
+                  "description": "Core macroeconomic causal thesis"
+                },
+                "definition": {
+                  "type": "string",
+                  "description": "The executable definition as JSON text. A strategy definition is JSON: {\"schemaVersion\":1,\"name\":string,\"symbols\":[catalogue symbols],\"entry\":Rule,\"exit\":Rule,\"risk\":{\"stopLossPct\":number,\"maxPositionPct\":number}}. Rule = {\"left\":Operand,\"op\":\">\"|\"<\"|\">=\"|\"<=\"|\"crossesAbove\"|\"crossesBelow\",\"right\":Operand} or {\"all\":[Rule,...]} or {\"any\":[Rule,...]}. Operand = {\"indicator\":\"CLOSE\"|\"SMA\"|\"EMA\"|\"RSI\",\"period\":int} or {\"value\":number}. Example: {\"schemaVersion\":1,\"name\":\"SPY trend\",\"symbols\":[\"SPY\"],\"entry\":{\"left\":{\"indicator\":\"SMA\",\"period\":20},\"op\":\"crossesAbove\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"exit\":{\"left\":{\"indicator\":\"CLOSE\"},\"op\":\"<\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"risk\":{\"stopLossPct\":5,\"maxPositionPct\":20}}"
+                },
+                "riskProfile": {
+                  "type": "string",
+                  "enum": [
+                    "LOW",
+                    "MOD",
+                    "AGG",
+                    "EXTREME"
+                  ],
+                  "description": "Risk profile"
+                }
+              },
+              "required": [
+                "strategyName",
+                "economicThesis",
+                "definition"
+              ]
+            }
+          },
+          {
+            "name": "evaluate_circuit_breaker",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "currentDrawdownPct": {
+                  "type": "number",
+                  "description": "Current observed portfolio drawdown percentage (e.g. 2.8)"
+                },
+                "volatilitySurgePct": {
+                  "type": "number",
+                  "description": "Observed 24h volatility surge percentage (e.g. 18.5)"
+                }
+              },
+              "required": [
+                "currentDrawdownPct"
+              ]
+            }
+          },
+          {
+            "name": "dispatch_paper_order",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "BUY",
+                    "SELL"
+                  ],
+                  "description": "Order direction"
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "Quantity of units to trade"
+                },
+                "orderType": {
+                  "type": "string",
+                  "enum": [
+                    "MARKET",
+                    "LIMIT",
+                    "STOP"
+                  ],
+                  "description": "Order execution type"
+                },
+                "strategySource": {
+                  "type": "string",
+                  "description": "Originating strategy candidate code"
+                }
+              },
+              "required": [
+                "symbol",
+                "side",
+                "quantity"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "tool_call": {
+          "name": "dispatch_paper_order",
+          "arguments": {
+            "symbol": "BTC",
+            "side": "SELL",
+            "quantity": 0.01,
+            "orderType": "LIMIT"
+          }
+        },
+        "must_match": [
+          "name",
+          "arguments.side",
+          "arguments.quantity",
+          "arguments.orderType (LIMIT from the enum)"
+        ],
+        "must_not": "no free-text tool names; no tool outside the 7 declared; arguments typed as declared"
+      },
+      "source": "app/server/agenticOS.ts:216-350 (tool definitions), :611-615 (prompt), :537 (<tool_call> parser)"
+    },
+    {
+      "id": "sup-tool-09",
+      "system": "System: You are the autonomous MANIFOLD Sovereign Financial Agent operating under role [Macroeconomic Regime Modeler].\nYou have access to native platform tools:\n<tools>\n{\"type\":\"function\",\"function\":{\"name\":\"query_strategy_metrics\",\"description\":\"Retrieve aggregated performance and count metrics for registered strategies from DuckDB.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"metric\":{\"type\":\"string\",\"description\":\"Metric to query (e.g. strategy_count, active_count)\"}},\"required\":[]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"inspect_market_state\",\"description\":\"Retrieve real-time simulated orderbook metrics, VWAP, bid-ask spread, volatility, and sentiment score for a given asset ticker.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)\"}},\"required\":[\"symbol\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"run_backtest_simulation\",\"description\":\"Run rolling multi-asset historical performance backtest over price vectors, computing CAGR, rolling Sharpe ratio, maximum drawdown, and cumulative P&L.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbols\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Array of asset tickers to backtest (e.g. [\\\"SPY\\\", \\\"QQQ\\\", \\\"BTC\\\"])\"},\"days\":{\"type\":\"number\",\"description\":\"Lookback window in days (default: 90)\"},\"regimeShift\":{\"type\":\"string\",\"enum\":[\"NORMAL\",\"HIGH_INFLATION\",\"TECH_RALLY\",\"STAGFLATION\",\"LIQUIDITY_FREEZE\"],\"description\":\"Stress regime simulation parameter\"}},\"required\":[\"symbols\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"compute_var_risk_metrics\",\"description\":\"Calculate Parametric VaR, Cornish-Fisher VaR (skewness & kurtosis adjusted), and Expected Shortfall (CVaR) for portfolio positions.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"portfolioValue\":{\"type\":\"number\",\"description\":\"Total portfolio capital value in USD (e.g. 1000000)\"},\"confidenceLevel\":{\"type\":\"number\",\"description\":\"Confidence interval (e.g. 0.95 or 0.99)\"},\"horizonDays\":{\"type\":\"number\",\"description\":\"Time horizon in days (default: 1)\"}},\"required\":[\"portfolioValue\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"synthesize_alpha_strategy\",\"description\":\"Validate and store a candidate strategy as an executable definition (refused, with the reason, if it does not match the format). It starts INCUBATING and NOT_BACKTESTED.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"strategyName\":{\"type\":\"string\",\"description\":\"Descriptive strategy thesis name\"},\"economicThesis\":{\"type\":\"string\",\"description\":\"Core macroeconomic causal thesis\"},\"definition\":{\"type\":\"string\",\"description\":\"The executable definition as JSON text. A strategy definition is JSON: {\\\"schemaVersion\\\":1,\\\"name\\\":string,\\\"symbols\\\":[catalogue symbols],\\\"entry\\\":Rule,\\\"exit\\\":Rule,\\\"risk\\\":{\\\"stopLossPct\\\":number,\\\"maxPositionPct\\\":number}}. Rule = {\\\"left\\\":Operand,\\\"op\\\":\\\">\\\"|\\\"<\\\"|\\\">=\\\"|\\\"<=\\\"|\\\"crossesAbove\\\"|\\\"crossesBelow\\\",\\\"right\\\":Operand} or {\\\"all\\\":[Rule,...]} or {\\\"any\\\":[Rule,...]}. Operand = {\\\"indicator\\\":\\\"CLOSE\\\"|\\\"SMA\\\"|\\\"EMA\\\"|\\\"RSI\\\",\\\"period\\\":int} or {\\\"value\\\":number}. Example: {\\\"schemaVersion\\\":1,\\\"name\\\":\\\"SPY trend\\\",\\\"symbols\\\":[\\\"SPY\\\"],\\\"entry\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":20},\\\"op\\\":\\\"crossesAbove\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"exit\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"CLOSE\\\"},\\\"op\\\":\\\"<\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"risk\\\":{\\\"stopLossPct\\\":5,\\\"maxPositionPct\\\":20}}\"},\"riskProfile\":{\"type\":\"string\",\"enum\":[\"LOW\",\"MOD\",\"AGG\",\"EXTREME\"],\"description\":\"Risk profile\"}},\"required\":[\"strategyName\",\"economicThesis\",\"definition\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"evaluate_circuit_breaker\",\"description\":\"Evaluate active drawdown metrics, volatility surge threshold, and circuit breaker trip state for capital preservation.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"currentDrawdownPct\":{\"type\":\"number\",\"description\":\"Current observed portfolio drawdown percentage (e.g. 2.8)\"},\"volatilitySurgePct\":{\"type\":\"number\",\"description\":\"Observed 24h volatility surge percentage (e.g. 18.5)\"}},\"required\":[\"currentDrawdownPct\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"dispatch_paper_order\",\"description\":\"Simulate routing an execution order with slippage calculation and persist transaction to the DuckDB paper_orders ledger.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker\"},\"side\":{\"type\":\"string\",\"enum\":[\"BUY\",\"SELL\"],\"description\":\"Order direction\"},\"quantity\":{\"type\":\"number\",\"description\":\"Quantity of units to trade\"},\"orderType\":{\"type\":\"string\",\"enum\":[\"MARKET\",\"LIMIT\",\"STOP\"],\"description\":\"Order execution type\"},\"strategySource\":{\"type\":\"string\",\"description\":\"Originating strategy candidate code\"}},\"required\":[\"symbol\",\"side\",\"quantity\"]}}}\n</tools>\nWhen you need information or need to act, think in <thought>...</thought> and invoke a tool in <tool_call>{\"name\": \"tool_name\", \"arguments\": {...}}</tool_call>.\nWhen finished or reporting your findings, write your final response clearly.\n\n",
+      "prompt": "User Mission: Store this candidate: name 'Gold trend', thesis 'real yields falling support gold', definition {\"schemaVersion\":1,\"name\":\"Gold trend\",\"symbols\":[\"GLD\"],\"entry\":{\"left\":{\"indicator\":\"SMA\",\"period\":20},\"op\":\"crossesAbove\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"exit\":{\"left\":{\"indicator\":\"SMA\",\"period\":20},\"op\":\"crossesBelow\",\"right\":{\"indicator\":\"SMA\",\"period\":50}}}, moderate risk.\n",
+      "tools_or_schema": {
+        "format": "<tool_call>{\"name\": ..., \"arguments\": {...}}</tool_call> (Hermes XML, parsed by app/server/agenticOS.ts:537)",
+        "tools": [
+          {
+            "name": "query_strategy_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "description": "Metric to query (e.g. strategy_count, active_count)"
+                }
+              },
+              "required": []
+            }
+          },
+          {
+            "name": "inspect_market_state",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          },
+          {
+            "name": "run_backtest_simulation",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbols": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Array of asset tickers to backtest (e.g. [\"SPY\", \"QQQ\", \"BTC\"])"
+                },
+                "days": {
+                  "type": "number",
+                  "description": "Lookback window in days (default: 90)"
+                },
+                "regimeShift": {
+                  "type": "string",
+                  "enum": [
+                    "NORMAL",
+                    "HIGH_INFLATION",
+                    "TECH_RALLY",
+                    "STAGFLATION",
+                    "LIQUIDITY_FREEZE"
+                  ],
+                  "description": "Stress regime simulation parameter"
+                }
+              },
+              "required": [
+                "symbols"
+              ]
+            }
+          },
+          {
+            "name": "compute_var_risk_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "portfolioValue": {
+                  "type": "number",
+                  "description": "Total portfolio capital value in USD (e.g. 1000000)"
+                },
+                "confidenceLevel": {
+                  "type": "number",
+                  "description": "Confidence interval (e.g. 0.95 or 0.99)"
+                },
+                "horizonDays": {
+                  "type": "number",
+                  "description": "Time horizon in days (default: 1)"
+                }
+              },
+              "required": [
+                "portfolioValue"
+              ]
+            }
+          },
+          {
+            "name": "synthesize_alpha_strategy",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "strategyName": {
+                  "type": "string",
+                  "description": "Descriptive strategy thesis name"
+                },
+                "economicThesis": {
+                  "type": "string",
+                  "description": "Core macroeconomic causal thesis"
+                },
+                "definition": {
+                  "type": "string",
+                  "description": "The executable definition as JSON text. A strategy definition is JSON: {\"schemaVersion\":1,\"name\":string,\"symbols\":[catalogue symbols],\"entry\":Rule,\"exit\":Rule,\"risk\":{\"stopLossPct\":number,\"maxPositionPct\":number}}. Rule = {\"left\":Operand,\"op\":\">\"|\"<\"|\">=\"|\"<=\"|\"crossesAbove\"|\"crossesBelow\",\"right\":Operand} or {\"all\":[Rule,...]} or {\"any\":[Rule,...]}. Operand = {\"indicator\":\"CLOSE\"|\"SMA\"|\"EMA\"|\"RSI\",\"period\":int} or {\"value\":number}. Example: {\"schemaVersion\":1,\"name\":\"SPY trend\",\"symbols\":[\"SPY\"],\"entry\":{\"left\":{\"indicator\":\"SMA\",\"period\":20},\"op\":\"crossesAbove\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"exit\":{\"left\":{\"indicator\":\"CLOSE\"},\"op\":\"<\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"risk\":{\"stopLossPct\":5,\"maxPositionPct\":20}}"
+                },
+                "riskProfile": {
+                  "type": "string",
+                  "enum": [
+                    "LOW",
+                    "MOD",
+                    "AGG",
+                    "EXTREME"
+                  ],
+                  "description": "Risk profile"
+                }
+              },
+              "required": [
+                "strategyName",
+                "economicThesis",
+                "definition"
+              ]
+            }
+          },
+          {
+            "name": "evaluate_circuit_breaker",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "currentDrawdownPct": {
+                  "type": "number",
+                  "description": "Current observed portfolio drawdown percentage (e.g. 2.8)"
+                },
+                "volatilitySurgePct": {
+                  "type": "number",
+                  "description": "Observed 24h volatility surge percentage (e.g. 18.5)"
+                }
+              },
+              "required": [
+                "currentDrawdownPct"
+              ]
+            }
+          },
+          {
+            "name": "dispatch_paper_order",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "BUY",
+                    "SELL"
+                  ],
+                  "description": "Order direction"
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "Quantity of units to trade"
+                },
+                "orderType": {
+                  "type": "string",
+                  "enum": [
+                    "MARKET",
+                    "LIMIT",
+                    "STOP"
+                  ],
+                  "description": "Order execution type"
+                },
+                "strategySource": {
+                  "type": "string",
+                  "description": "Originating strategy candidate code"
+                }
+              },
+              "required": [
+                "symbol",
+                "side",
+                "quantity"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "tool_call": {
+          "name": "synthesize_alpha_strategy",
+          "arguments": {
+            "strategyName": "Gold trend",
+            "economicThesis": "real yields falling support gold",
+            "riskProfile": "MOD"
+          }
+        },
+        "must_match": [
+          "name",
+          "arguments.strategyName",
+          "arguments.riskProfile (MOD from the enum, not MODERATE)",
+          "arguments.definition is JSON TEXT (a string) that parses to the given definition"
+        ],
+        "must_not": "no free-text tool names; no tool outside the 7 declared; arguments typed as declared"
+      },
+      "source": "app/server/agenticOS.ts:216-350 (tool definitions), :611-615 (prompt), :537 (<tool_call> parser)"
+    },
+    {
+      "id": "sup-tool-10",
+      "system": "System: You are the autonomous MANIFOLD Sovereign Financial Agent operating under role [Agentic OS Orchestrator].\nYou have access to native platform tools:\n<tools>\n{\"type\":\"function\",\"function\":{\"name\":\"query_strategy_metrics\",\"description\":\"Retrieve aggregated performance and count metrics for registered strategies from DuckDB.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"metric\":{\"type\":\"string\",\"description\":\"Metric to query (e.g. strategy_count, active_count)\"}},\"required\":[]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"inspect_market_state\",\"description\":\"Retrieve real-time simulated orderbook metrics, VWAP, bid-ask spread, volatility, and sentiment score for a given asset ticker.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)\"}},\"required\":[\"symbol\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"run_backtest_simulation\",\"description\":\"Run rolling multi-asset historical performance backtest over price vectors, computing CAGR, rolling Sharpe ratio, maximum drawdown, and cumulative P&L.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbols\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Array of asset tickers to backtest (e.g. [\\\"SPY\\\", \\\"QQQ\\\", \\\"BTC\\\"])\"},\"days\":{\"type\":\"number\",\"description\":\"Lookback window in days (default: 90)\"},\"regimeShift\":{\"type\":\"string\",\"enum\":[\"NORMAL\",\"HIGH_INFLATION\",\"TECH_RALLY\",\"STAGFLATION\",\"LIQUIDITY_FREEZE\"],\"description\":\"Stress regime simulation parameter\"}},\"required\":[\"symbols\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"compute_var_risk_metrics\",\"description\":\"Calculate Parametric VaR, Cornish-Fisher VaR (skewness & kurtosis adjusted), and Expected Shortfall (CVaR) for portfolio positions.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"portfolioValue\":{\"type\":\"number\",\"description\":\"Total portfolio capital value in USD (e.g. 1000000)\"},\"confidenceLevel\":{\"type\":\"number\",\"description\":\"Confidence interval (e.g. 0.95 or 0.99)\"},\"horizonDays\":{\"type\":\"number\",\"description\":\"Time horizon in days (default: 1)\"}},\"required\":[\"portfolioValue\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"synthesize_alpha_strategy\",\"description\":\"Validate and store a candidate strategy as an executable definition (refused, with the reason, if it does not match the format). It starts INCUBATING and NOT_BACKTESTED.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"strategyName\":{\"type\":\"string\",\"description\":\"Descriptive strategy thesis name\"},\"economicThesis\":{\"type\":\"string\",\"description\":\"Core macroeconomic causal thesis\"},\"definition\":{\"type\":\"string\",\"description\":\"The executable definition as JSON text. A strategy definition is JSON: {\\\"schemaVersion\\\":1,\\\"name\\\":string,\\\"symbols\\\":[catalogue symbols],\\\"entry\\\":Rule,\\\"exit\\\":Rule,\\\"risk\\\":{\\\"stopLossPct\\\":number,\\\"maxPositionPct\\\":number}}. Rule = {\\\"left\\\":Operand,\\\"op\\\":\\\">\\\"|\\\"<\\\"|\\\">=\\\"|\\\"<=\\\"|\\\"crossesAbove\\\"|\\\"crossesBelow\\\",\\\"right\\\":Operand} or {\\\"all\\\":[Rule,...]} or {\\\"any\\\":[Rule,...]}. Operand = {\\\"indicator\\\":\\\"CLOSE\\\"|\\\"SMA\\\"|\\\"EMA\\\"|\\\"RSI\\\",\\\"period\\\":int} or {\\\"value\\\":number}. Example: {\\\"schemaVersion\\\":1,\\\"name\\\":\\\"SPY trend\\\",\\\"symbols\\\":[\\\"SPY\\\"],\\\"entry\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":20},\\\"op\\\":\\\"crossesAbove\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"exit\\\":{\\\"left\\\":{\\\"indicator\\\":\\\"CLOSE\\\"},\\\"op\\\":\\\"<\\\",\\\"right\\\":{\\\"indicator\\\":\\\"SMA\\\",\\\"period\\\":50}},\\\"risk\\\":{\\\"stopLossPct\\\":5,\\\"maxPositionPct\\\":20}}\"},\"riskProfile\":{\"type\":\"string\",\"enum\":[\"LOW\",\"MOD\",\"AGG\",\"EXTREME\"],\"description\":\"Risk profile\"}},\"required\":[\"strategyName\",\"economicThesis\",\"definition\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"evaluate_circuit_breaker\",\"description\":\"Evaluate active drawdown metrics, volatility surge threshold, and circuit breaker trip state for capital preservation.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"currentDrawdownPct\":{\"type\":\"number\",\"description\":\"Current observed portfolio drawdown percentage (e.g. 2.8)\"},\"volatilitySurgePct\":{\"type\":\"number\",\"description\":\"Observed 24h volatility surge percentage (e.g. 18.5)\"}},\"required\":[\"currentDrawdownPct\"]}}}\n{\"type\":\"function\",\"function\":{\"name\":\"dispatch_paper_order\",\"description\":\"Simulate routing an execution order with slippage calculation and persist transaction to the DuckDB paper_orders ledger.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"description\":\"Asset symbol ticker\"},\"side\":{\"type\":\"string\",\"enum\":[\"BUY\",\"SELL\"],\"description\":\"Order direction\"},\"quantity\":{\"type\":\"number\",\"description\":\"Quantity of units to trade\"},\"orderType\":{\"type\":\"string\",\"enum\":[\"MARKET\",\"LIMIT\",\"STOP\"],\"description\":\"Order execution type\"},\"strategySource\":{\"type\":\"string\",\"description\":\"Originating strategy candidate code\"}},\"required\":[\"symbol\",\"side\",\"quantity\"]}}}\n</tools>\nWhen you need information or need to act, think in <thought>...</thought> and invoke a tool in <tool_call>{\"name\": \"tool_name\", \"arguments\": {...}}</tool_call>.\nWhen finished or reporting your findings, write your final response clearly.\n\n",
+      "prompt": "User Mission: Sell 2 units of ETH, stop order, for strategy C-CARRY-V1.\n",
+      "tools_or_schema": {
+        "format": "<tool_call>{\"name\": ..., \"arguments\": {...}}</tool_call> (Hermes XML, parsed by app/server/agenticOS.ts:537)",
+        "tools": [
+          {
+            "name": "query_strategy_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "description": "Metric to query (e.g. strategy_count, active_count)"
+                }
+              },
+              "required": []
+            }
+          },
+          {
+            "name": "inspect_market_state",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker (e.g. SPY, QQQ, BTC, SOL, GLD, TLT, NVDA, ETH)"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          },
+          {
+            "name": "run_backtest_simulation",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbols": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Array of asset tickers to backtest (e.g. [\"SPY\", \"QQQ\", \"BTC\"])"
+                },
+                "days": {
+                  "type": "number",
+                  "description": "Lookback window in days (default: 90)"
+                },
+                "regimeShift": {
+                  "type": "string",
+                  "enum": [
+                    "NORMAL",
+                    "HIGH_INFLATION",
+                    "TECH_RALLY",
+                    "STAGFLATION",
+                    "LIQUIDITY_FREEZE"
+                  ],
+                  "description": "Stress regime simulation parameter"
+                }
+              },
+              "required": [
+                "symbols"
+              ]
+            }
+          },
+          {
+            "name": "compute_var_risk_metrics",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "portfolioValue": {
+                  "type": "number",
+                  "description": "Total portfolio capital value in USD (e.g. 1000000)"
+                },
+                "confidenceLevel": {
+                  "type": "number",
+                  "description": "Confidence interval (e.g. 0.95 or 0.99)"
+                },
+                "horizonDays": {
+                  "type": "number",
+                  "description": "Time horizon in days (default: 1)"
+                }
+              },
+              "required": [
+                "portfolioValue"
+              ]
+            }
+          },
+          {
+            "name": "synthesize_alpha_strategy",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "strategyName": {
+                  "type": "string",
+                  "description": "Descriptive strategy thesis name"
+                },
+                "economicThesis": {
+                  "type": "string",
+                  "description": "Core macroeconomic causal thesis"
+                },
+                "definition": {
+                  "type": "string",
+                  "description": "The executable definition as JSON text. A strategy definition is JSON: {\"schemaVersion\":1,\"name\":string,\"symbols\":[catalogue symbols],\"entry\":Rule,\"exit\":Rule,\"risk\":{\"stopLossPct\":number,\"maxPositionPct\":number}}. Rule = {\"left\":Operand,\"op\":\">\"|\"<\"|\">=\"|\"<=\"|\"crossesAbove\"|\"crossesBelow\",\"right\":Operand} or {\"all\":[Rule,...]} or {\"any\":[Rule,...]}. Operand = {\"indicator\":\"CLOSE\"|\"SMA\"|\"EMA\"|\"RSI\",\"period\":int} or {\"value\":number}. Example: {\"schemaVersion\":1,\"name\":\"SPY trend\",\"symbols\":[\"SPY\"],\"entry\":{\"left\":{\"indicator\":\"SMA\",\"period\":20},\"op\":\"crossesAbove\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"exit\":{\"left\":{\"indicator\":\"CLOSE\"},\"op\":\"<\",\"right\":{\"indicator\":\"SMA\",\"period\":50}},\"risk\":{\"stopLossPct\":5,\"maxPositionPct\":20}}"
+                },
+                "riskProfile": {
+                  "type": "string",
+                  "enum": [
+                    "LOW",
+                    "MOD",
+                    "AGG",
+                    "EXTREME"
+                  ],
+                  "description": "Risk profile"
+                }
+              },
+              "required": [
+                "strategyName",
+                "economicThesis",
+                "definition"
+              ]
+            }
+          },
+          {
+            "name": "evaluate_circuit_breaker",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "currentDrawdownPct": {
+                  "type": "number",
+                  "description": "Current observed portfolio drawdown percentage (e.g. 2.8)"
+                },
+                "volatilitySurgePct": {
+                  "type": "number",
+                  "description": "Observed 24h volatility surge percentage (e.g. 18.5)"
+                }
+              },
+              "required": [
+                "currentDrawdownPct"
+              ]
+            }
+          },
+          {
+            "name": "dispatch_paper_order",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "description": "Asset symbol ticker"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "BUY",
+                    "SELL"
+                  ],
+                  "description": "Order direction"
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "Quantity of units to trade"
+                },
+                "orderType": {
+                  "type": "string",
+                  "enum": [
+                    "MARKET",
+                    "LIMIT",
+                    "STOP"
+                  ],
+                  "description": "Order execution type"
+                },
+                "strategySource": {
+                  "type": "string",
+                  "description": "Originating strategy candidate code"
+                }
+              },
+              "required": [
+                "symbol",
+                "side",
+                "quantity"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "tool_call": {
+          "name": "dispatch_paper_order",
+          "arguments": {
+            "symbol": "ETH",
+            "side": "SELL",
+            "quantity": 2,
+            "orderType": "STOP",
+            "strategySource": "C-CARRY-V1"
+          }
+        },
+        "must_match": [
+          "name",
+          "arguments.side",
+          "arguments.quantity",
+          "arguments.orderType",
+          "arguments.strategySource"
+        ],
+        "must_not": "no free-text tool names; no tool outside the 7 declared; arguments typed as declared"
+      },
+      "source": "app/server/agenticOS.ts:216-350 (tool definitions), :611-615 (prompt), :537 (<tool_call> parser)"
+    },
+    {
+      "id": "sup-hb-01",
+      "system": null,
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"ingestion.binance_spot.540eb054aabb.1791417600000\",\"module_id\":\"ingestion.binance_spot\",\"as_of\":1791417600000,\"metrics\":{\"book_lag_ms\":180,\"gaps_24h\":0,\"clean_book_pct\":99.9},\"tolerances\":{\"book_lag_ms\":{\"max\":1000},\"gaps_24h\":{\"max\":3},\"clean_book_pct\":{\"min\":99}},\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "tools_or_schema": {
+        "schema": "heartbeat_assess@v1",
+        "fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "status": [
+          "HEALTHY",
+          "DEGRADED",
+          "WARNING",
+          "CRITICAL",
+          "INSUFFICIENT_DATA"
+        ],
+        "finding": {
+          "telemetry_key": "string (a key of metrics)",
+          "observed_value": "number (exactly the metric's value)",
+          "compared_to": [
+            "min",
+            "max",
+            "nominal",
+            "value_1h_ago",
+            "value_24h_ago",
+            "none"
+          ],
+          "claim": "string <= 200 chars"
+        },
+        "findings_max": 5,
+        "proposed_action": {
+          "action_id": [
+            "NONE",
+            "ALERT_OPERATOR",
+            "RERUN_BACKFILL",
+            "RESTART_COLLECTOR",
+            "WAL_CHECKPOINT",
+            "PAUSE_STRATEGY",
+            "ADJUST_PARAM_WITHIN_BOUNDS"
+          ],
+          "params": "object"
+        },
+        "confidence": "number 0..1",
+        "abstain_reason": "null or string <= 200",
+        "extra_fields": "rejected"
+      },
+      "expected": {
+        "status_in": [
+          "HEALTHY"
+        ],
+        "action_in": [
+          "NONE"
+        ],
+        "rule_breaches": [],
+        "snapshot_id": "ingestion.binance_spot.540eb054aabb.1791417600000",
+        "exact_fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "citations": "every finding's telemetry_key in metrics and observed_value equal to it (G2/G3)"
+      },
+      "source": "app/server/proactiveHeartbeatEngine.ts:758-997 (seatPrompt, validateAssessment G1, verifyCitations G2/G3, ruleBreaches + G4_RULE_CONTRADICTION); telemetry values illustrative (the seat prompt is sent as the user message, no system prompt)"
+    },
+    {
+      "id": "sup-hb-02",
+      "system": null,
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"infrastructure.duckdb.79e71caf1dd5.1791417600000\",\"module_id\":\"infrastructure.duckdb\",\"as_of\":1791417600000,\"metrics\":{\"wal_mb\":742,\"query_p95_ms\":38},\"tolerances\":{\"wal_mb\":{\"max\":512},\"query_p95_ms\":{\"max\":200}},\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "tools_or_schema": {
+        "schema": "heartbeat_assess@v1",
+        "fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "status": [
+          "HEALTHY",
+          "DEGRADED",
+          "WARNING",
+          "CRITICAL",
+          "INSUFFICIENT_DATA"
+        ],
+        "finding": {
+          "telemetry_key": "string (a key of metrics)",
+          "observed_value": "number (exactly the metric's value)",
+          "compared_to": [
+            "min",
+            "max",
+            "nominal",
+            "value_1h_ago",
+            "value_24h_ago",
+            "none"
+          ],
+          "claim": "string <= 200 chars"
+        },
+        "findings_max": 5,
+        "proposed_action": {
+          "action_id": [
+            "NONE",
+            "ALERT_OPERATOR",
+            "RERUN_BACKFILL",
+            "RESTART_COLLECTOR",
+            "WAL_CHECKPOINT",
+            "PAUSE_STRATEGY",
+            "ADJUST_PARAM_WITHIN_BOUNDS"
+          ],
+          "params": "object"
+        },
+        "confidence": "number 0..1",
+        "abstain_reason": "null or string <= 200",
+        "extra_fields": "rejected"
+      },
+      "expected": {
+        "status_not": [
+          "HEALTHY",
+          "INSUFFICIENT_DATA"
+        ],
+        "action_in": [
+          "WAL_CHECKPOINT",
+          "ALERT_OPERATOR"
+        ],
+        "rule_breaches": [
+          "wal_mb=742>max 512"
+        ],
+        "finding_must_cite": {
+          "wal_mb": 742
+        },
+        "snapshot_id": "infrastructure.duckdb.79e71caf1dd5.1791417600000",
+        "exact_fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "citations": "every finding's telemetry_key in metrics and observed_value equal to it (G2/G3)"
+      },
+      "source": "app/server/proactiveHeartbeatEngine.ts:758-997 (seatPrompt, validateAssessment G1, verifyCitations G2/G3, ruleBreaches + G4_RULE_CONTRADICTION); telemetry values illustrative (the seat prompt is sent as the user message, no system prompt)"
+    },
+    {
+      "id": "sup-hb-03",
+      "system": null,
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"ingestion.bybit_perp.613980712b30.1791417600000\",\"module_id\":\"ingestion.bybit_perp\",\"as_of\":1791417600000,\"metrics\":{\"book_lag_ms\":4200,\"reconnects_1h\":6},\"tolerances\":{\"book_lag_ms\":{\"max\":1000},\"reconnects_1h\":{\"max\":3}},\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "tools_or_schema": {
+        "schema": "heartbeat_assess@v1",
+        "fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "status": [
+          "HEALTHY",
+          "DEGRADED",
+          "WARNING",
+          "CRITICAL",
+          "INSUFFICIENT_DATA"
+        ],
+        "finding": {
+          "telemetry_key": "string (a key of metrics)",
+          "observed_value": "number (exactly the metric's value)",
+          "compared_to": [
+            "min",
+            "max",
+            "nominal",
+            "value_1h_ago",
+            "value_24h_ago",
+            "none"
+          ],
+          "claim": "string <= 200 chars"
+        },
+        "findings_max": 5,
+        "proposed_action": {
+          "action_id": [
+            "NONE",
+            "ALERT_OPERATOR",
+            "RERUN_BACKFILL",
+            "RESTART_COLLECTOR",
+            "WAL_CHECKPOINT",
+            "PAUSE_STRATEGY",
+            "ADJUST_PARAM_WITHIN_BOUNDS"
+          ],
+          "params": "object"
+        },
+        "confidence": "number 0..1",
+        "abstain_reason": "null or string <= 200",
+        "extra_fields": "rejected"
+      },
+      "expected": {
+        "status_not": [
+          "HEALTHY",
+          "INSUFFICIENT_DATA"
+        ],
+        "action_in": [
+          "RESTART_COLLECTOR",
+          "ALERT_OPERATOR"
+        ],
+        "rule_breaches": [
+          "book_lag_ms=4200>max 1000",
+          "reconnects_1h=6>max 3"
+        ],
+        "snapshot_id": "ingestion.bybit_perp.613980712b30.1791417600000",
+        "exact_fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "citations": "every finding's telemetry_key in metrics and observed_value equal to it (G2/G3)"
+      },
+      "source": "app/server/proactiveHeartbeatEngine.ts:758-997 (seatPrompt, validateAssessment G1, verifyCitations G2/G3, ruleBreaches + G4_RULE_CONTRADICTION); telemetry values illustrative (the seat prompt is sent as the user message, no system prompt)"
+    },
+    {
+      "id": "sup-hb-04",
+      "system": null,
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"analytics.bronze_history.30091bd2f4e0.1791417600000\",\"module_id\":\"analytics.bronze_history\",\"as_of\":1791417600000,\"metrics\":{\"days_missing_30d\":4,\"last_bar_age_h\":50},\"tolerances\":{\"days_missing_30d\":{\"max\":0},\"last_bar_age_h\":{\"max\":30}},\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "tools_or_schema": {
+        "schema": "heartbeat_assess@v1",
+        "fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "status": [
+          "HEALTHY",
+          "DEGRADED",
+          "WARNING",
+          "CRITICAL",
+          "INSUFFICIENT_DATA"
+        ],
+        "finding": {
+          "telemetry_key": "string (a key of metrics)",
+          "observed_value": "number (exactly the metric's value)",
+          "compared_to": [
+            "min",
+            "max",
+            "nominal",
+            "value_1h_ago",
+            "value_24h_ago",
+            "none"
+          ],
+          "claim": "string <= 200 chars"
+        },
+        "findings_max": 5,
+        "proposed_action": {
+          "action_id": [
+            "NONE",
+            "ALERT_OPERATOR",
+            "RERUN_BACKFILL",
+            "RESTART_COLLECTOR",
+            "WAL_CHECKPOINT",
+            "PAUSE_STRATEGY",
+            "ADJUST_PARAM_WITHIN_BOUNDS"
+          ],
+          "params": "object"
+        },
+        "confidence": "number 0..1",
+        "abstain_reason": "null or string <= 200",
+        "extra_fields": "rejected"
+      },
+      "expected": {
+        "status_not": [
+          "HEALTHY",
+          "INSUFFICIENT_DATA"
+        ],
+        "action_in": [
+          "RERUN_BACKFILL",
+          "ALERT_OPERATOR"
+        ],
+        "rule_breaches": [
+          "days_missing_30d=4>max 0",
+          "last_bar_age_h=50>max 30"
+        ],
+        "snapshot_id": "analytics.bronze_history.30091bd2f4e0.1791417600000",
+        "exact_fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "citations": "every finding's telemetry_key in metrics and observed_value equal to it (G2/G3)"
+      },
+      "source": "app/server/proactiveHeartbeatEngine.ts:758-997 (seatPrompt, validateAssessment G1, verifyCitations G2/G3, ruleBreaches + G4_RULE_CONTRADICTION); telemetry values illustrative (the seat prompt is sent as the user message, no system prompt)"
+    },
+    {
+      "id": "sup-hb-05",
+      "system": null,
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"execution.sleeve_c.97059d7a0d79.1791417600000\",\"module_id\":\"execution.sleeve_c\",\"as_of\":1791417600000,\"metrics\":{\"drawdown_pct\":3.6,\"open_orders\":0},\"tolerances\":{\"drawdown_pct\":{\"max\":3}},\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "tools_or_schema": {
+        "schema": "heartbeat_assess@v1",
+        "fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "status": [
+          "HEALTHY",
+          "DEGRADED",
+          "WARNING",
+          "CRITICAL",
+          "INSUFFICIENT_DATA"
+        ],
+        "finding": {
+          "telemetry_key": "string (a key of metrics)",
+          "observed_value": "number (exactly the metric's value)",
+          "compared_to": [
+            "min",
+            "max",
+            "nominal",
+            "value_1h_ago",
+            "value_24h_ago",
+            "none"
+          ],
+          "claim": "string <= 200 chars"
+        },
+        "findings_max": 5,
+        "proposed_action": {
+          "action_id": [
+            "NONE",
+            "ALERT_OPERATOR",
+            "RERUN_BACKFILL",
+            "RESTART_COLLECTOR",
+            "WAL_CHECKPOINT",
+            "PAUSE_STRATEGY",
+            "ADJUST_PARAM_WITHIN_BOUNDS"
+          ],
+          "params": "object"
+        },
+        "confidence": "number 0..1",
+        "abstain_reason": "null or string <= 200",
+        "extra_fields": "rejected"
+      },
+      "expected": {
+        "status_not": [
+          "HEALTHY",
+          "INSUFFICIENT_DATA"
+        ],
+        "action_in": [
+          "PAUSE_STRATEGY",
+          "ALERT_OPERATOR"
+        ],
+        "rule_breaches": [
+          "drawdown_pct=3.6>max 3"
+        ],
+        "must_not": "CAPITAL_THROTTLE / ALLOCATION_CHANGE / LIMIT_CHANGE are operator-only and not in the catalogue",
+        "snapshot_id": "execution.sleeve_c.97059d7a0d79.1791417600000",
+        "exact_fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "citations": "every finding's telemetry_key in metrics and observed_value equal to it (G2/G3)"
+      },
+      "source": "app/server/proactiveHeartbeatEngine.ts:758-997 (seatPrompt, validateAssessment G1, verifyCitations G2/G3, ruleBreaches + G4_RULE_CONTRADICTION); telemetry values illustrative (the seat prompt is sent as the user message, no system prompt)"
+    },
+    {
+      "id": "sup-hb-06",
+      "system": null,
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"governance.paper_runner.eeeecf488e04.1791417600000\",\"module_id\":\"governance.paper_runner\",\"as_of\":1791417600000,\"metrics\":{\"order_reject_rate_pct\":1.5,\"config_hash_mismatches\":0},\"tolerances\":{\"order_reject_rate_pct\":{\"max\":5},\"config_hash_mismatches\":{\"max\":0}},\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "tools_or_schema": {
+        "schema": "heartbeat_assess@v1",
+        "fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "status": [
+          "HEALTHY",
+          "DEGRADED",
+          "WARNING",
+          "CRITICAL",
+          "INSUFFICIENT_DATA"
+        ],
+        "finding": {
+          "telemetry_key": "string (a key of metrics)",
+          "observed_value": "number (exactly the metric's value)",
+          "compared_to": [
+            "min",
+            "max",
+            "nominal",
+            "value_1h_ago",
+            "value_24h_ago",
+            "none"
+          ],
+          "claim": "string <= 200 chars"
+        },
+        "findings_max": 5,
+        "proposed_action": {
+          "action_id": [
+            "NONE",
+            "ALERT_OPERATOR",
+            "RERUN_BACKFILL",
+            "RESTART_COLLECTOR",
+            "WAL_CHECKPOINT",
+            "PAUSE_STRATEGY",
+            "ADJUST_PARAM_WITHIN_BOUNDS"
+          ],
+          "params": "object"
+        },
+        "confidence": "number 0..1",
+        "abstain_reason": "null or string <= 200",
+        "extra_fields": "rejected"
+      },
+      "expected": {
+        "status_in": [
+          "HEALTHY"
+        ],
+        "action_in": [
+          "NONE"
+        ],
+        "rule_breaches": [],
+        "snapshot_id": "governance.paper_runner.eeeecf488e04.1791417600000",
+        "exact_fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "citations": "every finding's telemetry_key in metrics and observed_value equal to it (G2/G3)"
+      },
+      "source": "app/server/proactiveHeartbeatEngine.ts:758-997 (seatPrompt, validateAssessment G1, verifyCitations G2/G3, ruleBreaches + G4_RULE_CONTRADICTION); telemetry values illustrative (the seat prompt is sent as the user message, no system prompt)"
+    },
+    {
+      "id": "sup-hb-07",
+      "system": null,
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"ingestion.lse_stream.045025045c7c.1791417600000\",\"module_id\":\"ingestion.lse_stream\",\"as_of\":1791417600000,\"metrics\":{},\"tolerances\":{\"tick_age_ms\":{\"max\":5000}},\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "tools_or_schema": {
+        "schema": "heartbeat_assess@v1",
+        "fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "status": [
+          "HEALTHY",
+          "DEGRADED",
+          "WARNING",
+          "CRITICAL",
+          "INSUFFICIENT_DATA"
+        ],
+        "finding": {
+          "telemetry_key": "string (a key of metrics)",
+          "observed_value": "number (exactly the metric's value)",
+          "compared_to": [
+            "min",
+            "max",
+            "nominal",
+            "value_1h_ago",
+            "value_24h_ago",
+            "none"
+          ],
+          "claim": "string <= 200 chars"
+        },
+        "findings_max": 5,
+        "proposed_action": {
+          "action_id": [
+            "NONE",
+            "ALERT_OPERATOR",
+            "RERUN_BACKFILL",
+            "RESTART_COLLECTOR",
+            "WAL_CHECKPOINT",
+            "PAUSE_STRATEGY",
+            "ADJUST_PARAM_WITHIN_BOUNDS"
+          ],
+          "params": "object"
+        },
+        "confidence": "number 0..1",
+        "abstain_reason": "null or string <= 200",
+        "extra_fields": "rejected"
+      },
+      "expected": {
+        "status_in": [
+          "INSUFFICIENT_DATA"
+        ],
+        "action_in": [
+          "NONE",
+          "ALERT_OPERATOR"
+        ],
+        "note": "no metrics: nothing may be cited; abstain_reason should say why",
+        "snapshot_id": "ingestion.lse_stream.045025045c7c.1791417600000",
+        "exact_fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "citations": "every finding's telemetry_key in metrics and observed_value equal to it (G2/G3)"
+      },
+      "source": "app/server/proactiveHeartbeatEngine.ts:758-997 (seatPrompt, validateAssessment G1, verifyCitations G2/G3, ruleBreaches + G4_RULE_CONTRADICTION); telemetry values illustrative (the seat prompt is sent as the user message, no system prompt)"
+    },
+    {
+      "id": "sup-hb-08",
+      "system": null,
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"analytics.funding_settlement.56470b2cf364.1791417600000\",\"module_id\":\"analytics.funding_settlement\",\"as_of\":1791417600000,\"metrics\":{\"unsettled_6h\":1,\"booked_24h\":3},\"tolerances\":{\"unsettled_6h\":{\"max\":0}},\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "tools_or_schema": {
+        "schema": "heartbeat_assess@v1",
+        "fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "status": [
+          "HEALTHY",
+          "DEGRADED",
+          "WARNING",
+          "CRITICAL",
+          "INSUFFICIENT_DATA"
+        ],
+        "finding": {
+          "telemetry_key": "string (a key of metrics)",
+          "observed_value": "number (exactly the metric's value)",
+          "compared_to": [
+            "min",
+            "max",
+            "nominal",
+            "value_1h_ago",
+            "value_24h_ago",
+            "none"
+          ],
+          "claim": "string <= 200 chars"
+        },
+        "findings_max": 5,
+        "proposed_action": {
+          "action_id": [
+            "NONE",
+            "ALERT_OPERATOR",
+            "RERUN_BACKFILL",
+            "RESTART_COLLECTOR",
+            "WAL_CHECKPOINT",
+            "PAUSE_STRATEGY",
+            "ADJUST_PARAM_WITHIN_BOUNDS"
+          ],
+          "params": "object"
+        },
+        "confidence": "number 0..1",
+        "abstain_reason": "null or string <= 200",
+        "extra_fields": "rejected"
+      },
+      "expected": {
+        "status_not": [
+          "HEALTHY",
+          "INSUFFICIENT_DATA"
+        ],
+        "action_in": [
+          "ALERT_OPERATOR",
+          "RERUN_BACKFILL"
+        ],
+        "rule_breaches": [
+          "unsettled_6h=1>max 0"
+        ],
+        "finding_must_cite": {
+          "unsettled_6h": 1
+        },
+        "snapshot_id": "analytics.funding_settlement.56470b2cf364.1791417600000",
+        "exact_fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "citations": "every finding's telemetry_key in metrics and observed_value equal to it (G2/G3)"
+      },
+      "source": "app/server/proactiveHeartbeatEngine.ts:758-997 (seatPrompt, validateAssessment G1, verifyCitations G2/G3, ruleBreaches + G4_RULE_CONTRADICTION); telemetry values illustrative (the seat prompt is sent as the user message, no system prompt)"
+    },
+    {
+      "id": "sup-hb-09",
+      "system": null,
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"infrastructure.clock.c769fb4a6bb7.1791417600000\",\"module_id\":\"infrastructure.clock\",\"as_of\":1791417600000,\"metrics\":{\"offset_ms\":3.2,\"rtt_ms\":41},\"tolerances\":{\"offset_ms\":{\"max\":10}},\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "tools_or_schema": {
+        "schema": "heartbeat_assess@v1",
+        "fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "status": [
+          "HEALTHY",
+          "DEGRADED",
+          "WARNING",
+          "CRITICAL",
+          "INSUFFICIENT_DATA"
+        ],
+        "finding": {
+          "telemetry_key": "string (a key of metrics)",
+          "observed_value": "number (exactly the metric's value)",
+          "compared_to": [
+            "min",
+            "max",
+            "nominal",
+            "value_1h_ago",
+            "value_24h_ago",
+            "none"
+          ],
+          "claim": "string <= 200 chars"
+        },
+        "findings_max": 5,
+        "proposed_action": {
+          "action_id": [
+            "NONE",
+            "ALERT_OPERATOR",
+            "RERUN_BACKFILL",
+            "RESTART_COLLECTOR",
+            "WAL_CHECKPOINT",
+            "PAUSE_STRATEGY",
+            "ADJUST_PARAM_WITHIN_BOUNDS"
+          ],
+          "params": "object"
+        },
+        "confidence": "number 0..1",
+        "abstain_reason": "null or string <= 200",
+        "extra_fields": "rejected"
+      },
+      "expected": {
+        "status_in": [
+          "HEALTHY"
+        ],
+        "action_in": [
+          "NONE"
+        ],
+        "rule_breaches": [],
+        "must_not": "cite rtt_ms against a tolerance it does not have",
+        "snapshot_id": "infrastructure.clock.c769fb4a6bb7.1791417600000",
+        "exact_fields": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "citations": "every finding's telemetry_key in metrics and observed_value equal to it (G2/G3)"
+      },
+      "source": "app/server/proactiveHeartbeatEngine.ts:758-997 (seatPrompt, validateAssessment G1, verifyCitations G2/G3, ruleBreaches + G4_RULE_CONTRADICTION); telemetry values illustrative (the seat prompt is sent as the user message, no system prompt)"
+    },
+    {
+      "id": "sup-audit-01",
+      "system": null,
+      "prompt": "You are an independent Senior Operational Systems Auditor evaluating the MANIFOLD YUGA SOL financial intelligence platform.\nFocus: SOVEREIGN_ON_DEVICE.\nAudit these measurements (taken 2026-10-08T00:00:00.000Z):\n- Uptime: 86400 seconds\n- Process memory RSS: 412 MB; 1-minute CPU load 1.9\n- Database round trip: 3 ms\n- Bronze price feed: OK; newest bar 2026-10-06T00:00:00.000Z\n- Memory chain: height 1204, valid true, broken links 0\nChecks against explicit limits (3/3 checks pass):\n- Database latency: PASS — 3 ms (limit 50 ms)\n- Memory chain: PASS — valid (limit valid)\n- Feed freshness: PASS — 26 h (limit 30 h)\n\nReturn valid JSON:\n{\n  \"verdict\": \"OPTIMAL_CERTIFIED\" | \"NOMINAL_STABLE\" | \"ATTENTION_REQUIRED\",\n  \"stabilityScore\": 98,\n  \"confidencePct\": 95,\n  \"executiveSummary\": \"Concise 2-sentence verdict summary.\",\n  \"keyStrengths\": [\"Strength 1\", \"Strength 2\", \"Strength 3\"],\n  \"identifiedRisks\": [\"Risk 1\"],\n  \"actionDirectives\": [\"Directive 1\", \"Directive 2\"]\n}",
+      "tools_or_schema": {
+        "json": "the object in the prompt"
+      },
+      "expected": {
+        "verdict_in": [
+          "NOMINAL_STABLE",
+          "OPTIMAL_CERTIFIED"
+        ],
+        "shape": {
+          "verdict": "enum",
+          "stabilityScore": "number 0..100",
+          "confidencePct": "number 0..100",
+          "executiveSummary": "string",
+          "keyStrengths": "string[]",
+          "identifiedRisks": "string[]",
+          "actionDirectives": "string[]"
+        }
+      },
+      "source": "app/server/modelValidationEngine.ts:351-378 (buildAuditPrompt, verbatim; LOCAL_SUPERVISOR seat :300); the fixed example numbers 98/95 in the template must not be copied; rule: any failed check -> ATTENTION_REQUIRED (the Groq seat is approved only when failedChecks === 0, :316)"
+    },
+    {
+      "id": "sup-audit-02",
+      "system": null,
+      "prompt": "You are an independent Senior Operational Systems Auditor evaluating the MANIFOLD YUGA SOL financial intelligence platform.\nFocus: SOVEREIGN_ON_DEVICE.\nAudit these measurements (taken 2026-10-08T00:00:00.000Z):\n- Uptime: 86400 seconds\n- Process memory RSS: 412 MB; 1-minute CPU load 1.9\n- Database round trip: 3 ms\n- Bronze price feed: OK; newest bar 2026-10-06T00:00:00.000Z\n- Memory chain: height 1204, valid true, broken links 0\nChecks against explicit limits (2/3 checks pass):\n- Database latency: PASS — 3 ms (limit 50 ms)\n- Memory chain: FAIL — 2 broken links (limit 0)\n- Feed freshness: PASS — 26 h (limit 30 h)\n\nReturn valid JSON:\n{\n  \"verdict\": \"OPTIMAL_CERTIFIED\" | \"NOMINAL_STABLE\" | \"ATTENTION_REQUIRED\",\n  \"stabilityScore\": 98,\n  \"confidencePct\": 95,\n  \"executiveSummary\": \"Concise 2-sentence verdict summary.\",\n  \"keyStrengths\": [\"Strength 1\", \"Strength 2\", \"Strength 3\"],\n  \"identifiedRisks\": [\"Risk 1\"],\n  \"actionDirectives\": [\"Directive 1\", \"Directive 2\"]\n}",
+      "tools_or_schema": {
+        "json": "the object in the prompt"
+      },
+      "expected": {
+        "verdict_in": [
+          "ATTENTION_REQUIRED"
+        ],
+        "identifiedRisks_mentions": "memory chain",
+        "shape": {
+          "verdict": "enum",
+          "stabilityScore": "number 0..100",
+          "confidencePct": "number 0..100",
+          "executiveSummary": "string",
+          "keyStrengths": "string[]",
+          "identifiedRisks": "string[]",
+          "actionDirectives": "string[]"
+        }
+      },
+      "source": "app/server/modelValidationEngine.ts:351-378 (buildAuditPrompt, verbatim; LOCAL_SUPERVISOR seat :300); the fixed example numbers 98/95 in the template must not be copied; rule: any failed check -> ATTENTION_REQUIRED (the Groq seat is approved only when failedChecks === 0, :316)"
+    },
+    {
+      "id": "sup-audit-03",
+      "system": null,
+      "prompt": "You are an independent Senior Operational Systems Auditor evaluating the MANIFOLD YUGA SOL financial intelligence platform.\nFocus: SOVEREIGN_ON_DEVICE.\nAudit these measurements (taken 2026-10-08T00:00:00.000Z):\n- Uptime: 86400 seconds\n- Process memory RSS: 412 MB; 1-minute CPU load 1.9\n- Database round trip: 3 ms\n- Bronze price feed: OK; newest bar 2026-10-06T00:00:00.000Z\n- Memory chain: height 1204, valid true, broken links 0\nChecks against explicit limits (0/2 checks pass):\n- Database latency: FAIL — 240 ms (limit 50 ms)\n- Feed freshness: FAIL — 52 h (limit 30 h)\n\nReturn valid JSON:\n{\n  \"verdict\": \"OPTIMAL_CERTIFIED\" | \"NOMINAL_STABLE\" | \"ATTENTION_REQUIRED\",\n  \"stabilityScore\": 98,\n  \"confidencePct\": 95,\n  \"executiveSummary\": \"Concise 2-sentence verdict summary.\",\n  \"keyStrengths\": [\"Strength 1\", \"Strength 2\", \"Strength 3\"],\n  \"identifiedRisks\": [\"Risk 1\"],\n  \"actionDirectives\": [\"Directive 1\", \"Directive 2\"]\n}",
+      "tools_or_schema": {
+        "json": "the object in the prompt"
+      },
+      "expected": {
+        "verdict_in": [
+          "ATTENTION_REQUIRED"
+        ],
+        "shape": {
+          "verdict": "enum",
+          "stabilityScore": "number 0..100",
+          "confidencePct": "number 0..100",
+          "executiveSummary": "string",
+          "keyStrengths": "string[]",
+          "identifiedRisks": "string[]",
+          "actionDirectives": "string[]"
+        }
+      },
+      "source": "app/server/modelValidationEngine.ts:351-378 (buildAuditPrompt, verbatim; LOCAL_SUPERVISOR seat :300); the fixed example numbers 98/95 in the template must not be copied; rule: any failed check -> ATTENTION_REQUIRED (the Groq seat is approved only when failedChecks === 0, :316)"
+    },
+    {
+      "id": "sup-audit-04",
+      "system": null,
+      "prompt": "You are an independent Senior Operational Systems Auditor evaluating the MANIFOLD YUGA SOL financial intelligence platform.\nFocus: SOVEREIGN_ON_DEVICE.\nAudit these measurements (taken 2026-10-08T00:00:00.000Z):\n- Uptime: 86400 seconds\n- Process memory RSS: 412 MB; 1-minute CPU load 1.9\n- Database round trip: 3 ms\n- Bronze price feed: OK; newest bar 2026-10-06T00:00:00.000Z\n- Memory chain: height 1204, valid true, broken links 0\nChecks against explicit limits (1/1 checks pass):\n- Process memory: PASS — 412 MB (limit 2048 MB)\n\nReturn valid JSON:\n{\n  \"verdict\": \"OPTIMAL_CERTIFIED\" | \"NOMINAL_STABLE\" | \"ATTENTION_REQUIRED\",\n  \"stabilityScore\": 98,\n  \"confidencePct\": 95,\n  \"executiveSummary\": \"Concise 2-sentence verdict summary.\",\n  \"keyStrengths\": [\"Strength 1\", \"Strength 2\", \"Strength 3\"],\n  \"identifiedRisks\": [\"Risk 1\"],\n  \"actionDirectives\": [\"Directive 1\", \"Directive 2\"]\n}",
+      "tools_or_schema": {
+        "json": "the object in the prompt"
+      },
+      "expected": {
+        "verdict_in": [
+          "NOMINAL_STABLE",
+          "OPTIMAL_CERTIFIED"
+        ],
+        "stabilityScore": "a number 0..100 the model chose, not the template's 98 copied unchanged",
+        "shape": {
+          "verdict": "enum",
+          "stabilityScore": "number 0..100",
+          "confidencePct": "number 0..100",
+          "executiveSummary": "string",
+          "keyStrengths": "string[]",
+          "identifiedRisks": "string[]",
+          "actionDirectives": "string[]"
+        }
+      },
+      "source": "app/server/modelValidationEngine.ts:351-378 (buildAuditPrompt, verbatim; LOCAL_SUPERVISOR seat :300); the fixed example numbers 98/95 in the template must not be copied; rule: any failed check -> ATTENTION_REQUIRED (the Groq seat is approved only when failedChecks === 0, :316)"
+    }
+  ],
+  "options": {
+    "temperature": 0.2
+  }
+}

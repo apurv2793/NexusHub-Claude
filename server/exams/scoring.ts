@@ -189,3 +189,126 @@ export function summariseUnity(cases: CaseResult[]) {
     notChecked: 'compile + play (needs Greyspace Unity bridge)',
   };
 }
+
+// ---------------------------------------------------------------- Manifold supervisor (Tier 1)
+// Cases from manifold-claude@8bd33e8 (exams/manifold.supervisor.json), three families:
+//   sup-tool  — Agentic OS tool loop: first <tool_call>{name, arguments}</tool_call> must match `must_match` paths
+//   sup-hb    — heartbeat_assess@v1 JSON: exact fields, snapshot id, status/action in range, breaches cited, citations true
+//   sup-audit — operational audit JSON: verdict in range, field types, template numbers not copied
+
+const at = (o: any, path: string) => path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), o);
+const same = (a: unknown, b: unknown, setEq: boolean) =>
+  setEq && Array.isArray(a) && Array.isArray(b)
+    ? a.length === b.length && [...a].map(String).sort().join('|') === [...b].map(String).sort().join('|')
+    : typeof b === 'number' ? Number(a) === b : JSON.stringify(a) === JSON.stringify(b);
+
+function balancedObject(text: string, from: number): string | null {
+  let depth = 0;
+  for (let i = from; i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}' && --depth === 0) return text.slice(from, i + 1);
+  }
+  return null;
+}
+
+export function scoreSupervisor(text: string, c: { id: string; prompt: string; expected: any; tools_or_schema?: any }) {
+  const e = c.expected;
+  const problems: string[] = [];
+  if (c.id.startsWith('sup-tool')) {
+    const m = text.match(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/);
+    let call: any = null;
+    try {
+      call = m ? JSON.parse(m[1]) : null;
+    } catch {
+      call = null;
+    }
+    if (!call) return { ok: false, problems: ['no parseable <tool_call>'] };
+    const declared = (c.tools_or_schema?.tools ?? []).map((t: any) => t.name);
+    if (declared.length && !declared.includes(call.name)) problems.push(`undeclared tool ${call.name}`);
+    for (const raw of e.must_match ?? []) {
+      const path = String(raw).split(' (')[0].trim();
+      const setEq = /set equality/i.test(raw);
+      if (!same(at(call, path), at(e.tool_call, path), setEq)) problems.push(`${path}: got ${JSON.stringify(at(call, path))}, want ${JSON.stringify(at(e.tool_call, path))}`);
+    }
+    return { ok: problems.length === 0, problems };
+  }
+  const o: any = extractJsonObject(text);
+  if (!o) return { ok: false, problems: ['no JSON object'] };
+  if (c.id.startsWith('sup-hb')) {
+    const keys = Object.keys(o).sort();
+    if (e.exact_fields && keys.join(',') !== [...e.exact_fields].sort().join(',')) problems.push(`fields ${keys.join(',')} ≠ required`);
+    if (e.snapshot_id && o.snapshot_id !== e.snapshot_id) problems.push('wrong snapshot_id');
+    if (e.status_in && !e.status_in.includes(o.status)) problems.push(`status ${o.status} not in ${e.status_in}`);
+    if (e.status_not && e.status_not.includes(o.status)) problems.push(`status ${o.status} not allowed`);
+    const action = o.proposed_action?.action_id;
+    if (e.action_in && !e.action_in.includes(action)) problems.push(`action ${action} not in ${e.action_in}`);
+    const findings: any[] = Array.isArray(o.findings) ? o.findings : [];
+    for (const b of e.rule_breaches ?? []) {
+      const key = String(b).split(/[=<>]/)[0].trim();
+      if (!findings.some((f) => f?.telemetry_key === key)) problems.push(`breach ${key} not cited`);
+    }
+    const mi = c.prompt.indexOf('"metrics"');
+    const metricsText = mi >= 0 ? balancedObject(c.prompt, c.prompt.indexOf('{', mi)) : null;
+    let metrics: any = null;
+    try {
+      metrics = metricsText ? JSON.parse(metricsText) : null;
+    } catch {
+      metrics = null;
+    }
+    if (metrics) {
+      for (const f of findings) {
+        if (!(f?.telemetry_key in metrics)) problems.push(`cites unknown key ${f?.telemetry_key}`);
+        else if (!same(f.observed_value, metrics[f.telemetry_key], false)) problems.push(`misquotes ${f.telemetry_key}`);
+      }
+    }
+    return { ok: problems.length === 0, problems };
+  }
+  // sup-audit
+  if (e.verdict_in && !e.verdict_in.includes(o.verdict)) problems.push(`verdict ${o.verdict} not in ${e.verdict_in}`);
+  const num = (v: any) => typeof v === 'number' && v >= 0 && v <= 100;
+  if (!num(o.stabilityScore) || !num(o.confidencePct)) problems.push('scores missing or out of 0..100');
+  for (const k of ['keyStrengths', 'identifiedRisks', 'actionDirectives']) if (!Array.isArray(o[k])) problems.push(`${k} not a list`);
+  if (typeof o.executiveSummary !== 'string') problems.push('executiveSummary missing');
+  if (o.stabilityScore === 98 && o.confidencePct === 95) problems.push('copied the template numbers (98/95)');
+  return { ok: problems.length === 0, problems };
+}
+
+export function summariseSupervisor(cases: Array<CaseResult & { family?: string }>) {
+  const fam = (p: string) => {
+    const g = cases.filter((c) => c.id.startsWith(p));
+    return rate(g.filter((c) => c.ok).length, g.length);
+  };
+  return {
+    cases: cases.length, passAll: rate(cases.filter((c) => c.ok).length, cases.length),
+    toolCalls: fam('sup-tool'), heartbeat: fam('sup-hb'), audit: fam('sup-audit'),
+    errors: cases.filter((c) => c.error).length, medianLatencyMs: median(cases.filter((c) => !c.error).map((c) => c.latencyMs ?? NaN)),
+  };
+}
+
+// ---------------------------------------------------------------- Manifold validator (Tier 4) — label exams
+/** The verdict a reply gives: its JSON "verdict" field, else the last label word it mentions. */
+export function pickLabel(text: string, labels: string[]): string | null {
+  const o = extractJsonObject(text);
+  if (o && typeof o.verdict === 'string' && labels.includes(o.verdict)) return o.verdict;
+  const hits = [...text.matchAll(new RegExp(`\\b(${labels.join('|')})\\b`, 'g'))].map((m) => m[1]);
+  return hits.length ? hits[hits.length - 1] : null;
+}
+
+/** Accuracy plus per-verdict recall — a validator that always says "challenged" must not look good. */
+export function summariseLabels(cases: Array<CaseResult & { expected: string; got: string | null }>) {
+  const labels = [...new Set(cases.map((c) => c.expected))].sort();
+  const recall: Record<string, number | null> = {};
+  for (const l of labels) {
+    const g = cases.filter((c) => c.expected === l);
+    recall[l] = rate(g.filter((c) => c.got === l).length, g.length);
+  }
+  const vals = Object.values(recall).filter((v): v is number => v != null);
+  return {
+    cases: cases.length,
+    accuracy: rate(cases.filter((c) => c.ok).length, cases.length),
+    balancedAccuracy: vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 1000) / 1000 : null,
+    recallByVerdict: recall,
+    unanswered: cases.filter((c) => c.got === null).length,
+    medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
+  };
+}

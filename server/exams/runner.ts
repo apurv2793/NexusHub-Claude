@@ -7,7 +7,7 @@ import { layaHead, layaYesNo } from '../services/layaReferee.ts';
 import { activeWindow, assertModelAllowed, loadSchema, modelRegistry } from '../modelRegistry.ts';
 import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
 import { uid } from '../util.ts';
-import { parseYesNo, scoreStrategy, scoreUnity, summariseConverge, summariseStrategy, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
+import { parseYesNo, pickLabel, scoreStrategy, scoreSupervisor, scoreUnity, summariseConverge, summariseLabels, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
 
 // Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
 // every model, one run at a time in the background (bulk work). 419c is never used
@@ -22,14 +22,14 @@ export type ExamTarget =
 export interface ExamDef {
   useCase: string;
   title: string;
-  kind: 'strategy-format' | 'yes-no' | 'converge' | 'code-static';
+  kind: 'strategy-format' | 'yes-no' | 'converge' | 'code-static' | 'manifold-supervisor' | 'label';
   /** code-static: the house rules sent as the system prompt. */
   system?: string;
   about: string;
   options?: { json?: boolean; temperature?: number; schemaFile?: string };
   question?: string;
   rowsFile?: string;
-  cases?: Array<Record<string, string>>;
+  cases?: Array<Record<string, any>>;
 }
 
 export interface ExamRun {
@@ -78,6 +78,8 @@ const ALLOWED: Record<ExamDef['kind'], ExamTarget['kind'][]> = {
   'yes-no': ['model', 'laya', 'laya-head'],
   converge: ['service'],
   'code-static': ['model'],
+  'manifold-supervisor': ['model'],
+  label: ['model'],
 };
 
 /** Validate and queue a run. Throws with a plain message when the run can't be valid. */
@@ -130,6 +132,8 @@ function summarise(def: ExamDef, cases: any[]) {
   if (def.kind === 'strategy-format') return summariseStrategy(cases);
   if (def.kind === 'yes-no') return summariseYesNo(cases);
   if (def.kind === 'code-static') return summariseUnity(cases);
+  if (def.kind === 'manifold-supervisor') return summariseSupervisor(cases);
+  if (def.kind === 'label') return summariseLabels(cases);
   return summariseConverge(cases);
 }
 
@@ -180,6 +184,23 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
       return { id: c.id, ok: !s.firstFailed, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { ...s }, output: text.slice(0, 8000) } satisfies CaseResult;
     } catch (e) {
       return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  if ((def.kind === 'manifold-supervisor' || def.kind === 'label') && target.kind === 'model') {
+    const provider = state.providers.find((p) => p.id === target.provider)!;
+    const meta: { loadMs?: number; tokens?: number } = {};
+    try {
+      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, { timeoutMs: 300_000, temperature: def.options?.temperature, meta });
+      const base = { id: c.id, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, output: text.slice(0, 4000) };
+      if (def.kind === 'label') {
+        const got = pickLabel(text, c.labels);
+        return { ...base, expected: c.expected_verdict, got, ok: got === c.expected_verdict };
+      }
+      const s = scoreSupervisor(text, c as any);
+      return { ...base, ok: s.ok, detail: { problems: s.problems } };
+    } catch (e) {
+      const err = { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
+      return def.kind === 'label' ? { ...err, expected: c.expected_verdict, got: null } : err;
     }
   }
   if (def.kind === 'code-static' && target.kind === 'model') {
