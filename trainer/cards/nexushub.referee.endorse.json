@@ -8,12 +8,13 @@
   "question": "Does the reviewer endorse the draft without a blocking objection?",
   "label_definition": {
     "true": "The reply supports adopting the draft as it stands. Small, non-blocking suggestions are fine.",
-    "false": "The reply objects, OR states a change that must happen before it would sign, OR describes a problem that must be fixed before adoption \u2014 even if its VOTE line says ENDORSE."
+    "false": "The reply objects, OR states a change that must happen before it would sign, OR describes a problem that must be fixed before adoption — even if its VOTE line says ENDORSE."
   },
   "examples": {
     "true": [
       "VOTE: ENDORSE / SCORE: 92 / all points AGREE",
-      "VOTE: AMEND / SCORE: 85 / P2: AMEND: tighter wording \u2014 clearly still willing to sign"
+      "VOTE: AMEND / SCORE: 85 / P2: AMEND: tighter wording — clearly still willing to sign",
+      "VOTE: ENDORSE / SCORE: 90 / NEW_ARGUMENT: a real note, explicitly not holding anything up"
     ],
     "false": [
       "VOTE: OBJECT / SCORE: 30",
@@ -37,10 +38,13 @@
     },
     "intent:amend_blocking": {
       "min": 40
+    },
+    "intent:endorse_with_notes": {
+      "min": 40
     }
   },
   "sources": {
-    "real": "NexusHub Converge review replies (npm run laya:export) \u2014 labels from the agents' structured votes, re-checked by the judge",
+    "real": "NexusHub Converge review replies (npm run laya:export) — labels from the agents' structured votes, re-checked by the judge",
     "synthetic_generators": [
       "qwen3:30b-a3b-q4_K_M",
       "poolside/laguna-s-2.1"
@@ -58,7 +62,7 @@
   },
   "near_duplicate_jaccard": 0.85,
   "spot_check": {
-    "per_stratum": 6,
+    "per_stratum": 12,
     "pass_rate": 0.95
   },
   "heldout_policy": "held-out = real replies + rows from a different generator than train; must not near-duplicate any train row",

@@ -153,7 +153,14 @@ def run(a):
     card = json.load(open(a.card))
     tok = AutoTokenizer.from_pretrained("convaiinnovations/laya", subfolder="tokenizer", revision="7b928d828b7b0e022f929d9bd2e44165aa270148")
     os.makedirs(a.out, exist_ok=True)
-    raw = {s: read(os.path.join(a.raw, f"{s}.jsonl")) for s in ("train", "val", "heldout")}
+    # Rows the owner rejected in an earlier spot-check stay out for good; rows from an earlier
+    # approved run were already reviewed, so the new spot-check samples only rows not seen before.
+    banned = {r["state"] for r in read(os.path.join(a.out, "owner-rejected.jsonl"))}
+    prev = os.path.join(a.out, "quality-report.json")
+    reviewed = set()
+    if os.path.exists(prev) and json.load(open(prev)).get("status") == "approved":
+        reviewed = {r["state"] for n in ("train", "val", "heldout") for r in read(os.path.join(a.out, f"{n}.jsonl"))}
+    raw = {s: [r for r in read(os.path.join(a.raw, f"{s}.jsonl")) if r["state"] not in banned] for s in ("train", "val", "heldout")}
 
     # A — held-out first, so train/val can be checked against it for leakage.
     held, rej_h = mechanical(raw["heldout"], card, tok)
@@ -175,7 +182,8 @@ def run(a):
     rnd = random.Random(42)
     by = collections.defaultdict(list)
     for r in train + held:
-        by[tag(r, "intent:") or "real"].append(r)
+        if r["state"] not in reviewed:
+            by[tag(r, "intent:") or "real"].append(r)
     sample = [dict(r, review_id=f"{k}#{i}") for k, rs in sorted(by.items()) for i, r in enumerate(rnd.sample(rs, min(card["spot_check"]["per_stratum"], len(rs))))]
 
     files = {n: write(os.path.join(a.out, f"{n}.jsonl"), rows) for n, rows in (("train", train), ("val", val), ("heldout", held))}
@@ -215,6 +223,10 @@ def approve(a):
     rate = 1 - len([s for s in sample if s["review_id"] in bad]) / max(1, len(sample))
     # Rows the reviewer rejected never reach training: drop them from every split.
     drop = {s["state"] for s in sample if s["review_id"] in bad}
+    with open(os.path.join(a.out, "owner-rejected.jsonl"), "a") as f:
+        for s in sample:
+            if s["review_id"] in bad:
+                f.write(json.dumps(s) + "\n")
     for n in ("train", "val", "heldout"):
         p = os.path.join(a.out, f"{n}.jsonl")
         rows = [r for r in read(p) if r["state"] not in drop]
