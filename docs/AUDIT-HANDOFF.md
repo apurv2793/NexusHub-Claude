@@ -136,7 +136,7 @@ Status: ✅ fixed + tested · 🟡 partly done · 🟢 fixed, checked by hand/ty
 Built: deployment map + role locks, role-based panels, Laya head training pipeline (data gates → 419c → exam → shadow), Fleet "Memory & load", use-case services (`/v1/services`: Think Tank workflow service, `manifold.strategy_generation` model service, per-caller keys, caller feedback, 30-day retention, training export), Studio Models + Services pages. Plans: `docs/MODEL-PLATFORM.md`, `docs/OPERATING-MODEL.md`, `docs/SERVICES.md`, `docs/USE-CASES.md`, `docs/GREYSPACE-ORCHESTRATION.md`.
 
 Open:
-- **Manifold switch** (`strategy_backend`) is still `direct` — the owner flips it in the Manifold session.
+- ✅ **Manifold switch** (`strategy_backend`) flipped to `nexushub` by the owner (2026-10-07). The Manifold Claude edition runs as a paper-trading service (:3310); strategy calls only on request, no unattended model loops.
 - **Queues / priority classes** (OPERATING-MODEL §4) not built; P0 definition parked by the owner.
 - **419c**: night unload at 01:55 UAE (protects YUGA's 02:00 window now that 3 models may stay loaded) awaits owner OK; 419c is on Wi-Fi (50-min dropout 2026-10-07).
 - **Referee head** (`nexushub.referee.endorse`) is in shadow; promotion needs more real hidden-blocker cases (catch rate 3/10 on held-out).
