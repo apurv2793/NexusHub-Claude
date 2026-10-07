@@ -195,6 +195,10 @@ test('Manifold supervisor: tool call fields, heartbeat JSON rules, audit templat
   const wrong = `<tool_call>${JSON.stringify({ name: want.name, arguments: { ...want.arguments, regimeShift: 'stagflation' } })}</tool_call>`;
   assert.match(scoreSupervisor(wrong, tool).problems.join(), /regimeShift/);
   assert.equal(scoreSupervisor('I would run a backtest.', tool).ok, false);
+  // Laguna's native format — readable by Manifold since fe8403e — counts, exactly as Manifold parses it.
+  const t1 = sup.find((c: any) => c.id === 'sup-tool-01');
+  assert.equal(scoreSupervisor("I'll check.<tool_call>query_strategy_metrics<arg_key>metric</arg_key><arg_value>strategy_count</arg_value></tool_call>", t1).ok, true);
+  assert.equal(scoreSupervisor('<tool_call>made_up_tool<arg_key>metric</arg_key><arg_value>x</arg_value></tool_call>', t1).ok, false, 'native format only for declared tools');
 
   const hb = sup.find((c: any) => c.id === 'sup-hb-02');
   const metrics = JSON.parse(hb.prompt.slice(hb.prompt.indexOf('{', hb.prompt.indexOf('"metrics"'))).match(/^\{[^}]*\}/)[0]);

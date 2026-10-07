@@ -211,19 +211,50 @@ function balancedObject(text: string, from: number): string | null {
   return null;
 }
 
+/** Mirror of manifold-claude app/core/ai/toolCallParse.ts (fe8403e): JSON, or the native XML-argument
+ *  format (Laguna/GLM) for a declared tool. The exam scores what Manifold can actually read. */
+export function parseToolCall(raw: string, knownTools: ReadonlySet<string>): { name: string; arguments: Record<string, unknown> } | null {
+  const body = raw.trim();
+  const fromJson = (s: string) => {
+    try {
+      const p = JSON.parse(s);
+      return p && typeof p.name === 'string' && p.name ? { name: p.name, arguments: p.arguments && typeof p.arguments === 'object' ? p.arguments : {} } : null;
+    } catch {
+      return null;
+    }
+  };
+  const direct = fromJson(body);
+  if (direct) return direct;
+  const f = body.indexOf('{');
+  const l = body.lastIndexOf('}');
+  if (f >= 0 && l > f) {
+    const inner = fromJson(body.slice(f, l + 1));
+    if (inner) return inner;
+  }
+  const m = /^([A-Za-z_][\w.-]*)\s*((?:<arg_key>[\s\S]*?<\/arg_key>\s*<arg_value>[\s\S]*?<\/arg_value>\s*)*)$/.exec(body);
+  if (!m || !knownTools.has(m[1])) return null;
+  const args: Record<string, unknown> = {};
+  for (const a of m[2].matchAll(/<arg_key>([\s\S]*?)<\/arg_key>\s*<arg_value>([\s\S]*?)<\/arg_value>/g)) {
+    const v = a[2].trim();
+    let value: unknown = v;
+    try {
+      value = JSON.parse(v);
+    } catch {
+      value = v;
+    }
+    args[a[1].trim()] = value;
+  }
+  return { name: m[1], arguments: args };
+}
+
 export function scoreSupervisor(text: string, c: { id: string; prompt: string; expected: any; tools_or_schema?: any }) {
   const e = c.expected;
   const problems: string[] = [];
   if (c.id.startsWith('sup-tool')) {
     const m = text.match(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/);
-    let call: any = null;
-    try {
-      call = m ? JSON.parse(m[1]) : null;
-    } catch {
-      call = null;
-    }
-    if (!call) return { ok: false, problems: ['no parseable <tool_call>'] };
-    const declared = (c.tools_or_schema?.tools ?? []).map((t: any) => t.name);
+    const declared: string[] = (c.tools_or_schema?.tools ?? []).map((t: any) => t.name);
+    const call: any = m ? parseToolCall(m[1], new Set(declared)) : null;
+    if (!call) return { ok: false, problems: ['no <tool_call> Manifold can read'] };
     if (declared.length && !declared.includes(call.name)) problems.push(`undeclared tool ${call.name}`);
     for (const raw of e.must_match ?? []) {
       const path = String(raw).split(' (')[0].trim();
