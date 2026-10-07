@@ -160,6 +160,8 @@ Content-Type: application/json
 
 **Rollout (owner, 2026-10-07): option A.** Manifold adds an off-by-default setting (`direct` | `nexushub`); the owner flips it; if NexusHub doesn't answer (refused / 503 / 504), Manifold falls back to its existing path and records that. Contract sent to the "Manifold-core codebase review" session. NexusHub (and the trained-head server :8011) now start at login: launchd `com.nexushub.server` / `com.nexushub.heads` (`launchctl bootout gui/$UID/com.nexushub.server` to stop).
 
+**Feedback + retention (built 2026-10-07):** `POST /v1/services/manifold.strategy_generation/feedback` `{requestId, level, failedCheck, runId, results}`; only the calling key may mark its own calls. Call text kept 30 days; unverified calls deleted hourly after that (batch log: `service-calls-purge.log`, ids only). Manifold's spec `nexushub_verified_strategy_call.v1` **approved by the owner** with the rule: VERIFIED → format training only; BACKTESTED → quality training, **out-of-sample results only** (in-sample dropped on arrival). Admin: `calls/stats`, `training-export?level=VERIFIED|BACKTESTED`. Owner order: Manifold wires feedback, then flips its switch to `nexushub`.
+
 **Timeout:** Manifold aborts local calls at 90 s; Ornith measured median 31 s, slowest 10 % 64 s (debate turns, last 24 h). Recommend Manifold allows ≥ 180 s for this service.
 
 ### `manifold.proposal_validation` (template C)
