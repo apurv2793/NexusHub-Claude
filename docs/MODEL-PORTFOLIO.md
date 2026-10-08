@@ -69,7 +69,7 @@ Chosen from the use-case exams of 2026-10-07/08 (Studio → Models → exam boar
 
 ### 4c. Known server issue: Qwen tool calls
 
-Ollama 0.32.13's built-in Qwen tool-call reader fails (HTTP 500 `"EOF"`) whenever a Qwen3.8 reply contains `<tool_call>` — the model's answer is correct, the server crashes reading it. NexusHub calls Qwen in **raw mode** (`promptFormat: "chatml-raw"` in the register), which returns the model's exact text. Manifold v1.3 calls `qwen3.8:27b` through `/api/chat` and is exposed to the same failure on tool prompts — told to the Manifold side.
+Ollama 0.32.13's built-in Qwen tool-call reader fails (HTTP 500 `"EOF"`) whenever a Qwen3.8 reply contains `<tool_call>` — the model's answer is correct, the server crashes reading it. NexusHub calls Qwen in **raw mode** (`promptFormat: "chatml-raw"` in the register), which returns the model's exact text. Manifold's Qwen and Agentic OS calls use `/api/generate` (Manifold session, 2026-10-08), so they are not exposed; the finding was passed to the owner for live v1.3.
 
 ## 5. What NexusHub builds for this
 
