@@ -32,7 +32,7 @@ Run-to-run variation is real: Laguna's two supervisor runs disagreed on 2 of 23 
 
 | ID | Model · use case | Cause | Evidence | Fix (rung) | Status |
 |---|---|---|---|---|---|
-| LG-2 | Laguna · `manifold.supervisor` (audit) | template copying | Repeats the prompt's example `stabilityScore 98 / confidencePct 95`: 3 of 4 audits (run 1), 2 of 4 (run 2). Qwen 4/4 clean | (b) Manifold's audit prompt uses placeholders, not real-looking numbers; then (d) the planned `supervisor-json` LoRA if it persists | open: proposed to the Manifold side |
+| LG-3 | Laguna · `manifold.supervisor` (tool calls) | instruction, or exam design | sup-tool-07 ("buy 5 GLD paper, market"): Laguna first calls `inspect_market_state` instead of `dispatch_paper_order`. Seen in 2 of 3 runs. In Manifold's multi-turn tool loop, checking the market first may be acceptable | Ask the Manifold side whether a preparatory call is valid in its loop. If yes, the exam accepts it; if no, (b) a prompt rule "call the tool that completes the mission" | open |
 | SG-1 | All models · `manifold.validator` | judgement | Balanced accuracy 0.50–0.63. Most models never return `PASS` correctly and challenge almost everything | (d) a trained validator head (Ettin/ModernBERT) on labels checked by Kolibri | open |
 | SG-2 | All but Kolibri · `nexushub.referee.endorse` | judgement | "Hidden blocker" rows caught 30–60% (Gemma 30%, Ornith 40%, Qwen 60%); Kolibri catches them | (d) Kolibri teacher pass v2 → retrain the Laya head | open |
 | GM-1 | Gemma 4 · `greyspace.unity_code` | server (timeout) | 1 of 3 briefs unanswered within the time limit; ~6 tokens/s | Longer limit for code briefs, or keep Greyspace code on faster models | watch |
@@ -41,6 +41,7 @@ Run-to-run variation is real: Laguna's two supervisor runs disagreed on 2 of 23 
 
 | ID | Model · use case | Cause | What fixed it | Closed by |
 |---|---|---|---|---|
+| LG-2 | Laguna · `manifold.supervisor` (audit) | template copying | Manifold's audit prompt uses placeholders instead of the example 98/95 (manifold-claude f9ee523, owner decision A3); the exam now flags any leftover placeholder | Re-exam 2026-10-08: audits 4/4, supervisor 96% |
 | LG-1 | Laguna · `manifold.supervisor` (tool calls) | scorer bug | Reader took JSON inside an argument (`"name":"GLD"`) as the tool name. Fixed in NexusHub (`parseToolCall` order) and Manifold (manifold-claude fe8f146) | Re-exam 2026-10-08: tool calls 10/10 |
 | LG-0 | Laguna · `manifold.supervisor` | format | Native `<arg_key>` tool-call form not read by Manifold | manifold-claude fe8403e; supervisor 48% → 74% |
 | QW-1 | Qwen3.8 · tool calls | server bug | Ollama 0.32.13's Qwen tool-call reader returns HTTP 500 `EOF`. NexusHub calls Qwen in raw mode | Re-exam 2026-10-08: 23/23 answered, 96%. Re-check after any Ollama upgrade |
@@ -49,5 +50,5 @@ Run-to-run variation is real: Laguna's two supervisor runs disagreed on 2 of 23 
 
 | Role | Model | Score | Gate |
 |---|---|---|---|
-| Primary | Qwen3.8 | 96% (18 s) | — |
-| Backup | Laguna | 91% (4 s), run 2 | Within 10 points ✓; LG-2 open |
+| Primary | Qwen3.8 | 96% (latest run: 23/23 answered) | — |
+| Backup | Laguna | 96% (4 s), after LG-1 and LG-2 fixes | Within 10 points ✓; LG-3 open |
