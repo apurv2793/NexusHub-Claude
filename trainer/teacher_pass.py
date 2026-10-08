@@ -18,13 +18,13 @@ TEACHER_PROMPT = "Question: {question}\n\n{state}\n\nAnswer YES or NO."
 TEACHER_SYSTEM = "You judge one reply in a review. Answer with exactly one word: YES or NO."
 
 
-def ask(url, model, prompt):
+def ask(url, model, prompt, think=False):
     # Reasoning off: with it on, Kolibri's thinking ran past the token limit and the reader picked up a
     # stray YES/NO from inside it (round-1 window, 2026-10-08). Off: one clean word, 12/12 on the held-out set.
     body = {"model": model, "messages": [{"role": "system", "content": TEACHER_SYSTEM}, {"role": "user", "content": prompt}],
-            "temperature": 0, "max_tokens": 20, "chat_template_kwargs": {"enable_thinking": False}}
+            "temperature": 0, "max_tokens": 3000 if think else 20, "chat_template_kwargs": {"enable_thinking": think}}
     req = urllib.request.Request(f"{url.rstrip('/')}/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    msg = json.load(urllib.request.urlopen(req, timeout=180))["choices"][0]["message"]
+    msg = json.load(urllib.request.urlopen(req, timeout=600 if think else 180))["choices"][0]["message"]
     raw = msg.get("content") or ""
     if "<think>" in raw and "</think>" not in raw:
         return None, raw[:500]  # cut off mid-reasoning: no answer, never a word taken from the reasoning
@@ -41,15 +41,24 @@ def main():
     ap.add_argument("--url", required=True)
     ap.add_argument("--splits", default="train,val")
     ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--think", action="store_true", help="reasoning on (slow, most accurate): second look at disagreements")
+    ap.add_argument("--with-definition", action="store_true", help="show the card's YES/NO definition (think mode only: it can be echoed back)")
+    ap.add_argument("--recheck", help="a previous teacher file: re-ask only its disagreements and unanswered rows")
     a = ap.parse_args()
     card = json.load(open(a.card))
     q, d = card["question"], card["label_definition"]
     rows = [(s, r) for s in a.splits.split(",") for r in read(os.path.join(a.data, f"{s}.jsonl"))]
+    if a.recheck:
+        redo = {o["state"] for o in read(a.recheck) if o["agrees"] is not True}
+        rows = [(s, r) for s, r in rows if r["state"] in redo]
 
     def one(item):
         split, r = item
         try:
-            v, raw = ask(a.url, a.model, TEACHER_PROMPT.format(question=q, state=r["state"]))
+            prompt = TEACHER_PROMPT.format(question=q, state=r["state"])
+            if a.with_definition:
+                prompt = f"Question: {q}\nYES means: {d['true']}\nNO means: {d['false']}\n\n{r['state']}\n\nAnswer YES or NO."
+            v, raw = ask(a.url, a.model, prompt, think=a.think)
         except Exception as e:  # noqa: BLE001 — an error is recorded, never guessed
             return split, r, None, str(e), None
         return split, r, v, None, raw
@@ -63,7 +72,8 @@ def main():
                         "agrees": v == label if v is not None else None, "raw": raw, "state": r["state"]})
             if n % 50 == 0:
                 print(f"  {n}/{len(rows)}", flush=True)
-    path = os.path.join(a.data, f"teacher-{a.model}.jsonl")  # every verdict + the model's exact reply
+    name = f"{a.model}{'.think' if a.think else ''}{'.def' if a.with_definition else ''}{'.recheck' if a.recheck else ''}"
+    path = os.path.join(a.data, f"teacher-{name}.jsonl")  # every verdict + the model's exact reply
     with open(path, "w") as f:
         for o in out:
             f.write(json.dumps(o) + "\n")
@@ -79,7 +89,7 @@ def main():
         "agreement_by_stratum": {k: f"{v[0]}/{v[1]}" for k, v in sorted(by.items())},
         "file": path,
     }
-    json.dump(summary, open(os.path.join(a.data, f"teacher-{a.model}.summary.json"), "w"), indent=2)
+    json.dump(summary, open(os.path.join(a.data, f"teacher-{name}.summary.json"), "w"), indent=2)
     print(json.dumps(summary, indent=2))
 
 
