@@ -43,11 +43,20 @@ def main():
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--think", action="store_true", help="reasoning on (slow, most accurate): second look at disagreements")
     ap.add_argument("--with-definition", action="store_true", help="show the card's YES/NO definition (think mode only: it can be echoed back)")
+    ap.add_argument("--examples", help="owner gold verdicts (jsonl: state, owner, question) shown as worked examples; never labelled again")
     ap.add_argument("--recheck", help="a previous teacher file: re-ask only its disagreements and unanswered rows")
     a = ap.parse_args()
     card = json.load(open(a.card))
     q, d = card["question"], card["label_definition"]
     rows = [(s, r) for s in a.splits.split(",") for r in read(os.path.join(a.data, f"{s}.jsonl"))]
+    shots = ""
+    if a.examples:
+        gold = read(a.examples)
+        # A few verdicts per pattern the owner ruled on (AMEND + 'optional', 'is critical', plain caution, clean endorse).
+        picks = [g for g in gold if g["question"] == "endorse"][:8]
+        shots = "\n\n".join(f"EXAMPLE (owner's verdict: {'YES' if g['owner'] else 'NO'}):\n{g['state'][-900:]}" for g in picks)
+        gold_states = {g["state"][:200] for g in gold}
+        rows = [(s, r) for s, r in rows if r["state"][:200] not in gold_states]
     if a.recheck:
         redo = {o["state"] for o in read(a.recheck) if o["agrees"] is not True}
         rows = [(s, r) for s, r in rows if r["state"] in redo]
@@ -59,7 +68,7 @@ def main():
             rq = next(iter(r.get("questions", {}).values()), {}).get("instructions") or q
             prompt = TEACHER_PROMPT.format(question=rq, state=r["state"])
             if a.with_definition and rq == q:
-                prompt = f"Question: {q}\nYES means: {d['true']}\nNO means: {d['false']}\n\n{r['state']}\n\nAnswer YES or NO."
+                prompt = f"Question: {q}\nYES means: {d['true']}\nNO means: {d['false']}\n\n" + (f"{shots}\n\nNOW JUDGE THIS ONE:\n" if shots else "") + f"{r['state']}\n\nAnswer YES or NO."
             v, raw = ask(a.url, a.model, prompt, think=a.think)
         except Exception as e:  # noqa: BLE001 — an error is recorded, never guessed
             return split, r, None, str(e), None
@@ -74,7 +83,7 @@ def main():
                         "agrees": v == label if v is not None else None, "raw": raw, "state": r["state"]})
             if n % 50 == 0:
                 print(f"  {n}/{len(rows)}", flush=True)
-    name = f"{a.model}{'.think' if a.think else ''}{'.def' if a.with_definition else ''}{'.recheck' if a.recheck else ''}"
+    name = f"{a.model}{'.think' if a.think else ''}{'.def' if a.with_definition else ''}{'.gold' if a.examples else ''}{'.recheck' if a.recheck else ''}"
     path = os.path.join(a.data, f"teacher-{name}.jsonl")  # every verdict + the model's exact reply
     with open(path, "w") as f:
         for o in out:
