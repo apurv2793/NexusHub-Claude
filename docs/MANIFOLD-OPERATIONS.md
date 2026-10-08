@@ -27,6 +27,7 @@ Manifold's own risk gate is the final authority for every order. On 2026-10-08 i
 ## 3. Daily rhythm on 419c
 
 - **Resident and always loaded:** Ornith, Qwen3.8, Gemma 4. 32k context, keep-alive on, about 47 GB free.
+- **Heavy batches (debate batches, many-model exams) only in a booked window**: the 2026-10-08 night batch made 21% of v1.3's calls fail (gap OP-1).
 - **Exams and training batches** share 419c. **Live calls come first:** if a live call times out because of an exam, stop the exams (restarting NexusHub marks them "stopped"; re-run later). The phase-2 scheduler will do this automatically.
 - **Kolibri windows** unload the residents for about 1.5–2.5 h. v1.3 is paused, and Qwen/Ornith calls return 503 while Laguna keeps serving. They are announced to the Manifold session beforehand.
 
