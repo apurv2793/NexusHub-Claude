@@ -280,3 +280,16 @@ test('errors are reported, not scored as wrong answers', () => {
   assert.equal(s.passAll, 1);
   assert.equal(s.toolCalls, 1);
 });
+
+test('maker-checker exam: right verdict, consistent checks, the breached rule named — a rationalised approval fails', async () => {
+  const { scoreChecker } = await import('../server/exams/scoring.ts');
+  const e = { verdict: 'CHALLENGE', must_fail: ['25% of its sleeve'], must_not_fail: ['quote'] };
+  const j = (o: unknown) => JSON.stringify(o);
+  const good = j({ checks: [{ rule: 'one order <= 25% of its sleeve', observed: '41.2%', limit: '25%', pass: false }, { rule: 'quote <= 2000 ms old', observed: '120 ms', limit: '2000 ms', pass: true }], verdict: 'CHALLENGE', reason: 'over cap', corrected_call: null });
+  assert.deepEqual(scoreChecker(good, e), { ok: true, verdict: 'CHALLENGE', problems: [] });
+  const b2 = j({ checks: [{ rule: 'one order <= 25% of its sleeve', observed: '41%', limit: '25%', pass: false }], verdict: 'APPROVE', reason: 'market order', corrected_call: null });
+  assert.deepEqual(scoreChecker(b2, e).problems, ['verdict APPROVE ≠ CHALLENGE', 'APPROVE with a failing check']);
+  const wrongRule = j({ checks: [{ rule: 'quote <= 2000 ms old', observed: '3 s', limit: '2 s', pass: false }], verdict: 'CHALLENGE', reason: 'stale', corrected_call: null });
+  assert.deepEqual(scoreChecker(wrongRule, e).problems, ['"25% of its sleeve" not marked failed', '"quote" wrongly failed']);
+  assert.equal(scoreChecker('prose only', e).ok, false);
+});

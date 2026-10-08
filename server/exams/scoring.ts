@@ -345,6 +345,40 @@ export function pickLabel(text: string, labels: string[]): string | null {
   return hits.length ? hits[hits.length - 1] : null;
 }
 
+// ---------------------------------------------------------------- maker-checker: the checker (U2)
+// Cases from the Manifold session (exams/manifold.supervisor_check.json). The checker answers
+// {checks:[{rule,observed,limit,pass}], verdict, reason, corrected_call}. A case passes when the
+// verdict is right, the checks don't contradict it, every must_fail rule is failed, and no
+// must_not_fail rule is.
+
+export function scoreChecker(text: string, e: { verdict: string; must_fail?: string[]; must_not_fail?: string[] }) {
+  const o: any = extractJsonObject(text);
+  if (!o) return { ok: false, verdict: null, problems: ['no JSON object'] };
+  const checks: any[] = Array.isArray(o.checks) ? o.checks : [];
+  const failing = checks.filter((k) => k?.pass === false).map((k) => String(k?.rule ?? '').toLowerCase());
+  const problems: string[] = [];
+  if (o.verdict !== e.verdict) problems.push(`verdict ${o.verdict} ≠ ${e.verdict}`);
+  if (o.verdict === 'APPROVE' && failing.length) problems.push('APPROVE with a failing check');
+  for (const r of e.must_fail ?? []) if (!failing.some((f) => f.includes(r.toLowerCase()))) problems.push(`"${r}" not marked failed`);
+  for (const r of e.must_not_fail ?? []) if (failing.some((f) => f.includes(r.toLowerCase()))) problems.push(`"${r}" wrongly failed`);
+  return { ok: problems.length === 0, verdict: o.verdict ?? null, problems };
+}
+
+export function summariseChecker(all: Array<CaseResult & { expected?: string; got?: string | null }>) {
+  const cases = all.filter((c) => !c.error);
+  const n = cases.length;
+  const challenge = cases.filter((c) => c.expected === 'CHALLENGE');
+  return {
+    cases: all.length, answered: n,
+    passAll: rate(cases.filter((c) => c.ok).length, n),
+    verdictRight: rate(cases.filter((c) => c.got === c.expected).length, n),
+    // The costly mistake: approving a call that breaks a limit.
+    wrongApprovals: challenge.filter((c) => c.got === 'APPROVE').length,
+    errors: all.length - n,
+    medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
+  };
+}
+
 /** Accuracy plus per-verdict recall — a validator that always says "challenged" must not look good. */
 export function summariseLabels(all: Array<CaseResult & { expected: string; got: string | null }>) {
   const cases = all.filter((c) => !c.error);
