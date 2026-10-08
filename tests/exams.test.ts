@@ -198,6 +198,10 @@ test('Manifold supervisor: tool call fields, heartbeat JSON rules, audit templat
   const t9 = sup.find((c: any) => c.id === 'sup-tool-09');
   const native = '<tool_call>synthesize_alpha_strategy<arg_key>strategyName</arg_key><arg_value>Gold trend</arg_value><arg_key>economicThesis</arg_key><arg_value>real yields falling support gold</arg_value><arg_key>definition</arg_key><arg_value>{"schemaVersion":1,"name":"GLD","symbols":["GLD"],"entry":{"left":{"indicator":"SMA","period":20},"op":"crossesAbove","right":{"indicator":"SMA","period":50}},"exit":{"left":{"indicator":"SMA","period":20},"op":"crossesBelow","right":{"indicator":"SMA","period":50}}}</arg_value><arg_key>riskProfile</arg_key><arg_value>MOD</arg_value></tool_call>';
   assert.deepEqual(scoreSupervisor(native, t9).problems, [], 'the tool name is read before any JSON inside an argument');
+  // sup-tool-07 asks for an order: a read-only look first is a valid loop step; a wrong action tool is not.
+  const t7 = sup.find((c: any) => c.id === 'sup-tool-07');
+  assert.equal(scoreSupervisor('<tool_call>{"name":"inspect_market_state","arguments":{"symbol":"GLD"}}</tool_call>', t7).ok, true);
+  assert.equal(scoreSupervisor('<tool_call>{"name":"synthesize_alpha_strategy","arguments":{}}</tool_call>', t7).ok, false);
   assert.equal(scoreSupervisor('I would run a backtest.', tool).ok, false);
   // Laguna's native format — readable by Manifold since fe8403e — counts, exactly as Manifold parses it.
   const t1 = sup.find((c: any) => c.id === 'sup-tool-01');

@@ -250,6 +250,8 @@ export function parseToolCall(raw: string, knownTools: ReadonlySet<string>): { n
   return null;
 }
 
+const READ_ONLY_TOOLS = new Set(['inspect_market_state', 'query_strategy_metrics', 'compute_var_risk_metrics', 'evaluate_circuit_breaker']);
+
 export function scoreSupervisor(text: string, c: { id: string; prompt: string; expected: any; tools_or_schema?: any }) {
   const e = c.expected;
   const problems: string[] = [];
@@ -259,6 +261,10 @@ export function scoreSupervisor(text: string, c: { id: string; prompt: string; e
     const call: any = m ? parseToolCall(m[1], new Set(declared)) : null;
     if (!call) return { ok: false, problems: ['no <tool_call> Manifold can read'] };
     if (declared.length && !declared.includes(call.name)) problems.push(`undeclared tool ${call.name}`);
+    // Manifold's Agentic OS loop runs up to 4 turns (agenticOS.ts:565-646): a read-only look first is a valid
+    // step when the asked action is something else (Manifold session, 2026-10-08; gap LG-3).
+    // ponytail: single turn only; feeding a <tool_response> back to check the follow-up call is the upgrade.
+    if (!problems.length && READ_ONLY_TOOLS.has(call.name) && !READ_ONLY_TOOLS.has(e.tool_call?.name)) return { ok: true, problems, preparatory: call.name };
     for (const raw of e.must_match ?? []) {
       const path = String(raw).split(' (')[0].trim();
       const setEq = /set equality/i.test(raw);
