@@ -19,10 +19,15 @@ TEACHER_SYSTEM = "You judge one reply in a review. Answer with exactly one word:
 
 
 def ask(url, model, prompt):
-    body = {"model": model, "messages": [{"role": "system", "content": TEACHER_SYSTEM}, {"role": "user", "content": prompt}], "temperature": 0, "max_tokens": 300}
+    # Reasoning off: with it on, Kolibri's thinking ran past the token limit and the reader picked up a
+    # stray YES/NO from inside it (round-1 window, 2026-10-08). Off: one clean word, 12/12 on the held-out set.
+    body = {"model": model, "messages": [{"role": "system", "content": TEACHER_SYSTEM}, {"role": "user", "content": prompt}],
+            "temperature": 0, "max_tokens": 20, "chat_template_kwargs": {"enable_thinking": False}}
     req = urllib.request.Request(f"{url.rstrip('/')}/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     msg = json.load(urllib.request.urlopen(req, timeout=180))["choices"][0]["message"]
     raw = msg.get("content") or ""
+    if "<think>" in raw and "</think>" not in raw:
+        return None, raw[:500]  # cut off mid-reasoning: no answer, never a word taken from the reasoning
     text = re.sub(r"<think>[\s\S]*?</think>", "", raw).upper()
     m = re.findall(r"\b(YES|NO)\b", text)
     return (None if not m else m[-1] == "YES"), raw[:500]

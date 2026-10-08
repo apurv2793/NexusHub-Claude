@@ -16,6 +16,9 @@ WIN_FROM=${WIN_FROM:-0000}   # may open from (UAE HHMM)
 WIN_TO=${WIN_TO:-2400}       # must open before (UAE HHMM)
 V13_GUARD=${V13_GUARD:-1}   # 0 when v1.3 is paused by the owner for the window
 WAIT_HOURS=${2:-12}
+RUN_EXAM=${RUN_EXAM:-1}                          # 0 skips the strategy exam (already on the board)
+TEACHER_SPLITS=${TEACHER_SPLITS:-train,val}      # curated files the teacher re-reads
+TEACHER_WORKERS=${TEACHER_WORKERS:-1}            # vLLM serves 2 at once (--max-num-seqs 2)
 V13_IP=100.70.151.79
 TOKEN=$(grep -E "^NEXUSHUB_ADMIN_TOKEN=" .env | cut -d= -f2-)
 KPROV=prov-78476783-62b1-4210-8c61-b4c5a6c65abd
@@ -77,9 +80,9 @@ done
 log "Kolibri ready"
 api -X PUT "localhost:3200/api/v1/providers/$KPROV" -d '{"enabled":true}' -o /dev/null
 api -X POST "localhost:3200/api/v1/providers/$KPROV/test" -o /dev/null
-api -X POST localhost:3200/api/v1/exams/manifold.strategy_generation/runs -d "{\"target\":{\"kind\":\"model\",\"provider\":\"$KPROV\",\"model\":\"kolibri-1\"}}" -o /dev/null
+[ "$RUN_EXAM" = 1 ] && api -X POST localhost:3200/api/v1/exams/manifold.strategy_generation/runs -d "{\"target\":{\"kind\":\"model\",\"provider\":\"$KPROV\",\"model\":\"kolibri-1\"}}" -o /dev/null
 (cd trainer && .venv/bin/python teacher_pass.py --card cards/nexushub.referee.endorse.json --data data/endorse/curated \
-  --model kolibri-1 --url http://100.96.87.0:8100 --workers 1 > data/teacher-kolibri-run.log 2>&1) &
+  --model kolibri-1 --url http://100.96.87.0:8100 --splits "$TEACHER_SPLITS" --workers "$TEACHER_WORKERS" > data/teacher-kolibri-run.log 2>&1) &
 teacher=$!
 while kill -0 $teacher 2>/dev/null || [ "$(api localhost:3200/api/v1/exams | python3 -c 'import json,sys;print(sum(1 for r in json.load(sys.stdin)["running"] if "kolibri" in r["label"]))')" != "0" ]; do
   ssh -o BatchMode=yes 419c 'docker ps --format "{{.Names}}"' | grep -qx nexushub-kolibri || { log "guard stopped Kolibri mid-window"; kill $teacher 2>/dev/null; exit 1; }
