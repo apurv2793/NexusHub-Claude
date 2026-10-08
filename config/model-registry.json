@@ -130,6 +130,10 @@
     "greyspace.unity_code": {
       "product": "MANIFEST GREYSPACE",
       "description": "Write Unity C# to a brief (Phase 0 support, owner 2026-10-08)"
+    },
+    "manifold.heartbeat_assess": {
+      "product": "MANIFOLD",
+      "description": "Council seat health verdict (heartbeat_assess@v1), forced schema; served by manifold.supervisor"
     }
   },
   "deployments": {

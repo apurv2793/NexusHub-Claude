@@ -8,7 +8,7 @@ import { activeWindow, assertModelAllowed, loadSchema, modelRegistry } from '../
 import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
 import { uid } from '../util.ts';
 import { compileGreyspace } from '../greyspace/compile.ts';
-import { parseYesNo, pickLabel, scoreChecker, scoreStrategy, scoreSupervisor, scoreUnity, summariseChecker, summariseConverge, summariseLabels, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
+import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, summariseHeartbeat, scoreStrategy, scoreSupervisor, scoreUnity, summariseChecker, summariseConverge, summariseLabels, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
 
 // Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
 // every model, one run at a time in the background (bulk work). 419c is never used
@@ -24,7 +24,7 @@ export type ExamTarget =
 export interface ExamDef {
   useCase: string;
   title: string;
-  kind: 'strategy-format' | 'yes-no' | 'converge' | 'code-static' | 'manifold-supervisor' | 'label' | 'checker';
+  kind: 'strategy-format' | 'yes-no' | 'converge' | 'code-static' | 'manifold-supervisor' | 'label' | 'checker' | 'heartbeat';
   /** code-static: the house rules sent as the system prompt. */
   system?: string;
   about: string;
@@ -83,6 +83,7 @@ const ALLOWED: Record<ExamDef['kind'], ExamTarget['kind'][]> = {
   'manifold-supervisor': ['model'],
   label: ['model'],
   checker: ['model'],
+  heartbeat: ['model'],
 };
 
 /** Validate and queue a run. Throws with a plain message when the run can't be valid. */
@@ -151,6 +152,7 @@ function summarise(def: ExamDef, cases: any[]) {
   if (def.kind === 'manifold-supervisor') return summariseSupervisor(cases);
   if (def.kind === 'label') return summariseLabels(cases);
   if (def.kind === 'checker') return summariseChecker(cases);
+  if (def.kind === 'heartbeat') return summariseHeartbeat(cases);
   return summariseConverge(cases);
 }
 
@@ -202,6 +204,19 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
       return { id: c.id, ok: !s.firstFailed, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { ...s }, output: text.slice(0, 8000) } satisfies CaseResult;
     } catch (e) {
       return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  if (def.kind === 'heartbeat' && target.kind === 'model') {
+    // As the live council seat is called: the case's own heartbeat_assess@v1 schema forced, answer capped.
+    const provider = state.providers.find((p) => p.id === target.provider)!;
+    const meta: { loadMs?: number; tokens?: number } = {};
+    try {
+      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, {
+        timeoutMs: 300_000, temperature: def.options?.temperature ?? 0, json: true, maxTokens: def.options?.maxTokens, schema: c.schema, meta });
+      const s = scoreHeartbeat(text, c.prompt, c.schema, c.expected);
+      return { id: c.id, ok: s.ok, expected: c.expected.status_in, got: s.status, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { problems: s.problems }, output: text.slice(0, 4000) } as any;
+    } catch (e) {
+      return { id: c.id, ok: false, expected: c.expected?.status_in, got: null, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) } as any;
     }
   }
   if (def.kind === 'checker' && target.kind === 'model') {

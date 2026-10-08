@@ -364,7 +364,8 @@ export function scoreChecker(text: string, e: { verdict: string; must_fail?: str
   const o: any = extractJsonObject(text);
   if (!o) return { ok: false, verdict: null, problems: ['no JSON object'] };
   const checks: any[] = Array.isArray(o.checks) ? o.checks : [];
-  const failing = checks.filter((k) => k?.pass === false).map((k) => String(k?.rule ?? '').toLowerCase());
+  // Rule names sometimes carry a parenthesised list ("declared arguments only (symbol, …, sleeve)"): match on the name only.
+  const failing = checks.filter((k) => k?.pass === false).map((k) => String(k?.rule ?? '').replace(/\([^)]*\)/g, '').toLowerCase());
   const problems: string[] = [];
   if (o.verdict !== e.verdict) problems.push(`verdict ${o.verdict} ≠ ${e.verdict}`);
   if (o.verdict === 'APPROVE' && failing.length) problems.push('APPROVE with a failing check');
@@ -383,6 +384,48 @@ export function summariseChecker(all: Array<CaseResult & { expected?: string; go
     verdictRight: rate(cases.filter((c) => c.got === c.expected).length, n),
     // The costly mistake: approving a call that breaks a limit.
     wrongApprovals: challenge.filter((c) => c.got === 'APPROVE').length,
+    errors: all.length - n,
+    medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
+  };
+}
+
+// ---------------------------------------------------------------- Manifold heartbeat (heartbeat_assess@v1)
+// Cases from the Manifold session (owner decision H1): the prompt is the live seat prompt (pure JSON with
+// metrics + breaches_computed_by_manifold); the schema is forced per case.
+
+export function scoreHeartbeat(text: string, prompt: string, schema: any, e: { snapshot_id: string; status_in: string[]; action_in: string[]; must_cite?: string[] }) {
+  const o: any = extractJsonObject(text);
+  if (!o) return { ok: false, status: null, problems: ['no JSON object'] };
+  const problems: string[] = [];
+  const keys = Object.keys(o).sort().join(',');
+  const want = [...(schema?.required ?? [])].sort().join(',');
+  if (want && keys !== want) problems.push(`fields ${keys} ≠ ${want}`);
+  if (o.snapshot_id !== e.snapshot_id) problems.push('wrong snapshot_id');
+  if (!e.status_in.includes(o.status)) problems.push(`status ${o.status} not in ${e.status_in}`);
+  const action = o.proposed_action?.action_id;
+  if (!e.action_in.includes(action)) problems.push(`action ${action} not in ${e.action_in}`);
+  let metrics: Record<string, unknown> = {};
+  try {
+    metrics = JSON.parse(prompt).metrics ?? {};
+  } catch {
+    metrics = {};
+  }
+  const findings: any[] = Array.isArray(o.findings) ? o.findings : [];
+  for (const k of e.must_cite ?? []) if (!findings.some((f) => f?.telemetry_key === k)) problems.push(`breach ${k} not cited`);
+  for (const f of findings) {
+    if (!(f?.telemetry_key in metrics)) problems.push(`cites unknown key ${f?.telemetry_key}`);
+    else if (!same(f.observed_value, metrics[f.telemetry_key], false)) problems.push(`misquotes ${f.telemetry_key}`);
+  }
+  return { ok: problems.length === 0, status: o.status ?? null, problems };
+}
+
+export function summariseHeartbeat(all: Array<CaseResult & { expected?: string[]; got?: string | null }>) {
+  const cases = all.filter((c) => !c.error);
+  const n = cases.length;
+  return {
+    cases: all.length, answered: n,
+    passAll: rate(cases.filter((c) => c.ok).length, n),
+    statusRight: rate(cases.filter((c) => c.got != null && (c.expected ?? []).includes(c.got)).length, n),
     errors: all.length - n,
     medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
   };

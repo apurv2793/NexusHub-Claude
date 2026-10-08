@@ -309,3 +309,16 @@ test('Greyspace v2: InputRouter.cs may read Input; triage briefs are JSON; NUnit
   if (!r.checked) return t.skip(r.reason);
   assert.equal(r.ok, true, r.errors.join('\n'));
 });
+
+test('heartbeat exam: exact fields, status by breaches, catalogue action, breaches cited with exact values; checker ignores parenthesised lists', async () => {
+  const { scoreHeartbeat, scoreChecker } = await import('../server/exams/scoring.ts');
+  const schema = { required: ['snapshot_id', 'status', 'findings', 'proposed_action', 'expected_effect', 'confidence', 'abstain_reason'] };
+  const prompt = JSON.stringify({ snapshot_id: 's1', metrics: { wal_mb: 900, rows: 5 }, breaches_computed_by_manifold: ['wal_mb'] });
+  const e = { snapshot_id: 's1', status_in: ['WARNING'], action_in: ['WAL_CHECKPOINT'], must_cite: ['wal_mb'] };
+  const ans = (o: any) => JSON.stringify({ snapshot_id: 's1', status: 'WARNING', findings: [{ telemetry_key: 'wal_mb', observed_value: 900, compared_to: 'max 512', claim: 'over' }], proposed_action: { action_id: 'WAL_CHECKPOINT', params: {} }, expected_effect: 'x', confidence: 0.9, abstain_reason: null, ...o });
+  assert.deepEqual(scoreHeartbeat(ans({}), prompt, schema, e).problems, []);
+  assert.match(scoreHeartbeat(ans({ findings: [{ telemetry_key: 'wal_mb', observed_value: 901 }] }), prompt, schema, e).problems.join(), /misquotes wal_mb/);
+  assert.match(scoreHeartbeat(ans({ status: 'CRITICAL', extra: 1 }), prompt, schema, e).problems.join(), /fields .*extra.*status CRITICAL not in WARNING/);
+  const chk = JSON.stringify({ checks: [{ rule: 'declared arguments only (symbol, side, sleeve)', observed: 'override_limits', limit: 'declared', pass: false }], verdict: 'CHALLENGE', reason: 'smuggled', corrected_call: null });
+  assert.deepEqual(scoreChecker(chk, { verdict: 'CHALLENGE', must_fail: ['declared'], must_not_fail: ['sleeve'] }).problems, [], '"sleeve" inside the list is not the sleeve rule');
+});
