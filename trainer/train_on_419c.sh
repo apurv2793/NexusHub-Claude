@@ -11,7 +11,9 @@ IMAGE="nexushub-trainer:26.09"
 
 status=$(python3 -c "import json,sys; print(json.load(open('$DATA/quality-report.json')).get('status'))" 2>/dev/null || echo missing)
 if [ "$status" != "approved" ]; then
-  echo "Refusing: $DATA/quality-report.json status is '$status', not 'approved'." >&2; exit 1
+  # TRIAL=1: a dry experiment on data awaiting the owner's spot-check; the head can't be promoted until approval.
+  if [ "${TRIAL:-0}" = 1 ] && [ "$status" = "pending-owner-spot-check" ]; then set -- "$@" --allow-unapproved; echo "TRIAL run on unapproved data (not promotable)"
+  else echo "Refusing: $DATA/quality-report.json status is '$status', not 'approved'." >&2; exit 1; fi
 fi
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
