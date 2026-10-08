@@ -4,6 +4,8 @@
 # exam board (Studio → Models); every answer is kept with the run, so the rounds also feed later training.
 #   scripts/exam-rotation.sh            # queue everything now
 cd "$(dirname "$0")/.." || exit 1
+# Every two weeks (owner, 2026-10-09): launchd fires weekly; --fortnightly skips odd ISO weeks.
+if [ "${1:-}" = "--fortnightly" ] && [ $(( 10#$(date +%V) % 2 )) -ne 0 ]; then echo "$(date '+%F') odd week: no rotation"; exit 0; fi
 TOKEN=$(grep -E "^NEXUSHUB_ADMIN_TOKEN=" .env | cut -d= -f2-)
 EXAMS="manifold.strategy_generation manifold.supervisor manifold.supervisor_check manifold.heartbeat_assess manifold.validator greyspace.unity_code nexushub.referee.endorse"
 TARGETS='"provider":"lmstudio-macbook","model":"poolside/laguna-s-2.1"
