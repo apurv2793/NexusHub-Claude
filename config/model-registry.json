@@ -233,12 +233,18 @@
     "manifold.supervisor": {
       "useCase": "manifold.supervisor",
       "primary": {
-        "provider": "lmstudio-macbook",
-        "model": "poolside/laguna-s-2.1"
+        "provider": "ollama-419c",
+        "model": "qwen3.8:27b"
       },
-      "fallbacks": [],
+      "fallbacks": [
+        {
+          "provider": "lmstudio-macbook",
+          "model": "poolside/laguna-s-2.1"
+        }
+      ],
       "stage": "live",
-      "layer_plan": "LoRA supervisor-json (MLX LoRA r16), trained on 419c"
+      "layer_plan": "LoRA supervisor-json (MLX LoRA r16), trained on 419c",
+      "notes": "Owner, 2026-10-08: Qwen3.8 primary (supervisor exam 96%, every tool call right, ~18 s), Laguna backup (fastest; gaps tracked in docs/GAP-REGISTER.md)."
     },
     "manifold.quant_reasoning": {
       "useCase": "manifold.quant_reasoning",

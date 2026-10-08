@@ -227,26 +227,27 @@ export function parseToolCall(raw: string, knownTools: ReadonlySet<string>): { n
   };
   const direct = fromJson(body);
   if (direct) return direct;
+  // Native form first: its <arg_value>s may hold JSON (a strategy definition), whose own
+  // "name" must not be mistaken for the tool (Laguna sup-tool-09, 2026-10-08).
+  const m = /^([A-Za-z_][\w.-]*)\s*((?:<arg_key>[\s\S]*?<\/arg_key>\s*<arg_value>[\s\S]*?<\/arg_value>\s*)*)$/.exec(body);
+  if (m && knownTools.has(m[1])) {
+    const args: Record<string, unknown> = {};
+    for (const a of m[2].matchAll(/<arg_key>([\s\S]*?)<\/arg_key>\s*<arg_value>([\s\S]*?)<\/arg_value>/g)) {
+      const v = a[2].trim();
+      let value: unknown = v;
+      try {
+        value = JSON.parse(v);
+      } catch {
+        value = v;
+      }
+      args[a[1].trim()] = value;
+    }
+    return { name: m[1], arguments: args };
+  }
   const f = body.indexOf('{');
   const l = body.lastIndexOf('}');
-  if (f >= 0 && l > f) {
-    const inner = fromJson(body.slice(f, l + 1));
-    if (inner) return inner;
-  }
-  const m = /^([A-Za-z_][\w.-]*)\s*((?:<arg_key>[\s\S]*?<\/arg_key>\s*<arg_value>[\s\S]*?<\/arg_value>\s*)*)$/.exec(body);
-  if (!m || !knownTools.has(m[1])) return null;
-  const args: Record<string, unknown> = {};
-  for (const a of m[2].matchAll(/<arg_key>([\s\S]*?)<\/arg_key>\s*<arg_value>([\s\S]*?)<\/arg_value>/g)) {
-    const v = a[2].trim();
-    let value: unknown = v;
-    try {
-      value = JSON.parse(v);
-    } catch {
-      value = v;
-    }
-    args[a[1].trim()] = value;
-  }
-  return { name: m[1], arguments: args };
+  if (f >= 0 && l > f) return fromJson(body.slice(f, l + 1));
+  return null;
 }
 
 export function scoreSupervisor(text: string, c: { id: string; prompt: string; expected: any; tools_or_schema?: any }) {

@@ -53,7 +53,7 @@ Chosen from the use-case exams of 2026-10-07/08 (Studio → Models → exam boar
 | Use case | Primary | Fallback | Evidence (2026-10-08) |
 |---|---|---|---|
 | `manifold.strategy_generation` | Ornith | Qwen3.8 | All four residents 100% with format forced; Ornith is the fastest on 419c |
-| `manifold.supervisor` | Laguna (live today) | — | Laguna 74% in 5 s; **Qwen3.8 96%** in 18 s and **Gemma 96%** in 29 s (both got every tool call right). Owner decides the primary |
+| `manifold.supervisor` | **Qwen3.8** (owner, 2026-10-08) | Laguna | Qwen3.8 96% in 18 s; Gemma 96% in 29 s; Laguna 91% in 4 s after the scorer fix (was 74%). Laguna's open gap is in `GAP-REGISTER.md` |
 | `manifold.validator` | Qwen3.8 | — | No model above 0.63 (Qwen 0.58 after the fix) balanced accuracy (0.5 = coin flip): a **trained judge head** is the plan, not a bigger chat model |
 | `nexushub.referee.endorse` | Laya head | Qwen3.8 / Laguna as judges | Kolibri 98.7% (teacher), Qwen3.8 95%, Laguna 94%, Ornith 92% (2 s), Gemma 91%, Laya head 82%. All miss many hidden blockers (40–60%) except Kolibri |
 | `greyspace.unity_code` | plan only | — | Gemma 2/2 answered pass static checks; Ornith/Laguna/Qwen 67% |
@@ -66,6 +66,8 @@ Chosen from the use-case exams of 2026-10-07/08 (Studio → Models → exam boar
 4. **One queue lane per machine.** Exams and batch jobs run one at a time per machine, behind live work. Order: live product calls → NexusHub live services → exams → windows.
 5. **Spread by machine.** Fast, frequent jobs sit on the Mac (Laguna, Laya); heavier reasoning on 419c. Each use case's fallback is on a resident model, never a model that would need loading.
 6. **Every change re-runs the exams** (new model, Ollama upgrade, new head) before it serves.
+7. **Every exam failure goes to `GAP-REGISTER.md`** with a cause and a fix rung; backups must stay within 10 points of the primary.
+8. **Manifold v1.4 fits this fleet as written.** Its code calls 419c `/api/generate` for `ornith-1.5:35b` and `qwen3.8:27b` only (Kimi Core review session, 2026-10-08), so it shares the residents. It sends no keep-alive, so the 419c `OLLAMA_KEEP_ALIVE=-1` change does the job for both. No cutover date exists yet; the owner sets the v1.3 pause, and the keep-alive restart happens inside it.
 
 ### 4c. Known server issue: Qwen tool calls
 
