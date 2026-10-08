@@ -318,6 +318,21 @@
       "fallbacks": [],
       "stage": "planned",
       "notes": "Plan only. Bake-off: Laguna, qwen3.8, gemma4, ornith (+Kolibri?). Escalation GLM 5.1 → Opus via Claude Code."
+    },
+    "manifold.supervisor_check": {
+      "useCase": "manifold.supervisor",
+      "primary": {
+        "provider": "lmstudio-macbook",
+        "model": "poolside/laguna-s-2.1"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8:27b"
+        }
+      ],
+      "stage": "live",
+      "notes": "Checker for Manifold's maker-checker tool loop (owner, 2026-10-08). The caller pins the model that did NOT make the call."
     }
   },
   "hosts": {
@@ -361,6 +376,29 @@
       "retainDays": 30,
       "verificationSpec": "manifold-claude docs/contracts/nexushub_verified_strategy_call.v1.json (owner-approved 2026-10-07 with rule: VERIFIED = format training only; BACKTESTED = quality, out-of-sample results only)",
       "outputSchema": "config/schemas/manifold.strategy_generation.json"
+    },
+    "manifold.supervisor": {
+      "label": "Manifold supervisor (maker)",
+      "deployment": "manifold.supervisor",
+      "kind": "model",
+      "stage": "live",
+      "deadlineSeconds": 120,
+      "concurrency": 2,
+      "retainDays": 30,
+      "dataRule": "Local models only. Call text kept 30 days for the caller to verify; no training use unless the caller marks calls verified.",
+      "notes": "Next step of Manifold's Agentic OS tool loop: one <tool_call> or a final answer. options.model pins qwen3.8:27b or poolside/laguna-s-2.1 (maker-checker, owner 2026-10-08). Send the whole loop transcript (tool_responses included) as input.prompt."
+    },
+    "manifold.supervisor_check": {
+      "label": "Manifold supervisor check (checker)",
+      "deployment": "manifold.supervisor_check",
+      "kind": "model",
+      "stage": "live",
+      "deadlineSeconds": 120,
+      "concurrency": 2,
+      "retainDays": 30,
+      "dataRule": "Local models only. Call text kept 30 days for the caller to verify; no training use unless the caller marks calls verified.",
+      "outputSchema": "config/schemas/manifold.supervisor_check.json",
+      "notes": "Independent check of a proposed tool call: APPROVE / CHALLENGE + reason + corrected_call|null (forced shape with options.json). Pin the model that did not make the call."
     }
   }
 }

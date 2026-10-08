@@ -11,6 +11,19 @@
 
 **Built:** `nexushub.decide` (Think Tank) — `POST /v1/services/nexushub.decide`, key in `data/service-keys/think-tank.key` (owner only), 1 run at a time, 30-min limit.
 
+**Built (2026-10-08): Manifold maker-checker** (owner decision in the Manifold session). Two model services, each with its own key file (`data/service-keys/<service>.key`):
+
+| Service | Default model → fallback | Answer | Limits |
+|---|---|---|---|
+| `manifold.supervisor` (maker) | Qwen3.8 → Laguna | Next tool-loop step as text: one `<tool_call>` or a final answer | 2 at once (then 429), 120 s, text kept 30 days |
+| `manifold.supervisor_check` (checker) | Laguna → Qwen3.8 | `{"verdict":"APPROVE"\|"CHALLENGE","reason":"…","corrected_call":null\|{name,arguments}}`, forced with `options.json: true` | 2 at once, 120 s, text kept 30 days |
+
+Request options for model services:
+- `options.model` pins one of the service's own models. A pinned call **never falls back**: if that model can't serve, the reply is 503 with the reason; a model the service doesn't list is a 400.
+- `options.json: true` returns `result.json` and forces the card's schema. `options.schema` (a JSON-schema object, under 20 KB) replaces the card's schema for that call, e.g. a heartbeat schema.
+- `provenance.model` and `provenance.provider` always name the model that actually answered. The caller checks maker ≠ checker with them.
+- Multi-turn: put the whole loop transcript (including `<tool_response>` blocks) in `input.prompt`. Assistant turns sent in `input.messages` are not passed on.
+
 ## 1. Three kinds of service
 
 | Kind | What the caller gets | Endpoint (proposed) |

@@ -16,7 +16,7 @@ import {
 import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 import { localComplete } from '../services/brain.ts';
-import { assertModelAllowed, loadSchema, modelRegistry, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
+import { assertModelAllowed, loadSchema, modelRegistry, pinDeployment, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
 import type { OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
 import { uid } from '../util.ts';
 import { expired, feedbackProblem, trainingRows, type ServiceCall } from '../services/retention.ts';
@@ -174,12 +174,19 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     throw new GatewayError(429, `Service "${id}" is busy (${limit} call(s) running). Retry shortly.`, 'rate_limit_error');
   }
   // Pick the model now: primary if usable, else a listed fallback (named in the reply), else a loud error.
+  const pin = typeof opts.model === 'string' && opts.model.trim() ? opts.model.trim() : null;
+  // A caller's own answer shape (e.g. Manifold's heartbeat schema); the card's schema is the default.
+  const callerSchema = opts.schema && typeof opts.schema === 'object' && !Array.isArray(opts.schema) ? (opts.schema as Record<string, unknown>) : null;
+  if (opts.schema !== undefined && (!callerSchema || JSON.stringify(callerSchema).length > 20_000)) {
+    throw new GatewayError(400, 'options.schema must be a JSON-schema object under 20 KB.');
+  }
   let r;
   try {
-    r = resolveDeployment(c.deployment!, state.providers);
+    r = pin ? pinDeployment(c.deployment!, pin, state.providers) : resolveDeployment(c.deployment!, state.providers);
   } catch (e) {
     throw new GatewayError(503, e instanceof Error ? e.message : String(e), 'api_error');
   }
+  if (!r) throw new GatewayError(400, `options.model "${pin}" is not one of this service's models.`);
   assertModelAllowed(r.model, id); // role locks: e.g. koinon can never serve this
   const provider = state.providers.find((p) => p.id === r.provider)!;
   const deadlineSeconds = Math.min(Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
@@ -198,7 +205,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       temperature: typeof opts.temperature === 'number' ? opts.temperature : undefined,
       json: opts.json === true,
       // The card's answer format is enforced at generation time, not just checked afterwards.
-      schema: opts.json === true && c.outputSchema ? loadSchema(c.outputSchema) : undefined,
+      schema: opts.json === true ? (callerSchema ?? (c.outputSchema ? loadSchema(c.outputSchema) : undefined)) : undefined,
       meta,
     });
     let json: unknown = null;

@@ -183,6 +183,20 @@ export function resolveDeployment(key: string, providers: ProviderView[]): Resol
   throw new Error(`Deployment "${key}": ${why}, and no fallback is usable`);
 }
 
+/**
+ * A caller pins one of the deployment's own models (maker-checker: each role on a named model).
+ * Returns null when `model` is not one of them; throws when it is listed but cannot serve now —
+ * a pinned call never falls back, so two roles can never end up on the same model silently.
+ */
+export function pinDeployment(key: string, model: string, providers: ProviderView[]): Resolution | null {
+  const d = deployments()[key];
+  const t = [d?.primary, ...(d?.fallbacks ?? [])].find((x) => x?.model === model);
+  if (!t) return null;
+  const why = usable(t, providers);
+  if (why) throw new Error(`Deployment "${key}": pinned model ${model} cannot serve (${why})`);
+  return { key, provider: t.provider, model: t.model, usedFallback: false, reason: 'pinned by caller' };
+}
+
 /** Which seat deployment a template agent's (provider, model) default maps to. */
 const SEAT_BY_MODEL: Record<string, string> = {
   'lmstudio-macbook|poolside/laguna-s-2.1': 'seat.laguna',

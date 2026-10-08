@@ -146,3 +146,35 @@ test('feedback: the caller verifies its own calls; only verified calls reach the
   assert.ok(!quality.text.includes('3.1'), 'in-sample numbers are never kept');
   assert.equal((await fetch(`${BASE}/api/v1/services/manifold.strategy_generation/training-export?level=VERIFIED`)).status, 401, 'export is admin-only');
 });
+
+test('maker-checker: a caller pins one of the service\'s models; a pinned call never falls back', async () => {
+  const key = (await call(BASE, 'POST', '/api/v1/services/manifold.supervisor_check/keys', { caller: 'manifold' })).body.apiKey;
+  models = ['ornith-1.5:35b', 'qwen3.8:27b'];
+  await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
+  const check = async (options: Record<string, unknown>) => {
+    const r = await fetch(`${BASE}/v1/services/manifold.supervisor_check`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key },
+      body: JSON.stringify({ input: { prompt: 'Mission … proposed call …' }, options }),
+    });
+    return { status: r.status, body: await r.json() };
+  };
+  reply = '{"verdict":"APPROVE","reason":"matches the mission","corrected_call":null}';
+  const ok = await check({ model: 'qwen3.8:27b', json: true });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.provenance.model, 'qwen3.8:27b', 'the reply names the model that answered');
+  assert.equal(ok.body.provenance.reason, 'pinned by caller');
+  assert.equal(ok.body.result.json.verdict, 'APPROVE');
+  assert.equal(bodies.at(-1).format.properties.verdict.enum.join(), 'APPROVE,CHALLENGE', "the card's checker schema is forced");
+
+  assert.equal((await check({ model: 'gemma4:31b' })).status, 400, 'only the service\'s own models can be pinned');
+  // Laguna's provider switched off: a call pinned to Laguna is a 503, never a quiet switch to Qwen.
+  assert.equal((await call(BASE, 'PUT', '/api/v1/providers/lmstudio-macbook', { enabled: false })).status, 200);
+  const down = await check({ model: 'poolside/laguna-s-2.1' });
+  assert.equal(down.status, 503, JSON.stringify(down.body));
+  assert.match(down.body.error.message ?? JSON.stringify(down.body), /pinned model poolside\/laguna-s-2.1 cannot serve/);
+
+  const own = { type: 'object', properties: { status: { type: 'string' } }, required: ['status'] };
+  assert.equal((await check({ model: 'qwen3.8:27b', json: true, schema: own })).status, 200);
+  assert.deepEqual(bodies.at(-1).format, own, "a caller's own schema replaces the card's");
+  assert.equal((await check({ schema: ['not', 'a', 'schema'] })).status, 400);
+});
