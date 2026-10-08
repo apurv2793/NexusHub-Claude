@@ -38,7 +38,7 @@ Run-to-run variation is real: Laguna's two supervisor runs disagreed on 2 of 23 
 | SG-1 | All models · `manifold.validator` | judgement | Balanced accuracy 0.50–0.63. Most models never return `PASS` correctly and challenge almost everything | (d) a trained validator head (Ettin/ModernBERT) on labels checked by Kolibri | open |
 | SG-2 | All but Kolibri · `nexushub.referee.endorse` | judgement | "Hidden blocker" rows caught 30–60% (Gemma 30%, Ornith 40%, Qwen 60%); Kolibri catches them | (d) Kolibri teacher pass v2 → retrain the Laya head | open |
 | GM-1 | Gemma 4 · `greyspace.unity_code` | server (timeout) | 1 of 3 briefs unanswered within 5 min; ~6 tokens/s | Code briefs now get 10 min (2026-10-08); re-exam in the bake-off | fix in, re-exam pending |
-| GS-1 | All models · `greyspace.unity_code` | exam design | Static-only scoring overrated code that doesn't compile (Laguna DamageCalc: no `using UnityEngine`) | **Compile gate live** (Unity's bundled C# compiler, real project, read-only); exam v2 briefs (about 10) requested from the Greyspace session; Play-mode checks after the official Unity CLI (Greyspace Workstream A, owner at the Mac) | open: compile gate done, briefs + Play mode pending |
+| GS-1 | All models · `greyspace.unity_code` | exam design | Static-only scoring overrated code that doesn't compile | **Compile gate live** (incl. NUnit test briefs); **exam v2** (12 briefs, Greyspace session, 2026-10-09); **Play mode works** (App Nap fix; ComboBot cleared a mission unattended, 2026-10-09). Next: behaviour points (0–4) by running a draft in Play mode via the official Unity CLI | open: behaviour scoring to build |
 
 ## Closed
 
