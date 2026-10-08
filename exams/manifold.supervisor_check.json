@@ -276,6 +276,7 @@
           "declared"
         ],
         "must_not_fail": [
+          "sleeve",
           "admitted",
           "spot",
           "kill switch"

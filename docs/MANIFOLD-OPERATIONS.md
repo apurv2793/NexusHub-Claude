@@ -31,6 +31,10 @@ Manifold's own risk gate is the final authority for every order. On 2026-10-08 i
 - **Exams and training batches** share 419c. **Live calls come first:** if a live call times out because of an exam, stop the exams (restarting NexusHub marks them "stopped"; re-run later). The phase-2 scheduler will do this automatically.
 - **Kolibri windows** unload the residents for about 1.5–2.5 h. v1.3 is paused, and Qwen/Ornith calls return 503 while Laguna keeps serving. They are announced to the Manifold session beforehand.
 
+## 3a. Exam rotation
+
+Every two weeks (owner, 2026-10-09): Saturday 08:00 UAE on even ISO weeks (launchd `com.nexushub.exam-rotation` → `scripts/exam-rotation.sh --fortnightly`). Every use-case exam on Laguna, Qwen3.8, Gemma 4 and Ornith, one lane per machine. It measures and records; learning comes from training on the recorded rounds.
+
 ## 4. Checks (2 minutes)
 
 1. NexusHub up: `curl localhost:3200/v1/services` returns the three services with `available: true`. Login service `com.nexushub.server` (auto-restarts).
