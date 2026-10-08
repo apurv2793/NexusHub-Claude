@@ -61,7 +61,7 @@ Chosen from the use-case exams of 2026-10-07/08 (Studio → Models → exam boar
 ### 4b. How the hardware is coordinated
 
 1. **419c holds exactly three resident chat models, and Ollama allows three.** Before 2026-10-08 four names competed (Ornith, `qwen3.8:27b` for v1.3, `qwen3.8-fixed` for NexusHub, plus Nemotron/Gemma), so Ollama unloaded and reloaded models all night (67 reloads in one hour, each 10–40 s of waiting). One Qwen name ends that.
-2. **Residents stay loaded.** Ollama's default unloads a model after 5 idle minutes; on 419c that means constant reloads. Set `OLLAMA_KEEP_ALIVE=-1` on 419c (owner decision; it needs one ~1-minute Ollama restart).
+2. **Residents stay loaded** (done 2026-10-08): 419c Ollama runs with `OLLAMA_KEEP_ALIVE=-1` and `OLLAMA_CONTEXT_LENGTH=32768`, the same window Manifold v1.3 asks for. A model is reloaded whenever a caller asks for a different window, so **all callers use 32k**. Measured with all three loaded: 47 GB free; 0 reloads after the change (previously up to 67 an hour).
 3. **Nothing else loads on 419c outside a booked window.** Candidates are examined on the Mac when they fit; otherwise in a window with the residents unloaded (the Kolibri pattern).
 4. **One queue lane per machine.** Exams and batch jobs run one at a time per machine, behind live work. Order: live product calls → NexusHub live services → exams → windows.
 5. **Spread by machine.** Fast, frequent jobs sit on the Mac (Laguna, Laya); heavier reasoning on 419c. Each use case's fallback is on a resident model, never a model that would need loading.

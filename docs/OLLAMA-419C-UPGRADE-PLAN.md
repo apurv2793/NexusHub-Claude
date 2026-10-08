@@ -19,7 +19,7 @@
 ## 3. Facts (read-only check, 2026-10-07)
 
 - Installed via the official tarball/script: `/usr/local/bin/ollama` plus `/usr/local/lib/ollama` (dated Aug 15), run by systemd as user `ollama`.
-- Settings live in **drop-in files**, which an upgrade does not overwrite: `context.conf` (`OLLAMA_CONTEXT_LENGTH=262144`), `host.conf` (`0.0.0.0:11434`), `maxloaded.conf` (`OLLAMA_MAX_LOADED_MODELS=3`, raised from 1 on 2026-10-07).
+- Settings live in **drop-in files**, which an upgrade does not overwrite: `context.conf` (`OLLAMA_CONTEXT_LENGTH=32768` since 2026-10-08; was 262144, backup `~/context.conf.bak-20261008`), `keepalive.conf` (`OLLAMA_KEEP_ALIVE=-1`, 2026-10-08), `host.conf` (`0.0.0.0:11434`), `maxloaded.conf` (`OLLAMA_MAX_LOADED_MODELS=3`, raised from 1 on 2026-10-07).
 - Models: `/usr/share/ollama/.ollama/models`, 62 GB. The upgrade doesn't touch these files.
   - ornith-1.5:35b
   - qwen3.8:27b and qwen3.8-fixed:27b (same weights)
@@ -32,7 +32,7 @@
 2. **Backup for rollback:** `sudo tar -czf ~/ollama-0.32.13-backup.tgz /usr/local/bin/ollama /usr/local/lib/ollama /etc/systemd/system/ollama.service /etc/systemd/system/ollama.service.d`.
 3. **Pause NexusHub's use of 419c** (provider off, so NexusHub uses its Mac fallbacks, logged). Tell the Manifold session the window time.
 4. **Upgrade** with the official installer, pinned to a specific version (not "latest"): `curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION=0.35.x sh`. It replaces the binary and libraries and restarts the service.
-5. **Check settings survived:** `systemctl show ollama -p Environment` must still show context 262144, host 0.0.0.0:11434, max loaded 3.
+5. **Check settings survived:** `systemctl show ollama -p Environment` must still show context 32768, keep-alive -1, host 0.0.0.0:11434, max loaded 3.
 6. **Smoke test:**
    - `ollama --version`, `ollama list` (same 5 models)
    - one short generate per model
