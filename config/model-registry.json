@@ -398,7 +398,8 @@
       "retainDays": 30,
       "dataRule": "Local models only. Call text kept 30 days for the caller to verify; no training use unless the caller marks calls verified.",
       "outputSchema": "config/schemas/manifold.supervisor_check.json",
-      "notes": "Independent check of a proposed tool call: APPROVE / CHALLENGE + reason + corrected_call|null (forced shape with options.json). Pin the model that did not make the call."
+      "notes": "Independent check of a proposed tool call: checks[] (rule, observed, limit, pass) worked out first, then APPROVE / CHALLENGE + reason + corrected_call|null (forced shape with options.json). An APPROVE with any failing check is refused by NexusHub (status failed) — added after Laguna approved an over-cap order in the 2026-10-08 trial. Pin the model that did not make the call.",
+      "approveRequiresPassingChecks": true
     }
   }
 }

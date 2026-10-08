@@ -16,7 +16,7 @@
 | Service | Default model → fallback | Answer | Limits |
 |---|---|---|---|
 | `manifold.supervisor` (maker) | Qwen3.8 → Laguna | Next tool-loop step as text: one `<tool_call>` or a final answer | 2 at once (then 429), 120 s, text kept 30 days |
-| `manifold.supervisor_check` (checker) | Laguna → Qwen3.8 | `{"verdict":"APPROVE"\|"CHALLENGE","reason":"…","corrected_call":null\|{name,arguments}}`, forced with `options.json: true` | 2 at once, 120 s, text kept 30 days |
+| `manifold.supervisor_check` (checker) | Laguna → Qwen3.8 | `{"checks":[{"rule","observed","limit","pass"}],"verdict":"APPROVE"\|"CHALLENGE","reason":"…","corrected_call":null\|{name,arguments}}`; an APPROVE with a failing check is refused (`status: failed`), forced with `options.json: true` | 2 at once, 120 s, text kept 30 days |
 
 Request options for model services:
 - `options.model` pins one of the service's own models. A pinned call **never falls back**: if that model can't serve, the reply is 503 with the reason; a model the service doesn't list is a 400.

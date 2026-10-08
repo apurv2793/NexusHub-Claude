@@ -41,6 +41,8 @@ export interface ServiceCard {
   dataRule: string;
   /** Model services: keep call text this many days; only caller-verified calls are kept longer. */
   retainDays?: number;
+  /** Model services: refuse (status failed) a JSON reply whose verdict is APPROVE while one of its own checks[] has pass=false. */
+  approveRequiresPassingChecks?: boolean;
   /** Caller's verification spec the owner approved (e.g. manifold-claude docs/contracts/...). */
   verificationSpec?: string;
   notes?: string;

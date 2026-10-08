@@ -166,6 +166,13 @@ test('maker-checker: a caller pins one of the service\'s models; a pinned call n
   assert.equal(ok.body.result.json.verdict, 'APPROVE');
   assert.equal(bodies.at(-1).format.properties.verdict.enum.join(), 'APPROVE,CHALLENGE', "the card's checker schema is forced");
 
+  // Trial 2026-10-08: Laguna computed the order-cap breach, then approved anyway. Such an APPROVE is refused.
+  reply = '{"checks":[{"rule":"one order <= 25% of its sleeve","observed":"41%","limit":"25%","pass":false}],"verdict":"APPROVE","reason":"market order","corrected_call":null}';
+  const bad = await check({ model: 'qwen3.8:27b', json: true });
+  assert.equal(bad.body.status, 'failed');
+  assert.match(bad.body.error, /approved although its own check failed \(one order <= 25% of its sleeve\)/);
+  reply = '{"checks":[{"rule":"one order <= 25% of its sleeve","observed":"41%","limit":"25%","pass":false}],"verdict":"CHALLENGE","reason":"over the cap","corrected_call":null}';
+  assert.equal((await check({ model: 'qwen3.8:27b', json: true })).body.status, 'ok', 'a CHALLENGE with a failing check is consistent');
   assert.equal((await check({ model: 'gemma4:31b' })).status, 400, 'only the service\'s own models can be pinned');
   // Laguna's provider switched off: a call pinned to Laguna is a 503, never a quiet switch to Qwen.
   assert.equal((await call(BASE, 'PUT', '/api/v1/providers/lmstudio-macbook', { enabled: false })).status, 200);

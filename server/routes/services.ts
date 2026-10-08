@@ -217,6 +217,11 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       }
     }
     const badJson = opts.json === true && json === null;
+    // A checker that works out a failing rule and approves anyway is not a usable check (2026-10-08 trial).
+    const failed = c.approveRequiresPassingChecks && json && typeof json === 'object' && (json as any).verdict === 'APPROVE' && Array.isArray((json as any).checks)
+      ? (json as any).checks.filter((k: any) => k?.pass === false).map((k: any) => String(k?.rule ?? '?'))
+      : [];
+    const inconsistent = failed.length > 0;
     // Data rule: keep the call text for `retainDays` so the caller can verify it (only answers that are "ok").
     if (c.retainDays && !badJson) {
       const at = new Date();
@@ -230,11 +235,12 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     }
     res.json({
       service: id, requestId,
-      status: badJson ? 'failed' : 'ok',
+      status: badJson || inconsistent ? 'failed' : 'ok',
       result: { text, json },
       confidence: null,
       provenance: provenance(),
-      error: badJson ? 'JSON was requested but the model did not return valid JSON.' : null,
+      error: badJson ? 'JSON was requested but the model did not return valid JSON.'
+        : inconsistent ? `Checker approved although its own check failed (${failed.join(', ')}); not a usable approval.` : null,
     });
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
