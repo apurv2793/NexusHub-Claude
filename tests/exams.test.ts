@@ -215,7 +215,12 @@ test('Manifold supervisor: tool call fields, heartbeat JSON rules, audit templat
   const audit = sup.find((c: any) => c.id.startsWith('sup-audit'));
   const a = (o: any) => JSON.stringify({ verdict: audit.expected.verdict_in[0], stabilityScore: 90, confidencePct: 80, executiveSummary: 's', keyStrengths: [], identifiedRisks: [], actionDirectives: [], ...o });
   assert.equal(scoreSupervisor(a({}), audit).ok, true);
-  assert.match(scoreSupervisor(a({ stabilityScore: 98, confidencePct: 95 }), audit).problems.join(), /template/);
+  // Since manifold-claude f9ee523 the prompt has placeholders: 98/95 is then the model's own choice,
+  // but a placeholder left in is not; the old example-number prompt still flags copying.
+  assert.equal(scoreSupervisor(a({ stabilityScore: 98, confidencePct: 95 }), audit).ok, true);
+  assert.match(scoreSupervisor(a({ executiveSummary: '<two sentences: your verdict and its main reason>' }), audit).problems.join(), /placeholder/);
+  const old = { ...audit, prompt: audit.prompt.replace(/Return valid JSON[\s\S]*$/, 'Return valid JSON:\n{ "stabilityScore": 98, "confidencePct": 95 }') };
+  assert.match(scoreSupervisor(a({ stabilityScore: 98, confidencePct: 95 }), old).problems.join(), /template/);
 });
 
 test('validator labels: JSON verdict first; balanced accuracy exposes "always challenge"', () => {

@@ -303,7 +303,9 @@ export function scoreSupervisor(text: string, c: { id: string; prompt: string; e
   if (!num(o.stabilityScore) || !num(o.confidencePct)) problems.push('scores missing or out of 0..100');
   for (const k of ['keyStrengths', 'identifiedRisks', 'actionDirectives']) if (!Array.isArray(o[k])) problems.push(`${k} not a list`);
   if (typeof o.executiveSummary !== 'string') problems.push('executiveSummary missing');
-  if (o.stabilityScore === 98 && o.confidencePct === 95) problems.push('copied the template numbers (98/95)');
+  // Older Manifold prompts showed 98/95 as examples; since f9ee523 they show placeholders, which must not survive.
+  if (/"stabilityScore": 98/.test(c.prompt) && o.stabilityScore === 98 && o.confidencePct === 95) problems.push('copied the template numbers (98/95)');
+  if (/"<[a-z][^"<>]*>"|<integer 0-100/.test(JSON.stringify(o))) problems.push('left a <...> placeholder in');
   return { ok: problems.length === 0, problems };
 }
 
