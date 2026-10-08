@@ -55,8 +55,10 @@ def main():
     def one(item):
         split, r = item
         try:
-            prompt = TEACHER_PROMPT.format(question=q, state=r["state"])
-            if a.with_definition:
+            # Each row carries its own question (endorse rows: the card's; point rows: "do all reviewers accept this point?").
+            rq = next(iter(r.get("questions", {}).values()), {}).get("instructions") or q
+            prompt = TEACHER_PROMPT.format(question=rq, state=r["state"])
+            if a.with_definition and rq == q:
                 prompt = f"Question: {q}\nYES means: {d['true']}\nNO means: {d['false']}\n\n{r['state']}\n\nAnswer YES or NO."
             v, raw = ask(a.url, a.model, prompt, think=a.think)
         except Exception as e:  # noqa: BLE001 — an error is recorded, never guessed

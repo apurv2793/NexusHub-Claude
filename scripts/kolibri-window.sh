@@ -81,8 +81,9 @@ log "Kolibri ready"
 api -X PUT "localhost:3200/api/v1/providers/$KPROV" -d '{"enabled":true}' -o /dev/null
 api -X POST "localhost:3200/api/v1/providers/$KPROV/test" -o /dev/null
 [ "$RUN_EXAM" = 1 ] && api -X POST localhost:3200/api/v1/exams/manifold.strategy_generation/runs -d "{\"target\":{\"kind\":\"model\",\"provider\":\"$KPROV\",\"model\":\"kolibri-1\"}}" -o /dev/null
-(cd trainer && .venv/bin/python teacher_pass.py --card cards/nexushub.referee.endorse.json --data data/endorse/curated \
-  --model kolibri-1 --url http://100.96.87.0:8100 --splits "$TEACHER_SPLITS" --workers "$TEACHER_WORKERS" > data/teacher-kolibri-run.log 2>&1) &
+# TEACHER_CMD: the exact teacher steps (run in trainer/), e.g. several passes in a row; default = one pass over the curated set.
+TEACHER_CMD=${TEACHER_CMD:-".venv/bin/python teacher_pass.py --card cards/nexushub.referee.endorse.json --data data/endorse/curated --model kolibri-1 --url http://100.96.87.0:8100 --splits $TEACHER_SPLITS --workers $TEACHER_WORKERS"}
+(cd trainer && bash -c "$TEACHER_CMD" > data/teacher-kolibri-run.log 2>&1) &
 teacher=$!
 while kill -0 $teacher 2>/dev/null || [ "$(api localhost:3200/api/v1/exams | python3 -c 'import json,sys;print(sum(1 for r in json.load(sys.stdin)["running"] if "kolibri" in r["label"]))')" != "0" ]; do
   ssh -o BatchMode=yes 419c 'docker ps --format "{{.Names}}"' | grep -qx nexushub-kolibri || { log "guard stopped Kolibri mid-window"; kill $teacher 2>/dev/null; exit 1; }
