@@ -3,6 +3,7 @@ import { state } from '../state.ts';
 import type { ModelProvider } from '../../shared/types.ts';
 import { kimiComplete, type KimiCompleteOpts } from './kimiCli.ts';
 import { openAiBaseUrl } from './providerService.ts';
+import { modelRegistry } from '../modelRegistry.ts';
 
 // ---------------------------------------------------------------
 // The "brain": the model behind every non-agent LLM job — writing the
@@ -52,6 +53,11 @@ function stripThinking(text: string): string {
   return text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 }
 
+/** Qwen's chat layout, for Ollama raw mode (no template, no tool-call reader). */
+export function chatmlPrompt(system: string, user: string): string {
+  return `${system ? `<|im_start|>system\n${system}<|im_end|>\n` : ''}<|im_start|>user\n${user}<|im_end|>\n<|im_start|>assistant\n`;
+}
+
 /** One completion on a local provider (Ollama native API or OpenAI-compatible). */
 export async function localComplete(
   provider: ModelProvider,
@@ -64,7 +70,23 @@ export async function localComplete(
   const temperature = opts.temperature ?? 0.2;
   const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: user }];
   let text = '';
-  if (provider.type === 'ollama') {
+  if (provider.type === 'ollama' && modelRegistry().models[model]?.promptFormat === 'chatml-raw') {
+    // Ollama's built-in Qwen tool-call reader crashes ("EOF", HTTP 500) on replies that contain
+    // <tool_call>; raw mode hands back the model's exact text instead (2026-10-08 finding).
+    const res = await fetch(`${provider.baseUrl.replace(/\/+$/, '')}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, prompt: chatmlPrompt(system, user), raw: true, stream: false, options: { temperature }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}) }),
+      signal,
+    });
+    if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
+    const data: any = await res.json();
+    text = data?.response ?? '';
+    if (opts.meta) {
+      if (typeof data?.load_duration === 'number') opts.meta.loadMs = Math.round(data.load_duration / 1e6);
+      if (typeof data?.eval_count === 'number') opts.meta.tokens = data.eval_count;
+    }
+  } else if (provider.type === 'ollama') {
     const res = await fetch(`${provider.baseUrl.replace(/\/+$/, '')}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

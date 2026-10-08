@@ -9,13 +9,13 @@ import { call, testServer } from './helpers.ts';
 
 const srv = testServer(3996);
 const BASE = srv.base;
-let models = ['ornith-1.5:35b', 'qwen3.8-fixed:27b'];
+let models = ['ornith-1.5:35b', 'qwen3.8:27b'];
 let reply = '{"strategyName":"S1","economicThesis":"t","definition":{}}';
 const bodies: any[] = [];
 let stub: http.Server;
 
 before(async () => {
-  // Stand-in for 419c's Ollama: lists `models`, answers /api/chat with `reply`.
+  // Stand-in for 419c's Ollama: lists `models`, answers /api/chat (and raw /api/generate) with `reply`.
   stub = http.createServer((req, res) => {
     let b = '';
     req.on('data', (c) => (b += c));
@@ -24,7 +24,8 @@ before(async () => {
       if (req.url === '/api/tags') return void res.end(JSON.stringify({ models: models.map((name) => ({ name })) }));
       if (req.url === '/api/ps' || req.url === '/api/version') return void res.end(JSON.stringify({ models: [], version: 'stub' }));
       bodies.push(JSON.parse(b || '{}'));
-      res.end(JSON.stringify({ message: { role: 'assistant', content: reply }, done: true, eval_count: 7, load_duration: 2_000_000 }));
+      const meta = { done: true, eval_count: 7, load_duration: 2_000_000 };
+      res.end(JSON.stringify(req.url === '/api/generate' ? { response: reply, ...meta } : { message: { role: 'assistant', content: reply }, ...meta }));
     });
   });
   await new Promise<void>((r) => stub.listen(0, '127.0.0.1', r));
@@ -93,21 +94,22 @@ test('model service: keys, JSON answer from Ornith, measured provenance, revocat
 
 test('model service: Ornith missing → the listed fallback serves, named with its reason', async () => {
   const key = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' })).body.apiKey;
-  models = ['qwen3.8-fixed:27b'];
+  models = ['qwen3.8:27b'];
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
   const r = await svc(ask, key);
   assert.equal(r.body.status, 'ok', JSON.stringify(r.body));
-  assert.equal(r.body.provenance.model, 'qwen3.8-fixed:27b');
+  assert.equal(r.body.provenance.model, 'qwen3.8:27b');
   assert.equal(r.body.provenance.usedFallback, true);
+  assert.equal(bodies.at(-1).raw, true, 'Qwen goes through Ollama raw mode (its tool-call reader crashes)');
   assert.ok(r.body.provenance.reason);
 
-  models = ['nemotron-3.5-lightning:30b']; // neither Ornith nor its fallback: loud 503, never an unlisted model
+  models = ['gemma4:31b']; // neither Ornith nor its fallback: loud 503, never an unlisted model
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
   assert.equal((await svc(ask, key)).status, 503);
 });
 
 test('feedback: the caller verifies its own calls; only verified calls reach the training export', async () => {
-  models = ['ornith-1.5:35b', 'qwen3.8-fixed:27b'];
+  models = ['ornith-1.5:35b', 'qwen3.8:27b'];
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
   reply = '{"strategyName":"S3","economicThesis":"t","definition":{}}';
   const key = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' })).body.apiKey;

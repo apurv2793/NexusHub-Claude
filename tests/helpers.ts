@@ -202,6 +202,10 @@ export async function openAiStub(opts: { delayMs?: number; reply?: string | ((bo
       const reply = () => {
         if (res.writableEnded || res.destroyed) return;
         const content = typeof opts.reply === 'function' ? opts.reply(b) : opts.reply ?? 'stub answer';
+        if (req.url === '/api/generate') {
+          res.end(JSON.stringify({ response: content, done: true, eval_count: 3 }));
+          return;
+        }
         if (req.url === '/api/chat') {
           res.end(JSON.stringify({ message: { role: 'assistant', content }, done: true, eval_count: 3 }));
           return;

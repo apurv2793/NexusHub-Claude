@@ -14,6 +14,8 @@ export interface ModelRegistry {
     label?: string; roleLock?: string[]; owner_note?: string;
     family?: string; status?: 'live' | 'candidate' | 'reserved' | 'utility' | 'rejected' | 'watch' | 'retired';
     license?: string; notes?: string; verdict?: string;
+    /** 'chatml-raw': call Ollama in raw mode with Qwen's chat layout (skips its tool-call reader). */
+    promptFormat?: 'chatml-raw';
   }>;
   useCases: Record<string, { product: string; description: string; kind?: string }>;
   /** Machine facts per provider (docs/OPERATING-MODEL.md §3): memory, load limit, reserved windows. */
@@ -185,12 +187,13 @@ export function resolveDeployment(key: string, providers: ProviderView[]): Resol
 const SEAT_BY_MODEL: Record<string, string> = {
   'lmstudio-macbook|poolside/laguna-s-2.1': 'seat.laguna',
   'ollama-419c|ornith-1.5:35b': 'seat.ornith',
-  'ollama-419c|qwen3.8-fixed:27b': 'seat.qwen',
+  'ollama-419c|qwen3.8-fixed:27b': 'seat.qwen', // retired name (same weights) 2026-10-08
   'ollama-419c|qwen3.8:27b': 'seat.qwen-base',
-  'ollama-419c|nemotron-3.5-lightning:30b': 'seat.nemotron',
+  'ollama-419c|nemotron-3.5-lightning:30b': 'seat.gemma', // Nemotron removed 2026-10-08
+  'ollama-419c|gemma4:31b': 'seat.gemma',
   'ollama-macbook|qwen3:30b-a3b-q4_K_M': 'seat.qwen3-mac',
   // Owner 2026-10-07: rebuild the demo panels on installed models.
-  'ollama-419c|mistral:latest': 'seat.nemotron',
+  'ollama-419c|mistral:latest': 'seat.gemma',
   'ollama-419c|qwen2.5:7b': 'seat.qwen3-mac',
 };
 
@@ -207,6 +210,7 @@ export function assignSeatDeployments(
   for (const t of templates) {
     if (!t.isBuiltIn) continue;
     for (const a of t.agents) {
+      if (a.deployment === 'seat.nemotron') a.deployment = undefined; // renamed seat.gemma (2026-10-08): re-assign
       if (a.deployment) continue;
       const key = a.providerId === 'kimi-cloud' ? 'seat.coordinator' : SEAT_BY_MODEL[`${a.providerId}|${a.modelId}`];
       if (!key || !deps[key]?.primary) continue;

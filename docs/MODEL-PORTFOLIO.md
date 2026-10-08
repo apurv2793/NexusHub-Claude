@@ -1,6 +1,6 @@
 # Model portfolio & capacity — how many models, where, and how it stays manageable
 
-**Status:** proposal (2026-10-07), the operational companion to `STRATEGY.md` and `TRAINING-PLAN.md`. The owner asked for this because many candidate models (Gemma 4 31B, Ettin/DeBERTa, Kolibri, …) compete for limited local hardware.
+**Status:** decided (2026-10-08; proposal 2026-10-07), the operational companion to `STRATEGY.md` and `TRAINING-PLAN.md`. The owner asked for this because many candidate models (Gemma 4 31B, Ettin/DeBERTa, Kolibri, …) compete for limited local hardware.
 
 ## 1. The real limit is memory, not disk
 
@@ -31,18 +31,45 @@
 5. **Families stay diverse** in the resident set, so independent judges always exist.
 6. **Tenant order on 419c:** YUGA's 02:00–05:00 → live v1.3 → NexusHub live jobs → exams → windows. Today v1.3 calls 419c directly, so heavy windows need v1.3 paused. **Moving v1.3 behind NexusHub's queue (phase 2)** removes that.
 
-## 4. Proposed target portfolio
+## 4. The fleet — decided (owner, 2026-10-08)
 
-| Where | Tier | Model | Jobs |
+Chosen from the use-case exams of 2026-10-07/08 (Studio → Models → exam board). A change to this table needs an exam result that beats the incumbent.
+
+| Where | Tier | Model | Memory (loaded) | Serves |
+|---|---|---|---|---|
+| 419c | Resident 1 | **Ornith 1.5 35B** (MoE) | 22.1 GB measured | Manifold strategy writing (fastest on 419c, ~70 tokens/s), quant reasoning, panel seat |
+| 419c | Resident 2 | **Qwen3.8 27B** — one name, `qwen3.8:27b`, shared with Manifold v1.3 | 19.6 GB measured | Manifold validator, NexusHub local brain, panel seat. Called in **raw mode** (see §4c) |
+| 419c | Resident 3 | **Gemma 4 31B** | ~20 GB file; loaded size measured at next load | Panel seat and "Kimi" stand-in, judge, tool-calling supervisor candidate, Greyspace code. Slow (~6 tokens/s): never for bulk work |
+| Mac | Resident | **Laguna S 2.1** (LM Studio) | — | Manifold supervisor (live), panel seat; fastest model we have (5–6 s answers) |
+| Mac | Resident (small) | **Laya encoder + heads** (+ Ettin if it beats ModernBERT) | < 2 GB | Referee on every debate turn (26 ms) |
+| Mac | Reserved | koinon | — | YUGA MANAS only (role-locked) |
+| 419c | Window-only | **Kolibri-1** | 73.6 GB | Teacher/evaluator in booked windows (referee 98.7%) |
+| — | Removed | Nemotron 3.5 (deleted 2026-10-08, replaced by Gemma 4), qwen3:30b (retired 2026-10-07), the `qwen3.8-fixed` name (same weights as `qwen3.8:27b`, retired 2026-10-08) | | |
+
+**Panel seats stay four families:** Laguna (Poolside), Ornith (Qwen-3.5 MoE), Qwen3.8, Gemma (Google).
+
+### 4a. Who serves which use case (best exam result → primary)
+
+| Use case | Primary | Fallback | Evidence (2026-10-08) |
 |---|---|---|---|
-| 419c | Resident | **Ornith 1.5 35B** | Manifold strategies, quant reasoning, debate seat |
-| 419c | Resident | **Qwen3.8 27B** (one name) | Validator, coordinator, debate seat; **base for future adapters** (vLLM, phase 4) |
-| 419c | Resident (3rd slot) | **Nemotron 3.5** *or* **Gemma 4 31B**, whichever wins the exams | Debate seat, judge / validator (new family either way) |
-| Mac | Resident | **Laguna S 2.1** | Manifold supervisor, debate seat; fastest strategy writer (6 s) |
-| Mac | Resident (small) | **Laya encoder + heads** (+ **Ettin/DeBERTa** base if it beats ModernBERT) | Referee checks; future decision heads |
-| Mac | Reserved | koinon | YUGA MANAS only |
-| 419c | Window-only | **Kolibri-1** | Teacher/evaluator for referee data; re-exams |
-| — | Candidate | Gemma 4 31B, Ettin/DeBERTa | Exams first |
+| `manifold.strategy_generation` | Ornith | Qwen3.8 | All four residents 100% with format forced; Ornith is the fastest on 419c |
+| `manifold.supervisor` | Laguna (live today) | — | Laguna 74% in 5 s; **Gemma 96%** in 29 s; Qwen re-exam after the raw-mode fix pending. Owner decides after the Qwen result |
+| `manifold.validator` | Qwen3.8 | — | No model above 0.63 balanced accuracy (0.5 = coin flip): a **trained judge head** is the plan, not a bigger chat model |
+| `nexushub.referee.endorse` | Laya head | Laguna / Gemma as judges | Kolibri 98.7% (teacher), Laguna 94%, Gemma 91%, Laya head 82% |
+| `greyspace.unity_code` | plan only | — | Gemma 2/2 answered pass static checks; Ornith/Laguna/Qwen 67% |
+
+### 4b. How the hardware is coordinated
+
+1. **419c holds exactly three resident chat models, and Ollama allows three.** Before 2026-10-08 four names competed (Ornith, `qwen3.8:27b` for v1.3, `qwen3.8-fixed` for NexusHub, plus Nemotron/Gemma), so Ollama unloaded and reloaded models all night (67 reloads in one hour, each 10–40 s of waiting). One Qwen name ends that.
+2. **Residents stay loaded.** Ollama's default unloads a model after 5 idle minutes; on 419c that means constant reloads. Set `OLLAMA_KEEP_ALIVE=-1` on 419c (owner decision; it needs one ~1-minute Ollama restart).
+3. **Nothing else loads on 419c outside a booked window.** Candidates are examined on the Mac when they fit; otherwise in a window with the residents unloaded (the Kolibri pattern).
+4. **One queue lane per machine.** Exams and batch jobs run one at a time per machine, behind live work. Order: live product calls → NexusHub live services → exams → windows.
+5. **Spread by machine.** Fast, frequent jobs sit on the Mac (Laguna, Laya); heavier reasoning on 419c. Each use case's fallback is on a resident model, never a model that would need loading.
+6. **Every change re-runs the exams** (new model, Ollama upgrade, new head) before it serves.
+
+### 4c. Known server issue: Qwen tool calls
+
+Ollama 0.32.13's built-in Qwen tool-call reader fails (HTTP 500 `"EOF"`) whenever a Qwen3.8 reply contains `<tool_call>` — the model's answer is correct, the server crashes reading it. NexusHub calls Qwen in **raw mode** (`promptFormat: "chatml-raw"` in the register), which returns the model's exact text. Manifold v1.3 calls `qwen3.8:27b` through `/api/chat` and is exposed to the same failure on tool prompts — told to the Manifold side.
 
 ## 5. What NexusHub builds for this
 

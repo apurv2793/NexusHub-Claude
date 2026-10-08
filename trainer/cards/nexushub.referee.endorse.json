@@ -46,7 +46,8 @@
   "sources": {
     "real": "NexusHub Converge review replies (npm run laya:export) — labels from the agents' structured votes, re-checked by the judge",
     "synthetic_generators": [
-      "nemotron-3.5-lightning:30b (419c)",
+      "nemotron-3.5-lightning:30b (historical rows only; removed 2026-10-08)",
+      "gemma4:31b (419c)",
       "poolside/laguna-s-2.1 (held-out)",
       "qwen3:30b-a3b-q4_K_M (historical rows only; retired 2026-10-07)"
     ],
@@ -58,9 +59,10 @@
   "judges": {
     "rule": "a judge never labels rows written by its own model family",
     "qwen3-30b": "poolside/laguna-s-2.1",
-    "laguna": "nemotron-3.5-lightning:30b",
+    "laguna": "gemma4:31b",
     "real": "poolside/laguna-s-2.1",
-    "nemotron": "poolside/laguna-s-2.1"
+    "nemotron": "poolside/laguna-s-2.1",
+    "gemma": "poolside/laguna-s-2.1"
   },
   "near_duplicate_jaccard": 0.85,
   "spot_check": {

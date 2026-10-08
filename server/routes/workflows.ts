@@ -74,7 +74,7 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
       stance: 'contributor',
       systemPrompt: 'You are a rigorous contributor in a structured multi-agent debate. Synthesize where arguments converge; sharpen disagreements where they do not.',
       providerId: 'ollama-419c',
-      modelId: 'nemotron-3.5-lightning:30b',
+      modelId: 'gemma4:31b',
       temperature: 0.4,
       avatarColor: '#10b981',
     },

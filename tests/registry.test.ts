@@ -23,17 +23,17 @@ import { assignSeatDeployments, resolveDeployment } from '../server/modelRegistr
 const online = (id: string, models: string[]) => ({ id, status: 'online', enabled: true, availableModels: models });
 
 test('deployments: primary serves when its host is up', () => {
-  const r = resolveDeployment('seat.ornith', [online('ollama-419c', ['ornith-1.5:35b', 'qwen3.8-fixed:27b'])]);
+  const r = resolveDeployment('seat.ornith', [online('ollama-419c', ['ornith-1.5:35b', 'qwen3.8:27b'])]);
   assert.deepEqual([r.provider, r.model, r.usedFallback], ['ollama-419c', 'ornith-1.5:35b', false]);
 });
 
 test('deployments: fallback is used only when the primary cannot serve, and says why', () => {
   const r = resolveDeployment('seat.laguna', [
     { id: 'lmstudio-macbook', status: 'offline', availableModels: [] },
-    online('ollama-419c', ['nemotron-3.5-lightning:30b']),
+    online('ollama-419c', ['gemma4:31b']),
   ]);
   assert.equal(r.usedFallback, true);
-  assert.equal(r.model, 'nemotron-3.5-lightning:30b');
+  assert.equal(r.model, 'gemma4:31b');
   assert.match(r.reason!, /offline/);
 });
 
@@ -50,8 +50,8 @@ test('deployments: built-in panels get seats; broken demo seats are rebuilt on i
     { id: 't3', title: 'Mine', isBuiltIn: false, agents: [{ name: 'X', providerId: 'ollama-419c', modelId: 'mistral:latest' }] },
   ] as any[];
   const log = assignSeatDeployments(tpls);
-  assert.equal(tpls[0].agents[0].deployment, 'seat.nemotron');
-  assert.equal(tpls[0].agents[0].modelId, 'nemotron-3.5-lightning:30b');
+  assert.equal(tpls[0].agents[0].deployment, 'seat.gemma');
+  assert.equal(tpls[0].agents[0].modelId, 'gemma4:31b');
   assert.equal(tpls[0].agents[1].deployment, 'seat.coordinator');
   assert.equal(tpls[1].agents[0].modelId, 'ornith-1.5:35b', 'qwen3:30b is retired; its seat is served by Ornith');
   assert.equal(tpls[2].agents[0].deployment, undefined, 'user-made panels are never rewritten');
@@ -78,4 +78,10 @@ test('hosts: YUGA\'s 02:00–05:00 UAE window is detected, edges included/exclud
   const overnight = { ...host, reservedWindows: [{ name: 'night', from: '23:00', to: '01:00', tz: 'UTC' }] };
   assert.ok(activeWindow(overnight, new Date('2026-10-07T00:30:00Z')));
   assert.equal(activeWindow(overnight, new Date('2026-10-07T12:00:00Z')), null);
+});
+
+test('chatml-raw prompt: Qwen layout, system optional, ends at the assistant turn', async () => {
+  const { chatmlPrompt } = await import('../server/services/brain.ts');
+  assert.equal(chatmlPrompt('S', 'U'), '<|im_start|>system\nS<|im_end|>\n<|im_start|>user\nU<|im_end|>\n<|im_start|>assistant\n');
+  assert.equal(chatmlPrompt('', 'U'), '<|im_start|>user\nU<|im_end|>\n<|im_start|>assistant\n');
 });

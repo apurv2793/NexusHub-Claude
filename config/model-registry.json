@@ -34,19 +34,23 @@
       "label": "Qwen3.8 27B",
       "family": "Qwen-3.5",
       "status": "live",
-      "notes": "419c Ollama. Manifold validator; same weights as qwen3.8-fixed."
+      "notes": "419c Ollama. THE Qwen3.8 name for NexusHub and Manifold v1.3 (one copy in memory, 2026-10-08). Manifold validator, local brain, panel seat. Called in raw mode: Ollama's own Qwen tool-call reader crashes (HTTP 500 'EOF') on <tool_call> replies.",
+      "promptFormat": "chatml-raw"
     },
     "qwen3.8-fixed:27b": {
       "label": "Qwen3.8 27B (fixed template)",
       "family": "Qwen-3.5",
-      "status": "live",
-      "notes": "419c Ollama. Local brain / coordinator; same weights as qwen3.8:27b."
+      "status": "retired",
+      "notes": "Retired 2026-10-08: same weights as qwen3.8:27b (identical files on 419c); only the chat template differed, and NexusHub calls Qwen in raw mode, so the template is unused. Using one name keeps one copy in memory. Its exam history stays on the board.",
+      "promptFormat": "chatml-raw"
     },
-    "nemotron-3.5-lightning:30b": {
-      "label": "Nemotron 3.5 Lightning 30B",
-      "family": "Nemotron-H",
+    "gemma4:31b": {
+      "label": "Gemma 4 31B",
+      "family": "Gemma",
       "status": "live",
-      "notes": "419c Ollama. Panel seat while Kimi is off; data writer and independent judge."
+      "license": "Apache-2.0",
+      "notes": "419c Ollama. Replaced Nemotron 3.5 in the 3rd 419c slot (owner, 2026-10-08). Panel seat, Manifold judge/supervisor candidate, Greyspace code.",
+      "verdict": "Exams 2026-10-08: strategy 100% (format forced), supervisor 96% (only model with every tool call right), validator 0.625 (never says PASS correctly), Greyspace 2/2 answered (1 timeout), referee 91% (misses hidden blockers: 30%). Slow: ~6 tokens/s."
     },
     "laya-english@7b928d82": {
       "label": "Laya (ModernBERT-large)",
@@ -136,7 +140,7 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "nemotron-3.5-lightning:30b"
+          "model": "gemma4:31b"
         }
       ],
       "stage": "live"
@@ -149,7 +153,7 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "qwen3.8:27b"
         }
       ],
       "stage": "live"
@@ -157,12 +161,12 @@
     "seat.qwen": {
       "primary": {
         "provider": "ollama-419c",
-        "model": "qwen3.8-fixed:27b"
+        "model": "qwen3.8:27b"
       },
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8:27b"
+          "model": "gemma4:31b"
         }
       ],
       "stage": "live"
@@ -175,20 +179,21 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "gemma4:31b"
         }
       ],
-      "stage": "live"
+      "stage": "live",
+      "notes": "Same model as seat.qwen since 2026-10-08 (one Qwen3.8 name); kept so existing panels resolve."
     },
-    "seat.nemotron": {
+    "seat.gemma": {
       "primary": {
         "provider": "ollama-419c",
-        "model": "nemotron-3.5-lightning:30b"
+        "model": "gemma4:31b"
       },
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "qwen3.8:27b"
         }
       ],
       "stage": "live"
@@ -201,7 +206,7 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "qwen3.8:27b"
         }
       ],
       "stage": "live",
@@ -215,15 +220,15 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "nemotron-3.5-lightning:30b"
+          "model": "gemma4:31b"
         },
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "qwen3.8:27b"
         }
       ],
       "stage": "live",
-      "notes": "Panel seat labelled 'Kimi'. While Kimi is off, Nemotron sits here (owner, 2026-10-07: four different models, not Qwen twice); qwen3.8-fixed only if Nemotron is unavailable. Converge's coordinator (draft writer) is separate: the local brain."
+      "notes": "Panel seat labelled 'Kimi'. While Kimi is off, Gemma 4 sits here (Nemotron removed 2026-10-08; owner: four different models, not Qwen twice); Qwen3.8 only if Gemma is unavailable. Converge's coordinator (draft writer) is separate: the local brain."
     },
     "manifold.supervisor": {
       "useCase": "manifold.supervisor",
@@ -244,7 +249,7 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "qwen3.8:27b"
         }
       ],
       "stage": "live",
@@ -268,7 +273,7 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "qwen3.8:27b"
         }
       ],
       "stage": "live",
@@ -306,7 +311,7 @@
       "primary": null,
       "fallbacks": [],
       "stage": "planned",
-      "notes": "Plan only. Bake-off: Laguna, qwen3.8-fixed, nemotron, ornith (+Kolibri?). Escalation GLM 5.1 → Opus via Claude Code."
+      "notes": "Plan only. Bake-off: Laguna, qwen3.8, gemma4, ornith (+Kolibri?). Escalation GLM 5.1 → Opus via Claude Code."
     }
   },
   "hosts": {

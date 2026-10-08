@@ -111,6 +111,7 @@ Status: ✅ fixed + tested · 🟡 partly done · 🟢 fixed, checked by hand/ty
 | O6 docs / project basics | 🟡 | README + `.env.example` rewritten to match reality; CI workflow added. **Open:** no LICENSE (repo is private by choice), no Dockerfile, tailnet IPs still hardcoded in `server/seed.ts` |
 | O7 TypeScript | ✅ | `strict: true` (passes with zero errors), AI-Studio leftovers removed, server no longer imports from `src/` (`static: O7`). **Open:** one shared tsconfig still applies DOM libs to server code; ~36 `any` in server |
 | O8 accessibility / validation | 🟡 | Done: keyboard focus ring for all controls, labels on agent inputs and ✕ buttons, delete confirmation, `aria-current`, server-side numeric clamps. **Open:** canvas nodes are mouse-only, 9–11px text, fixed rails on phones, no URL routes (view lost on reload) |
+| O9 fleet (2026-10-08) | ✅ / ⏸ | Nemotron deleted from 419c, Gemma 4 31B in its place (seats, fallbacks, trainer). One Qwen3.8 name (`qwen3.8:27b`; `-fixed` retired, same weights). Qwen called in Ollama raw mode (Ollama's Qwen tool-call reader 500s with `EOF`); test guards it. **Open ⏸:** `OLLAMA_KEEP_ALIVE=-1` on 419c (owner decision, needs a ~1 min Ollama restart); Gemma's loaded memory to measure; supervisor primary (Laguna vs Gemma) after Qwen's re-exam. See `docs/MODEL-PORTFOLIO.md` §4 |
 
 ## Decisions needed from the owner
 
