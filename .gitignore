@@ -17,3 +17,4 @@ trainer/runs/
 trainer/data/
 __pycache__/
 docs/architecture/*.visual-check.*
+exams/incoming/
