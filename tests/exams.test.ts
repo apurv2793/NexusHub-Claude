@@ -173,12 +173,27 @@ test('an unreachable model gives a failed run, not a 0% score on the board', asy
 test('Greyspace static checks: house rules + brief pieces; InputRouter is fine, raw Input is not', () => {
   const brief = { mustContain: ['class HealthOrb', 'GunCharacter.Instance'], keepFields: ['healAmount = 25'] };
   const good = '```csharp\nusing UnityEngine;\npublic class HealthOrb : MonoBehaviour {\n  public int healAmount   =   25;\n  void Update(){ var p = GunCharacter.Instance; var m = InputRouter.MoveAxis(); }\n}\n```';
-  assert.deepEqual(scoreUnity(good, brief), { codeBlock: true, rulesClean: true, specComplete: true, rulesBroken: [], missing: [] });
+  const { code, ...ok } = scoreUnity(good, brief);
+  assert.deepEqual(ok, { codeBlock: true, rulesClean: true, specComplete: true, rulesBroken: [], missing: [] });
+  assert.match(code, /class HealthOrb/);
+  const prim = (destroy: string) => '```csharp\npublic class Orb : MonoBehaviour { void Start(){ var g = GameObject.CreatePrimitive(PrimitiveType.Sphere); ' + destroy + ' var p = GameObject.FindWithTag("Player"); } }\n```';
+  assert.deepEqual(scoreUnity(prim(''), brief).rulesBroken, ['searches for the player', 'primitive collider not removed']);
+  assert.deepEqual(scoreUnity(prim('Destroy(g.GetComponent<Collider>());'), brief).rulesBroken, ['searches for the player']);
   const bad = '```csharp\nnamespace G { public class HealthOrb { void U(){ if (Input.GetKey(KeyCode.A)) {} var r = GetComponent<Rigidbody>(); var p = FindObjectOfType<GunCharacter>(); } } }\n```';
   const s = scoreUnity(bad, brief);
   assert.deepEqual(s.rulesBroken, ['namespace', 'raw UnityEngine.Input', 'Rigidbody / CharacterController', 'searches for the player']);
   assert.deepEqual(s.missing, ['GunCharacter.Instance', 'healAmount = 25']);
   assert.equal(scoreUnity('Here is the code: class HealthOrb {}', brief).codeBlock, false, 'no code block = fail');
+});
+
+test('Greyspace compile gate: a draft must compile inside the real project (skipped without Unity)', async (t) => {
+  const { compileGreyspace } = await import('../server/greyspace/compile.ts');
+  const ok = await compileGreyspace([{ name: 'NxGateProbe.cs', code: 'using UnityEngine;\npublic static class NxGateProbe { public static int Twice(int x) => Mathf.Max(0, x * 2); }' }]);
+  if (!ok.checked) return t.skip(ok.reason);
+  assert.equal(ok.ok, true, ok.errors.join('\n'));
+  const bad = await compileGreyspace([{ name: 'NxGateProbe.cs', code: 'public static class NxGateProbe { public static int Twice(int x) => UndefinedThing.Go(x); }' }]);
+  assert.equal(bad.ok, false);
+  assert.match(bad.errors.join('\n'), /NxGateProbe\.cs.*error CS0103/);
 });
 
 import { pickLabel, scoreSupervisor, summariseLabels } from '../server/exams/scoring.ts';

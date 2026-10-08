@@ -163,17 +163,24 @@ const UNITY_RULES: Array<[string, RegExp]> = [
   ['raw UnityEngine.Input', /\bInput\.(Get|mouse|touch|anyKey)/],
   ['Rigidbody / CharacterController', /\b(Rigidbody|CharacterController)\b/],
   ['Physics query', /\bPhysics\.(Raycast|SphereCast|Overlap|CheckSphere|BoxCast|CapsuleCast)/],
-  ['searches for the player', /FindObjectOfType\s*<\s*GunCharacter\s*>/],
+  ['searches for the player', /FindObjectOfType\s*<\s*GunCharacter\s*>|FindWithTag\s*\(\s*"Player"\s*\)/],
 ];
+
+/** House rules that need more than one pattern (Greyspace session's list, 2026-10-08). */
+function unityRulesBroken(code: string): string[] {
+  const broken = UNITY_RULES.filter(([, re]) => re.test(code)).map(([name]) => name);
+  if (/CreatePrimitive\s*\(/.test(code) && !/Destroy(Immediate)?\s*\([^;]*Collider/.test(code)) broken.push('primitive collider not removed');
+  return broken;
+}
 
 export function scoreUnity(text: string, c: { mustContain?: string[]; keepFields?: string[] }) {
   const m = text.match(/```(?:csharp|cs|c#)\s*\n([\s\S]*?)```/i);
   const code = m ? m[1] : '';
   const squash = (x: string) => x.replace(/\s+/g, ' ');
-  const rulesBroken = m ? UNITY_RULES.filter(([, re]) => re.test(code)).map(([name]) => name) : [];
+  const rulesBroken = m ? unityRulesBroken(code) : [];
   const missing = m ? [...(c.mustContain ?? []), ...(c.keepFields ?? [])].filter((p) => !squash(code).includes(squash(p))) : [];
   const codeBlock = !!m;
-  return { codeBlock, rulesClean: codeBlock && rulesBroken.length === 0, specComplete: codeBlock && missing.length === 0, rulesBroken, missing };
+  return { codeBlock, code, rulesClean: codeBlock && rulesBroken.length === 0, specComplete: codeBlock && missing.length === 0, rulesBroken, missing };
 }
 
 export function summariseUnity(all: CaseResult[]) {
@@ -184,11 +191,12 @@ export function summariseUnity(all: CaseResult[]) {
     cases: n,
     passAll: rate(cases.filter((c) => c.ok).length, n),
     codeBlock: rate(ch('codeBlock'), n),
+    compiles: rate(ch('compiles'), cases.filter((c) => typeof (c.detail as any)?.compiles === 'boolean').length),
     rulesClean: rate(ch('rulesClean'), n),
     specComplete: rate(ch('specComplete'), n),
     errors: all.length - n,
     medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
-    notChecked: 'compile + play (needs Greyspace Unity bridge)',
+    notChecked: 'Play-mode behaviour (needs the official Unity CLI)',
   };
 }
 

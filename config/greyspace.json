@@ -1,0 +1,6 @@
+{
+  "_doc": "Greyspace compile gate (docs/GREYSPACE-ORCHESTRATION.md §3 step 4). NexusHub only READS the project and compiles into a temp folder with the C# compiler bundled in the Unity Editor — the same compile an IDE does. Play-mode checks still need the official Unity CLI.",
+  "projectPath": "/Users/apurv2793/Manifest main/manifest-greyspace-clean",
+  "editorScripting": "/Applications/Unity/Hub/Editor/6000.4.11f1/Unity.app/Contents/Resources/Scripting",
+  "defines": "UNITY_6000_4_OR_NEWER;UNITY_STANDALONE_OSX;ENABLE_INPUT_SYSTEM;ENABLE_LEGACY_INPUT_MANAGER"
+}

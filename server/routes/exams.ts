@@ -16,7 +16,7 @@ function headline(useCase: string, s: Record<string, any> | null): { name: strin
   if (kind === 'yes-no') return { name: 'accuracy', value: s?.accuracy ?? null };
   if (kind === 'manifold-supervisor') return { name: 'passes Manifold checks', value: s?.passAll ?? null };
   if (kind === 'label') return { name: 'balanced accuracy', value: s?.balancedAccuracy ?? null };
-  if (kind === 'code-static') return { name: 'passes static checks (compile pending)', value: s?.passAll ?? null };
+  if (kind === 'code-static') return { name: 'compiles + passes house rules & spec', value: s?.passAll ?? null };
   return { name: 'signed off', value: s?.signedOff ?? null };
 }
 

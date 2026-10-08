@@ -7,6 +7,7 @@ import { layaHead, layaYesNo } from '../services/layaReferee.ts';
 import { activeWindow, assertModelAllowed, loadSchema, modelRegistry } from '../modelRegistry.ts';
 import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
 import { uid } from '../util.ts';
+import { compileGreyspace } from '../greyspace/compile.ts';
 import { parseYesNo, pickLabel, scoreStrategy, scoreSupervisor, scoreUnity, summariseConverge, summariseLabels, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
 
 // Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
@@ -222,9 +223,14 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     const provider = state.providers.find((p) => p.id === target.provider)!;
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
-      const text = await localComplete(provider, target.model, def.system ?? '', c.prompt, { timeoutMs: 300_000, temperature: def.options?.temperature, meta });
-      const s = scoreUnity(text, c);
-      return { id: c.id, ok: s.rulesClean && s.specComplete, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { ...s }, output: text.slice(0, 8000) } satisfies CaseResult;
+      // 10 min: a whole C# file from a slow model (Gemma ~6 tokens/s) ran past 5 min (gap GM-1).
+      const text = await localComplete(provider, target.model, def.system ?? '', c.prompt, { timeoutMs: 600_000, temperature: def.options?.temperature, meta });
+      const { code, ...s } = scoreUnity(text, c);
+      // Compile gate: the draft must compile inside the real project (fail = not a pass, whatever else it does).
+      const cr = s.codeBlock && c.className ? await compileGreyspace([{ name: `${c.className}.cs`, code }]) : null;
+      const compiles = cr?.checked ? cr.ok : null;
+      return { id: c.id, ok: s.rulesClean && s.specComplete && compiles !== false, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null,
+        detail: { ...s, compiles, compileErrors: cr?.errors.slice(0, 5) ?? [] }, output: text.slice(0, 8000) } satisfies CaseResult;
     } catch (e) {
       return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
     }
