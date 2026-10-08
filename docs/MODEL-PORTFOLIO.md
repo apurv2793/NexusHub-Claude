@@ -67,7 +67,7 @@ Chosen from the use-case exams of 2026-10-07/08 (Studio → Models → exam boar
 5. **Spread by machine.** Fast, frequent jobs sit on the Mac (Laguna, Laya); heavier reasoning on 419c. Each use case's fallback is on a resident model, never a model that would need loading.
 6. **Every change re-runs the exams** (new model, Ollama upgrade, new head) before it serves.
 7. **Every exam failure goes to `GAP-REGISTER.md`** with a cause and a fix rung; backups must stay within 10 points of the primary.
-8. **Manifold v1.4 fits this fleet as written.** Its code calls 419c `/api/generate` for `ornith-1.5:35b` and `qwen3.8:27b` only (Kimi Core review session, 2026-10-08), so it shares the residents. It sends no keep-alive, so the 419c `OLLAMA_KEEP_ALIVE=-1` change does the job for both. No cutover date exists yet; the owner sets the v1.3 pause, and the keep-alive restart happens inside it.
+8. **Manifold v1.4 is the Claude edition** (owner, 2026-10-08), and it already calls models only through NexusHub. When v1.3 stops, 419c has no direct callers left, and everything is queued by NexusHub. The keep-alive restart happens in the v1.3 pause (`MANIFOLD-V14-SWITCHOVER-PLAN.md`).
 
 ### 4c. Known server issue: Qwen tool calls
 
