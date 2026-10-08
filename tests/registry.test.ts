@@ -39,7 +39,7 @@ test('deployments: fallback is used only when the primary cannot serve, and says
 
 test('deployments: nothing usable is a loud error, never an arbitrary model', () => {
   assert.throws(() => resolveDeployment('seat.ornith', [online('ollama-419c', ['nomic-embed-text:latest'])]), /not installed.*no fallback is usable/);
-  assert.throws(() => resolveDeployment('greyspace.unity_code', []), /planned and has no model yet/);
+  assert.throws(() => resolveDeployment('greyspace.unity_code', []), /no fallback is usable/);
   assert.throws(() => resolveDeployment('no.such.key', []), /Unknown deployment/);
 });
 

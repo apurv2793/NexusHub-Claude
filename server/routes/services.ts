@@ -17,6 +17,8 @@ import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 import { localComplete } from '../services/brain.ts';
 import { assertModelAllowed, loadSchema, modelRegistry, pinDeployment, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
+import { compileGreyspace } from '../greyspace/compile.ts';
+import { unityRulesBroken } from '../exams/scoring.ts';
 import type { OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
 import { uid } from '../util.ts';
 import { expired, feedbackProblem, trainingRows, type ServiceCall } from '../services/retention.ts';
@@ -69,6 +71,7 @@ function authorise(req: Request, id: string, api?: PublishedApi): string {
 }
 
 function isAvailable(c: ServiceCard): boolean {
+  if (c.kind === 'check') return true; // no model; the reply says when the compiler isn't on this machine
   if (c.kind === 'workflow') return !!c.api && !!findApiBySlug(c.api);
   if (c.kind === 'model' && c.deployment) {
     try {
@@ -79,6 +82,26 @@ function isAvailable(c: ServiceCard): boolean {
     }
   }
   return false;
+}
+
+// ---------------------------------------------------------------- check services (no model)
+
+/** greyspace.check: house-rule lint per file + one compile of the project with the files overlaid. */
+async function runCheck(req: Request, res: Response, id: string) {
+  authorise(req, id);
+  const files = req.body?.input?.files;
+  if (!Array.isArray(files) || !files.length || files.length > 20 || files.some((f: any) => typeof f?.name !== 'string' || !/^[\w.-]+\.cs$/.test(f.name) || typeof f?.code !== 'string' || f.code.length > 200_000)) {
+    throw new GatewayError(400, 'input.files must be 1–20 items of {name: "Something.cs", code: "<C#>"} (each under 200 KB).');
+  }
+  const started = Date.now();
+  const compile = await compileGreyspace(files.map((f: any) => ({ name: f.name, code: f.code })));
+  const lint: Record<string, string[]> = Object.fromEntries(files.map((f: any) => [f.name, unityRulesBroken(f.code)]));
+  const clean = Object.values(lint).every((r) => r.length === 0);
+  res.json({
+    service: id, requestId: uid('req'), status: 'ok',
+    result: { pass: clean && compile.ok === true, lint, compile },
+    confidence: null, provenance: { model: null, provider: null, layer: 'rules + Unity C# compiler', latencyMs: Date.now() - started }, error: null,
+  });
 }
 
 // ---------------------------------------------------------------- workflow services
@@ -286,6 +309,7 @@ export function registerServiceRoutes(app: Express) {
       const c = cardOf(req.params.id);
       if (c.kind === 'workflow') return await runWorkflow(req, res, req.params.id, c);
       if (c.kind === 'model' && c.deployment) return await runModel(req, res, req.params.id, c);
+      if (c.kind === 'check') return await runCheck(req, res, req.params.id);
       throw new GatewayError(501, `Service "${req.params.id}" (${c.kind}) is not available yet.`, 'not_implemented_error');
     } catch (err) {
       fail(res, err);

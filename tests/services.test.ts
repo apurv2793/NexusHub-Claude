@@ -185,3 +185,20 @@ test('maker-checker: a caller pins one of the service\'s models; a pinned call n
   assert.deepEqual(bodies.at(-1).format, own, "a caller's own schema replaces the card's");
   assert.equal((await check({ schema: ['not', 'a', 'schema'] })).status, 400);
 });
+
+test('greyspace.check: house-rule lint per file + a compile of the project (compile skipped without Unity)', async () => {
+  const key = (await call(BASE, 'POST', '/api/v1/services/greyspace.check/keys', { caller: 'greyspace' })).body.apiKey;
+  const post = async (input: unknown) => {
+    const r = await fetch(`${BASE}/v1/services/greyspace.check`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key }, body: JSON.stringify({ input }) });
+    return { status: r.status, body: await r.json() };
+  };
+  const good = 'using UnityEngine;\npublic static class NxProbe { public static int Twice(int x) => Mathf.Max(0, x * 2); }';
+  const bad = 'using UnityEngine;\npublic class NxProbe2 : MonoBehaviour { void Start(){ var m = Shader.Find("URP/Lit"); } }';
+  const r = await post({ files: [{ name: 'NxProbe.cs', code: good }, { name: 'NxProbe2.cs', code: bad }] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.result.lint, { 'NxProbe.cs': [], 'NxProbe2.cs': ['Shader.Find'] });
+  assert.equal(r.body.result.pass, false, 'a broken house rule fails the check');
+  assert.equal(r.body.provenance.model, null, 'no model involved');
+  if (r.body.result.compile.checked) assert.equal(r.body.result.compile.ok, true, r.body.result.compile.errors.join('\n'));
+  assert.equal((await post({ files: [{ name: '../../etc/passwd', code: 'x' }] })).status, 400, 'file names are plain .cs names');
+});

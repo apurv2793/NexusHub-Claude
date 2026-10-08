@@ -167,7 +167,7 @@ const UNITY_RULES: Array<[string, RegExp]> = [
 ];
 
 /** House rules that need more than one pattern (Greyspace session's list, 2026-10-08). */
-function unityRulesBroken(code: string): string[] {
+export function unityRulesBroken(code: string): string[] {
   const broken = UNITY_RULES.filter(([, re]) => re.test(code)).map(([name]) => name);
   if (/CreatePrimitive\s*\(/.test(code) && !/Destroy(Immediate)?\s*\([^;]*Collider/.test(code)) broken.push('primitive collider not removed');
   return broken;

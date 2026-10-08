@@ -26,7 +26,7 @@ export interface ModelRegistry {
 
 export interface ServiceCard {
   label: string;
-  kind: 'model' | 'decision' | 'workflow';
+  kind: 'model' | 'decision' | 'workflow' | 'check';
   /** Workflow services: slug of the published API that runs them (key, limits). */
   api?: string;
   apiId?: string;
