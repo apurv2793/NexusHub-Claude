@@ -95,7 +95,7 @@ async function runCheck(req: Request, res: Response, id: string) {
   }
   const started = Date.now();
   const compile = await compileGreyspace(files.map((f: any) => ({ name: f.name, code: f.code })));
-  const lint: Record<string, string[]> = Object.fromEntries(files.map((f: any) => [f.name, unityRulesBroken(f.code)]));
+  const lint: Record<string, string[]> = Object.fromEntries(files.map((f: any) => [f.name, unityRulesBroken(f.code, f.name)]));
   const clean = Object.values(lint).every((r) => r.length === 0);
   res.json({
     service: id, requestId: uid('req'), status: 'ok',

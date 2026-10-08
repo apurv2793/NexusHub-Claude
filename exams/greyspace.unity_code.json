@@ -1,63 +1,221 @@
 {
   "useCase": "greyspace.unity_code",
-  "title": "Manifest Greyspace — Unity C# builder exam (static checks)",
+  "title": "Manifest Greyspace — Unity C# builder exam v2 (12 briefs, 6 kinds)",
   "kind": "code-static",
-  "about": "Greyspace's own bake-off briefs (manifest-greyspace Docs/superpowers/plans/2026-10-07-phase-0-foundation.md, Workstream E), re-based on main @ e8f5b8e (InputRouter, MaterialCache, GunCharacter.Instance). Scored automatically on house rules + each brief's required pieces. NOT yet scored: compile and play — those need Greyspace's Unity CLI bridge (plan only). Greyspace stays plan-only: this exam only sends briefs to models.",
+  "about": "Written by the Greyspace session against manifest-greyspace main @ f4ec51f (InputRouter, MaterialCache, GunCharacter.Instance, EnemyBase.Active/GunEnemy.Active, ComboData with specialAttack/dashMod). 2 briefs per kind: logic, behaviour, modify, test, data, triage. Code kinds compile as <className>.cs; 'test' kinds need nunit.framework.dll + UnityEngine.TestRunner on the compile reference list (com.unity.test-framework is NOT installed in the project yet — plan Task B1). 'triage' kinds (className null, outputFormat json) are not compiled: score by mustContain + JSON validity. modify briefs embed the exact current source; keepFields must survive unchanged. | v2 (2026-10-09) from the Greyspace session on main; replaces the 3 v1 briefs. Scored with the compile gate (Unity's bundled C# compiler on the real project, NUnit for test briefs); triage briefs are JSON (validity + required facts), not compiled. Play-mode behaviour not yet scored (Play mode stalls at frame 1 — Greyspace open issue).",
   "system": "You write Unity 6 C# for Greyspace (URP, orthographic isometric action game).\nHard rules, never break them:\n- No namespaces.\n- No Shader.Find(). Materials come from MaterialCache.Get(color) (it already sets _BaseColor and color).\n- Movement: transform.position += only. No Rigidbody, no CharacterController, no Physics queries.\n- Input: InputRouter only (MoveAxis(), LightPressed(), HeavyPressed(), DashPressed(), ...). Never UnityEngine.Input directly.\n- Geometry: GameObject.CreatePrimitive() only; remove its Collider; parent with SetParent(transform, false).\n- The player is GunCharacter.Instance (do not search for it).\n- Use WaitForSecondsRealtime for timers that must work during hit-stop (Time.timeScale = 0).\nOutput ONE C# file in a single ```csharp block. No explanation outside the block.",
   "options": {
     "temperature": 0.2
   },
   "cases": [
     {
-      "id": "01-damage-calc",
+      "id": "v2-01-xp-math",
       "kind": "logic",
-      "className": "DamageCalc",
-      "prompt": "Write `public static class DamageCalc` with:\n- `public static int Compute(int baseDamage, float multiplier, bool crit, float critMultiplier, float resistFraction)`\n  returns Mathf.Max(1, Mathf.RoundToInt(baseDamage * multiplier * (crit ? critMultiplier : 1f) * (1f - Mathf.Clamp01(resistFraction)))).\n- `public static bool RollCrit(float chance, System.Random rng)` returns rng.NextDouble() < chance (chance clamped 0..1).\nAcceptance: Compute(10,1.5f,true,2f,0.25f)==23 ; Compute(10,1f,false,2f,1f)==1 ; Compute(0,1,false,2,0)==1.",
+      "className": "XPMath",
+      "prompt": "Write `public static class XPMath` (no MonoBehaviour, no UnityEngine.Input).\nThe game's XP rule (SceneState): XP needed to go from level L to L+1 is `(int)(100 * System.Math.Pow(L, 1.4))`.\nMethods:\n- `public static int XPToNext(int level)` — that formula; levels below 1 are treated as 1.\n- `public static int ApplyXP(ref int level, ref int xp, int gain, out int levelsGained)` — adds `gain` (negative gain is treated as 0) to `xp`, then levels up as many times as the XP allows (subtract the threshold each time; level++), returns the new level and sets levelsGained. Must handle gaining several levels in one call.\nAcceptance: XPToNext(1)==100, XPToNext(2)==263; level=1,xp=0,gain=100 -> level 2, xp 0, levelsGained 1; level=1,xp=0,gain=400 -> level 3, xp 37, levelsGained 2; gain=-50 changes nothing.",
       "mustContain": [
-        "public static class DamageCalc",
-        "public static int Compute(",
-        "public static bool RollCrit(",
-        "Mathf.Max(1",
-        "Mathf.RoundToInt",
-        "Mathf.Clamp01",
-        "NextDouble()"
+        "public static class XPMath",
+        "public static int XPToNext(",
+        "public static int ApplyXP(",
+        "ref int level",
+        "out int levelsGained",
+        "System.Math.Pow",
+        "while"
       ]
     },
     {
-      "id": "02-health-orb",
+      "id": "v2-02-combo-window",
+      "kind": "logic",
+      "className": "ComboWindow",
+      "prompt": "Write `public class ComboWindow` (plain C#, no MonoBehaviour) that tracks which combo step comes next.\n- Constructor `public ComboWindow(int stepCount)`; stepCount below 1 is treated as 1.\n- `public int NextStep(float now, float lastPressTime, float inputWindow)`: returns the step index (0-based) for a press at time `now`.\n  Rules: if this is the first press (no press registered yet) return 0. If `inputWindow <= 0` OR `now - lastPressTime > inputWindow`, the combo resets and returns 0. Otherwise returns the step after the previous one, wrapping to 0 after the last step.\n- `public void Register(int step)` records which step was just used. `public void Reset()` forgets everything.\nKeep state in private fields only. Acceptance: 3 steps; first press -> 0; Register(0); NextStep(0.3f,0f,0.5f) -> 1; Register(1); NextStep(0.6f,0.3f,0.5f) -> 2; Register(2); NextStep(0.8f,0.6f,0.5f) -> 0 (wrap); NextStep(5f,0f,0.5f) -> 0 (expired).",
+      "mustContain": [
+        "public class ComboWindow",
+        "public ComboWindow(int stepCount)",
+        "public int NextStep(float now, float lastPressTime, float inputWindow)",
+        "public void Register(int step)",
+        "public void Reset()",
+        "inputWindow <= 0"
+      ]
+    },
+    {
+      "id": "v2-03-spike-trap",
       "kind": "behaviour",
-      "className": "HealthOrb",
-      "prompt": "Write `public class HealthOrb : MonoBehaviour`:\n- Public fields: `int healAmount = 25`, `float pickupRadius = 1.4f`, `Color color = new Color(0.3f, 1f, 0.45f)`.\n- Start(): build a glowing look from primitives: a Sphere (scale 0.35) floating at y=0.6 and a flat Cylinder ring (scale 0.6, 0.02, 0.6) at y=0.02, both using MaterialCache.Get(color).\n- Update(): bob the sphere (sin, amplitude 0.12, speed 2.5); spin it slowly; when GunCharacter.Instance is within pickupRadius (Vector3.Distance) heal: player.health = Mathf.Min(player.maxHealth, player.health + healAmount); then call VFXManager.Spawn(EffectType.HitSparks, transform.position + Vector3.up * 0.6f, color) and Destroy(gameObject).\n`GunCharacter` has public int health, public int maxHealth and `public static GunCharacter Instance`. `VFXManager.Spawn(EffectType, Vector3, Color)` exists.",
+      "className": "SpikeTrap",
+      "prompt": "Write `public class SpikeTrap : MonoBehaviour` — a floor hazard.\n- Public fields: `int damage = 12`, `float radius = 1.1f`, `float upTime = 0.6f`, `float downTime = 1.4f`, `float warnTime = 0.35f`.\n- Start(): build a flat base plate (Cube, scale 2.2, 0.06, 2.2, dark grey via MaterialCache.Get) and 5 spikes (Cylinder, scale 0.12, 0.35, 0.12) arranged in a plus/X pattern, parented to a child \"Spikes\" transform that starts lowered (local y = -0.4). Remove every primitive's Collider.\n- Cycle forever with a coroutine: down for downTime -> warn for warnTime (base plate colour switches to MaterialCache.Get(new Color(0.9f,0.5f,0.1f))) -> spikes raise to local y=0 instantly and stay up for upTime -> lower again and restore the base colour. Use WaitForSecondsRealtime for every wait.\n- While spikes are up, damage GunCharacter.Instance at most ONCE per up-phase if it is within `radius` (Vector3.Distance, ignore Y): call `GunCharacter.Instance.TakeDamage(damage, transform.position, 6f)`.\n- No Rigidbody, no physics queries, no Input.",
       "mustContain": [
-        "class HealthOrb : MonoBehaviour",
-        "healAmount = 25",
-        "pickupRadius = 1.4f",
-        "PrimitiveType.Sphere",
-        "PrimitiveType.Cylinder",
-        "MaterialCache.Get(",
+        "class SpikeTrap : MonoBehaviour",
+        "damage = 12",
+        "WaitForSecondsRealtime",
         "GunCharacter.Instance",
-        "Mathf.Min(",
-        "VFXManager.Spawn(EffectType.HitSparks",
-        "Destroy(gameObject)"
+        "TakeDamage(damage, transform.position, 6f)",
+        "MaterialCache.Get(",
+        "PrimitiveType.Cylinder",
+        "Destroy(",
+        "GetComponent<Collider>()"
       ]
     },
     {
-      "id": "03-charger-telegraph",
-      "kind": "modify",
-      "className": "ChargerEnemy",
-      "prompt": "Modify the ChargerEnemy below. During its telegraph (wind-up) state, make the body pulse between its normal colour and bright red (period 0.15 s) instead of whatever it does now, and restore the normal colour when the charge starts. Change NOTHING else: same fields, same states, same timings. Return the complete modified file.\n\n```csharp\nusing UnityEngine;\n\n// GLM 5.1 via Manifest OS (call_id 164) — corrected: instance materials (not static), redundant SetParent removed\npublic class ChargerEnemy : EnemyBase\n{\n    public float chargeSpeed       = 14f;\n    public float telegraphDuration = 0.8f;\n    public float chargeDuration    = 0.6f;\n    public float recoverDuration   = 0.4f;\n    public float aggroRange        = 10f;\n\n    enum ChargeState { Idle, Telegraph, Charge, Recover }\n    ChargeState state = ChargeState.Idle;\n\n    float   stateTimer;\n    Vector3 chargeDirection;\n    Renderer bodyRenderer;\n\n    Material greyMat, orangeMat, redMat;\n\n    protected override void BuildVisual()\n    {\n        greyMat   = MaterialCache.Get(new Color(0.5f, 0.5f, 0.5f));\n        orangeMat = MaterialCache.Get(new Color(1f, 0.55f, 0f));\n        redMat    = MaterialCache.Get(new Color(1f, 0.1f, 0.1f));\n\n        GameObject body = P(PrimitiveType.Cube, \"Body\", new Vector3(0, 0.45f, 0), new Vector3(0.9f, 0.9f, 0.9f), greyMat);\n        bodyRenderer = body.GetComponent<Renderer>();\n\n        GameObject horn = P(PrimitiveType.Cube, \"Horn\", new Vector3(0, 0.7f, 0.45f), new Vector3(0.2f, 0.2f, 0.55f), MaterialCache.Get(new Color(0.25f, 0.25f, 0.25f)));\n        horn.transform.localRotation = Quaternion.Euler(45f, 0f, 0f);\n    }\n\n    protected override void UpdateBehaviour()\n    {\n        float dist = player != null ? Vector3.Distance(transform.position, player.position) : float.MaxValue;\n\n        switch (state)\n        {\n            case ChargeState.Idle:\n                if (bodyRenderer) bodyRenderer.material = greyMat;\n                if (player != null)\n                {\n                    Vector3 target = player.position + (transform.position - player.position).normalized * 7f;\n                    transform.position += (target - transform.position).normalized * speed * Time.deltaTime;\n                    if (dist < aggroRange && Time.time >= nextAttack)\n                    { state = ChargeState.Telegraph; stateTimer = 0f; }\n                }\n                break;\n\n            case ChargeState.Telegraph:\n                if (bodyRenderer) bodyRenderer.material = orangeMat;\n                if (player != null)\n                {\n                    Vector3 d = player.position - transform.position; d.y = 0;\n                    if (d.sqrMagnitude > 0.001f) transform.rotation = Quaternion.LookRotation(d.normalized);\n                }\n                stateTimer += Time.deltaTime;\n                if (stateTimer >= telegraphDuration)\n                { chargeDirection = transform.forward; state = ChargeState.Charge; stateTimer = 0f; }\n                break;\n\n            case ChargeState.Charge:\n                if (bodyRenderer) bodyRenderer.material = redMat;\n                transform.position += chargeDirection * chargeSpeed * Time.deltaTime;\n                if (player != null && Vector3.Distance(transform.position, player.position) < 1.2f)\n                {\n                    GunCharacter gc = player.GetComponent<GunCharacter>();\n                    if (gc != null) gc.TakeDamage(attackDamage);\n                    nextAttack = Time.time + 2f;\n                    state = ChargeState.Recover; stateTimer = 0f; break;\n                }\n                stateTimer += Time.deltaTime;\n                if (stateTimer >= chargeDuration) { state = ChargeState.Recover; stateTimer = 0f; }\n                break;\n\n            case ChargeState.Recover:\n                if (bodyRenderer) bodyRenderer.material = greyMat;\n                stateTimer += Time.deltaTime;\n                if (stateTimer >= recoverDuration) { state = ChargeState.Idle; stateTimer = 0f; }\n                break;\n        }\n    }\n}\n\n```",
+      "id": "v2-04-arena-torch",
+      "kind": "behaviour",
+      "className": "ArenaTorch",
+      "prompt": "Write `public class ArenaTorch : MonoBehaviour` — a flickering torch prop.\n- Public fields: `Color flameColor = new Color(1f, 0.55f, 0.15f)`, `float baseIntensity = 2.2f`, `float flickerAmount = 0.35f`, `float range = 7f`.\n- Start(): build a pole (Cylinder scale 0.12, 0.9, 0.12, local y 0.9) and a flame (Sphere scale 0.28 at local y 1.9) from primitives with MaterialCache.Get (pole dark grey, flame flameColor). Remove colliders. Add a child GameObject \"TorchLight\" with a `Light` component: type Point, color flameColor, range `range`, intensity baseIntensity, shadows None.\n- Update(): flicker intensity smoothly with a sum of two sines at different speeds seeded by a per-instance phase (e.g. from GetInstanceID()), clamped to >= 0. Also scale the flame sphere slightly (±8%) in sync.\n- IMPORTANT engine rule: never set `light.enabled = false` or `gameObject.SetActive(false)` to \"dim\" it — toggling visible lights recompiles shaders. Only change `intensity`.\n- No Shader.Find, no Input.",
       "mustContain": [
-        "class ChargerEnemy",
-        "0.15f",
-        "Color.red"
+        "class ArenaTorch : MonoBehaviour",
+        "AddComponent<Light>()",
+        "LightType.Point",
+        "LightShadows.None",
+        "GetInstanceID()",
+        "Mathf.Sin",
+        "MaterialCache.Get(",
+        "intensity"
+      ]
+    },
+    {
+      "id": "v2-05-ranged-telegraph",
+      "kind": "modify",
+      "className": "RangedEnemy",
+      "prompt": "Modify the RangedEnemy below. Two changes ONLY:\n1. Before each shot, add a 0.3 s telegraph: stop moving during it and switch the \"Antenna\" part to MaterialCache.Get(Color.yellow), then back to MaterialCache.Get(Color.white) when the projectile fires. Use WaitForSecondsRealtime(0.3f) inside FireProjectile before creating the projectile; skip movement in UpdateBehaviour while telegraphing (add one private bool).\n2. When the projectile hits, damage the player through `GunCharacter.Instance` instead of `player.GetComponent<GunCharacter>()` (null-check it).\nKeep everything else identical: same public fields and values, same ranges, same projectile speed/lifetime/hit radius. Return the complete modified file.\n\n```csharp\nusing System.Collections;\nusing UnityEngine;\n\n// GLM 5.1 via Manifest OS (call_id 166) — corrected: public fields, null check, projectile collider removed, yield return null\npublic class RangedEnemy : EnemyBase\n{\n    public float preferredRange   = 10f;\n    public float retreatRange     = 5f;\n    public float projectileSpeed  = 6f;\n    public float fireRate         = 2f;\n\n    protected override void BuildVisual()\n    {\n        P(PrimitiveType.Sphere, \"Body\",    new Vector3(0, 0.45f, 0), new Vector3(0.75f, 0.75f, 0.75f), MaterialCache.Get(new Color(0.1f, 0.7f, 0.65f)));\n        P(PrimitiveType.Cube,   \"Antenna\", new Vector3(0, 1.05f, 0), new Vector3(0.07f, 0.4f, 0.07f),  MaterialCache.Get(Color.white));\n    }\n\n    protected override void UpdateBehaviour()\n    {\n        if (isDead || player == null) return;\n\n        Vector3 dir  = player.position - transform.position; dir.y = 0;\n        float   dist = dir.magnitude;\n        Vector3 norm = dist > 0.001f ? dir / dist : Vector3.forward;\n\n        if (dist < retreatRange)\n            transform.position += -norm * speed * Time.deltaTime;\n        else if (dist > preferredRange + 2f)\n            transform.position +=  norm * speed * Time.deltaTime;\n        else\n            transform.position += new Vector3(-norm.z, 0, norm.x) * speed * Time.deltaTime;\n\n        if (dist < preferredRange + 2f && Time.time >= nextAttack)\n        {\n            nextAttack = Time.time + fireRate;\n            StartCoroutine(FireProjectile());\n        }\n    }\n\n    IEnumerator FireProjectile()\n    {\n        if (player == null) yield break;\n\n        GameObject proj = GameObject.CreatePrimitive(PrimitiveType.Sphere);\n        Destroy(proj.GetComponent<Collider>());\n        proj.transform.localScale = Vector3.one * 0.25f;\n        proj.transform.position   = transform.position;\n        proj.GetComponent<Renderer>().material = MaterialCache.Get(Color.red);\n\n        Vector3 fireDir = (player.position - transform.position); fireDir.y = 0;\n        if (fireDir.sqrMagnitude > 0.001f) fireDir.Normalize(); else fireDir = transform.forward;\n\n        float traveled = 0f;\n        while (proj != null)\n        {\n            float step = projectileSpeed * Time.deltaTime;\n            proj.transform.position += fireDir * step;\n            traveled += step;\n\n            if (player != null && Vector3.Distance(proj.transform.position, player.position) < 0.4f)\n            {\n                GunCharacter gc = player.GetComponent<GunCharacter>();\n                if (gc != null) gc.TakeDamage(attackDamage);\n                Destroy(proj);\n                yield break;\n            }\n            if (traveled > 18f) { Destroy(proj); yield break; }\n\n            yield return null;\n        }\n    }\n}\n```",
+      "mustContain": [
+        "class RangedEnemy : EnemyBase",
+        "WaitForSecondsRealtime(0.3f)",
+        "Color.yellow",
+        "GunCharacter.Instance"
       ],
       "keepFields": [
-        "chargeSpeed       = 14f",
-        "telegraphDuration = 0.8f",
-        "chargeDuration    = 0.6f",
-        "recoverDuration   = 0.4f",
-        "aggroRange        = 10f"
+        "preferredRange   = 10f",
+        "retreatRange     = 5f",
+        "projectileSpeed  = 6f",
+        "fireRate         = 2f",
+        "traveled > 18f",
+        "< 0.4f"
+      ]
+    },
+    {
+      "id": "v2-06-skillnode-nullsafe",
+      "kind": "modify",
+      "className": "SkillNode",
+      "prompt": "Modify the SkillNode below. Bug: CanUnlock throws NullReferenceException when `prerequisites` is null (a freshly created asset) and does not guard against null entries inside the array or a null `alreadyUnlocked` set.\nMake CanUnlock null-safe: a null or empty prerequisites array means \"no prerequisites\"; null entries inside it are skipped; a null `alreadyUnlocked` is treated as an empty set. Keep the requiredFlag check exactly as it is. Change NOTHING else: same fields, same enum (same order), same attributes. Return the complete modified file.\n\n```csharp\nusing UnityEngine;\n\n// GLM 5.1 via Manifest OS (call_id 177) — corrected: EffectType nested inside SkillNode\n// (SkillTree references it as SkillNode.EffectType)\n[CreateAssetMenu(menuName = \"Game/SkillNode\")]\npublic class SkillNode : ScriptableObject\n{\n    public enum EffectType { DamageBonus, SpeedBonus, MaxHPBonus, DashCharges, ComboExtend }\n\n    public string skillName;\n    [TextArea(2, 3)] public string description;\n    public int xpCost;\n    public EffectType effectType;\n    public float effectValue;\n    public SkillNode[] prerequisites;\n    public string requiredFlag;\n\n    public bool CanUnlock(System.Collections.Generic.HashSet<SkillNode> alreadyUnlocked)\n    {\n        if (!string.IsNullOrEmpty(requiredFlag) && !StoryFlags.Has(requiredFlag))\n            return false;\n\n        for (int i = 0; i < prerequisites.Length; i++)\n            if (!alreadyUnlocked.Contains(prerequisites[i]))\n                return false;\n\n        return true;\n    }\n}\n```",
+      "mustContain": [
+        "class SkillNode : ScriptableObject",
+        "prerequisites == null",
+        "StoryFlags.Has(requiredFlag)",
+        "[CreateAssetMenu(menuName = \"Game/SkillNode\")]"
+      ],
+      "keepFields": [
+        "public enum EffectType { DamageBonus, SpeedBonus, MaxHPBonus, DashCharges, ComboExtend }",
+        "public int xpCost;",
+        "public string requiredFlag;",
+        "[TextArea(2, 3)] public string description;"
+      ]
+    },
+    {
+      "id": "v2-07-skilltree-tests",
+      "kind": "test",
+      "className": "SkillTreeTests",
+      "prompt": "Write an NUnit EditMode test class `public class SkillTreeTests` (using NUnit.Framework; using UnityEngine;) for the existing `SkillTree` and `SkillNode` classes:\n- SkillNode is a ScriptableObject: create with `ScriptableObject.CreateInstance<SkillNode>()`, set `xpCost`, `prerequisites = new SkillNode[0]`, `effectType`, `effectValue`.\n- SkillTree API: `bool TryUnlock(SkillNode)`, `bool IsUnlocked(SkillNode)`, `float GetTotalBonus(SkillNode.EffectType)`, `void AddSkillPoints(int)`, public field `int skillPoints`.\nWrite these [Test] methods (exact names):\n1. `TryUnlock_FailsWithoutEnoughPoints`\n2. `TryUnlock_SucceedsAndDeductsCost`\n3. `TryUnlock_FailsWhenPrerequisiteMissing`\n4. `TryUnlock_FailsWhenAlreadyUnlocked`\n5. `GetTotalBonus_SumsOnlyMatchingType`\n6. `AddSkillPoints_NeverGoesNegative`\nDestroy created ScriptableObjects in a [TearDown] with Object.DestroyImmediate. No MonoBehaviour, no scene loading.",
+      "mustContain": [
+        "using NUnit.Framework;",
+        "public class SkillTreeTests",
+        "[Test]",
+        "TryUnlock_FailsWithoutEnoughPoints",
+        "TryUnlock_SucceedsAndDeductsCost",
+        "TryUnlock_FailsWhenPrerequisiteMissing",
+        "TryUnlock_FailsWhenAlreadyUnlocked",
+        "GetTotalBonus_SumsOnlyMatchingType",
+        "AddSkillPoints_NeverGoesNegative",
+        "ScriptableObject.CreateInstance<SkillNode>()",
+        "[TearDown]",
+        "Assert."
+      ]
+    },
+    {
+      "id": "v2-08-spawngroup-storyflags-tests",
+      "kind": "test",
+      "className": "SpawnGroupAndFlagsTests",
+      "prompt": "Write an NUnit EditMode test class `public class SpawnGroupAndFlagsTests` (using NUnit.Framework; using UnityEngine; using System.Collections.Generic;).\nSpawnGroup (ScriptableObject): public `SpawnGroup.EnemyEntry[] entries` (struct with `GameObject enemyPrefab; int count; float spawnDelay;`), `int TotalEnemyCount()`.\nStoryFlags (static): `Set(string)`, `Has(string)`, `Clear(string)`, `List<string> GetAll()`, `LoadFrom(List<string>)`.\n[Test] methods (exact names):\n1. `TotalEnemyCount_NullEntries_IsZero`\n2. `TotalEnemyCount_SumsCounts` (entries with counts 2, 3, 0 -> 5)\n3. `StoryFlags_SetHasClear_RoundTrip`\n4. `StoryFlags_LoadFrom_ReplacesExisting` (set \"a\", LoadFrom([\"b\"]) -> Has(\"a\") false, Has(\"b\") true)\n5. `StoryFlags_GetAll_ReturnsCopy` (mutating the returned list must not change StoryFlags)\nUse [SetUp] to clear StoryFlags via LoadFrom(new List<string>()). Destroy the SpawnGroup instances with Object.DestroyImmediate.",
+      "mustContain": [
+        "using NUnit.Framework;",
+        "public class SpawnGroupAndFlagsTests",
+        "TotalEnemyCount_NullEntries_IsZero",
+        "TotalEnemyCount_SumsCounts",
+        "StoryFlags_SetHasClear_RoundTrip",
+        "StoryFlags_LoadFrom_ReplacesExisting",
+        "StoryFlags_GetAll_ReturnsCopy",
+        "[SetUp]",
+        "ScriptableObject.CreateInstance<SpawnGroup>()",
+        "Assert."
+      ]
+    },
+    {
+      "id": "v2-09-hammer-weapon",
+      "kind": "data",
+      "className": "WeaponPresets",
+      "prompt": "Write `public static class WeaponPresets` with `public static ComboData Hammer()` — a new slow, heavy weapon built as data.\nComboData (ScriptableObject) fields: `int baseDamage`, `ComboStep[] steps`, `HitConfig specialAttack`, `DashModifier dashMod`.\nComboStep: `HitConfig light; HitConfig heavy;`. HitConfig fields: `AttackType type` (Melee/Projectile), `float damageMultiplier, range, arcAngle, projectileSpeed; Color projectileColor; float knockbackForce; int hitstopFrames; float windupTime, hitboxDuration, inputWindow`. DashModifier: `float distanceMult, durationMult; bool afterimage, blockWindow`.\nComboData's own Melee()/Proj() helpers are PRIVATE — build every HitConfig with an object initializer.\nDesign constraints (all must hold):\n- `var c = ScriptableObject.CreateInstance<ComboData>(); c.name = \"Hammer\"; c.baseDamage = 22;`\n- exactly 2 steps, all Melee. Every windupTime >= 0.18f (slower than Sword's 0.05-0.12). Every hitstopFrames between 7 and 12. Every knockbackForce >= 20f.\n- The last step's light AND heavy have `inputWindow = 0f` (combo ends); the first step's inputWindow is between 0.55f and 0.7f.\n- specialAttack: Melee, arcAngle 360f, range >= 3f, damageMultiplier >= 3f (ground slam).\n- dashMod: distanceMult 0.6f, durationMult 1.2f, afterimage false, blockWindow true.",
+      "mustContain": [
+        "public static class WeaponPresets",
+        "public static ComboData Hammer()",
+        "ScriptableObject.CreateInstance<ComboData>()",
+        "c.name = \"Hammer\"",
+        "baseDamage = 22",
+        "AttackType.Melee",
+        "inputWindow = 0f",
+        "arcAngle = 360f",
+        "blockWindow = true",
+        "new ComboStep"
+      ]
+    },
+    {
+      "id": "v2-10-starter-skilltree",
+      "kind": "data",
+      "className": "SkillCatalog",
+      "prompt": "Write `public static class SkillCatalog` with `public static SkillNode[] CreateStarterTree()` returning exactly 6 SkillNode assets built in code.\nSkillNode (ScriptableObject) fields: `string skillName; string description; int xpCost; SkillNode.EffectType effectType` (DamageBonus, SpeedBonus, MaxHPBonus, DashCharges, ComboExtend)`; float effectValue; SkillNode[] prerequisites; string requiredFlag`.\nCreate each with `ScriptableObject.CreateInstance<SkillNode>()` and set `name` to match skillName.\nTree (two branches + capstone):\n- Blade branch: \"Keen Edge\" (DamageBonus 5, cost 1, no prereqs) -> \"Flowing Strikes\" (ComboExtend 1, cost 2, prereq Keen Edge).\n- Body branch: \"Iron Skin\" (MaxHPBonus 20, cost 1) -> \"Swift Feet\" (SpeedBonus 0.5, cost 2, prereq Iron Skin) -> \"Second Wind\" (DashCharges 1, cost 3, prereq Swift Feet).\n- Capstone: \"Greyspace Adept\" (DamageBonus 10, cost 4, prereqs Flowing Strikes AND Second Wind, requiredFlag \"proving_ground_complete\").\nEvery node must have a non-null prerequisites array (use `new SkillNode[0]` for none) and a one-sentence description. Return them in the order listed.",
+      "mustContain": [
+        "public static class SkillCatalog",
+        "public static SkillNode[] CreateStarterTree()",
+        "ScriptableObject.CreateInstance<SkillNode>()",
+        "\"Keen Edge\"",
+        "\"Flowing Strikes\"",
+        "\"Iron Skin\"",
+        "\"Swift Feet\"",
+        "\"Second Wind\"",
+        "\"Greyspace Adept\"",
+        "\"proving_ground_complete\"",
+        "new SkillNode[0]",
+        "SkillNode.EffectType.ComboExtend"
+      ]
+    },
+    {
+      "id": "v2-11-triage-compile",
+      "kind": "triage",
+      "className": null,
+      "outputFormat": "json",
+      "prompt": "Answer with ONE ```json block only: {\"issues\":[{\"file\":\"...\",\"line\":N or null,\"severity\":\"error|warning|info\",\"cause\":\"...\",\"fix\":\"...\",\"blocksPlay\":true|false}]} ordered by severity. No prose outside the block.\n\nTriage this Unity console output from the Greyspace project:\n\n```\nAssets/Scripts/HealthOrb.cs(14,9): error CS0246: The type or namespace name 'Vector3' could not be found (are you missing a using directive or an assembly reference?)\nAssets/Scripts/HealthOrb.cs(27,13): error CS0103: The name 'Mathf' does not exist in the current context\nAssets/Scripts/WeaponPickup.cs(41,21): warning CS0618: 'Object.FindObjectsOfType<T>()' is obsolete: 'Object.FindObjectsOfType has been deprecated. Use Object.FindObjectsByType instead which lets you decide whether you need the results sorted or not.'\nAll compiler errors have to be fixed before you can enter playmode!\n```",
+      "mustContain": [
+        "\"issues\"",
+        "HealthOrb.cs",
+        "CS0246",
+        "using UnityEngine",
+        "blocksPlay",
+        "FindObjectsByType"
+      ]
+    },
+    {
+      "id": "v2-12-triage-runtime",
+      "kind": "triage",
+      "className": null,
+      "outputFormat": "json",
+      "prompt": "Answer with ONE ```json block only: {\"issues\":[{\"file\":\"...\",\"line\":N or null,\"severity\":\"error|warning|info\",\"cause\":\"...\",\"fix\":\"...\",\"blocksPlay\":true|false}]} ordered by severity. No prose outside the block.\n\nTriage this Unity Play-mode console output from the Greyspace project (the game ran, then misbehaved):\n\n```\nNullReferenceException: Object reference not set to an instance of an object\nSkillNode.CanUnlock (System.Collections.Generic.HashSet`1[T] alreadyUnlocked) (at Assets/Scripts/SkillNode.cs:22)\nSkillTree.TryUnlock (SkillNode node) (at Assets/Scripts/SkillTree.cs:14)\nGreyspaceDebug.UnlockSkill (System.String name) (at Assets/Scripts/Debug/GreyspaceDebug.cs:88)\n\nDestroying assets is not permitted to avoid data loss.\nIf you really want to remove an asset use DestroyImmediate (theObject, true);\nUnityEngine.Object:Destroy (UnityEngine.Object)\nMissionRunner:ClearEnemies () (at Assets/Scripts/World/MissionRunner.cs:131)\n\nAudioManager: unknown clip 'shield_block'\nUnityEngine.Debug:LogWarning (object)\nAudioManager:Play (string) (at Assets/Scripts/AudioManager.cs:37)\n```",
+      "mustContain": [
+        "\"issues\"",
+        "SkillNode.cs",
+        "prerequisites",
+        "null",
+        "Destroy",
+        "prefab",
+        "shield_block",
+        "AudioManager"
       ]
     }
-  ]
+  ],
+  "version": 2
 }

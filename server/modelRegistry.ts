@@ -16,6 +16,8 @@ export interface ModelRegistry {
     license?: string; notes?: string; verdict?: string;
     /** 'chatml-raw': call Ollama in raw mode with Qwen's chat layout (skips its tool-call reader). */
     promptFormat?: 'chatml-raw';
+    /** OpenAI-style servers (vLLM): send chat_template_kwargs.enable_thinking=false — reasoning models that otherwise think in prose and never answer. */
+    noThinking?: boolean;
   }>;
   useCases: Record<string, { product: string; description: string; kind?: string }>;
   /** Machine facts per provider (docs/OPERATING-MODEL.md §3): memory, load limit, reserved windows. */

@@ -293,3 +293,19 @@ test('maker-checker exam: right verdict, consistent checks, the breached rule na
   assert.deepEqual(scoreChecker(wrongRule, e).problems, ['"25% of its sleeve" not marked failed', '"quote" wrongly failed']);
   assert.equal(scoreChecker('prose only', e).ok, false);
 });
+
+test('Greyspace v2: InputRouter.cs may read Input; triage briefs are JSON; NUnit test files compile (skipped without Unity)', async (t) => {
+  const { unityRulesBroken } = await import('../server/exams/scoring.ts');
+  const raw = 'public static class X { public static bool A() => Input.GetKey(KeyCode.A); }';
+  assert.deepEqual(unityRulesBroken(raw, 'InputRouter.cs'), []);
+  assert.deepEqual(unityRulesBroken(raw, 'Other.cs'), ['raw UnityEngine.Input']);
+
+  const tri = { outputFormat: 'json', mustContain: ['"issues"', 'CS0246'] };
+  assert.equal(scoreUnity('```json\n{"issues":[{"file":"A.cs","cause":"CS0246"}]}\n```', tri).specComplete, true);
+  assert.deepEqual(scoreUnity('```json\n{"issues": [oops\n```', tri).rulesBroken, ['not valid JSON']);
+
+  const { compileGreyspace } = await import('../server/greyspace/compile.ts');
+  const r = await compileGreyspace([{ name: 'NxProbeTests.cs', code: 'using NUnit.Framework;\npublic class NxProbeTests { [Test] public void Adds() { Assert.AreEqual(4, 2 + 2); } }' }]);
+  if (!r.checked) return t.skip(r.reason);
+  assert.equal(r.ok, true, r.errors.join('\n'));
+});

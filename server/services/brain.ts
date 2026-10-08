@@ -107,7 +107,8 @@ export async function localComplete(
     const res = await fetch(`${openAiBaseUrl(provider.baseUrl)}/chat/completions`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ model, messages, temperature, max_tokens: opts.maxTokens ?? 4096, // LM Studio rejects 'json_object'; a JSON-schema object works on LM Studio and OpenAI-style servers alike.
+      body: JSON.stringify({ model, messages, temperature, max_tokens: opts.maxTokens ?? 4096,
+        ...(modelRegistry().models[model]?.noThinking ? { chat_template_kwargs: { enable_thinking: false } } : {}), // LM Studio rejects 'json_object'; a JSON-schema object works on LM Studio and OpenAI-style servers alike.
         ...(opts.schema ? { response_format: { type: 'json_schema', json_schema: { name: 'reply', schema: opts.schema, strict: true } } }
           : opts.json ? { response_format: { type: 'json_schema', json_schema: { name: 'reply', schema: { type: 'object' } } } } : {}) }),
       signal,

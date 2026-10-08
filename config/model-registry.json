@@ -64,7 +64,8 @@
       "status": "candidate",
       "license": "Apache-2.0",
       "notes": "Evaluated 2026-10-07 on 419c (vLLM 0.29 + aleph-alpha-inference 1.0.0; 73.6 GB weights; needs gpu-memory-utilization 0.80, max-model-len 8192, everything else unloaded; ~9 min to load). Exams: referee 98.7% (hidden blockers 9/10, wrong 'yes' 2.4%) — best of all; strategy format 10% (invents unsupported indicators, some truncated) — re-test with structured outputs.",
-      "verdict": "Candidate: strong independent judge/teacher for referee data in evaluation windows; not a strategy writer until it passes the format exam with structured outputs. Cannot sit beside the serving models on 419c."
+      "verdict": "Candidate: strong independent judge/teacher for referee data in evaluation windows; not a strategy writer until it passes the format exam with structured outputs. Cannot sit beside the serving models on 419c.",
+      "noThinking": true
     },
     "nomic-embed-text:latest": {
       "label": "nomic-embed-text",

@@ -62,8 +62,17 @@ export async function compileGreyspace(files: Array<{ name: string; code: string
     }
     const managed = path.join(cfg.editorScripting, 'Managed', 'UnityEngine');
     const packages = path.join(cfg.projectPath, 'Library', 'ScriptAssemblies');
+    // NUnit for EditMode test files (com.unity.test-framework pulls com.unity.ext.nunit into PackageCache).
+    const cache = path.join(cfg.projectPath, 'Library', 'PackageCache');
+    const nunit = fs.existsSync(cache)
+      ? fs.readdirSync(cache).filter((d) => d.startsWith('com.unity.ext.nunit@')).map((d) => path.join(cache, d, 'net40', 'unity-custom', 'nunit.framework.dll')).filter((p) => fs.existsSync(p))
+      : [];
+    // NUnit is built for .NET Framework: add Unity's netfx shims (mscorlib & co.), as Unity itself does.
+    const shims = path.join(cfg.editorScripting, 'NetStandard', 'compat', '2.1.0', 'shims', 'netfx');
+    const netfx = nunit.length && fs.existsSync(shims) ? fs.readdirSync(shims).filter((f) => f.endsWith('.dll')).map((f) => path.join(shims, f)) : [];
     const refs = [
       path.join(cfg.editorScripting, 'NetStandard', 'ref', '2.1.0', 'netstandard.dll'),
+      ...nunit, ...netfx,
       ...fs.readdirSync(managed).filter((f) => f.endsWith('.dll')).map((f) => path.join(managed, f)),
       ...(fs.existsSync(packages) ? fs.readdirSync(packages).filter((f) => f.endsWith('.dll') && !f.startsWith('Assembly-CSharp') && !f.includes('Editor')).map((f) => path.join(packages, f)) : []),
     ];

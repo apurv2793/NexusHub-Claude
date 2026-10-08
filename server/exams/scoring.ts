@@ -167,13 +167,22 @@ const UNITY_RULES: Array<[string, RegExp]> = [
 ];
 
 /** House rules that need more than one pattern (Greyspace session's list, 2026-10-08). */
-export function unityRulesBroken(code: string): string[] {
-  const broken = UNITY_RULES.filter(([, re]) => re.test(code)).map(([name]) => name);
+export function unityRulesBroken(code: string, fileName?: string): string[] {
+  // InputRouter.cs is the one file allowed to read UnityEngine.Input (it is what everyone else calls).
+  const broken = UNITY_RULES.filter(([name, re]) => !(name === 'raw UnityEngine.Input' && fileName === 'InputRouter.cs') && re.test(code)).map(([name]) => name);
   if (/CreatePrimitive\s*\(/.test(code) && !/Destroy(Immediate)?\s*\([^;]*Collider/.test(code)) broken.push('primitive collider not removed');
   return broken;
 }
 
-export function scoreUnity(text: string, c: { mustContain?: string[]; keepFields?: string[] }) {
+export function scoreUnity(text: string, c: { mustContain?: string[]; keepFields?: string[]; outputFormat?: string }) {
+  if (c.outputFormat === 'json') {
+    // Triage briefs: one JSON block (no code to compile), scored on validity + the facts it must name.
+    const j = text.match(/```json\s*\n([\s\S]*?)```/i)?.[1] ?? text;
+    let valid = false;
+    try { JSON.parse(j.trim()); valid = true; } catch { valid = false; }
+    const missing = (c.mustContain ?? []).filter((p) => !j.includes(p));
+    return { codeBlock: valid, code: '', rulesClean: valid, specComplete: valid && missing.length === 0, rulesBroken: valid ? [] : ['not valid JSON'], missing };
+  }
   const m = text.match(/```(?:csharp|cs|c#)\s*\n([\s\S]*?)```/i);
   const code = m ? m[1] : '';
   const squash = (x: string) => x.replace(/\s+/g, ' ');
