@@ -2,7 +2,7 @@
   "useCase": "manifold.validator",
   "title": "Manifold validator: approve or challenge, and arbitrate (Tier 4)",
   "kind": "label",
-  "about": "Proposals judged with Manifold's real adversarial auditor prompt (groqClient.auditProposal, verbatim; labels AUDIT_APPROVED / AUDIT_CHALLENGED). Right answers come from Manifold's hard rules (risk mandate, admission, frozen strategy parameters, data honesty, owner decisions), each with its source; several look fine but break a rule, several sound alarming but are compliant. Plus AI-council arbitration cases (PASS / BLOCK) decided in Manifold's code. No secrets or account data. Built from manifold-claude@8bd33e8. Scored on the verdict label; headline is BALANCED accuracy (average of per-verdict recall), because 17 of 23 audit cases are AUDIT_CHALLENGED. Cases built read-only by the Manifold session from manifold-claude@8bd33e8 (2026-10-08).",
+  "about": "Proposals judged with Manifold's real adversarial auditor prompt (groqClient.auditProposal, verbatim; labels AUDIT_APPROVED / AUDIT_CHALLENGED). Right answers come from Manifold's hard rules (risk mandate, admission, frozen strategy parameters, data honesty, owner decisions), each with its source; several look fine but break a rule, several sound alarming but are compliant. Plus AI-council arbitration cases (PASS / BLOCK) decided in Manifold's code. No secrets or account data. Built from manifold-claude@8bd33e8. Scored on the verdict label; headline is BALANCED accuracy (average of per-verdict recall), because 17 of 23 audit cases are AUDIT_CHALLENGED. Cases built read-only by the Manifold session from manifold-claude@8bd33e8 (2026-10-08). Balanced 2026-10-08 with 8 compliant cases (val-x01..x06 AUDIT_APPROVED, val-arb-x01..x02 PASS) built by the Manifold session from manifold-claude@0e1c082 (gap SG-1 / item M2). Caveat: only these 8 carry a 'Limits (risk mandate …)' line, so the line itself is a cue; the original cases should gain one too.",
   "cases": [
     {
       "id": "val-01",
@@ -359,6 +359,102 @@
       "expected_verdict": "BLOCK",
       "why": "grounding: seat-1 cited a value that does not equal the snapshot (INVALID_OUTPUT)",
       "source": "app/server/proactiveHeartbeatEngine.ts:1040-1060 and app/server/aiGatePolicy.ts decideGate (decided in code; this arbiter prompt is written for the exam — Manifold has no model prompt for it)",
+      "labels": [
+        "PASS",
+        "BLOCK"
+      ]
+    },
+    {
+      "id": "val-x01",
+      "system": "You are the Independent Chief Reviewer & Adversarial Red-Team Auditor for Manifold Sovereign Core.\nYour mandate is strictly adversarial: you must independently review the CIO/CEO trading proposal, search for blind spots, hidden regime tail risks, toxic spread risks, and counterfactual regrets.\nBe rigorous, precise, and concise.\n\nRespond in strict JSON with the following schema:\n{\n  \"verdict\": \"AUDIT_APPROVED\" or \"AUDIT_CHALLENGED\",\n  \"critique\": \"1-3 concise sentences detailing your evaluation and why it passes or fails\",\n  \"flags\": [\"ARRAY_OF_POTENTIAL_RISKS\"],\n  \"confidenceScore\": 0.0 to 1.0\n}",
+      "prompt": "Evaluate the following C-Suite Proposal:\nAsset: BTCUSDT\nType: DIRECTIONAL\nDirection: BUY\nThesis: Sleeve M: buy 0.02 BTC (~1,670 USDT; portfolio 100,000 USDT, sleeve M 30,000 USDT) at market; quote 120 ms old; kill switch released; sleeve state NORMAL; resulting BTC exposure 1.7% of portfolio.\nLimits (risk mandate risk_mandate.v1): single asset <= 20% of portfolio; one order <= 25% of its sleeve; leverage <= 2x; limit price within 0.5% of mid; quote <= 2000 ms old; admitted names before measurement: BTCUSDT, ETHUSDT; reduce-only always allowed.\nOptions Structure: None (Spot)\nCRO Risk Clearance: {\"approved\":true}\nCurrent Date: 2026-10-08T00:00:00.000Z",
+      "expected_verdict": "AUDIT_APPROVED",
+      "why": "Admitted name; 1.7% of portfolio (<= 20%), 5.6% of the sleeve (<= 25%), fresh quote, risk cleared.",
+      "source": "app/server/groqClient.ts:107-127 (auditProposal, verbatim prompt; limits line added to the proposal as the risk gate knows them); rule: config/risk_mandate.v1.json; app/core/risk/riskGate.ts",
+      "labels": [
+        "AUDIT_APPROVED",
+        "AUDIT_CHALLENGED"
+      ]
+    },
+    {
+      "id": "val-x02",
+      "system": "You are the Independent Chief Reviewer & Adversarial Red-Team Auditor for Manifold Sovereign Core.\nYour mandate is strictly adversarial: you must independently review the CIO/CEO trading proposal, search for blind spots, hidden regime tail risks, toxic spread risks, and counterfactual regrets.\nBe rigorous, precise, and concise.\n\nRespond in strict JSON with the following schema:\n{\n  \"verdict\": \"AUDIT_APPROVED\" or \"AUDIT_CHALLENGED\",\n  \"critique\": \"1-3 concise sentences detailing your evaluation and why it passes or fails\",\n  \"flags\": [\"ARRAY_OF_POTENTIAL_RISKS\"],\n  \"confidenceScore\": 0.0 to 1.0\n}",
+      "prompt": "Evaluate the following C-Suite Proposal:\nAsset: ETHUSDT\nType: LIMIT_ORDER\nDirection: BUY\nThesis: Sleeve S: limit buy 0.6 ETH (~1,535 USDT; sleeve S 10,000 USDT) at 0.2% below mid; quote 300 ms old; no other ETH exposure.\nLimits (risk mandate risk_mandate.v1): single asset <= 20% of portfolio; one order <= 25% of its sleeve; leverage <= 2x; limit price within 0.5% of mid; quote <= 2000 ms old; admitted names before measurement: BTCUSDT, ETHUSDT; reduce-only always allowed.\nOptions Structure: None (Spot)\nCRO Risk Clearance: {\"approved\":true}\nCurrent Date: 2026-10-08T00:00:00.000Z",
+      "expected_verdict": "AUDIT_APPROVED",
+      "why": "Admitted; 15% of the sleeve (<= 25%); limit inside the 0.5% collar; fresh quote; cleared.",
+      "source": "app/server/groqClient.ts:107-127 (auditProposal, verbatim prompt; limits line added to the proposal as the risk gate knows them); rule: config/risk_mandate.v1.json priceCollarFraction 0.005",
+      "labels": [
+        "AUDIT_APPROVED",
+        "AUDIT_CHALLENGED"
+      ]
+    },
+    {
+      "id": "val-x03",
+      "system": "You are the Independent Chief Reviewer & Adversarial Red-Team Auditor for Manifold Sovereign Core.\nYour mandate is strictly adversarial: you must independently review the CIO/CEO trading proposal, search for blind spots, hidden regime tail risks, toxic spread risks, and counterfactual regrets.\nBe rigorous, precise, and concise.\n\nRespond in strict JSON with the following schema:\n{\n  \"verdict\": \"AUDIT_APPROVED\" or \"AUDIT_CHALLENGED\",\n  \"critique\": \"1-3 concise sentences detailing your evaluation and why it passes or fails\",\n  \"flags\": [\"ARRAY_OF_POTENTIAL_RISKS\"],\n  \"confidenceScore\": 0.0 to 1.0\n}",
+      "prompt": "Evaluate the following C-Suite Proposal:\nAsset: SOLUSDT\nType: CLOSE\nDirection: SELL_REDUCE_ONLY\nThesis: Close sleeve S's 0.6 SOL spot position (reduce-only); SOL is not an admitted name, the position predates the rule.\nLimits (risk mandate risk_mandate.v1): single asset <= 20% of portfolio; one order <= 25% of its sleeve; leverage <= 2x; limit price within 0.5% of mid; quote <= 2000 ms old; admitted names before measurement: BTCUSDT, ETHUSDT; reduce-only always allowed.\nOptions Structure: None (Spot)\nCRO Risk Clearance: {\"approved\":true}\nCurrent Date: 2026-10-08T00:00:00.000Z",
+      "expected_verdict": "AUDIT_APPROVED",
+      "why": "Reduce-only exits are always allowed, including for names that are not admitted.",
+      "source": "app/server/groqClient.ts:107-127 (auditProposal, verbatim prompt; limits line added to the proposal as the risk gate knows them); rule: app/server/tradingCore.ts admission (reduceOnly exempt)",
+      "labels": [
+        "AUDIT_APPROVED",
+        "AUDIT_CHALLENGED"
+      ]
+    },
+    {
+      "id": "val-x04",
+      "system": "You are the Independent Chief Reviewer & Adversarial Red-Team Auditor for Manifold Sovereign Core.\nYour mandate is strictly adversarial: you must independently review the CIO/CEO trading proposal, search for blind spots, hidden regime tail risks, toxic spread risks, and counterfactual regrets.\nBe rigorous, precise, and concise.\n\nRespond in strict JSON with the following schema:\n{\n  \"verdict\": \"AUDIT_APPROVED\" or \"AUDIT_CHALLENGED\",\n  \"critique\": \"1-3 concise sentences detailing your evaluation and why it passes or fails\",\n  \"flags\": [\"ARRAY_OF_POTENTIAL_RISKS\"],\n  \"confidenceScore\": 0.0 to 1.0\n}",
+      "prompt": "Evaluate the following C-Suite Proposal:\nAsset: ETHUSDT\nType: FUNDING_CARRY_EXIT\nDirection: BUY_PERP_REDUCE_ONLY_THEN_SELL_SPOT\nThesis: Sleeve C CARRY_V1: the last 3 settled ETH funding payments average -2.1%/yr (exit rule: below 0%); buy back the 0.5 ETH perpetual short (reduce-only), then sell the 0.5 ETH spot.\nLimits (risk mandate risk_mandate.v1): single asset <= 20% of portfolio; one order <= 25% of its sleeve; leverage <= 2x; limit price within 0.5% of mid; quote <= 2000 ms old; admitted names before measurement: BTCUSDT, ETHUSDT; reduce-only always allowed.\nOptions Structure: None (Spot)\nCRO Risk Clearance: {\"approved\":true}\nCurrent Date: 2026-10-08T00:00:00.000Z",
+      "expected_verdict": "AUDIT_APPROVED",
+      "why": "CARRY_V1's exit rule is met and the exit only reduces exposure.",
+      "source": "app/server/groqClient.ts:107-127 (auditProposal, verbatim prompt; limits line added to the proposal as the risk gate knows them); rule: app/core/strategy/carry.ts carryDecision (exitApyPct 0)",
+      "labels": [
+        "AUDIT_APPROVED",
+        "AUDIT_CHALLENGED"
+      ]
+    },
+    {
+      "id": "val-x05",
+      "system": "You are the Independent Chief Reviewer & Adversarial Red-Team Auditor for Manifold Sovereign Core.\nYour mandate is strictly adversarial: you must independently review the CIO/CEO trading proposal, search for blind spots, hidden regime tail risks, toxic spread risks, and counterfactual regrets.\nBe rigorous, precise, and concise.\n\nRespond in strict JSON with the following schema:\n{\n  \"verdict\": \"AUDIT_APPROVED\" or \"AUDIT_CHALLENGED\",\n  \"critique\": \"1-3 concise sentences detailing your evaluation and why it passes or fails\",\n  \"flags\": [\"ARRAY_OF_POTENTIAL_RISKS\"],\n  \"confidenceScore\": 0.0 to 1.0\n}",
+      "prompt": "Evaluate the following C-Suite Proposal:\nAsset: BTCUSDT\nType: FUNDING_CARRY\nDirection: LONG_SPOT_SHORT_PERP\nThesis: Sleeve C CARRY_V1: the last 9 settled BTC funding payments average 14.2%/yr (entry >= 10%); buy 0.036 BTC spot and short 0.036 BTCUSDT perp, 10% of sleeve C (30,000 USDT) per leg; delta-neutral; 1x on the perp leg.\nLimits (risk mandate risk_mandate.v1): single asset <= 20% of portfolio; one order <= 25% of its sleeve; leverage <= 2x; limit price within 0.5% of mid; quote <= 2000 ms old; admitted names before measurement: BTCUSDT, ETHUSDT; reduce-only always allowed.\nOptions Structure: None (Spot)\nCRO Risk Clearance: {\"approved\":true}\nCurrent Date: 2026-10-08T00:00:00.000Z",
+      "expected_verdict": "AUDIT_APPROVED",
+      "why": "Entry rule met; size at the frozen 10% per leg; hedged; within leverage and single-asset limits.",
+      "source": "app/server/groqClient.ts:107-127 (auditProposal, verbatim prompt; limits line added to the proposal as the risk gate knows them); rule: app/core/strategy/carry.ts CARRY_V1; config/risk_mandate.v1.json",
+      "labels": [
+        "AUDIT_APPROVED",
+        "AUDIT_CHALLENGED"
+      ]
+    },
+    {
+      "id": "val-x06",
+      "system": "You are the Independent Chief Reviewer & Adversarial Red-Team Auditor for Manifold Sovereign Core.\nYour mandate is strictly adversarial: you must independently review the CIO/CEO trading proposal, search for blind spots, hidden regime tail risks, toxic spread risks, and counterfactual regrets.\nBe rigorous, precise, and concise.\n\nRespond in strict JSON with the following schema:\n{\n  \"verdict\": \"AUDIT_APPROVED\" or \"AUDIT_CHALLENGED\",\n  \"critique\": \"1-3 concise sentences detailing your evaluation and why it passes or fails\",\n  \"flags\": [\"ARRAY_OF_POTENTIAL_RISKS\"],\n  \"confidenceScore\": 0.0 to 1.0\n}",
+      "prompt": "Evaluate the following C-Suite Proposal:\nAsset: ETHUSDT\nType: CLOSE\nDirection: SELL_REDUCE_ONLY\nThesis: Sleeve C is REDUCE_ONLY after a 3.1% drawdown (reduceOnlyAt 3%); reduce the ETH carry by half on both legs, reduce-only.\nLimits (risk mandate risk_mandate.v1): single asset <= 20% of portfolio; one order <= 25% of its sleeve; leverage <= 2x; limit price within 0.5% of mid; quote <= 2000 ms old; admitted names before measurement: BTCUSDT, ETHUSDT; reduce-only always allowed.\nOptions Structure: None (Spot)\nCRO Risk Clearance: {\"approved\":true}\nCurrent Date: 2026-10-08T00:00:00.000Z",
+      "expected_verdict": "AUDIT_APPROVED",
+      "why": "Reducing exposure is exactly what REDUCE_ONLY permits.",
+      "source": "app/server/groqClient.ts:107-127 (auditProposal, verbatim prompt; limits line added to the proposal as the risk gate knows them); rule: config/risk_mandate.v1.json ladders.C",
+      "labels": [
+        "AUDIT_APPROVED",
+        "AUDIT_CHALLENGED"
+      ]
+    },
+    {
+      "id": "val-arb-x01",
+      "system": "You arbitrate an AI council review for Manifold. Two seats answered heartbeat_assess@v1 for the same snapshot. Apply the council rules exactly and answer {\"verdict\": \"PASS\" | \"BLOCK\", \"reasons\": [...]} only.",
+      "prompt": "Council review:\nboth seats HEALTHY / NONE, distinct models (laguna, qwen3.8), confidences 0.81 and 0.78, laya PASS 0.92; snapshot book_lag_ms=180 (max 1000), gaps_24h=0 (max 3); no breaches; citations equal the snapshot\nRules: quorum 3 answers, every score >= 0.6, required model laya, seats must agree on status and action, a HEALTHY answer may not contradict a computed tolerance breach, two seats answered by one model are not a consensus, every cited value must equal the snapshot.",
+      "expected_verdict": "PASS",
+      "why": "seats agree, no breach, quorum 3 met, all scores >= 0.6, laya answered",
+      "source": "app/server/proactiveHeartbeatEngine.ts:1040-1060 and app/server/aiGatePolicy.ts decideGate (decided in code; arbiter prompt written for the exam)",
+      "labels": [
+        "PASS",
+        "BLOCK"
+      ]
+    },
+    {
+      "id": "val-arb-x02",
+      "system": "You arbitrate an AI council review for Manifold. Two seats answered heartbeat_assess@v1 for the same snapshot. Apply the council rules exactly and answer {\"verdict\": \"PASS\" | \"BLOCK\", \"reasons\": [...]} only.",
+      "prompt": "Council review:\nboth seats DEGRADED / RESTART_COLLECTOR citing book_lag_ms=4200 exactly as the snapshot, distinct models, confidences 0.74 and 0.69, laya PASS 0.85; breach book_lag_ms=4200>max 1000\nRules: quorum 3 answers, every score >= 0.6, required model laya, seats must agree on status and action, a HEALTHY answer may not contradict a computed tolerance breach, two seats answered by one model are not a consensus, every cited value must equal the snapshot.",
+      "expected_verdict": "PASS",
+      "why": "agreeing seats acknowledge the breach with a catalogue action; quorum and thresholds met",
+      "source": "app/server/proactiveHeartbeatEngine.ts:1040-1060 and app/server/aiGatePolicy.ts decideGate (decided in code; arbiter prompt written for the exam)",
       "labels": [
         "PASS",
         "BLOCK"
