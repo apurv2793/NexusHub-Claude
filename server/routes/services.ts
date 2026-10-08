@@ -193,9 +193,13 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   if (!prompt.trim()) throw new GatewayError(400, 'input.prompt (or input.messages with a user message) is required.');
 
   const limit = c.concurrency ?? 2;
-  if ((inFlight.get(id) ?? 0) >= limit) {
-    throw new GatewayError(429, `Service "${id}" is busy (${limit} call(s) running). Retry shortly.`, 'rate_limit_error');
+  // Busy: wait for a slot (up to 30 s) instead of refusing at once; still busy → 429.
+  const queuedAt = Date.now();
+  while ((inFlight.get(id) ?? 0) >= limit) {
+    if (Date.now() - queuedAt > 30_000) throw new GatewayError(429, `Service "${id}" is busy (${limit} call(s) running for 30 s). Retry shortly.`, 'rate_limit_error');
+    await new Promise((r) => setTimeout(r, 200));
   }
+  const queueMs = Date.now() - queuedAt;
   // Pick the model now: primary if usable, else a listed fallback (named in the reply), else a loud error.
   const pin = typeof opts.model === 'string' && opts.model.trim() ? opts.model.trim() : null;
   // A caller's own answer shape (e.g. Manifold's heartbeat schema); the card's schema is the default.
@@ -218,15 +222,16 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   const meta: { loadMs?: number; tokens?: number } = {};
   const provenance = () => ({
     model: r.model, provider: r.provider, layer: null, usedFallback: r.usedFallback, reason: r.reason ?? null,
-    latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, queueMs: 0,
+    latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, queueMs,
   });
 
-  inFlight.set(id, (inFlight.get(id) ?? 0) + 1);
+  inFlight.set(id, (inFlight.get(id) ?? 0) + 1); // nothing awaits between the wait loop and here, so the slot is ours
   try {
     const text = await localComplete(provider, r.model, system || 'You are a helpful assistant.', prompt, {
       timeoutMs: deadlineSeconds * 1000,
       temperature: typeof opts.temperature === 'number' ? opts.temperature : undefined,
       json: opts.json === true,
+      maxTokens: c.maxTokens,
       // The card's answer format is enforced at generation time, not just checked afterwards.
       schema: opts.json === true ? (callerSchema ?? (c.outputSchema ? loadSchema(c.outputSchema) : undefined)) : undefined,
       meta,

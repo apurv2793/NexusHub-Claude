@@ -12,6 +12,7 @@ const BASE = srv.base;
 let models = ['ornith-1.5:35b', 'qwen3.8:27b'];
 let reply = '{"strategyName":"S1","economicThesis":"t","definition":{}}';
 const bodies: any[] = [];
+let stubDelayMs = 0;
 let stub: http.Server;
 
 before(async () => {
@@ -24,8 +25,12 @@ before(async () => {
       if (req.url === '/api/tags') return void res.end(JSON.stringify({ models: models.map((name) => ({ name })) }));
       if (req.url === '/api/ps' || req.url === '/api/version') return void res.end(JSON.stringify({ models: [], version: 'stub' }));
       bodies.push(JSON.parse(b || '{}'));
+      if (stubDelayMs) return void setTimeout(() => answer(), stubDelayMs);
+      return void answer();
+      function answer() {
       const meta = { done: true, eval_count: 7, load_duration: 2_000_000 };
       res.end(JSON.stringify(req.url === '/api/generate' ? { response: reply, ...meta } : { message: { role: 'assistant', content: reply }, ...meta }));
+      }
     });
   });
   await new Promise<void>((r) => stub.listen(0, '127.0.0.1', r));
@@ -201,4 +206,33 @@ test('greyspace.check: house-rule lint per file + a compile of the project (comp
   assert.equal(r.body.provenance.model, null, 'no model involved');
   if (r.body.result.compile.checked) assert.equal(r.body.result.compile.ok, true, r.body.result.compile.errors.join('\n'));
   assert.equal((await post({ files: [{ name: '../../etc/passwd', code: 'x' }] })).status, 400, 'file names are plain .cs names');
+});
+
+test('busy service: a call waits for a free slot instead of being refused; the wait is reported', async () => {
+  const key = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' })).body.apiKey;
+  models = ['ornith-1.5:35b', 'qwen3.8:27b'];
+  await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
+  reply = '{"strategyName":"S1","economicThesis":"t","definition":{}}';
+  stubDelayMs = 400;
+  try {
+    const rs = await Promise.all([1, 2, 3].map(() => svc(ask, key))); // the card allows 2 at once
+    assert.deepEqual(rs.map((r) => r.status), [200, 200, 200]);
+    assert.ok(rs.some((r) => r.body.provenance.queueMs >= 200), 'the third call waited for a slot');
+  } finally {
+    stubDelayMs = 0;
+  }
+});
+
+test('JSON requested: a reply that is only reasoning is a clear failure, never passed off as the answer', async () => {
+  const { localComplete } = await import('../server/services/brain.ts');
+  const lm = http.createServer((_q, r) => { r.setHeader('Content-Type', 'application/json'); r.end(JSON.stringify({ choices: [{ message: { content: '', reasoning_content: 'Let me analyze… But wait…' } }] })); });
+  await new Promise<void>((ok) => lm.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${(lm.address() as AddressInfo).port}/v1`;
+  try {
+    const p = { id: 'lm', name: 'LM stub', type: 'openai', baseUrl: url } as any;
+    await assert.rejects(localComplete(p, 'm', 's', 'u', { json: true }), /used its whole answer budget reasoning/);
+    assert.equal(await localComplete(p, 'm', 's', 'u'), 'Let me analyze… But wait…', 'plain text keeps the old fallback');
+  } finally {
+    lm.close();
+  }
 });

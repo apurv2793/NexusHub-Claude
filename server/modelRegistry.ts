@@ -43,6 +43,8 @@ export interface ServiceCard {
   retainDays?: number;
   /** Model services: refuse (status failed) a JSON reply whose verdict is APPROVE while one of its own checks[] has pass=false. */
   approveRequiresPassingChecks?: boolean;
+  /** Model services: answer-length cap in tokens (reasoning counts), so a runaway reply fails fast. */
+  maxTokens?: number;
   /** Caller's verification spec the owner approved (e.g. manifold-claude docs/contracts/...). */
   verificationSpec?: string;
   notes?: string;
