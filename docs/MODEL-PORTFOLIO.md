@@ -53,9 +53,9 @@ Chosen from the use-case exams of 2026-10-07/08 (Studio → Models → exam boar
 | Use case | Primary | Fallback | Evidence (2026-10-08) |
 |---|---|---|---|
 | `manifold.strategy_generation` | Ornith | Qwen3.8 | All four residents 100% with format forced; Ornith is the fastest on 419c |
-| `manifold.supervisor` | Laguna (live today) | — | Laguna 74% in 5 s; **Gemma 96%** in 29 s; Qwen re-exam after the raw-mode fix pending. Owner decides after the Qwen result |
-| `manifold.validator` | Qwen3.8 | — | No model above 0.63 balanced accuracy (0.5 = coin flip): a **trained judge head** is the plan, not a bigger chat model |
-| `nexushub.referee.endorse` | Laya head | Laguna / Gemma as judges | Kolibri 98.7% (teacher), Laguna 94%, Gemma 91%, Laya head 82% |
+| `manifold.supervisor` | Laguna (live today) | — | Laguna 74% in 5 s; **Qwen3.8 96%** in 18 s and **Gemma 96%** in 29 s (both got every tool call right). Owner decides the primary |
+| `manifold.validator` | Qwen3.8 | — | No model above 0.63 (Qwen 0.58 after the fix) balanced accuracy (0.5 = coin flip): a **trained judge head** is the plan, not a bigger chat model |
+| `nexushub.referee.endorse` | Laya head | Qwen3.8 / Laguna as judges | Kolibri 98.7% (teacher), Qwen3.8 95%, Laguna 94%, Ornith 92% (2 s), Gemma 91%, Laya head 82%. All miss many hidden blockers (40–60%) except Kolibri |
 | `greyspace.unity_code` | plan only | — | Gemma 2/2 answered pass static checks; Ornith/Laguna/Qwen 67% |
 
 ### 4b. How the hardware is coordinated
