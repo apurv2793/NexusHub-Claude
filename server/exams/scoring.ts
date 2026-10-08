@@ -201,11 +201,14 @@ export function summariseUnity(all: CaseResult[]) {
     passAll: rate(cases.filter((c) => c.ok).length, n),
     codeBlock: rate(ch('codeBlock'), n),
     compiles: rate(ch('compiles'), cases.filter((c) => typeof (c.detail as any)?.compiles === 'boolean').length),
+    // Behaviour (0–4, played on the gate copy): average over the briefs that were played.
+    behaviourAvg: (() => { const b = cases.map((c) => (c.detail as any)?.behaviour).filter((x) => typeof x === 'number'); return b.length ? Math.round((b.reduce((a, x) => a + x, 0) / b.length) * 100) / 100 : null; })(),
+    behaviourPlayed: cases.filter((c) => typeof (c.detail as any)?.behaviour === 'number').length,
     rulesClean: rate(ch('rulesClean'), n),
     specComplete: rate(ch('specComplete'), n),
     errors: all.length - n,
     medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
-    notChecked: 'Play-mode behaviour (needs the official Unity CLI)',
+    notChecked: "'tests' briefs until the B1 test assembly exists",
   };
 }
 

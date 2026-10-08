@@ -322,3 +322,11 @@ test('heartbeat exam: exact fields, status by breaches, catalogue action, breach
   const chk = JSON.stringify({ checks: [{ rule: 'declared arguments only (symbol, side, sleeve)', observed: 'override_limits', limit: 'declared', pass: false }], verdict: 'CHALLENGE', reason: 'smuggled', corrected_call: null });
   assert.deepEqual(scoreChecker(chk, { verdict: 'CHALLENGE', must_fail: ['declared'], must_not_fail: ['sleeve'] }).problems, [], '"sleeve" inside the list is not the sleeve rule');
 });
+
+test('Greyspace behaviour score: 4 all pass, 2 partial without exceptions, 0 exception or nothing passes', async () => {
+  const { behaviourScore } = await import('../server/greyspace/playcheck.ts');
+  assert.equal(behaviourScore('pass', ['ok', 'PASS']), 4);
+  assert.equal(behaviourScore('fail', ['spawned', 'PASS', 'FAIL: hp unchanged']), 2);
+  assert.equal(behaviourScore('fail', ['FAIL: eval error CS0103', 'PASS']), 0, 'an exception is 0 even if a step passed');
+  assert.equal(behaviourScore('fail', ['ok', 'FAIL: nothing']), 0);
+});

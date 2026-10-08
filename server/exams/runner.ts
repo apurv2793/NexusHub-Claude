@@ -8,6 +8,7 @@ import { activeWindow, assertModelAllowed, loadSchema, modelRegistry } from '../
 import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
 import { uid } from '../util.ts';
 import { compileGreyspace } from '../greyspace/compile.ts';
+import { playCheck } from '../greyspace/playcheck.ts';
 import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, summariseHeartbeat, scoreStrategy, scoreSupervisor, scoreUnity, summariseChecker, summariseConverge, summariseLabels, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
 
 // Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
@@ -260,8 +261,13 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
       // Compile gate: the draft must compile inside the real project (fail = not a pass, whatever else it does).
       const cr = s.codeBlock && c.className ? await compileGreyspace([{ name: `${c.className}.cs`, code }]) : null;
       const compiles = cr?.checked ? cr.ok : null;
-      return { id: c.id, ok: s.rulesClean && s.specComplete && compiles !== false, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null,
-        detail: { ...s, compiles, compileErrors: cr?.errors.slice(0, 5) ?? [] }, output: text.slice(0, 8000) } satisfies CaseResult;
+      // Behaviour gate: a draft that compiled is played on the gate copy (0–4). 'tests' briefs wait for the B1 test assembly.
+      const play = compiles === true && c.behaviour && c.behaviour.mode !== 'tests'
+        ? await playCheck(path.join(ROOT_DIR, 'exams', 'greyspace.unity_code.json'), c.id, [{ name: `${c.className}.cs`, code }])
+        : null;
+      const behaviour = play?.checked ? play.score : null;
+      return { id: c.id, ok: s.rulesClean && s.specComplete && compiles !== false && (behaviour === null || behaviour === 4), latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null,
+        detail: { ...s, compiles, compileErrors: cr?.errors.slice(0, 5) ?? [], behaviour, behaviourSteps: play?.steps ?? [], behaviourNote: play?.reason ?? (c.behaviour?.mode === 'tests' ? 'needs the B1 test assembly' : null) }, output: text.slice(0, 8000) } satisfies CaseResult;
     } catch (e) {
       return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
     }

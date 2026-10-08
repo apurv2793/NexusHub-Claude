@@ -2,7 +2,7 @@
   "useCase": "greyspace.unity_code",
   "title": "Manifest Greyspace — Unity C# builder exam v2 (12 briefs, 6 kinds)",
   "kind": "code-static",
-  "about": "Written by the Greyspace session against manifest-greyspace main @ f4ec51f (InputRouter, MaterialCache, GunCharacter.Instance, EnemyBase.Active/GunEnemy.Active, ComboData with specialAttack/dashMod). 2 briefs per kind: logic, behaviour, modify, test, data, triage. Code kinds compile as <className>.cs; 'test' kinds need nunit.framework.dll + UnityEngine.TestRunner on the compile reference list (com.unity.test-framework is NOT installed in the project yet — plan Task B1). 'triage' kinds (className null, outputFormat json) are not compiled: score by mustContain + JSON validity. modify briefs embed the exact current source; keepFields must survive unchanged. | v2 (2026-10-09) from the Greyspace session on main; replaces the 3 v1 briefs. Scored with the compile gate (Unity's bundled C# compiler on the real project, NUnit for test briefs); triage briefs are JSON (validity + required facts), not compiled. Play-mode behaviour not yet scored (Play mode stalls at frame 1 — Greyspace open issue).",
+  "about": "Written by the Greyspace session against manifest-greyspace main @ f4ec51f (InputRouter, MaterialCache, GunCharacter.Instance, EnemyBase.Active/GunEnemy.Active, ComboData with specialAttack/dashMod). 2 briefs per kind: logic, behaviour, modify, test, data, triage. Code kinds compile as <className>.cs; 'test' kinds need nunit.framework.dll + UnityEngine.TestRunner on the compile reference list (com.unity.test-framework is NOT installed in the project yet — plan Task B1). 'triage' kinds (className null, outputFormat json) are not compiled: score by mustContain + JSON validity. modify briefs embed the exact current source; keepFields must survive unchanged. | v2 (2026-10-09) from the Greyspace session on main; replaces the 3 v1 briefs. Scored with the compile gate (Unity's bundled C# compiler on the real project, NUnit for test briefs); triage briefs are JSON (validity + required facts), not compiled. Behaviour (0–4) scored on a separate gate copy of the project (~/greyspace-gate) by the Greyspace session's runner; 'tests' briefs need the B1 test assembly.",
   "system": "You write Unity 6 C# for Greyspace (URP, orthographic isometric action game).\nHard rules, never break them:\n- No namespaces.\n- No Shader.Find(). Materials come from MaterialCache.Get(color) (it already sets _BaseColor and color).\n- Movement: transform.position += only. No Rigidbody, no CharacterController, no Physics queries.\n- Input: InputRouter only (MoveAxis(), LightPressed(), HeavyPressed(), DashPressed(), ...). Never UnityEngine.Input directly.\n- Geometry: GameObject.CreatePrimitive() only; remove its Collider; parent with SetParent(transform, false).\n- The player is GunCharacter.Instance (do not search for it).\n- Use WaitForSecondsRealtime for timers that must work during hit-stop (Time.timeScale = 0).\nOutput ONE C# file in a single ```csharp block. No explanation outside the block.",
   "options": {
     "temperature": 0.2
@@ -21,7 +21,17 @@
         "out int levelsGained",
         "System.Math.Pow",
         "while"
-      ]
+      ],
+      "behaviour": {
+        "mode": "editor",
+        "steps": [
+          {
+            "eval": "\nif (XPMath.XPToNext(1) != 100) return \"FAIL: XPToNext(1)=\" + XPMath.XPToNext(1);\nif (XPMath.XPToNext(2) != 263) return \"FAIL: XPToNext(2)=\" + XPMath.XPToNext(2);\nint l = 1, x = 0, g;\nXPMath.ApplyXP(ref l, ref x, 100, out g); if (l != 2 || x != 0 || g != 1) return \"FAIL: +100 -> \" + l + \"/\" + x + \"/\" + g;\nl = 1; x = 0; XPMath.ApplyXP(ref l, ref x, 400, out g); if (l != 3 || x != 37 || g != 2) return \"FAIL: +400 -> \" + l + \"/\" + x + \"/\" + g;\nl = 1; x = 0; XPMath.ApplyXP(ref l, ref x, -50, out g); if (l != 1 || x != 0 || g != 0) return \"FAIL: -50 -> \" + l + \"/\" + x + \"/\" + g;\nreturn \"PASS\";"
+          }
+        ],
+        "expect": "PASS",
+        "what": "acceptance values from the brief, incl. multi-level gain and negative gain"
+      }
     },
     {
       "id": "v2-02-combo-window",
@@ -35,7 +45,17 @@
         "public void Register(int step)",
         "public void Reset()",
         "inputWindow <= 0"
-      ]
+      ],
+      "behaviour": {
+        "mode": "editor",
+        "steps": [
+          {
+            "eval": "\nvar w = new ComboWindow(3);\nif (w.NextStep(0f, 0f, 0.5f) != 0) return \"FAIL: first press\";\nw.Register(0); if (w.NextStep(0.3f, 0f, 0.5f) != 1) return \"FAIL: step2\";\nw.Register(1); if (w.NextStep(0.6f, 0.3f, 0.5f) != 2) return \"FAIL: step3\";\nw.Register(2); if (w.NextStep(0.8f, 0.6f, 0.5f) != 0) return \"FAIL: wrap\";\nw.Register(0); if (w.NextStep(5f, 0f, 0.5f) != 0) return \"FAIL: expired window\";\nw.Register(0); if (w.NextStep(0.1f, 0f, 0f) != 0) return \"FAIL: inputWindow 0 must reset\";\nw.Reset(); if (w.NextStep(0.1f, 0f, 0.5f) != 0) return \"FAIL: reset\";\nif (new ComboWindow(0).NextStep(0f, 0f, 0.5f) != 0) return \"FAIL: stepCount<1\";\nreturn \"PASS\";"
+          }
+        ],
+        "expect": "PASS",
+        "what": "acceptance sequence + reset + inputWindow<=0 + stepCount<1"
+      }
     },
     {
       "id": "v2-03-spike-trap",
@@ -52,7 +72,29 @@
         "PrimitiveType.Cylinder",
         "Destroy(",
         "GetComponent<Collider>()"
-      ]
+      ],
+      "behaviour": {
+        "mode": "play",
+        "steps": [
+          {
+            "eval": "GreyspaceDebug.GoHub(); GreyspaceDebug.SetGodMode(false); return \"ok\";"
+          },
+          {
+            "waitSeconds": 1
+          },
+          {
+            "eval": "var go = new UnityEngine.GameObject(\"BriefSpikeTrap\"); go.transform.position = GreyspaceDebug.PlayerPos(); go.AddComponent<SpikeTrap>(); GreyspaceDebug.Scratch[\"hp0\"] = GreyspaceDebug.PlayerHp(); return \"spawned\";"
+          },
+          {
+            "waitSeconds": 2.0
+          },
+          {
+            "eval": "float d = GreyspaceDebug.Scratch[\"hp0\"] - GreyspaceDebug.PlayerHp();\nvar t = UnityEngine.GameObject.Find(\"BriefSpikeTrap\"); if (t == null) return \"FAIL: trap gone\";\nforeach (var c in t.GetComponentsInChildren<UnityEngine.Collider>()) return \"FAIL: collider left on \" + c.name;\nUnityEngine.Object.Destroy(t);\nif (d == 0) return \"FAIL: no damage in the first cycle (down 1.4 + warn 0.35 + up 0.6)\";\nif (d != 12) return \"FAIL: first-cycle damage \" + d + \" (expected exactly 12 — once per up-phase)\";\nreturn \"PASS\";"
+          }
+        ],
+        "expect": "PASS",
+        "what": "player standing on the trap takes exactly 12 damage from the first up-phase (spikes rise ~1.75 s after spawn, stay up 0.6 s; check fires ~2 s + CLI latency, before the second up-phase at ~4.1 s). More than 12 = hit every frame. No colliders. Run in the hub (no enemies)."
+      }
     },
     {
       "id": "v2-04-arena-torch",
@@ -68,7 +110,29 @@
         "Mathf.Sin",
         "MaterialCache.Get(",
         "intensity"
-      ]
+      ],
+      "behaviour": {
+        "mode": "play",
+        "steps": [
+          {
+            "eval": "GreyspaceDebug.GoHub(); var go = new UnityEngine.GameObject(\"BriefTorch\"); go.transform.position = GreyspaceDebug.PlayerPos() + new UnityEngine.Vector3(2,0,2); go.AddComponent<ArenaTorch>(); return \"spawned\";"
+          },
+          {
+            "waitSeconds": 0.5
+          },
+          {
+            "eval": "var l = UnityEngine.GameObject.Find(\"BriefTorch\").GetComponentInChildren<UnityEngine.Light>(); GreyspaceDebug.Scratch[\"i0\"] = l.intensity; return \"ok\";"
+          },
+          {
+            "waitSeconds": 0.7
+          },
+          {
+            "eval": "var t = UnityEngine.GameObject.Find(\"BriefTorch\");\nvar l = t.GetComponentInChildren<UnityEngine.Light>();\nif (l == null) return \"FAIL: no Light\";\nif (l.type != UnityEngine.LightType.Point) return \"FAIL: light type \" + l.type;\nif (l.shadows != UnityEngine.LightShadows.None) return \"FAIL: shadows \" + l.shadows;\nif (!l.enabled || !l.gameObject.activeInHierarchy) return \"FAIL: light disabled (must only change intensity)\";\nif (l.intensity < 0f) return \"FAIL: negative intensity\";\nif (UnityEngine.Mathf.Approximately(l.intensity, GreyspaceDebug.Scratch[\"i0\"])) return \"FAIL: intensity not flickering\";\nforeach (var c in t.GetComponentsInChildren<UnityEngine.Collider>()) return \"FAIL: collider left on \" + c.name;\nUnityEngine.Object.Destroy(t);\nreturn \"PASS\";"
+          }
+        ],
+        "expect": "PASS",
+        "what": "point light, no shadows, stays enabled, intensity changes over time, no colliders"
+      }
     },
     {
       "id": "v2-05-ranged-telegraph",
@@ -88,7 +152,23 @@
         "fireRate         = 2f",
         "traveled > 18f",
         "< 0.4f"
-      ]
+      ],
+      "behaviour": {
+        "mode": "play",
+        "steps": [
+          {
+            "eval": "GreyspaceDebug.GoHub(); GreyspaceDebug.SetGodMode(false); var p = GreyspaceDebug.PlayerPos(); GreyspaceDebug.SpawnEnemy(\"ranged\", p.x + 8f, p.z); GreyspaceDebug.Scratch[\"hp0\"] = GreyspaceDebug.PlayerHp(); return \"spawned\";"
+          },
+          {
+            "waitSeconds": 5.0
+          },
+          {
+            "eval": "float d = GreyspaceDebug.Scratch[\"hp0\"] - GreyspaceDebug.PlayerHp();\nvar all = UnityEngine.Object.FindObjectsByType<RangedEnemy>(UnityEngine.FindObjectsSortMode.None);\nint alive = all.Length; foreach (var e in all) UnityEngine.Object.Destroy(e.gameObject);\nif (alive == 0) return \"FAIL: enemy disappeared\";\nif (d <= 0) return \"FAIL: projectile never damaged the player via GunCharacter.Instance\";\nif (d % 8 != 0) return \"FAIL: damage \" + d + \" not a multiple of attackDamage 8\";\nreturn \"PASS\";"
+          }
+        ],
+        "expect": "PASS",
+        "what": "enemy keeps firing (telegraph + shot) and hits land through GunCharacter.Instance in attackDamage steps. The 0.3 s telegraph itself is checked statically (mustContain), not by timing."
+      }
     },
     {
       "id": "v2-06-skillnode-nullsafe",
@@ -106,7 +186,17 @@
         "public int xpCost;",
         "public string requiredFlag;",
         "[TextArea(2, 3)] public string description;"
-      ]
+      ],
+      "behaviour": {
+        "mode": "editor",
+        "steps": [
+          {
+            "eval": "\nvar n = UnityEngine.ScriptableObject.CreateInstance<SkillNode>();\nvar set = new System.Collections.Generic.HashSet<SkillNode>();\ntry {\n  n.prerequisites = null; if (!n.CanUnlock(set)) return \"FAIL: null prerequisites should unlock\";\n  n.prerequisites = new SkillNode[] { null }; if (!n.CanUnlock(set)) return \"FAIL: null entry should be skipped\";\n  if (!n.CanUnlock(null)) return \"FAIL: null set with no prereqs should unlock\";\n  var pre = UnityEngine.ScriptableObject.CreateInstance<SkillNode>();\n  n.prerequisites = new SkillNode[] { pre }; if (n.CanUnlock(set)) return \"FAIL: missing prerequisite must block\";\n  set.Add(pre); if (!n.CanUnlock(set)) return \"FAIL: met prerequisite must allow\";\n  n.requiredFlag = \"brief_flag_never_set\"; if (n.CanUnlock(set)) return \"FAIL: requiredFlag check removed\";\n} catch (System.Exception ex) { return \"FAIL: threw \" + ex.GetType().Name; }\nreturn \"PASS\";"
+          }
+        ],
+        "expect": "PASS",
+        "what": "null prerequisites / null entries / null set never throw; prerequisite and requiredFlag rules unchanged"
+      }
     },
     {
       "id": "v2-07-skilltree-tests",
@@ -126,7 +216,16 @@
         "ScriptableObject.CreateInstance<SkillNode>()",
         "[TearDown]",
         "Assert."
-      ]
+      ],
+      "behaviour": {
+        "mode": "tests",
+        "runTests": {
+          "mode": "EditMode",
+          "filter": "SkillTreeTests"
+        },
+        "expect": "6 passed, 0 failed",
+        "what": "the model's own tests run green against the real SkillTree (needs B1 test assembly, or tests placed where NUnit is referenced)"
+      }
     },
     {
       "id": "v2-08-spawngroup-storyflags-tests",
@@ -144,7 +243,16 @@
         "[SetUp]",
         "ScriptableObject.CreateInstance<SpawnGroup>()",
         "Assert."
-      ]
+      ],
+      "behaviour": {
+        "mode": "tests",
+        "runTests": {
+          "mode": "EditMode",
+          "filter": "SpawnGroupAndFlagsTests"
+        },
+        "expect": "5 passed, 0 failed",
+        "what": "the model's own tests run green against the real SpawnGroup/StoryFlags"
+      }
     },
     {
       "id": "v2-09-hammer-weapon",
@@ -162,7 +270,35 @@
         "arcAngle = 360f",
         "blockWindow = true",
         "new ComboStep"
-      ]
+      ],
+      "behaviour": {
+        "mode": "play",
+        "steps": [
+          {
+            "eval": "var c = WeaponPresets.Hammer();\nif (c.name != \"Hammer\" || c.baseDamage != 22) return \"FAIL: name/baseDamage\";\nif (c.steps == null || c.steps.Length != 2) return \"FAIL: steps != 2\";\nfor (int i = 0; i < 2; i++) foreach (var h in new[] { c.steps[i].light, c.steps[i].heavy }) {\n  if (h.type != AttackType.Melee) return \"FAIL: non-melee step \" + i;\n  if (h.windupTime < 0.18f) return \"FAIL: windup \" + h.windupTime;\n  if (h.hitstopFrames < 7 || h.hitstopFrames > 12) return \"FAIL: hitstop \" + h.hitstopFrames;\n  if (h.knockbackForce < 20f) return \"FAIL: knockback \" + h.knockbackForce; }\nif (c.steps[1].light.inputWindow != 0f || c.steps[1].heavy.inputWindow != 0f) return \"FAIL: last step must end combo\";\nforeach (var h in new[] { c.steps[0].light, c.steps[0].heavy }) if (h.inputWindow < 0.55f || h.inputWindow > 0.7f) return \"FAIL: first inputWindow \" + h.inputWindow;\nvar s = c.specialAttack; if (s.type != AttackType.Melee || s.arcAngle != 360f || s.range < 3f || s.damageMultiplier < 3f) return \"FAIL: special\";\nvar dm = c.dashMod; if (dm.distanceMult != 0.6f || dm.durationMult != 1.2f || dm.afterimage || !dm.blockWindow) return \"FAIL: dashMod\";\nGreyspaceDebug.GoMission(\"proving_ground\"); GunCharacter.Instance.PickupWeapon(c); return \"PASS\";"
+          },
+          {
+            "waitSeconds": 0.5
+          },
+          {
+            "eval": "InputRouter.SignalSwap(); return \"ok\";"
+          },
+          {
+            "waitSeconds": 0.3
+          },
+          {
+            "eval": "InputRouter.SignalLight(); return \"ok\";"
+          },
+          {
+            "waitSeconds": 1.0
+          },
+          {
+            "eval": "return GunCharacter.Instance.CurrentWeapon != null && GunCharacter.Instance.CurrentWeapon.name == \"Hammer\" ? \"PASS\" : \"FAIL: Hammer not equipped after pickup+swap (got \" + (GunCharacter.Instance.CurrentWeapon != null ? GunCharacter.Instance.CurrentWeapon.name : \"null\") + \")\";"
+          }
+        ],
+        "expect": "PASS on every check step + 0 new console errors after the light attack",
+        "what": "all design constraints, then the weapon equips and swings in-game without errors"
+      }
     },
     {
       "id": "v2-10-starter-skilltree",
@@ -182,7 +318,17 @@
         "\"proving_ground_complete\"",
         "new SkillNode[0]",
         "SkillNode.EffectType.ComboExtend"
-      ]
+      ],
+      "behaviour": {
+        "mode": "editor",
+        "steps": [
+          {
+            "eval": "\nvar n = SkillCatalog.CreateStarterTree();\nif (n == null || n.Length != 6) return \"FAIL: count\";\nstring[] names = { \"Keen Edge\", \"Flowing Strikes\", \"Iron Skin\", \"Swift Feet\", \"Second Wind\", \"Greyspace Adept\" };\nfor (int i = 0; i < 6; i++) { if (n[i].skillName != names[i]) return \"FAIL: order/name \" + i; if (n[i].prerequisites == null) return \"FAIL: null prerequisites \" + i; if (string.IsNullOrEmpty(n[i].description)) return \"FAIL: description \" + i; }\nvar t = new SkillTree(); t.AddSkillPoints(20);\nStoryFlags.Clear(\"proving_ground_complete\");\nif (t.TryUnlock(n[1])) return \"FAIL: Flowing Strikes unlocked without Keen Edge\";\nforeach (int i in new[] { 0, 1, 2, 3, 4 }) if (!t.TryUnlock(n[i])) return \"FAIL: could not unlock \" + names[i];\nif (t.TryUnlock(n[5])) return \"FAIL: capstone unlocked without story flag\";\nStoryFlags.Set(\"proving_ground_complete\");\nbool ok = t.TryUnlock(n[5]); StoryFlags.Clear(\"proving_ground_complete\");\nif (!ok) return \"FAIL: capstone blocked with flag + prereqs\";\nif (t.skillPoints != 20 - (1 + 2 + 1 + 2 + 3 + 4)) return \"FAIL: costs, points left \" + t.skillPoints;\nreturn \"PASS\";"
+          }
+        ],
+        "expect": "PASS",
+        "what": "6 nodes in order, non-null prereqs, prerequisite chain + story gate enforced by the real SkillTree, costs 1/2/1/2/3/4"
+      }
     },
     {
       "id": "v2-11-triage-compile",
@@ -197,7 +343,8 @@
         "using UnityEngine",
         "blocksPlay",
         "FindObjectsByType"
-      ]
+      ],
+      "behaviour": null
     },
     {
       "id": "v2-12-triage-runtime",
@@ -214,8 +361,10 @@
         "prefab",
         "shield_block",
         "AudioManager"
-      ]
+      ],
+      "behaviour": null
     }
   ],
-  "version": 2
+  "version": 2,
+  "behaviourProtocol": "Run against the gate copy with the draft compiled in. Before play steps: `unity --non-interactive command set_autotick`, `editor_play`, `status --until-ready`, `wait_for` Time.frameCount changed (must be met — else the run is invalid, not a model failure). Each {eval} step = `unity --non-interactive command --result-only eval --code '<eval>'`; {waitSeconds} = real wait. A step whose eval returns a string starting with FAIL fails the brief; every final/check eval must return PASS. Also read `console --level error` after the last step: any new error from the draft's file = behaviour fail. mode=editor steps can run without Play mode; mode=tests uses `unity --non-interactive test --mode EditMode` with the class filter. Score: 4 = all checks PASS + 0 new errors; 2 = some checks PASS, no exceptions; 0 = exception, compile-time load failure, or no check passes. Needs GreyspaceDebug.Scratch/PlayerHp/PlayerPos (manifest-greyspace main after 163a954+1). Run each mode=play brief in a FRESH Play session (editor_stop → editor_play): a failed check can leave state behind that breaks the next brief. Reference runner: manifest-greyspace Tools/briefcheck/run_behaviour.py (does this). Validated 2026-10-09 against reference answers: all 8 code briefs with behaviour blocks PASS (01,02,03,04,05,06,09,10); 07/08 (tests) need the B1 test assembly; 11/12 (triage) have no behaviour block."
 }
