@@ -1,6 +1,7 @@
 # NexusHub × Manifest Greyspace — how NexusHub and Opus 5.5 deliver the game
 
-**Status:** proposal v2 (2026-10-08) for owner decision. v1 (2026-10-07) was "plan only". Nothing here is executed until the owner says so; Greyspace code changes stay with the Greyspace session.
+**Status:** v2. **Owner, 2026-10-08: go ahead with Phase 0 support; Kolibri in the bake-off.** Greyspace code changes stay with the Greyspace session.
+**Live on NexusHub:** compile gate (Unity's bundled C# compiler, project read-only, about 0.6 s), `greyspace.check` (lint + compile, no model), and `greyspace.unity_code` / `greyspace.code_review` (provisional, until the bake-off).
 **Inputs:**
 - The Greyspace session's status read, checked against `apurv2793/manifest-greyspace` main @ e8f5b8e:
   - Unity 6.4, 40 scripts.

@@ -37,7 +37,8 @@ Run-to-run variation is real: Laguna's two supervisor runs disagreed on 2 of 23 
 | LG-6 | Laguna · `manifold.supervisor_check` (checker) | template copying | On a revised call, Laguna's APPROVE still quoted the earlier 0.15 BTC in its single-asset check (req-37ea0c18): figures copied from its previous check instead of recomputed. The check passed anyway | (c)/(b) exam case in U2 (revision round: every check must use the revised numbers); prompt: "recompute every check from the call being judged" (Manifold side) | open |
 | SG-1 | All models · `manifold.validator` | judgement | Balanced accuracy 0.50–0.63. Most models never return `PASS` correctly and challenge almost everything | (d) a trained validator head (Ettin/ModernBERT) on labels checked by Kolibri | open |
 | SG-2 | All but Kolibri · `nexushub.referee.endorse` | judgement | "Hidden blocker" rows caught 30–60% (Gemma 30%, Ornith 40%, Qwen 60%); Kolibri catches them | (d) Kolibri teacher pass v2 → retrain the Laya head | open |
-| GM-1 | Gemma 4 · `greyspace.unity_code` | server (timeout) | 1 of 3 briefs unanswered within the time limit; ~6 tokens/s | Longer limit for code briefs, or keep Greyspace code on faster models | watch |
+| GM-1 | Gemma 4 · `greyspace.unity_code` | server (timeout) | 1 of 3 briefs unanswered within 5 min; ~6 tokens/s | Code briefs now get 10 min (2026-10-08); re-exam in the bake-off | fix in, re-exam pending |
+| GS-1 | All models · `greyspace.unity_code` | exam design | Static-only scoring overrated code that doesn't compile (Laguna DamageCalc: no `using UnityEngine`) | **Compile gate live** (Unity's bundled C# compiler, real project, read-only); exam v2 briefs (about 10) requested from the Greyspace session; Play-mode checks after the official Unity CLI (Greyspace Workstream A, owner at the Mac) | open: compile gate done, briefs + Play mode pending |
 
 ## Closed
 
