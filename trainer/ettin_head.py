@@ -13,7 +13,7 @@ import argparse, datetime, json, os, sys, time
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-from laya_heads import metrics, read
+from laya_heads import balanced, metrics, read
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -50,12 +50,15 @@ def main():
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--max-len", type=int, default=1024)
     ap.add_argument("--allow-unapproved", action="store_true")
+    ap.add_argument("--balance", action="store_true")
     a = ap.parse_args()
 
     report = json.load(open(os.path.join(a.data, "quality-report.json")))
     if report.get("status") != "approved" and not a.allow_unapproved:
         sys.exit(f"refusing to train: data status {report.get('status')!r}, not 'approved'")
     train_rows, val_rows, held = (read(os.path.join(a.data, "train.jsonl")), read(os.path.join(a.data, "val.jsonl")), read(a.heldout))
+    if a.balance:
+        train_rows = balanced(train_rows)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     tok = AutoTokenizer.from_pretrained(a.model)
     model = AutoModelForSequenceClassification.from_pretrained(a.model, num_labels=2).to(device)
@@ -109,7 +112,7 @@ def main():
     json.dump(ev, open(os.path.join(out, "eval-heldout.json"), "w"), indent=2)
     json.dump({"use_case": a.use_case, "base": a.model, "kind": "full fine-tune (served as its own model)",
                "data": {"train": len(train_rows), "val": len(val_rows)}, "heldout": a.heldout, "data_quality": report.get("status"),
-               "training": {"epochs": a.epochs, "lr": a.lr, "batch": a.batch, "max_len": a.max_len, "device": str(device),
+               "training": {"balance": a.balance, "epochs": a.epochs, "lr": a.lr, "batch": a.batch, "max_len": a.max_len, "device": str(device),
                             "seconds": round(time.time() - t0), "history": history},
                "created": datetime.datetime.now().isoformat(timespec="seconds"), "status": "trained — not deployed"},
               open(os.path.join(out, "meta.json"), "w"), indent=2)

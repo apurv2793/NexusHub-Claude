@@ -110,6 +110,16 @@ def read(path):
     return [json.loads(l) for l in open(path) if l.strip()]
 
 
+def balanced(rows):
+    """Repeat the rarer label until both labels count the same (owner's strict rule leaves few endorsements)."""
+    lab = lambda r: bool(next(iter(r["expected"].values())))
+    pos, neg = [r for r in rows if lab(r)], [r for r in rows if not lab(r)]
+    small, big = (pos, neg) if len(pos) < len(neg) else (neg, pos)
+    if not small:
+        return rows
+    return big + [small[i % len(small)] for i in range(len(big))]
+
+
 def encode_frozen(agent, rows, batch_size=16):
     """Run the frozen encoder once per example; training then only touches the head."""
     cache = []
@@ -176,6 +186,8 @@ def train(args):
     if report.get("status") != "approved" and not args.allow_unapproved:
         sys.exit(f"refusing to train: {report_path} status is {report.get('status', 'missing')!r}, not 'approved' (run curate.py)")
     train_rows, val_rows = read(os.path.join(args.data, "train.jsonl")), read(os.path.join(args.data, "val.jsonl"))
+    if args.balance:
+        train_rows = balanced(train_rows)
     print(f"base {BASE_REPO}@{BASE_REVISION[:8]} on {agent.device} | train {len(train_rows)} | val {len(val_rows)} | T={t:.3f} | true-index {true_idx}")
 
     for p in model.encoder.parameters():
@@ -247,7 +259,7 @@ def train(args):
         "temperature_noul": t,
         "true_index": true_idx,
         "data": {n: {"rows": len(read(os.path.join(args.data, f"{n}.jsonl"))), "sha256_16": fp(os.path.join(args.data, f"{n}.jsonl"))} for n in ("train", "val")},
-        "training": {"epochs": args.epochs, "lr": args.lr, "unfreeze_top": args.unfreeze_top, "encoder_lr": args.encoder_lr if extra else None, "device": str(agent.device), "best_val_loss": round(best, 4), "history": history,
+        "training": {"epochs": args.epochs, "lr": args.lr, "balance": bool(args.balance), "unfreeze_top": args.unfreeze_top, "encoder_lr": args.encoder_lr if extra else None, "device": str(agent.device), "best_val_loss": round(best, 4), "history": history,
                      "loss": "0.5*softCE + 0.3*Brier + 0.2*log (method from manifold_laya train_rlcd.py)"},
         "val_before": base_val,
         "created": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -321,6 +333,7 @@ if __name__ == "__main__":
     tr.add_argument("--data", required=True)
     tr.add_argument("--epochs", type=int, default=6)
     tr.add_argument("--lr", type=float, default=5e-5)
+    tr.add_argument("--balance", action="store_true", help="repeat the rarer label so both count the same")
     tr.add_argument("--unfreeze-top", type=int, default=0, help="also train the encoder's top N layers (saved with the head)")
     tr.add_argument("--encoder-lr", type=float, default=1e-5)
     tr.add_argument("--allow-unapproved", action="store_true", help="dry experiments only; the head is marked unapproved-data")
