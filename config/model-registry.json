@@ -431,8 +431,9 @@
       "deadlineSeconds": 120,
       "concurrency": 2,
       "retainDays": 30,
-      "dataRule": "Local models only. Call text kept 30 days for the caller to verify; no training use unless the caller marks calls verified.",
-      "notes": "Next step of Manifold's Agentic OS tool loop: one <tool_call> or a final answer. options.model pins qwen3.8:27b or poolside/laguna-s-2.1 (maker-checker, owner 2026-10-08). Send the whole loop transcript (tool_responses included) as input.prompt."
+      "dataRule": "Local models only. Call text kept 30 days for the caller to verify; no training use unless the caller marks calls verified. Owner, 2026-10-09: calls the caller marks NOT_VERIFIED are also kept, as negative training examples (checker services).",
+      "notes": "Next step of Manifold's Agentic OS tool loop: one <tool_call> or a final answer. options.model pins qwen3.8:27b or poolside/laguna-s-2.1 (maker-checker, owner 2026-10-08). Send the whole loop transcript (tool_responses included) as input.prompt.",
+      "keepNegatives": true
     },
     "manifold.supervisor_check": {
       "label": "Manifold supervisor check (checker)",
@@ -442,11 +443,12 @@
       "deadlineSeconds": 120,
       "concurrency": 2,
       "retainDays": 30,
-      "dataRule": "Local models only. Call text kept 30 days for the caller to verify; no training use unless the caller marks calls verified.",
+      "dataRule": "Local models only. Call text kept 30 days for the caller to verify; no training use unless the caller marks calls verified. Owner, 2026-10-09: calls the caller marks NOT_VERIFIED are also kept, as negative training examples (checker services).",
       "outputSchema": "config/schemas/manifold.supervisor_check.json",
       "notes": "Independent check of a proposed tool call: checks[] (rule, observed, limit, pass) worked out first, then APPROVE / CHALLENGE + reason + corrected_call|null (forced shape with options.json). An APPROVE with any failing check is refused by NexusHub (status failed) — added after Laguna approved an over-cap order in the 2026-10-08 trial. Pin the model that did not make the call.",
       "approveRequiresPassingChecks": true,
-      "maxTokens": 1500
+      "maxTokens": 1500,
+      "keepNegatives": true
     },
     "greyspace.check": {
       "label": "Greyspace check (house rules + compile)",
@@ -475,10 +477,11 @@
       "stage": "live",
       "concurrency": 1,
       "retainDays": 90,
-      "dataRule": "Local models only. Every round kept 90 days in full (brief, code, review) as training material for a Greyspace coding adapter; never sent to cloud models.",
+      "dataRule": "Local models only. Every round kept 90 days in full (brief, code, review) as training material for a Greyspace coding adapter; never sent to cloud models. Owner, 2026-10-09: calls the caller marks NOT_VERIFIED are also kept, as negative training examples (checker services).",
       "outputSchema": "config/schemas/greyspace.code_review.json",
       "approveRequiresPassingChecks": true,
-      "notes": "checks[] (rule, observed, limit, pass) first, then APPROVE/CHALLENGE; an APPROVE with a failing check is refused."
+      "notes": "checks[] (rule, observed, limit, pass) first, then APPROVE/CHALLENGE; an APPROVE with a failing check is refused.",
+      "keepNegatives": true
     },
     "manifold.laya": {
       "label": "Manifold Laya (council firewall/anomaly)",
@@ -488,8 +491,9 @@
       "deadlineSeconds": 15,
       "concurrency": 8,
       "retainDays": 30,
-      "dataRule": "Local only. Snapshot + answers kept 30 days; material for the Laya decision-gate head (training round 1, L5).",
-      "notes": "input = the exact /v1/predict body ({state, questions}); result = Laya's answers. Callers: the Manifold heartbeat council."
+      "dataRule": "Local only. Snapshot + answers kept 30 days; material for the Laya decision-gate head (training round 1, L5). Owner, 2026-10-09: calls the caller marks NOT_VERIFIED are also kept, as negative training examples (checker services).",
+      "notes": "input = the exact /v1/predict body ({state, questions}); result = Laya's answers. Callers: the Manifold heartbeat council.",
+      "keepNegatives": true
     }
   },
   "layaEndpoints": {

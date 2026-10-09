@@ -48,3 +48,13 @@ test('training export: verified only; backtested rows carry out-of-sample result
   assert.deepEqual((q[0] as any).outOfSample, { sharpe: 0.4 });
   assert.ok(!JSON.stringify(q).includes('inSample'));
 });
+
+test('retention: checker services also keep NOT_VERIFIED calls as negatives (owner, 2026-10-09)', () => {
+  const now = new Date('2026-11-01T00:00:00Z');
+  const neg = { ...call('chk-neg', '2026-10-31T00:00:00Z', fb('NOT_VERIFIED', { failedCheck: 'RISK_GATE:ORDER_NOTIONAL_CAP' })), service: 'manifold.supervisor_check' };
+  const strat = { ...call('strat-neg', '2026-10-31T00:00:00Z', fb('NOT_VERIFIED', { failedCheck: 'V5_SCHEMA' })), service: 'manifold.strategy_generation' };
+  const keep = (s: string) => s === 'manifold.supervisor_check';
+  assert.deepEqual(expired([neg, strat], now, keep).map((c) => c.id), ['strat-neg'], 'strategy keeps the original rule');
+  const rows = trainingRows([neg], 'NOT_VERIFIED');
+  assert.equal(rows[0].failedCheck, 'RISK_GATE:ORDER_NOTIONAL_CAP');
+});

@@ -220,6 +220,8 @@ async function runWorkflow(req: Request, res: Response, id: string, c: ServiceCa
 
 // ---------------------------------------------------------------- model services
 
+const keepsNegatives = (service: string) => modelRegistry().services?.[service]?.keepNegatives === true;
+
 const inFlight = new Map<string, number>();
 
 /** Live service calls running right now (exams yield to them: live first, docs/OPERATING-MODEL.md). */
@@ -329,7 +331,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
 
 /** Delete unverified calls past their retention date; every batch is logged (count + ids, never text). */
 export function purgeExpiredCalls(now = new Date()): number {
-  const gone = expired(state.serviceCalls, now);
+  const gone = expired(state.serviceCalls, now, keepsNegatives);
   if (!gone.length) return 0;
   const ids = new Set(gone.map((c) => c.id));
   for (let i = state.serviceCalls.length - 1; i >= 0; i--) if (ids.has(state.serviceCalls[i].id)) state.serviceCalls.splice(i, 1);
@@ -422,7 +424,8 @@ export function registerServiceRoutes(app: Express) {
         outOfSample: req.body.level === 'BACKTESTED' ? req.body.results?.outOfSample ?? null : null,
         at: new Date().toISOString(),
       };
-      res.json({ requestId: call.id, recorded: call.feedback.level, keptUntil: call.feedback.level === 'NOT_VERIFIED' ? call.expiresAt : 'kept for training (verified)' });
+      res.json({ requestId: call.id, recorded: call.feedback.level,
+        keptUntil: call.feedback.level !== 'NOT_VERIFIED' ? 'kept for training (verified)' : keepsNegatives(call.service) ? 'kept for training (negative example)' : call.expiresAt });
     } catch (err) {
       fail(res, err);
     }
@@ -485,8 +488,8 @@ export function registerServiceRoutes(app: Express) {
   });
 
   app.get('/api/v1/services/:id/training-export', (req: Request, res: Response) => {
-    const level = req.query.level === 'BACKTESTED' ? 'BACKTESTED' : req.query.level === 'VERIFIED' ? 'VERIFIED' : null;
-    if (!level) return void res.status(400).json({ error: 'level=VERIFIED (format training) or level=BACKTESTED (quality, out-of-sample only)' });
+    const level = req.query.level === 'BACKTESTED' ? 'BACKTESTED' : req.query.level === 'VERIFIED' ? 'VERIFIED' : req.query.level === 'NOT_VERIFIED' && keepsNegatives(req.params.id) ? 'NOT_VERIFIED' : null;
+    if (!level) return void res.status(400).json({ error: 'level=VERIFIED (format training), level=BACKTESTED (quality, out-of-sample only), or level=NOT_VERIFIED (negatives; checker services only)' });
     const rows = trainingRows(state.serviceCalls.filter((c) => c.service === req.params.id), level);
     res.type('application/x-ndjson').send(rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''));
   });

@@ -49,6 +49,8 @@ export interface ServiceCard {
   approveRequiresPassingChecks?: boolean;
   /** Model services: answer-length cap in tokens (reasoning counts), so a runaway reply fails fast. */
   maxTokens?: number;
+  /** Keep NOT_VERIFIED calls for training too (negatives) — checker services only (owner, 2026-10-09). */
+  keepNegatives?: boolean;
   /** Caller's verification spec the owner approved (e.g. manifold-claude docs/contracts/...). */
   verificationSpec?: string;
   notes?: string;

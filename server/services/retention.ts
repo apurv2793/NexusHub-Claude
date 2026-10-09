@@ -38,14 +38,18 @@ export function feedbackProblem(body: any): string | null {
 export const isVerified = (c: ServiceCall) => c.feedback?.level === 'VERIFIED' || c.feedback?.level === 'BACKTESTED';
 
 /** Calls past their retention date that were never verified — these are deleted. */
-export function expired(calls: ServiceCall[], now: Date): ServiceCall[] {
-  return calls.filter((c) => !isVerified(c) && Date.parse(c.expiresAt) <= now.getTime());
+/** Owner, 2026-10-09: checker services also keep NOT_VERIFIED calls — they are the negatives a checker must learn. */
+export const keptForTraining = (c: ServiceCall, keepNegatives: (service: string) => boolean) =>
+  isVerified(c) || (c.feedback?.level === 'NOT_VERIFIED' && keepNegatives(c.service));
+
+export function expired(calls: ServiceCall[], now: Date, keepNegatives: (service: string) => boolean = () => false): ServiceCall[] {
+  return calls.filter((c) => !keptForTraining(c, keepNegatives) && Date.parse(c.expiresAt) <= now.getTime());
 }
 
 /** Training rows. BACKTESTED rows carry only out-of-sample results; in-sample numbers never leave. */
-export function trainingRows(calls: ServiceCall[], level: 'VERIFIED' | 'BACKTESTED') {
+export function trainingRows(calls: ServiceCall[], level: 'VERIFIED' | 'BACKTESTED' | 'NOT_VERIFIED') {
   return calls
-    .filter((c) => (level === 'VERIFIED' ? isVerified(c) : c.feedback?.level === 'BACKTESTED'))
+    .filter((c) => (level === 'VERIFIED' ? isVerified(c) : c.feedback?.level === level))
     .map((c) => ({
       requestId: c.id,
       service: c.service,
@@ -55,6 +59,7 @@ export function trainingRows(calls: ServiceCall[], level: 'VERIFIED' | 'BACKTEST
       prompt: c.input.prompt,
       output: c.output,
       level: c.feedback!.level,
+      failedCheck: (c.feedback as any)?.failedCheck ?? null,
       ...(level === 'BACKTESTED' ? { runId: c.feedback!.runId, outOfSample: c.feedback!.outOfSample ?? null } : {}),
     }));
 }
