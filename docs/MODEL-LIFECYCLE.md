@@ -48,3 +48,8 @@ The gap register records why each version was trained, and the exam board shows 
 - New model or better training → exam board → shadow → one-line switch.
 - Products keep working through every switch: same service, same reply shape, `provenance` says which version answered.
 - Nothing is trained or served outside NexusHub. A product that needs a new capability asks for a service card.
+
+## 6. Version control and the improvement cycle (owner, 2026-10-09)
+
+- **One private GitHub repo per model:** `nexushub-model-{laya,ettin,ornith,qwen,gemma,laguna,kolibri}`. Each holds the model card, source and digest, serving settings, roles, latest exam results, and every trained version (meta, held-out results, weight checksums). `scripts/model_repos.py --push` regenerates them from NexusHub's records. **Weights:** promoted versions are attached to a GitHub Release (≤ 2 GB per file); trial and shadow versions stay on 419c and the Mac with checksums in the repo.
+- **Monthly improvement cycle:** first Saturday, 14:00 UAE (launchd `com.nexushub.improvement-cycle` → `scripts/improvement_cycle.py --monthly`), after the morning exam rotation. It reports the work the models did per service, the exam board, which training tracks have enough verified material, the open gaps, and **proposals for the owner**. Approved trainings then follow §3. Report: `docs/improvement/<YYYY-MM>.md`.
