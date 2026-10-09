@@ -24,6 +24,7 @@ before(async () => {
       res.setHeader('Content-Type', 'application/json');
       if (req.url === '/api/tags') return void res.end(JSON.stringify({ models: models.map((name) => ({ name })) }));
       if (req.url === '/api/ps' || req.url === '/api/version') return void res.end(JSON.stringify({ models: [], version: 'stub' }));
+      if (req.url === '/v1/predict') return void res.end(JSON.stringify({ answers: { firewall: { choice: 'PASS', confidence: 0.91 }, anomaly: { noul: 0.07 } } }));
       bodies.push(JSON.parse(b || '{}'));
       if (stubDelayMs) return void setTimeout(() => answer(), stubDelayMs);
       return void answer();
@@ -34,7 +35,7 @@ before(async () => {
     });
   });
   await new Promise<void>((r) => stub.listen(0, '127.0.0.1', r));
-  await srv.start();
+  await srv.start({ LAYA_URL_LAYA_MANIFOLD: `http://127.0.0.1:${(stub.address() as AddressInfo).port}` });
   const origin = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
   assert.equal((await call(BASE, 'PUT', '/api/v1/providers/ollama-419c', { baseUrl: origin })).status, 200);
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
@@ -244,4 +245,17 @@ test('calendar: read-only, lists bookings, recurring slots and what is available
   assert.equal(c.timezone, 'Asia/Dubai');
   assert.ok(Array.isArray(c.bookings) && Array.isArray(c.recurring) && Array.isArray(c.now));
   assert.ok(c.recurring.some((x: any) => /rotation/.test(x.what)));
+});
+
+test('manifold.laya: NexusHub fronts Laya; the caller sends the /v1/predict body and gets the answers with provenance', async () => {
+  const key = (await call(BASE, 'POST', '/api/v1/services/manifold.laya/keys', { caller: 'manifold' })).body.apiKey;
+  const post = async (input: unknown) => {
+    const r = await fetch(`${BASE}/v1/services/manifold.laya`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key }, body: JSON.stringify({ input }) });
+    return { status: r.status, body: await r.json() };
+  };
+  const ok = await post({ state: { snapshot_id: 's1', metrics: { lag: 1 } }, questions: ['firewall', 'anomaly'] });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.result.json.firewall.choice, 'PASS');
+  assert.equal(ok.body.provenance.provider, 'laya-manifold');
+  assert.equal((await post({ nope: 1 })).status, 400);
 });

@@ -17,7 +17,7 @@ import {
 import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 import { localComplete } from '../services/brain.ts';
-import { assertModelAllowed, loadSchema, modelRegistry, pinDeployment, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
+import { assertModelAllowed, deployments, loadSchema, modelRegistry, pinDeployment, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
 import { compileGreyspace } from '../greyspace/compile.ts';
 import { unityRulesBroken } from '../exams/scoring.ts';
 import type { OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
@@ -73,6 +73,7 @@ function authorise(req: Request, id: string, api?: PublishedApi): string {
 
 function isAvailable(c: ServiceCard): boolean {
   if (c.kind === 'check') return true; // no model; the reply says when the compiler isn't on this machine
+  if (c.kind === 'laya') return !!c.deployment && !!deployments()[c.deployment]?.primary;
   if (c.kind === 'workflow') return !!c.api && !!findApiBySlug(c.api);
   if (c.kind === 'model' && c.deployment) {
     try {
@@ -83,6 +84,39 @@ function isAvailable(c: ServiceCard): boolean {
     }
   }
   return false;
+}
+
+// ---------------------------------------------------------------- Laya services (owner, 2026-10-09: Laya is part of NexusHub)
+
+/** Forward a Laya /v1/predict body to the deployment's active Laya version; the caller never names an instance. */
+async function runLaya(req: Request, res: Response, id: string, c: ServiceCard) {
+  const caller = authorise(req, id);
+  const input = req.body?.input;
+  if (!input || typeof input !== 'object' || !input.state || !input.questions) throw new GatewayError(400, 'input must be the Laya /v1/predict body: {state, questions}.');
+  const d = deployments()[c.deployment!];
+  const t = d?.primary;
+  const ep = t && modelRegistry().layaEndpoints?.[t.provider];
+  if (!t || !ep) throw new GatewayError(503, `Laya deployment "${c.deployment}" has no active instance.`, 'api_error');
+  const url = process.env[`LAYA_URL_${t.provider.replace(/-/g, '_').toUpperCase()}`] || ep.url;
+  const requestId = uid('req');
+  const started = Date.now();
+  const provenance = { model: t.model, provider: t.provider, layer: 'laya', usedFallback: false, reason: null, latencyMs: 0 };
+  try {
+    const r = await fetch(`${url.replace(/\/+$/, '')}/v1/predict`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: AbortSignal.timeout(c.deadlineSeconds * 1000) });
+    const body: any = await r.json().catch(() => null);
+    provenance.latencyMs = Date.now() - started;
+    if (!r.ok || !body) throw new Error(`Laya ${t.provider} returned status ${r.status}`);
+    if (c.retainDays) {
+      const at = new Date();
+      state.serviceCalls.push({ id: requestId, service: id, caller, callerRef: typeof req.body?.options?.callerRef === 'string' ? req.body.options.callerRef : null,
+        at: at.toISOString(), expiresAt: new Date(at.getTime() + c.retainDays * 86_400_000).toISOString(), model: t.model, provider: t.provider, usedFallback: false,
+        input: { system: '', prompt: JSON.stringify(input) }, options: { json: true, temperature: null }, output: JSON.stringify(body.answers ?? body), latencyMs: provenance.latencyMs } as any);
+    }
+    res.json({ service: id, requestId, status: 'ok', result: { json: body.answers ?? body, text: null }, confidence: null, provenance, error: null });
+  } catch (e) {
+    provenance.latencyMs = Date.now() - started;
+    res.status(503).json({ service: id, requestId, status: 'failed', result: null, confidence: null, provenance, error: `Laya unavailable: ${e instanceof Error ? e.message : String(e)}` });
+  }
 }
 
 // ---------------------------------------------------------------- check services (no model)
@@ -345,6 +379,7 @@ export function registerServiceRoutes(app: Express) {
       if (c.kind === 'workflow') return await runWorkflow(req, res, req.params.id, c);
       if (c.kind === 'model' && c.deployment) return await runModel(req, res, req.params.id, c);
       if (c.kind === 'check') return await runCheck(req, res, req.params.id);
+      if (c.kind === 'laya') return await runLaya(req, res, req.params.id, c);
       throw new GatewayError(501, `Service "${req.params.id}" (${c.kind}) is not available yet.`, 'not_implemented_error');
     } catch (err) {
       fail(res, err);

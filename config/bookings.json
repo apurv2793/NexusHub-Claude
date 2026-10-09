@@ -1,4 +1,13 @@
 {
   "_doc": "Booked windows on the machines (read by GET /v1/calendar). Times Asia/Dubai, ISO. NexusHub adds an entry when it schedules a Kolibri window or a batch.",
-  "bookings": []
+  "bookings": [
+    {
+      "what": "Kolibri window: label 33 real Think Tank replies",
+      "provider": "ollama-419c",
+      "start": "2026-10-09T12:26+04:00",
+      "end": "2026-10-09T13:16+04:00",
+      "effect": "unavailable (Qwen, Gemma, Ornith unloaded); v1.3 paused",
+      "approvedBy": "owner 2026-10-09"
+    }
+  ]
 }

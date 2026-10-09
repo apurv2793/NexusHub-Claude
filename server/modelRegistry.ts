@@ -20,6 +20,8 @@ export interface ModelRegistry {
     noThinking?: boolean;
   }>;
   useCases: Record<string, { product: string; description: string; kind?: string }>;
+  /** Laya instances NexusHub fronts (api: predict | systemone). URL overridable per name: LAYA_URL_<NAME> (tests). */
+  layaEndpoints?: Record<string, { url: string; api: string; model: string; runs?: string; notes?: string }>;
   /** Machine facts per provider (docs/OPERATING-MODEL.md §3): memory, load limit, reserved windows. */
   hosts?: Record<string, HostFacts>;
   /** Use-case service cards (docs/SERVICES.md). */
@@ -28,7 +30,7 @@ export interface ModelRegistry {
 
 export interface ServiceCard {
   label: string;
-  kind: 'model' | 'decision' | 'workflow' | 'check';
+  kind: 'model' | 'decision' | 'workflow' | 'check' | 'laya';
   /** Workflow services: slug of the published API that runs them (key, limits). */
   api?: string;
   apiId?: string;
@@ -91,7 +93,7 @@ export function modelRegistry(): ModelRegistry {
     const { mtimeMs } = fs.statSync(REGISTRY_PATH);
     if (!cache || cache.mtimeMs !== mtimeMs) {
       const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
-      cache = { mtimeMs, data: { models: raw.models ?? {}, useCases: raw.useCases ?? {}, hosts: raw.hosts ?? {}, services: raw.services ?? {} } };
+      cache = { mtimeMs, data: { models: raw.models ?? {}, useCases: raw.useCases ?? {}, hosts: raw.hosts ?? {}, services: raw.services ?? {}, layaEndpoints: raw.layaEndpoints ?? {} } };
     }
     return cache.data;
   } catch {
