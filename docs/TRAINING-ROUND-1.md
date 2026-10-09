@@ -63,3 +63,10 @@
 1. Approve round 1 as above.
 2. A time for the **Kolibri window** (about 2.5 h with v1.3 paused).
 3. Ask the Manifold session for validator history (L3) and decision-gate verdicts (L5).
+
+## Status 2026-10-09 — L1 referee (owner's strict rule)
+
+- Labels: owner spot-checks (56 verdicts) → Kolibri alone 91%, word rule 89%, **Kolibri + word rule where they agree: 96%** (owner-approved). Set v3 = 497 train + 31 val consensus rows; exam = 44 owner verdicts (never trained on).
+- Imbalance (93 endorse vs 404 not) made candidates reject clean endorsements; balanced training + a yes/no line tuned on val fixed most of it.
+- **Best: Ettin-400m (balanced, line 0.07) — 39/44 on the owner exam; wrongly endorses 1/32, wrongly rejects 4/12.** Live stock Laya: 12/44 (endorses all 32 objections).
+- Next: owner judges the 76 rows where the labellers disagreed (more endorsement examples) → retrain → shadow. Ettin needs a serving path (it is a full model, not a Laya head).
