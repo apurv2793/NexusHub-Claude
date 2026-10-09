@@ -105,6 +105,10 @@ async function runLaya(req: Request, res: Response, id: string, c: ServiceCard) 
     const r = await fetch(`${url.replace(/\/+$/, '')}/v1/predict`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: AbortSignal.timeout(c.deadlineSeconds * 1000) });
     const body: any = await r.json().catch(() => null);
     provenance.latencyMs = Date.now() - started;
+    // A request Laya can't read is the caller's to fix: pass Laya's own explanation back as a 400, not "unavailable".
+    if (r.status >= 400 && r.status < 500) {
+      return void res.status(400).json({ service: id, requestId, status: 'failed', result: null, confidence: null, provenance, error: `Laya rejected the request: ${JSON.stringify(body?.detail ?? body).slice(0, 600)}` });
+    }
     if (!r.ok || !body) throw new Error(`Laya ${t.provider} returned status ${r.status}`);
     if (c.retainDays) {
       const at = new Date();
