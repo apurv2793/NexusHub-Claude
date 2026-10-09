@@ -236,3 +236,12 @@ test('JSON requested: a reply that is only reasoning is a clear failure, never p
     lm.close();
   }
 });
+
+test('calendar: read-only, lists bookings, recurring slots and what is available now', async () => {
+  const r = await fetch(`${BASE}/v1/calendar`);
+  assert.equal(r.status, 200);
+  const c = await r.json();
+  assert.equal(c.timezone, 'Asia/Dubai');
+  assert.ok(Array.isArray(c.bookings) && Array.isArray(c.recurring) && Array.isArray(c.now));
+  assert.ok(c.recurring.some((x: any) => /rotation/.test(x.what)));
+});

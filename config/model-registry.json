@@ -245,11 +245,15 @@
         {
           "provider": "lmstudio-macbook",
           "model": "poolside/laguna-s-2.1"
+        },
+        {
+          "provider": "ollama-419c",
+          "model": "gemma4:31b"
         }
       ],
       "stage": "live",
       "layer_plan": "LoRA supervisor-json (MLX LoRA r16), trained on 419c",
-      "notes": "Owner, 2026-10-08: Qwen3.8 primary (supervisor exam 96%, every tool call right, ~18 s), Laguna backup (fastest; gaps tracked in docs/GAP-REGISTER.md)."
+      "notes": "Owner, 2026-10-08: Qwen3.8 primary (supervisor exam 96%, every tool call right, ~18 s), Laguna backup (fastest; gaps tracked in docs/GAP-REGISTER.md). Gemma 4 added 2026-10-09 as a pinnable second family for the heartbeat council's seat 2 (seats must be different models)."
     },
     "manifold.quant_reasoning": {
       "useCase": "manifold.quant_reasoning",
@@ -320,21 +324,17 @@
     "greyspace.unity_code": {
       "useCase": "greyspace.unity_code",
       "primary": {
-        "provider": "ollama-419c",
-        "model": "gemma4:31b"
+        "provider": "lmstudio-macbook",
+        "model": "poolside/laguna-s-2.1"
       },
       "fallbacks": [
         {
-          "provider": "lmstudio-macbook",
-          "model": "poolside/laguna-s-2.1"
-        },
-        {
           "provider": "ollama-419c",
-          "model": "qwen3.8:27b"
+          "model": "ornith-1.5:35b"
         }
       ],
-      "stage": "shadow",
-      "notes": "Provisional (owner: Phase 0 support, 2026-10-08) until the bake-off with the compile gate picks a winner per task kind. Callers may pin any listed model."
+      "stage": "live",
+      "notes": "Owner, 2026-10-09: Laguna + Ornith are Greyspace's maker-checker pair (bake-off: Laguna 8/12, Ornith 7/12 with compile + Play-mode checks). Maker = Laguna (Ornith if Laguna is down). Pin the checker to the other model."
     },
     "manifold.supervisor_check": {
       "useCase": "manifold.supervisor",
@@ -354,21 +354,17 @@
     "greyspace.code_review": {
       "useCase": "greyspace.unity_code",
       "primary": {
-        "provider": "lmstudio-macbook",
-        "model": "poolside/laguna-s-2.1"
+        "provider": "ollama-419c",
+        "model": "ornith-1.5:35b"
       },
       "fallbacks": [
         {
-          "provider": "ollama-419c",
-          "model": "qwen3.8:27b"
-        },
-        {
-          "provider": "ollama-419c",
-          "model": "gemma4:31b"
+          "provider": "lmstudio-macbook",
+          "model": "poolside/laguna-s-2.1"
         }
       ],
-      "stage": "shadow",
-      "notes": "Checker for Greyspace drafts; pin a model different from the maker."
+      "stage": "live",
+      "notes": "Checker for Greyspace drafts (owner, 2026-10-09): Ornith reviews Laguna's drafts; pinned to Laguna when Ornith made the draft."
     }
   },
   "hosts": {
@@ -451,18 +447,18 @@
       "kind": "model",
       "deployment": "greyspace.unity_code",
       "deadlineSeconds": 600,
-      "stage": "shadow",
+      "stage": "live",
       "concurrency": 1,
       "retainDays": 90,
       "dataRule": "Local models only. Every round kept 90 days in full (brief, code, review) as training material for a Greyspace coding adapter; never sent to cloud models.",
-      "notes": "Brief + house rules in, one C# file out. Callers: the Greyspace session (Opus directs). Then greyspace.check, then greyspace.code_review."
+      "notes": "Maker of the Greyspace maker-checker pair (Laguna; Ornith backup). Flow: greyspace.unity_code → greyspace.check (lint + compile) → greyspace.code_review pinned to the other model → Opus review → Play-mode check on the gate copy."
     },
     "greyspace.code_review": {
       "label": "Greyspace code review (checker)",
       "kind": "model",
       "deployment": "greyspace.code_review",
       "deadlineSeconds": 300,
-      "stage": "shadow",
+      "stage": "live",
       "concurrency": 1,
       "retainDays": 90,
       "dataRule": "Local models only. Every round kept 90 days in full (brief, code, review) as training material for a Greyspace coding adapter; never sent to cloud models.",

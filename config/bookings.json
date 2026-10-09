@@ -1,0 +1,4 @@
+{
+  "_doc": "Booked windows on the machines (read by GET /v1/calendar). Times Asia/Dubai, ISO. NexusHub adds an entry when it schedules a Kolibri window or a batch.",
+  "bookings": []
+}

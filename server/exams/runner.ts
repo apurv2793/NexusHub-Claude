@@ -9,6 +9,7 @@ import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
 import { uid } from '../util.ts';
 import { compileGreyspace } from '../greyspace/compile.ts';
 import { playCheck } from '../greyspace/playcheck.ts';
+import { liveCallsInFlight } from '../routes/services.ts';
 import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, summariseHeartbeat, scoreStrategy, scoreSupervisor, scoreUnity, summariseChecker, summariseConverge, summariseLabels, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
 
 // Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
@@ -175,6 +176,8 @@ async function execute(run: ExamRun) {
         run.error = `Stopped at ${run.cases.length}/${run.total}: the machine is in a reserved window.`;
         break;
       }
+      // Live first: a case only starts when no live service call is running (it then waits at most one case).
+      while (liveCallsInFlight() > 0) await new Promise((r) => setTimeout(r, 250));
       run.cases.push(await runCase(def, run.target, c));
       run.summary = summarise(def, run.cases);
     }

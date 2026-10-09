@@ -1,3 +1,4 @@
+import { ROOT_DIR } from '../config.ts';
 import fs from 'fs';
 import path from 'path';
 import type { Express, Request, Response } from 'express';
@@ -183,6 +184,13 @@ async function runWorkflow(req: Request, res: Response, id: string, c: ServiceCa
 
 const inFlight = new Map<string, number>();
 
+/** Live service calls running right now (exams yield to them: live first, docs/OPERATING-MODEL.md). */
+export function liveCallsInFlight(): number {
+  let n = 0;
+  for (const v of inFlight.values()) n += v;
+  return n;
+}
+
 async function runModel(req: Request, res: Response, id: string, c: ServiceCard) {
   const caller = authorise(req, id);
   const input = req.body?.input ?? {};
@@ -302,6 +310,28 @@ function fail(res: Response, err: unknown): void {
 }
 
 export function registerServiceRoutes(app: Express) {
+  // Read-only calendar (Manifold asked, 2026-10-09): when each machine is booked, so callers can skip or reroute
+  // ahead of time instead of collecting 503s. Bookings come from config/bookings.json; recurring slots are fixed.
+  app.get('/v1/calendar', (_req: Request, res: Response) => {
+    let bookings: unknown[] = [];
+    try {
+      bookings = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'config', 'bookings.json'), 'utf8')).bookings ?? [];
+    } catch {
+      bookings = [];
+    }
+    const now = state.providers.filter((p) => p.id === 'ollama-419c' || p.id === 'lmstudio-macbook')
+      .map((p) => ({ provider: p.id, available: p.enabled !== false && p.status !== 'offline', status: p.status, enabled: p.enabled !== false }));
+    res.json({
+      timezone: 'Asia/Dubai',
+      now,
+      bookings,
+      recurring: [
+        { what: 'exam rotation (all use-case exams, one call at a time, live calls first)', provider: 'ollama-419c', when: 'Saturday 08:00, even ISO weeks', approxHours: 5, effect: 'slower, not unavailable' },
+        { what: '419c weekly reboot', provider: 'ollama-419c', when: 'Sunday 07:00', approxHours: 0.2, effect: 'unavailable' },
+      ],
+    });
+  });
+
   app.get('/v1/services', (_req: Request, res: Response) => {
     const services = Object.entries(modelRegistry().services ?? {}).map(([id, c]) => ({
       id, label: c.label, kind: c.kind, stage: c.stage, deadlineSeconds: c.deadlineSeconds, dataRule: c.dataRule, available: isAvailable(c),
