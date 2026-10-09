@@ -70,3 +70,12 @@
 - Imbalance (93 endorse vs 404 not) made candidates reject clean endorsements; balanced training + a yes/no line tuned on val fixed most of it.
 - **Best: Ettin-400m (balanced, line 0.07) — 39/44 on the owner exam; wrongly endorses 1/32, wrongly rejects 4/12.** Live stock Laya: 12/44 (endorses all 32 objections).
 - Next: owner judges the 76 rows where the labellers disagreed (more endorsement examples) → retrain → shadow. Ettin needs a serving path (it is a full model, not a Laya head).
+
+### v4 (2026-10-09): v3 + owner's 76 disagreement verdicts (573 train: 122 endorse / 451 not)
+| Candidate | Line (val) | Owner exam | Wrongly endorses | Wrongly rejects |
+|---|---|---|---|---|
+| Ettin-400m v3 (`v20261009-095410`) | 0.07 | **39/44** | 1/32 | 4/12 |
+| Ettin-400m v4 (`v20261009-120837`) | 0.05 | 39/44 (tie) | 1/32 | 4/12 |
+| Laya unfrozen-4 v4 (`v20261009-120245`) | 0.08 | 37/44 (v3: 35) | 0/32 | 7/12 (v3: 9) |
+
+Shadow week runs Ettin v3 + Laya v4 (`trainer/shadow.json`). Fix: Ettin v3's tuned line (0.07) was missing from its `meta.json`, so shadow answers before 18:20 used 0.5; the raw `p` was recorded, so those turns can be re-read at 0.07.
