@@ -1,0 +1,6 @@
+{
+  "nexushub.referee.endorse": [
+    {"name": "ettin-400m", "kind": "ettin", "path": "runs/nexushub.referee.endorse.ettin-encoder-400m/v20261009-095410"},
+    {"name": "laya-unfrozen4", "kind": "laya-head", "path": "runs/nexushub.referee.endorse/v20261009-094943"}
+  ]
+}

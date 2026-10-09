@@ -1,6 +1,6 @@
 import { config } from '../config.ts';
 import { brainComplete } from './brain.ts';
-import type { ArgumentTurn, Workflow } from '../../shared/types.ts';
+import type { ArgumentTurn, HeadShadow, Workflow } from '../../shared/types.ts';
 
 /**
  * LayaReferee — calibrated consensus scoring and turn-quality gating via the
@@ -150,7 +150,10 @@ export async function layaYesNo(state: string, instructions: string): Promise<{ 
  * next to the stock referee's so the two can be compared on real debates, but it never
  * changes a decision. Short timeout; unreachable → null and the debate carries on.
  */
-export async function layaHead(useCase: string, state: string): Promise<{ p: number; version: string } | null> {
+export async function layaHead(
+  useCase: string,
+  state: string
+): Promise<{ p: number; version: string; shadow?: HeadShadow[] } | null> {
   try {
     const res = await fetch(`${config.laya.headsUrl}/v1/heads/${encodeURIComponent(useCase)}`, {
       method: 'POST',
@@ -160,7 +163,8 @@ export async function layaHead(useCase: string, state: string): Promise<{ p: num
     });
     if (!res.ok) return null;
     const d = await res.json();
-    return typeof d?.p === 'number' ? { p: clamp01(d.p), version: String(d.version ?? '?') } : null;
+    if (typeof d?.p !== 'number') return null;
+    return { p: clamp01(d.p), version: String(d.version ?? '?'), ...(Array.isArray(d.shadow) ? { shadow: d.shadow as HeadShadow[] } : {}) };
   } catch {
     return null;
   }
