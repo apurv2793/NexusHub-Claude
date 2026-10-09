@@ -55,8 +55,11 @@ def main():
         # A few verdicts per pattern the owner ruled on (AMEND + 'optional', 'is critical', plain caution, clean endorse).
         picks = [g for g in gold if g["question"] == "endorse"][:8]
         shots = "\n\n".join(f"EXAMPLE (owner's verdict: {'YES' if g['owner'] else 'NO'}):\n{g['state'][-900:]}" for g in picks)
-        gold_states = {g["state"][:200] for g in gold}
-        rows = [(s, r) for s, r in rows if r["state"][:200] not in gold_states]
+        # Gold rows came from the spot-check sheet (state cut at ~900 chars, newlines shown as " ⏎ "): match on the
+        # normalised start of the whole state — NOT a short prefix, which every reply to the same draft shares.
+        norm = lambda x: " ".join(x.replace(" ⏎ ", " ").split())[:600]
+        gold_states = {norm(g["state"]) for g in gold}
+        rows = [(s, r) for s, r in rows if norm(r["state"]) not in gold_states]
     if a.recheck:
         redo = {o["state"] for o in read(a.recheck) if o["agrees"] is not True}
         rows = [(s, r) for s, r in rows if r["state"] in redo]
