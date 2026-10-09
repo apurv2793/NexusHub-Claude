@@ -174,20 +174,26 @@ export function unityRulesBroken(code: string, fileName?: string): string[] {
   return broken;
 }
 
-export function scoreUnity(text: string, c: { mustContain?: string[]; keepFields?: string[]; outputFormat?: string }) {
+/** mustContainAny: groups of alternatives — a group is met if ANY of its strings appears (case-insensitive). */
+function missingAny(text: string, groups?: string[][]): string[] {
+  const t = text.toLowerCase();
+  return (groups ?? []).filter((g) => !g.some((s) => t.includes(s.toLowerCase()))).map((g) => g.join(' | '));
+}
+
+export function scoreUnity(text: string, c: { mustContain?: string[]; mustContainAny?: string[][]; keepFields?: string[]; outputFormat?: string }) {
   if (c.outputFormat === 'json') {
     // Triage briefs: one JSON block (no code to compile), scored on validity + the facts it must name.
     const j = text.match(/```json\s*\n([\s\S]*?)```/i)?.[1] ?? text;
     let valid = false;
     try { JSON.parse(j.trim()); valid = true; } catch { valid = false; }
-    const missing = (c.mustContain ?? []).filter((p) => !j.includes(p));
+    const missing = [...(c.mustContain ?? []).filter((p) => !j.includes(p)), ...missingAny(j, c.mustContainAny)];
     return { codeBlock: valid, code: '', rulesClean: valid, specComplete: valid && missing.length === 0, rulesBroken: valid ? [] : ['not valid JSON'], missing };
   }
   const m = text.match(/```(?:csharp|cs|c#)\s*\n([\s\S]*?)```/i);
   const code = m ? m[1] : '';
   const squash = (x: string) => x.replace(/\s+/g, ' ');
   const rulesBroken = m ? unityRulesBroken(code) : [];
-  const missing = m ? [...(c.mustContain ?? []), ...(c.keepFields ?? [])].filter((p) => !squash(code).includes(squash(p))) : [];
+  const missing = m ? [...[...(c.mustContain ?? []), ...(c.keepFields ?? [])].filter((p) => !squash(code).includes(squash(p))), ...missingAny(code, c.mustContainAny)] : [];
   const codeBlock = !!m;
   return { codeBlock, code, rulesClean: codeBlock && rulesBroken.length === 0, specComplete: codeBlock && missing.length === 0, rulesBroken, missing };
 }

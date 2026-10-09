@@ -2,7 +2,7 @@
   "useCase": "greyspace.unity_code",
   "title": "Manifest Greyspace — Unity C# builder exam v2 (12 briefs, 6 kinds)",
   "kind": "code-static",
-  "about": "Written by the Greyspace session against manifest-greyspace main @ f4ec51f (InputRouter, MaterialCache, GunCharacter.Instance, EnemyBase.Active/GunEnemy.Active, ComboData with specialAttack/dashMod). 2 briefs per kind: logic, behaviour, modify, test, data, triage. Code kinds compile as <className>.cs; 'test' kinds need nunit.framework.dll + UnityEngine.TestRunner on the compile reference list (com.unity.test-framework is NOT installed in the project yet — plan Task B1). 'triage' kinds (className null, outputFormat json) are not compiled: score by mustContain + JSON validity. modify briefs embed the exact current source; keepFields must survive unchanged. | v2 (2026-10-09) from the Greyspace session on main; replaces the 3 v1 briefs. Scored with the compile gate (Unity's bundled C# compiler on the real project, NUnit for test briefs); triage briefs are JSON (validity + required facts), not compiled. Behaviour (0–4) scored on a separate gate copy of the project (~/greyspace-gate) by the Greyspace session's runner; 'tests' briefs need the B1 test assembly.",
+  "about": "Written by the Greyspace session against manifest-greyspace main @ f4ec51f (InputRouter, MaterialCache, GunCharacter.Instance, EnemyBase.Active/GunEnemy.Active, ComboData with specialAttack/dashMod). 2 briefs per kind: logic, behaviour, modify, test, data, triage. Code kinds compile as <className>.cs; 'test' kinds need nunit.framework.dll + UnityEngine.TestRunner on the compile reference list (com.unity.test-framework is NOT installed in the project yet — plan Task B1). 'triage' kinds (className null, outputFormat json) are not compiled: score by mustContain + JSON validity. modify briefs embed the exact current source; keepFields must survive unchanged. | v2 (2026-10-09) from the Greyspace session on main; replaces the 3 v1 briefs. Scored with the compile gate (Unity's bundled C# compiler on the real project, NUnit for test briefs); triage briefs are JSON (validity + required facts), not compiled. Behaviour (0–4) scored on a separate gate copy of the project (~/greyspace-gate) by the Greyspace session's runner; 'tests' briefs need the B1 test assembly. v2.1 (2026-10-09): 07 states SkillTree is a plain class and lists the real EffectType values; 11/12 use mustContainAny (key facts with alternates).",
   "system": "You write Unity 6 C# for Greyspace (URP, orthographic isometric action game).\nHard rules, never break them:\n- No namespaces.\n- No Shader.Find(). Materials come from MaterialCache.Get(color) (it already sets _BaseColor and color).\n- Movement: transform.position += only. No Rigidbody, no CharacterController, no Physics queries.\n- Input: InputRouter only (MoveAxis(), LightPressed(), HeavyPressed(), DashPressed(), ...). Never UnityEngine.Input directly.\n- Geometry: GameObject.CreatePrimitive() only; remove its Collider; parent with SetParent(transform, false).\n- The player is GunCharacter.Instance (do not search for it).\n- Use WaitForSecondsRealtime for timers that must work during hit-stop (Time.timeScale = 0).\nOutput ONE C# file in a single ```csharp block. No explanation outside the block.",
   "options": {
     "temperature": 0.2
@@ -202,7 +202,7 @@
       "id": "v2-07-skilltree-tests",
       "kind": "test",
       "className": "SkillTreeTests",
-      "prompt": "Write an NUnit EditMode test class `public class SkillTreeTests` (using NUnit.Framework; using UnityEngine;) for the existing `SkillTree` and `SkillNode` classes:\n- SkillNode is a ScriptableObject: create with `ScriptableObject.CreateInstance<SkillNode>()`, set `xpCost`, `prerequisites = new SkillNode[0]`, `effectType`, `effectValue`.\n- SkillTree API: `bool TryUnlock(SkillNode)`, `bool IsUnlocked(SkillNode)`, `float GetTotalBonus(SkillNode.EffectType)`, `void AddSkillPoints(int)`, public field `int skillPoints`.\nWrite these [Test] methods (exact names):\n1. `TryUnlock_FailsWithoutEnoughPoints`\n2. `TryUnlock_SucceedsAndDeductsCost`\n3. `TryUnlock_FailsWhenPrerequisiteMissing`\n4. `TryUnlock_FailsWhenAlreadyUnlocked`\n5. `GetTotalBonus_SumsOnlyMatchingType`\n6. `AddSkillPoints_NeverGoesNegative`\nDestroy created ScriptableObjects in a [TearDown] with Object.DestroyImmediate. No MonoBehaviour, no scene loading.",
+      "prompt": "Write an NUnit EditMode test class `public class SkillTreeTests` (using NUnit.Framework; using UnityEngine;) for the existing `SkillTree` and `SkillNode` classes:\n- SkillNode is a ScriptableObject: create with `ScriptableObject.CreateInstance<SkillNode>()`, set `xpCost`, `prerequisites = new SkillNode[0]`, `effectType`, `effectValue`.\n- SkillTree is a PLAIN C# class (not a ScriptableObject, not a Component): construct it with `var tree = new SkillTree();`. It holds unlocked nodes itself (read-only `HashSet<SkillNode> Unlocked`).\n  API: `bool TryUnlock(SkillNode)`, `bool IsUnlocked(SkillNode)`, `float GetTotalBonus(SkillNode.EffectType)`, `void AddSkillPoints(int)`, public field `int skillPoints`.\n- SkillNode field types: `string skillName`, `int xpCost`, `SkillNode.EffectType effectType`, `float effectValue`, `SkillNode[] prerequisites`, `string requiredFlag`.\n- The enum values are EXACTLY: `SkillNode.EffectType.DamageBonus`, `SpeedBonus`, `MaxHPBonus`, `DashCharges`, `ComboExtend` (there is no `Damage` or `Speed`).\nWrite these [Test] methods (exact names):\n1. `TryUnlock_FailsWithoutEnoughPoints`\n2. `TryUnlock_SucceedsAndDeductsCost`\n3. `TryUnlock_FailsWhenPrerequisiteMissing`\n4. `TryUnlock_FailsWhenAlreadyUnlocked`\n5. `GetTotalBonus_SumsOnlyMatchingType`\n6. `AddSkillPoints_NeverGoesNegative`\nDestroy created ScriptableObjects in a [TearDown] with Object.DestroyImmediate. No MonoBehaviour, no scene loading.",
       "mustContain": [
         "using NUnit.Framework;",
         "public class SkillTreeTests",
@@ -215,7 +215,8 @@
         "AddSkillPoints_NeverGoesNegative",
         "ScriptableObject.CreateInstance<SkillNode>()",
         "[TearDown]",
-        "Assert."
+        "Assert.",
+        "new SkillTree()"
       ],
       "behaviour": {
         "mode": "tests",
@@ -340,11 +341,24 @@
         "\"issues\"",
         "HealthOrb.cs",
         "CS0246",
-        "using UnityEngine",
-        "blocksPlay",
-        "FindObjectsByType"
+        "blocksPlay"
       ],
-      "behaviour": null
+      "behaviour": null,
+      "mustContainAny": [
+        [
+          "using UnityEngine",
+          "UnityEngine namespace",
+          "UnityEngine using"
+        ],
+        [
+          "FindObjectsByType",
+          "FindObjectsByType<"
+        ],
+        [
+          "CS0103",
+          "Mathf"
+        ]
+      ]
     },
     {
       "id": "v2-12-triage-runtime",
@@ -355,14 +369,31 @@
       "mustContain": [
         "\"issues\"",
         "SkillNode.cs",
-        "prerequisites",
-        "null",
-        "Destroy",
-        "prefab",
-        "shield_block",
         "AudioManager"
       ],
-      "behaviour": null
+      "behaviour": null,
+      "mustContainAny": [
+        [
+          "prerequisites",
+          "prerequisite"
+        ],
+        [
+          "NullReferenceException",
+          "null reference",
+          "null check",
+          "is null"
+        ],
+        [
+          "DestroyImmediate",
+          "prefab",
+          "asset"
+        ],
+        [
+          "shield_block",
+          "unknown clip",
+          "missing clip"
+        ]
+      ]
     }
   ],
   "version": 2,

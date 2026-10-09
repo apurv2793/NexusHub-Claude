@@ -330,3 +330,9 @@ test('Greyspace behaviour score: 4 all pass, 2 partial without exceptions, 0 exc
   assert.equal(behaviourScore('fail', ['FAIL: eval error CS0103', 'PASS']), 0, 'an exception is 0 even if a step passed');
   assert.equal(behaviourScore('fail', ['ok', 'FAIL: nothing']), 0);
 });
+
+test('mustContainAny: a group passes if any alternative appears (case-insensitive)', () => {
+  const c = { outputFormat: 'json', mustContain: ['"issues"'], mustContainAny: [['NullReferenceException', 'null reference'], ['shield_block', 'missing clip']] };
+  assert.deepEqual(scoreUnity('```json\n{"issues":[{"cause":"Null reference in SkillNode","fix":"x"}]}\n```', c).missing, ['shield_block | missing clip']);
+  assert.equal(scoreUnity('```json\n{"issues":[{"cause":"null reference; Missing clip shield"}]}\n```', c).specComplete, true);
+});
