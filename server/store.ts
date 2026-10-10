@@ -79,3 +79,15 @@ export function stopPersistence(): void {
 
 process.on('SIGINT', () => { stopPersistence(); process.exit(0); });
 process.on('SIGTERM', () => { stopPersistence(); process.exit(0); });
+// N5: a crash must not lose the last few seconds of work (a debate that just finished):
+// flush what we have, then exit so launchd restarts a clean process.
+process.on('uncaughtException', (err) => {
+  console.error('[uncaughtException] flushing state before exit:', err);
+  try {
+    stopPersistence();
+  } catch (e) {
+    console.error('[uncaughtException] final flush failed:', e);
+  }
+  process.exit(1);
+});
+// ponytail: whole-collection snapshots; row-level upserts (AUDIT-HANDOFF) when the DB outgrows tens of MB.

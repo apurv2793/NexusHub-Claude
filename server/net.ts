@@ -1,3 +1,4 @@
+import dns from 'dns/promises';
 import net from 'net';
 import { config } from './config.ts';
 
@@ -6,9 +7,12 @@ import { config } from './config.ts';
 // the API (provider baseUrl, node IPs, webhooks); without a guard a
 // caller can aim it at anything the host can reach.
 //
-// ponytail: literal-host checks only — a hostname that RESOLVES to a
-// private address is not caught (DNS rebinding). Upgrade path: resolve
-// with dns.lookup and re-check the address before each fetch.
+// N11: webhooks (the only outbound URL a caller can point at an arbitrary
+// public host) are also resolved right before each call and refused when
+// any address is private (assertWebhookTarget). Provider URLs are an
+// allowlist (loopback, tailnet, named hosts), so they need no lookup.
+// ponytail: fetch re-resolves after the check (small rebinding window);
+// pin the checked address with a custom agent if webhooks ever go to untrusted hosts.
 // ---------------------------------------------------------------
 
 function extraHosts(): string[] {
@@ -75,6 +79,17 @@ export function assertWebhookUrl(raw: unknown): string {
     throw new Error(`Webhook host "${host}" is a private/loopback address. Add it to ALLOWED_PROVIDER_HOSTS in .env to permit it.`);
   }
   return u.toString();
+}
+
+/** N11: assertWebhookUrl plus a DNS check — a public name that resolves to a private address is refused. */
+export async function assertWebhookTarget(raw: unknown, lookup = dns.lookup): Promise<string> {
+  const url = assertWebhookUrl(raw);
+  const host = new URL(url).hostname.toLowerCase();
+  if (net.isIP(host) || extraHosts().includes(host)) return url;
+  const addrs = await lookup(host, { all: true });
+  const bad = addrs.find((a) => isPrivateOrSpecial(a.address));
+  if (bad) throw new Error(`Webhook host "${host}" resolves to private address ${bad.address}; refused.`);
+  return url;
 }
 
 export function assertIp(raw: unknown): string {

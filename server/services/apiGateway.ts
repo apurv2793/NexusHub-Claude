@@ -111,14 +111,11 @@ export interface DispatchResult {
 }
 
 /**
- * Enforce concurrency, create the request record, and dispatch it through
- * the real workflow engine. Throws GatewayError(429) when saturated.
+ * N3: the one admission check for a published API — status, concurrency, rate limit — used by the
+ * gateway, services, exams and batch jobs alike, so no path can exceed an API's declared limits.
+ * Throws GatewayError (409 not active, 429 saturated); on success the call is counted in the rate window.
  */
-export function dispatchApiRequest(api: PublishedApi, input: DispatchInput): DispatchResult {
-  const PRIORITIES = ['low', 'normal', 'high', 'critical'];
-  if (input.priority !== undefined && !PRIORITIES.includes(input.priority as string)) {
-    throw new GatewayError(400, `priority must be one of: ${PRIORITIES.join(', ')}.`);
-  }
+export function admit(api: PublishedApi): void {
   if (api.status !== 'active') {
     throw new GatewayError(409, `API "${api.slug}" is ${api.status}; only active APIs accept runs.`);
   }
@@ -130,6 +127,18 @@ export function dispatchApiRequest(api: PublishedApi, input: DispatchInput): Dis
     );
   }
   checkRateLimit(api);
+}
+
+/**
+ * Enforce concurrency, create the request record, and dispatch it through
+ * the real workflow engine. Throws GatewayError(429) when saturated.
+ */
+export function dispatchApiRequest(api: PublishedApi, input: DispatchInput): DispatchResult {
+  const PRIORITIES = ['low', 'normal', 'high', 'critical'];
+  if (input.priority !== undefined && !PRIORITIES.includes(input.priority as string)) {
+    throw new GatewayError(400, `priority must be one of: ${PRIORITIES.join(', ')}.`);
+  }
+  admit(api);
 
   const template = state.workflows.find((w) => w.id === api.workflowTemplateId);
   if (!template) {

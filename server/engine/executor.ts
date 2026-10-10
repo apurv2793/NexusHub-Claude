@@ -4,11 +4,13 @@ import { state } from '../state.ts';
 import { config } from '../config.ts';
 import { openAiBaseUrl } from '../services/providerService.ts';
 import { kimiComplete } from '../services/kimiCli.ts';
-import { localBrain } from '../services/brain.ts';
+import { localBrain, stripThinking } from '../services/brain.ts';
 import { uid } from '../util.ts';
 import { assertModelAllowed, resolveDeployment } from '../modelRegistry.ts';
 
 const DEFAULT_TIMEOUT_MS = 120000;
+/** N12: cap one debate turn, so a runaway model cannot generate for minutes. LM Studio keeps its 2048. */
+const OLLAMA_TURN_MAX_TOKENS = 4096;
 
 async function fetchWithRetry(url: string, init: RequestInit, timeoutMs: number, maxRetries: number, outerSignal?: AbortSignal): Promise<globalThis.Response> {
   let lastErr: any;
@@ -95,9 +97,13 @@ export async function executeAgentTurn(
     const idx = workflow.agents.findIndex((a) => a.id === agentId);
     return `Participant ${String.fromCharCode(65 + (idx >= 0 ? idx : 0))}`;
   };
+  // N13: show every agent's last two turns (two full rounds), not a fixed 6 — a 4-agent panel lost
+  // half of the previous round. `workflow.contextTurns` overrides it per debate.
+  // ponytail: a sliding window; summarise older rounds if long delphi runs still drift.
+  const contextTurns = workflow.contextTurns ?? Math.max(6, workflow.agents.length * 2);
   const previousTurnsContext = workflow.rounds
     .flatMap((r) => r.turns)
-    .slice(-6)
+    .slice(-contextTurns)
     .map((t) => opts.anonymize
       ? `[${pseudonym(t.agentId)}]: ${t.content}`
       : `[${t.agentRole} - ${t.agentName}]: ${t.content}`)
@@ -195,7 +201,7 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
             { role: 'user', content: userPrompt },
           ],
           stream: false,
-          options: { temperature: agent.temperature },
+          options: { temperature: agent.temperature, num_predict: OLLAMA_TURN_MAX_TOKENS },
         }),
       }, timeoutMs, maxRetries, opts.signal);
       if (!res.ok) throw new Error(`Ollama returned status ${res.status}`);
@@ -292,6 +298,9 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
     throw new Error(`Agent "${agent.name}" turn failed via ${provider.name}: ${err.message}`);
   }
 
+  // N1: reasoning models (qwen3, etc.) wrap their working in <think>…</think>; keep it out of the
+  // transcript so it neither inflates later turns' context nor confuses the other agents.
+  responseText = stripThinking(responseText);
   if (!responseText) {
     throw new Error(`Agent "${agent.name}" produced empty response via ${provider.name} (model: ${modelId})`);
   }
