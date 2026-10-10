@@ -147,6 +147,7 @@ export interface ClarificationExchange {
 }
 
 export interface Workflow {
+  ownerRating?: { value: 'up' | 'down'; note?: string; at: string };
   id: string;
   title: string;
   taskDescription: string;
@@ -387,7 +388,7 @@ export interface ServiceOverview {
 export interface ExamTarget { kind: 'model' | 'laya' | 'laya-head' | 'service'; provider?: string; model?: string }
 export interface ExamBoard {
   exams: Array<{
-    useCase: string; title: string; kind: 'strategy-format' | 'yes-no' | 'converge'; about: string; cases: number;
+    useCase: string; title: string; kind: 'strategy-format' | 'yes-no' | 'converge' | 'code-static' | 'manifold-supervisor' | 'label'; about: string; cases: number;
     results: Array<{ runId: string; label: string; target: ExamTarget; status: string; finishedAt?: string; summary: Record<string, any> | null; headline: { name: string; value: number | null } }>;
   }>;
   running: Array<{ runId: string; useCase: string; label: string; status: string; done: number; total: number }>;
@@ -448,6 +449,8 @@ export const api = {
   workflow: (id: string) => req<{ workflow: Workflow }>(`/api/v1/workflows/${id}`),
   startWorkflow: (id: string) =>
     req(`/api/v1/workflows/${id}/start`, { method: 'POST' }),
+  rateWorkflow: (id: string, value: 'up' | 'down', note?: string) =>
+    req<{ ownerRating: NonNullable<Workflow['ownerRating']> }>(`/api/v1/workflows/${id}/rating`, { method: 'POST', body: JSON.stringify({ value, note }) }),
   cancelWorkflow: (id: string) =>
     req(`/api/v1/workflows/${id}/cancel`, { method: 'POST' }),
   respondToWorkflow: (id: string, payload: { answer?: string; skip?: boolean }) =>

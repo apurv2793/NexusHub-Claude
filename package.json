@@ -7,15 +7,13 @@
   "scripts": {
     "dev": "tsx server/index.ts",
     "build": "npm --prefix web run build",
-    "build:legacy": "vite build",
     "start": "tsx server/index.ts",
-    "preview": "vite preview",
-    "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "boot": "bash scripts/start.sh",
     "smoke": "bash scripts/smoke.sh",
     "test": "tsx --test tests/*.test.ts",
-    "laya:export": "tsx scripts/laya-export.ts"
+    "laya:export": "tsx scripts/laya-export.ts",
+    "ui:fixtures": "tsx scripts/ui-fixtures.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

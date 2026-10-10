@@ -1,4 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
+import fs from 'fs';
 import path from 'path';
 import { config, ROOT_DIR } from './config.ts';
 import { getPersistenceHealth, startPersistence } from './store.ts';
@@ -19,6 +20,7 @@ import { registerCatalogRoutes } from './routes/catalog.ts';
 import { registerModelPlatformRoutes } from './routes/modelPlatform.ts';
 import { registerServiceRoutes } from './routes/services.ts';
 import { registerExamRoutes } from './routes/exams.ts';
+import { registerTrainingRoutes } from './routes/training.ts';
 
 // S1: the management API is unauthenticated without a token, so it may only
 // be exposed beyond this machine when one is configured.
@@ -83,6 +85,7 @@ registerCatalogRoutes(app);
 registerModelPlatformRoutes(app);
 registerServiceRoutes(app);
 registerExamRoutes(app);
+registerTrainingRoutes(app);
 
 // Unknown API paths are JSON 404s — never the SPA page (which made a missing
 // route look like a 200 to scripts).
@@ -134,23 +137,23 @@ async function setupServer() {
   startPersistence();
   startProviderWatchdog(30000);
 
-  if (process.env.NODE_ENV !== 'production') {
-    // Dev: legacy prototype UI (root src/) via Vite middleware. The Control
-    // Room (web/) runs on its own dev server (:7100) and proxies here.
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    // Prod: serve the built Control Room (npm run build → web/dist).
-    const distPath = path.resolve(ROOT_DIR, 'web', 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (req: Request, res: Response) => {
-      res.sendFile(path.resolve(distPath, 'index.html'));
-    });
-  }
+  // Prototype slot (docs/UI-MERGE-PLAN.md): a front end dropped into web/prototypes/<name>/ is served at
+  // /proto/<name>/ on the same origin, so it talks to the real /api/v1 with the same sign-in.
+  const protoPath = path.resolve(ROOT_DIR, 'web', 'prototypes');
+  app.get('/proto', (_req: Request, res: Response) => {
+    const names = fs.existsSync(protoPath)
+      ? fs.readdirSync(protoPath, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('_')).map((e) => e.name)
+      : [];
+    res.type('html').send(`<!doctype html><meta charset="utf-8"><title>Prototypes</title><h1>Prototypes</h1><ul>${names.map((n) => `<li><a href="/proto/${encodeURIComponent(n)}/">${n.replace(/[<>&"]/g, '')}</a></li>`).join('') || '<li>None yet — add a folder to web/prototypes/</li>'}</ul>`);
+  });
+  app.use('/proto', express.static(protoPath));
+
+  // The built app (npm run build → web/dist). The old prototype UI (root src/) is archived in archive/legacy-prototype/.
+  const distPath = path.resolve(ROOT_DIR, 'web', 'dist');
+  app.use(express.static(distPath));
+  app.get('*', (req: Request, res: Response) => {
+    res.sendFile(path.resolve(distPath, 'index.html'));
+  });
 
   app.listen(config.port, config.host, () => {
     console.log(`NexusHub v2 server running on http://${config.host}:${config.port}`);

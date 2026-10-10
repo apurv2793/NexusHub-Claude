@@ -23,6 +23,6 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["src", "server", "shared", "tests", "vite.config.ts"],
-  "exclude": ["web", "node_modules", "dist"]
+  "include": ["server", "shared", "tests", "scripts"],
+  "exclude": ["web", "node_modules", "dist", "archive"]
 }

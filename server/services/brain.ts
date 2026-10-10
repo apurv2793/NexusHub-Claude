@@ -3,6 +3,7 @@ import { state } from '../state.ts';
 import type { ModelProvider } from '../../shared/types.ts';
 import { kimiComplete, type KimiCompleteOpts } from './kimiCli.ts';
 import { openAiBaseUrl } from './providerService.ts';
+import { modelRegistry } from '../modelRegistry.ts';
 
 // ---------------------------------------------------------------
 // The "brain": the model behind every non-agent LLM job — writing the
@@ -52,26 +53,45 @@ function stripThinking(text: string): string {
   return text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 }
 
+/** Qwen's chat layout, for Ollama raw mode (no template, no tool-call reader). */
+export function chatmlPrompt(system: string, user: string): string {
+  return `${system ? `<|im_start|>system\n${system}<|im_end|>\n` : ''}<|im_start|>user\n${user}<|im_end|>\n<|im_start|>assistant\n`;
+}
+
 /** One completion on a local provider (Ollama native API or OpenAI-compatible). */
 export async function localComplete(
   provider: ModelProvider,
   model: string,
   system: string,
   user: string,
-  opts: KimiCompleteOpts & { temperature?: number; json?: boolean; meta?: { loadMs?: number; tokens?: number } } = {},
+  opts: KimiCompleteOpts & { temperature?: number; json?: boolean; schema?: Record<string, unknown>; maxTokens?: number; meta?: { loadMs?: number; tokens?: number } } = {},
 ): Promise<string> {
   const signal = withTimeout(opts.timeoutMs ?? 120_000, opts.signal);
   const temperature = opts.temperature ?? 0.2;
-  const messages = [
-    { role: 'system', content: system },
-    { role: 'user', content: user },
-  ];
+  const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: user }];
   let text = '';
-  if (provider.type === 'ollama') {
+  if (provider.type === 'ollama' && modelRegistry().models[model]?.promptFormat === 'chatml-raw') {
+    // Ollama's built-in Qwen tool-call reader crashes ("EOF", HTTP 500) on replies that contain
+    // <tool_call>; raw mode hands back the model's exact text instead (2026-10-08 finding).
+    const res = await fetch(`${provider.baseUrl.replace(/\/+$/, '')}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, prompt: chatmlPrompt(system, user), raw: true, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}) }),
+      signal,
+    });
+    if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
+    const data: any = await res.json();
+    text = data?.response ?? '';
+    if (opts.meta) {
+      if (typeof data?.load_duration === 'number') opts.meta.loadMs = Math.round(data.load_duration / 1e6);
+      if (typeof data?.eval_count === 'number') opts.meta.tokens = data.eval_count;
+    }
+  } else if (provider.type === 'ollama') {
     const res = await fetch(`${provider.baseUrl.replace(/\/+$/, '')}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages, stream: false, options: { temperature }, ...(opts.json ? { format: 'json' } : {}) }),
+      // A schema forces the exact answer shape (Ollama structured outputs); plain JSON mode only forces valid JSON.
+      body: JSON.stringify({ model, messages, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}) }),
       signal,
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
@@ -87,13 +107,20 @@ export async function localComplete(
     const res = await fetch(`${openAiBaseUrl(provider.baseUrl)}/chat/completions`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ model, messages, temperature, max_tokens: 2048, // LM Studio rejects 'json_object'; a JSON-schema object works on LM Studio and OpenAI-style servers alike.
-        ...(opts.json ? { response_format: { type: 'json_schema', json_schema: { name: 'reply', schema: { type: 'object' } } } } : {}) }),
+      body: JSON.stringify({ model, messages, temperature, max_tokens: opts.maxTokens ?? 4096,
+        ...(modelRegistry().models[model]?.noThinking ? { chat_template_kwargs: { enable_thinking: false } } : {}), // LM Studio rejects 'json_object'; a JSON-schema object works on LM Studio and OpenAI-style servers alike.
+        ...(opts.schema ? { response_format: { type: 'json_schema', json_schema: { name: 'reply', schema: opts.schema, strict: true } } }
+          : opts.json ? { response_format: { type: 'json_schema', json_schema: { name: 'reply', schema: { type: 'object' } } } } : {}) }),
       signal,
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
     const data: any = await res.json();
     const msg = data?.choices?.[0]?.message;
+    // A JSON answer must be the answer itself: never hand back the model's reasoning in its place
+    // (Laguna once spent its whole budget thinking and the reasoning came back as "the reply", 2026-10-08).
+    if ((opts.json || opts.schema) && !msg?.content && msg?.reasoning_content) {
+      throw new Error(`${provider.name} (${model}) used its whole answer budget reasoning and gave no answer`);
+    }
     text = msg?.content || msg?.reasoning_content || '';
   }
   text = stripThinking(text);

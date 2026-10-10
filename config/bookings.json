@@ -1,0 +1,13 @@
+{
+  "_doc": "Booked windows on the machines (read by GET /v1/calendar). Times Asia/Dubai, ISO. NexusHub adds an entry when it schedules a Kolibri window or a batch.",
+  "bookings": [
+    {
+      "what": "Laya/Ettin referee training v4 (2 candidates, sequential) on the 419c GPU",
+      "provider": "ollama-419c",
+      "start": "2026-10-09T15:23+04:00",
+      "end": "2026-10-09T15:58+04:00",
+      "effect": "slower, not unavailable (live calls first)",
+      "approvedBy": "owner 2026-10-09"
+    }
+  ]
+}

@@ -94,7 +94,7 @@ export function ExamBoardSection() {
   return (
     <section aria-labelledby="exams">
       <h2 id="exams" className="mb-1 text-lg font-semibold">Exam board</h2>
-      <p className="mb-3 text-sm text-muted-foreground">Each job has a fixed exam, scored the same way for every model. Runs go one at a time in the background and never use 419c between 02:00 and 05:00 UAE.</p>
+      <p className="mb-3 text-sm text-muted-foreground">Each job has a fixed exam, scored the same way for every model. Runs go in the background, one at a time per model server.</p>
       {error && <InlineError>{error}</InlineError>}
       {board?.running.length ? (
         <p className="mb-3 text-sm">Running: {board.running.map((r) => `${r.useCase} on ${r.label} (${r.done}/${r.total})`).join(' · ')}</p>
@@ -126,7 +126,7 @@ export function ExamBoardSection() {
                   {[...e.results].sort((a, b) => (b.headline.value ?? -1) - (a.headline.value ?? -1)).map((r) => (
                     <TableRow key={r.runId}>
                       <TableCell className="whitespace-normal font-mono text-xs">{r.label}{r.status === 'stopped' && <span className="ml-1 font-sans text-amber-700 dark:text-amber-300">(stopped early)</span>}</TableCell>
-                      <TableCell className="text-right font-medium">{pct(r.headline.value) ?? '—'}</TableCell>
+                      <TableCell className="text-right font-medium">{pct(r.headline.value) ?? '—'}{r.summary?.errors ? <div className="text-xs font-normal text-amber-700 dark:text-amber-300">{r.summary.errors} not answered (server errors)</div> : null}</TableCell>
                       <TableCell className="hidden md:table-cell whitespace-normal text-xs text-muted-foreground">{details(e.kind, r.summary)}</TableCell>
                       <TableCell className="hidden sm:table-cell text-xs">{ago(r.finishedAt)}</TableCell>
                     </TableRow>
@@ -146,6 +146,9 @@ function details(kind: string, s: Record<string, any> | null): string {
   if (kind === 'strategy-format')
     return `JSON ${pct(s.V2_JSON_OBJECT)} · name ${pct(s.V3_NAME)} · thesis ${pct(s.V4_THESIS)} · schema ${pct(s.V5_SCHEMA)} · typical ${s.medianLatencyMs != null ? Math.round(s.medianLatencyMs / 1000) + ' s' : '—'}${s.errors ? ` · ${s.errors} errors` : ''}`;
   if (kind === 'yes-no') return `wrong "yes" ${pct(s.falseYesRate) ?? '—'}${s.unanswered ? ` · ${s.unanswered} unanswered` : ''} · ${s.cases} cases`;
+  if (kind === 'manifold-supervisor') return `tool calls ${pct(s.toolCalls)} · heartbeat ${pct(s.heartbeat)} · audit ${pct(s.audit)}${s.errors ? ` · ${s.errors} errors` : ''}`;
+  if (kind === 'label') return `plain accuracy ${pct(s.accuracy)} · per verdict ${Object.entries(s.recallByVerdict ?? {}).map(([k, v]) => `${k} ${pct(v as number)}`).join(' · ')}${s.unanswered ? ` · ${s.unanswered} unanswered` : ''}`;
+  if (kind === 'code-static') return `house rules ${pct(s.rulesClean)} · brief complete ${pct(s.specComplete)} · compile/play not yet checked`;
   return `rounds ${s.medianRounds ?? '—'} · ${s.medianMinutes ?? '—'} min each`;
 }
 

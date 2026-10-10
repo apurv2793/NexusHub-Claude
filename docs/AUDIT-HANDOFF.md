@@ -9,7 +9,7 @@ This branch closes the items that were still open after audit Waves 1–3. It is
 
 ```bash
 npm install --legacy-peer-deps && npm install --legacy-peer-deps --prefix web
-npm run lint && npm run build      # strict type-check (server, shared, legacy UI, tests) + Control Room build
+npm run lint && npm run build      # strict type-check (server, shared, scripts, tests) + Control Room build
 npm test                           # 37 tests, ~40s, boots its own server on a temp DB, fully offline
 ```
 
@@ -19,7 +19,7 @@ Then, against a running stack (`./scripts/start.sh`): `./scripts/smoke.sh` (14 c
 
 | Verified | How |
 |---|---|
-| Type-check (strict), Control Room build, legacy UI build | `npm run lint`, `npm run build`, `npm run build:legacy` — all clean |
+| Type-check (strict), app build | `npm run lint`, `npm run build` — all clean (legacy UI archived 2026-10-10, no build) |
 | 37 automated tests | `npm test` — all pass |
 | Smoke script | Run live against a temp server with and without a token (14/14, 13/13); exits non-zero with the backend down |
 | Production mode serves the Control Room | Booted with `NODE_ENV=production`, fetched `/` and a deep link |
@@ -78,7 +78,7 @@ Status: ✅ fixed + tested · 🟡 partly done · 🟢 fixed, checked by hand/ty
 | C2 fabricated telemetry | ✅ (Wave 2, server) | — | `static: C2` (no `Math.random` in server code). Hardcoded strings remain in legacy `src/` |
 | C3 Control Room stream | ✅ (Wave 1) | — | `C3:` (server emits named events) + `static: C3` |
 | C4 legacy stream double-wrap | 🟢 | `src/services/apiClient.ts` passes engine events through | type-check only |
-| C5 legacy UI cannot answer clarifications | ➖ | Not fixed — the Control Room has this; goes away when `src/` is retired | — |
+| C5 legacy UI cannot answer clarifications | ✅ | Legacy UI archived 2026-10-10; Studio and the Control Room answer clarifications | — |
 | C6 wrong stats field | ✅ (Wave 1) | — | `static: C6` |
 | C7 slot leak / crash | ✅ | `unhandledRejection` handler, Express error handler, `.catch` on fire-and-forget dispatch/batch, priority validated at the gateway | 2× `C7:`, `O4: malformed JSON` |
 | C8 stale busy counter | ✅ | Wave 2 reset + API PUT now mutates in place | restart assertion in `D2 + C8 + S3` |
@@ -111,10 +111,11 @@ Status: ✅ fixed + tested · 🟡 partly done · 🟢 fixed, checked by hand/ty
 | O6 docs / project basics | 🟡 | README + `.env.example` rewritten to match reality; CI workflow added. **Open:** no LICENSE (repo is private by choice), no Dockerfile, tailnet IPs still hardcoded in `server/seed.ts` |
 | O7 TypeScript | ✅ | `strict: true` (passes with zero errors), AI-Studio leftovers removed, server no longer imports from `src/` (`static: O7`). **Open:** one shared tsconfig still applies DOM libs to server code; ~36 `any` in server |
 | O8 accessibility / validation | 🟡 | Done: keyboard focus ring for all controls, labels on agent inputs and ✕ buttons, delete confirmation, `aria-current`, server-side numeric clamps. **Open:** canvas nodes are mouse-only, 9–11px text, fixed rails on phones, no URL routes (view lost on reload) |
+| O9 fleet (2026-10-08) | ✅ / ⏸ | Nemotron deleted from 419c, Gemma 4 31B in its place (seats, fallbacks, trainer). One Qwen3.8 name (`qwen3.8:27b`; `-fixed` retired, same weights). Qwen called in Ollama raw mode (Ollama's Qwen tool-call reader 500s with `EOF`); test guards it. Done 2026-10-08: 419c keep-alive -1 + 32k context (v1.3 paused 2 m 43 s + 26 s; 0 reloads after); supervisor = Qwen3.8 with Laguna backup. See `docs/MODEL-PORTFOLIO.md` §4 |
 
 ## Decisions needed from the owner
 
-1. **Retire the legacy UI (`src/`)?** It is still the only place to manage providers, batches, fleet nodes, analytics and report export. Options: port those screens to the Control Room first (recommended), or keep both. Until then `src/` stays and dev mode still serves it on :3000.
+1. ✅ **Decided 2026-10-10 (owner): archived** to `archive/legacy-prototype/` (tag `legacy-prototype-final`); every feature it had is carried into the merged app (docs/UI-MERGE-PLAN.md §1a, endpoints in docs/FRONTEND-API.md). Original question: **Retire the legacy UI (`src/`)?** It is still the only place to manage providers, batches, fleet nodes, analytics and report export. Options: port those screens to the Control Room first (recommended), or keep both. Until then `src/` stays and dev mode still serves it on :3000.
 2. ~~shadcn components~~ — decided 2026-10-07: keep; used by Studio.
 
 ## Known limits left in place (marked `ponytail:` in code)
@@ -138,7 +139,7 @@ Built: deployment map + role locks, role-based panels, Laya head training pipeli
 Open:
 - ✅ **Manifold switch** (`strategy_backend`) flipped to `nexushub` by the owner (2026-10-07). The Manifold Claude edition runs as a paper-trading service (:3310); strategy calls only on request, no unattended model loops.
 - **Queues / priority classes** (OPERATING-MODEL §4) not built; P0 definition parked by the owner.
-- **419c**: night unload at 01:55 UAE — **skipped** (owner, 2026-10-07): a read-only survey found no LLM training by YUGA (last LLM training folder 2026-07-03; only light CPU jobs 02:00–05:00, weekly CPU retrains on Sundays; peak memory 34% last night). NexusHub and Manifold **keep avoiding 02:00–05:00 UAE for now**. Untracked direct callers of 419c's Ollama: the Mac graphify daily batch (`com.claude-tooling.graphify-daily-batch`, via `direct_query.py`) was **removed** by the owner 2026-10-07 (stuck since 2026-09-21, ran at 04:00 inside YUGA's window, its graph is read by no running system; plist kept in `local-model-ops/removed-2026-10-07/`). 419c `~/glm_batch` not yet reviewed. 419c is on Wi-Fi (50-min dropout 2026-10-07).
+- **419c**: night unload at 01:55 UAE — **skipped** (owner, 2026-10-07): a read-only survey found no LLM training by YUGA (last LLM training folder 2026-07-03; only light CPU jobs 02:00–05:00, weekly CPU retrains on Sundays; peak memory 34% last night). **Update 2026-10-08:** the owner **relaxed the 02:00–05:00 UAE rule** (no AI training found in it; most nightly YUGA jobs on 419c are standby no-ops). Enforcement removed from NexusHub (registry `reservedWindows` empty, exam runner, trainer, Kolibri window script); the mechanism stays for **booked windows** in the phase-2 scheduler. Manifold's own blackout (`localModelEngine.ts` 22:00–01:00 UTC) is Manifold's to remove. Untracked direct callers of 419c's Ollama: the Mac graphify daily batch (`com.claude-tooling.graphify-daily-batch`, via `direct_query.py`) was **removed** by the owner 2026-10-07 (stuck since 2026-09-21, ran at 04:00 inside YUGA's window, its graph is read by no running system; plist kept in `local-model-ops/removed-2026-10-07/`). 419c `~/glm_batch` not yet reviewed. 419c is on Wi-Fi (50-min dropout 2026-10-07).
 - **Referee head** (`nexushub.referee.endorse`) is in shadow; promotion needs more real hidden-blocker cases (catch rate 3/10 on held-out).
 - **Retention extras** suggested by the Think Tank run (auto-extend retention if verification lags, disk alert, low verified-rate alert) — not built; `calls/stats` exposes the numbers.
 - `service_calls` and `service_keys` use the whole-table snapshot store (`ponytail:` in `server/state.ts`) — move to row-level writes if call volume grows.

@@ -34,19 +34,23 @@
       "label": "Qwen3.8 27B",
       "family": "Qwen-3.5",
       "status": "live",
-      "notes": "419c Ollama. Manifold validator; same weights as qwen3.8-fixed."
+      "notes": "419c Ollama. THE Qwen3.8 name for NexusHub and Manifold v1.3 (one copy in memory, 2026-10-08). Manifold validator, local brain, panel seat. Called in raw mode: Ollama's own Qwen tool-call reader crashes (HTTP 500 'EOF') on <tool_call> replies.",
+      "promptFormat": "chatml-raw"
     },
     "qwen3.8-fixed:27b": {
       "label": "Qwen3.8 27B (fixed template)",
       "family": "Qwen-3.5",
-      "status": "live",
-      "notes": "419c Ollama. Local brain / coordinator; same weights as qwen3.8:27b."
+      "status": "retired",
+      "notes": "Retired 2026-10-08: same weights as qwen3.8:27b (identical files on 419c); only the chat template differed, and NexusHub calls Qwen in raw mode, so the template is unused. Using one name keeps one copy in memory. Its exam history stays on the board.",
+      "promptFormat": "chatml-raw"
     },
-    "nemotron-3.5-lightning:30b": {
-      "label": "Nemotron 3.5 Lightning 30B",
-      "family": "Nemotron-H",
+    "gemma4:31b": {
+      "label": "Gemma 4 31B",
+      "family": "Gemma",
       "status": "live",
-      "notes": "419c Ollama. Panel seat while Kimi is off; data writer and independent judge."
+      "license": "Apache-2.0",
+      "notes": "419c Ollama. Replaced Nemotron 3.5 in the 3rd 419c slot (owner, 2026-10-08). Panel seat, Manifold judge/supervisor candidate, Greyspace code.",
+      "verdict": "Exams 2026-10-08: strategy 100% (format forced), supervisor 96% (only model with every tool call right), validator 0.625 (never says PASS correctly), Greyspace 2/2 answered (1 timeout), referee 91% (misses hidden blockers: 30%). Slow: ~6 tokens/s."
     },
     "laya-english@7b928d82": {
       "label": "Laya (ModernBERT-large)",
@@ -60,7 +64,8 @@
       "status": "candidate",
       "license": "Apache-2.0",
       "notes": "Evaluated 2026-10-07 on 419c (vLLM 0.29 + aleph-alpha-inference 1.0.0; 73.6 GB weights; needs gpu-memory-utilization 0.80, max-model-len 8192, everything else unloaded; ~9 min to load). Exams: referee 98.7% (hidden blockers 9/10, wrong 'yes' 2.4%) — best of all; strategy format 10% (invents unsupported indicators, some truncated) — re-test with structured outputs.",
-      "verdict": "Candidate: strong independent judge/teacher for referee data in evaluation windows; not a strategy writer until it passes the format exam with structured outputs. Cannot sit beside the serving models on 419c."
+      "verdict": "Candidate: strong independent judge/teacher for referee data in evaluation windows; not a strategy writer until it passes the format exam with structured outputs. Cannot sit beside the serving models on 419c.",
+      "noThinking": true
     },
     "nomic-embed-text:latest": {
       "label": "nomic-embed-text",
@@ -124,7 +129,15 @@
     },
     "greyspace.unity_code": {
       "product": "MANIFEST GREYSPACE",
-      "description": "Write Unity C# to a brief (plan only)"
+      "description": "Write Unity C# to a brief (Phase 0 support, owner 2026-10-08)"
+    },
+    "manifold.heartbeat_assess": {
+      "product": "MANIFOLD",
+      "description": "Council seat health verdict (heartbeat_assess@v1), forced schema; served by manifold.supervisor"
+    },
+    "manifold.laya": {
+      "product": "MANIFOLD",
+      "description": "Laya firewall/anomaly answer for the heartbeat council"
     }
   },
   "deployments": {
@@ -136,7 +149,7 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "nemotron-3.5-lightning:30b"
+          "model": "gemma4:31b"
         }
       ],
       "stage": "live"
@@ -149,7 +162,7 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "qwen3.8:27b"
         }
       ],
       "stage": "live"
@@ -157,12 +170,12 @@
     "seat.qwen": {
       "primary": {
         "provider": "ollama-419c",
-        "model": "qwen3.8-fixed:27b"
+        "model": "qwen3.8:27b"
       },
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8:27b"
+          "model": "gemma4:31b"
         }
       ],
       "stage": "live"
@@ -175,20 +188,21 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "gemma4:31b"
         }
       ],
-      "stage": "live"
+      "stage": "live",
+      "notes": "Same model as seat.qwen since 2026-10-08 (one Qwen3.8 name); kept so existing panels resolve."
     },
-    "seat.nemotron": {
+    "seat.gemma": {
       "primary": {
         "provider": "ollama-419c",
-        "model": "nemotron-3.5-lightning:30b"
+        "model": "gemma4:31b"
       },
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "qwen3.8:27b"
         }
       ],
       "stage": "live"
@@ -201,7 +215,7 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "qwen3.8:27b"
         }
       ],
       "stage": "live",
@@ -215,25 +229,35 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "nemotron-3.5-lightning:30b"
+          "model": "gemma4:31b"
         },
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "qwen3.8:27b"
         }
       ],
       "stage": "live",
-      "notes": "Panel seat labelled 'Kimi'. While Kimi is off, Nemotron sits here (owner, 2026-10-07: four different models, not Qwen twice); qwen3.8-fixed only if Nemotron is unavailable. Converge's coordinator (draft writer) is separate: the local brain."
+      "notes": "Panel seat labelled 'Kimi'. While Kimi is off, Gemma 4 sits here (Nemotron removed 2026-10-08; owner: four different models, not Qwen twice); Qwen3.8 only if Gemma is unavailable. Converge's coordinator (draft writer) is separate: the local brain."
     },
     "manifold.supervisor": {
       "useCase": "manifold.supervisor",
       "primary": {
-        "provider": "lmstudio-macbook",
-        "model": "poolside/laguna-s-2.1"
+        "provider": "ollama-419c",
+        "model": "qwen3.8:27b"
       },
-      "fallbacks": [],
+      "fallbacks": [
+        {
+          "provider": "lmstudio-macbook",
+          "model": "poolside/laguna-s-2.1"
+        },
+        {
+          "provider": "ollama-419c",
+          "model": "gemma4:31b"
+        }
+      ],
       "stage": "live",
-      "layer_plan": "LoRA supervisor-json (MLX LoRA r16), trained on 419c"
+      "layer_plan": "LoRA supervisor-json (MLX LoRA r16), trained on 419c",
+      "notes": "Owner, 2026-10-08: Qwen3.8 primary (supervisor exam 96%, every tool call right, ~18 s), Laguna backup (fastest; gaps tracked in docs/GAP-REGISTER.md). Gemma 4 added 2026-10-09 as a pinnable second family for the heartbeat council's seat 2 (seats must be different models)."
     },
     "manifold.quant_reasoning": {
       "useCase": "manifold.quant_reasoning",
@@ -244,7 +268,7 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "qwen3.8:27b"
         }
       ],
       "stage": "live",
@@ -268,7 +292,7 @@
       "fallbacks": [
         {
           "provider": "ollama-419c",
-          "model": "qwen3.8-fixed:27b"
+          "model": "qwen3.8:27b"
         }
       ],
       "stage": "live",
@@ -303,10 +327,58 @@
     },
     "greyspace.unity_code": {
       "useCase": "greyspace.unity_code",
-      "primary": null,
+      "primary": {
+        "provider": "lmstudio-macbook",
+        "model": "poolside/laguna-s-2.1"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "ornith-1.5:35b"
+        }
+      ],
+      "stage": "live",
+      "notes": "Owner, 2026-10-09: Laguna + Ornith are Greyspace's maker-checker pair (bake-off: Laguna 8/12, Ornith 7/12 with compile + Play-mode checks). Maker = Laguna (Ornith if Laguna is down). Pin the checker to the other model."
+    },
+    "manifold.supervisor_check": {
+      "useCase": "manifold.supervisor",
+      "primary": {
+        "provider": "lmstudio-macbook",
+        "model": "poolside/laguna-s-2.1"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8:27b"
+        }
+      ],
+      "stage": "live",
+      "notes": "Checker for Manifold's maker-checker tool loop (owner, 2026-10-08). The caller pins the model that did NOT make the call."
+    },
+    "greyspace.code_review": {
+      "useCase": "greyspace.unity_code",
+      "primary": {
+        "provider": "ollama-419c",
+        "model": "ornith-1.5:35b"
+      },
+      "fallbacks": [
+        {
+          "provider": "lmstudio-macbook",
+          "model": "poolside/laguna-s-2.1"
+        }
+      ],
+      "stage": "live",
+      "notes": "Checker for Greyspace drafts (owner, 2026-10-09): Ornith reviews Laguna's drafts; pinned to Laguna when Ornith made the draft."
+    },
+    "manifold.laya": {
+      "useCase": "manifold.laya",
+      "primary": {
+        "provider": "laya-manifold",
+        "model": "laya-manifold-calibrated"
+      },
       "fallbacks": [],
-      "stage": "planned",
-      "notes": "Plan only. Bake-off: Laguna, qwen3.8-fixed, nemotron, ornith (+Kolibri?). Escalation GLM 5.1 → Opus via Claude Code."
+      "stage": "live",
+      "notes": "Manifold's third council answer (firewall/anomaly). Swap to a NexusHub-trained Laya version by changing primary once it passes exam → shadow → owner (docs/MODEL-LIFECYCLE.md)."
     }
   },
   "hosts": {
@@ -314,15 +386,8 @@
       "label": "EdgeXpert-419c (GB10)",
       "memoryGb": 121,
       "maxLoadedModels": 3,
-      "notes": "Shared with YUGA. maxLoadedModels raised 1 → 3 on 2026-10-07 (owner); backup maxloaded.conf.bak-20261007.",
-      "reservedWindows": [
-        {
-          "name": "YUGA training",
-          "from": "02:00",
-          "to": "05:00",
-          "tz": "Asia/Dubai"
-        }
-      ]
+      "notes": "Shared with YUGA (standby node). The old 02:00–05:00 UAE 'YUGA training window' was RELAXED by the owner on 2026-10-08: a read-only survey found no AI training in it (9 of 14 nightly jobs exit as standby no-ops; none loads a model). To be repurposed later as booked windows (heavy jobs, training, upgrades) in the phase-2 scheduler. maxLoadedModels raised 1 → 3 on 2026-10-07 (owner); backup maxloaded.conf.bak-20261007.",
+      "reservedWindows": []
     },
     "ollama-macbook": {
       "label": "MacBook M5 Max — Ollama",
@@ -355,7 +420,96 @@
       "dataRule": "Local models only. Call text kept 30 days; only calls Manifold marks VERIFIED/BACKTESTED are kept longer and may be used for training. In-sample backtest numbers are never stored.",
       "notes": "Replaces Manifold's koinon default (owner decision: Ornith). Callers: manifold-claude generateStrategy, auditOrgan, stressTest, deduceStrategyWithChart, testBenchmark.",
       "retainDays": 30,
-      "verificationSpec": "manifold-claude docs/contracts/nexushub_verified_strategy_call.v1.json (owner-approved 2026-10-07 with rule: VERIFIED = format training only; BACKTESTED = quality, out-of-sample results only)"
+      "verificationSpec": "manifold-claude docs/contracts/nexushub_verified_strategy_call.v1.json (owner-approved 2026-10-07 with rule: VERIFIED = format training only; BACKTESTED = quality, out-of-sample results only)",
+      "outputSchema": "config/schemas/manifold.strategy_generation.json"
+    },
+    "manifold.supervisor": {
+      "label": "Manifold supervisor (maker)",
+      "deployment": "manifold.supervisor",
+      "kind": "model",
+      "stage": "live",
+      "deadlineSeconds": 120,
+      "concurrency": 2,
+      "retainDays": 30,
+      "dataRule": "Local models only. Call text kept 30 days for the caller to verify; no training use unless the caller marks calls verified. Owner, 2026-10-09: calls the caller marks NOT_VERIFIED are also kept, as negative training examples (checker services).",
+      "notes": "Next step of Manifold's Agentic OS tool loop: one <tool_call> or a final answer. options.model pins qwen3.8:27b or poolside/laguna-s-2.1 (maker-checker, owner 2026-10-08). Send the whole loop transcript (tool_responses included) as input.prompt.",
+      "keepNegatives": true
+    },
+    "manifold.supervisor_check": {
+      "label": "Manifold supervisor check (checker)",
+      "deployment": "manifold.supervisor_check",
+      "kind": "model",
+      "stage": "live",
+      "deadlineSeconds": 120,
+      "concurrency": 2,
+      "retainDays": 30,
+      "dataRule": "Local models only. Call text kept 30 days for the caller to verify; no training use unless the caller marks calls verified. Owner, 2026-10-09: calls the caller marks NOT_VERIFIED are also kept, as negative training examples (checker services).",
+      "outputSchema": "config/schemas/manifold.supervisor_check.json",
+      "notes": "Independent check of a proposed tool call: checks[] (rule, observed, limit, pass) worked out first, then APPROVE / CHALLENGE + reason + corrected_call|null (forced shape with options.json). An APPROVE with any failing check is refused by NexusHub (status failed) — added after Laguna approved an over-cap order in the 2026-10-08 trial. Pin the model that did not make the call.",
+      "approveRequiresPassingChecks": true,
+      "maxTokens": 1500,
+      "keepNegatives": true
+    },
+    "greyspace.check": {
+      "label": "Greyspace check (house rules + compile)",
+      "kind": "check",
+      "stage": "live",
+      "deadlineSeconds": 120,
+      "dataRule": "No model. Reads the Greyspace project, compiles into a temp folder; nothing is written to the project.",
+      "notes": "input.files [{name, code}] → lint per file + one compile of the project with the files overlaid (Unity's bundled C# compiler). Play-mode behaviour needs the official Unity CLI."
+    },
+    "greyspace.unity_code": {
+      "label": "Greyspace C# draft (maker)",
+      "kind": "model",
+      "deployment": "greyspace.unity_code",
+      "deadlineSeconds": 600,
+      "stage": "live",
+      "concurrency": 1,
+      "retainDays": 90,
+      "dataRule": "Local models only. Every round kept 90 days in full (brief, code, review) as training material for a Greyspace coding adapter; never sent to cloud models.",
+      "notes": "Maker of the Greyspace maker-checker pair (Laguna; Ornith backup). Flow: greyspace.unity_code → greyspace.check (lint + compile) → greyspace.code_review pinned to the other model → Opus review → Play-mode check on the gate copy."
+    },
+    "greyspace.code_review": {
+      "label": "Greyspace code review (checker)",
+      "kind": "model",
+      "deployment": "greyspace.code_review",
+      "deadlineSeconds": 300,
+      "stage": "live",
+      "concurrency": 1,
+      "retainDays": 90,
+      "dataRule": "Local models only. Every round kept 90 days in full (brief, code, review) as training material for a Greyspace coding adapter; never sent to cloud models. Owner, 2026-10-09: calls the caller marks NOT_VERIFIED are also kept, as negative training examples (checker services).",
+      "outputSchema": "config/schemas/greyspace.code_review.json",
+      "approveRequiresPassingChecks": true,
+      "notes": "checks[] (rule, observed, limit, pass) first, then APPROVE/CHALLENGE; an APPROVE with a failing check is refused.",
+      "keepNegatives": true
+    },
+    "manifold.laya": {
+      "label": "Manifold Laya (council firewall/anomaly)",
+      "kind": "laya",
+      "deployment": "manifold.laya",
+      "stage": "live",
+      "deadlineSeconds": 15,
+      "concurrency": 8,
+      "retainDays": 30,
+      "dataRule": "Local only. Snapshot + answers kept 30 days; material for the Laya decision-gate head (training round 1, L5). Owner, 2026-10-09: calls the caller marks NOT_VERIFIED are also kept, as negative training examples (checker services).",
+      "notes": "input = the exact /v1/predict body ({state, questions}); result = Laya's answers. Callers: the Manifold heartbeat council.",
+      "keepNegatives": true
+    }
+  },
+  "layaEndpoints": {
+    "laya-manifold": {
+      "url": "http://127.0.0.1:8005",
+      "api": "predict",
+      "model": "laya-manifold-calibrated",
+      "runs": "Mac, com.manifold.laya (manifold_laya install)",
+      "notes": "Manifold's calibrated Laya: firewall/anomaly and schema questions (/v1/predict). Fronted by NexusHub since 2026-10-09 (owner: Laya is part of NexusHub)."
+    },
+    "laya-nexushub": {
+      "url": "http://127.0.0.1:8010",
+      "api": "systemone",
+      "model": "laya-english@7b928d82",
+      "runs": "Mac, NexusHub laya-serve",
+      "notes": "Referee questions for Think Tank."
     }
   }
 }

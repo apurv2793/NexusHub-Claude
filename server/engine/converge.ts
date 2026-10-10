@@ -47,7 +47,12 @@ export async function refereeCheck(workflow: Workflow, round: DebateRound, rat: 
   ]);
   // Shadow: recorded for comparison only — it never touches `ratified`.
   if (shadow.some((s) => s !== null)) {
-    rat.refereeShadow = round.turns.map((t, i) => ({ agentId: t.agentId, p: shadow[i]?.p ?? null, version: shadow[i]?.version ?? null }));
+    rat.refereeShadow = round.turns.map((t, i) => ({
+      agentId: t.agentId,
+      p: shadow[i]?.p ?? null,
+      version: shadow[i]?.version ?? null,
+      ...(shadow[i]?.shadow ? { shadow: shadow[i]!.shadow } : {}),
+    }));
   }
   if (checks.some((c) => c !== null)) {
     rat.referee = round.turns.map((t, i) => ({ agentId: t.agentId, p: checks[i]?.p ?? 0 }));

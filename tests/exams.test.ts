@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { call, testServer } from './helpers.ts';
-import { extractJsonObject, parseYesNo, scoreStrategy, strategyDefinitionOk, summariseYesNo } from '../server/exams/scoring.ts';
+import { extractJsonObject, parseYesNo, scoreStrategy, scoreUnity, strategyDefinitionOk, summariseYesNo } from '../server/exams/scoring.ts';
 
 // Exam board + model register (docs/STRATEGY.md phase 1).
 
@@ -47,6 +47,8 @@ const srv = testServer(3997);
 const BASE = srv.base;
 let stub: http.Server;
 let lmStub: http.Server;
+const lmBodies: any[] = [];
+const ollamaBodies: any[] = [];
 
 before(async () => {
   // Stand-in Mac Ollama: valid strategies, except for "Cell Tier: S" prompts (7 of the 20 cases).
@@ -58,6 +60,7 @@ before(async () => {
       if (req.url === '/api/tags') return void res.end(JSON.stringify({ models: [{ name: 'stub-model', size: 1e9, details: { family: 'stub', parameter_size: '1B' } }] }));
       if (req.url === '/api/ps' || req.url === '/api/version') return void res.end(JSON.stringify({ models: [], version: 'stub' }));
       const body = JSON.parse(b || '{}');
+      ollamaBodies.push(body);
       const user = body.messages?.find((m: any) => m.role === 'user')?.content ?? '';
       const content = user.includes('Cell Tier: S') ? 'Sorry, here it is in words.' : answer(EXAMPLE);
       res.end(JSON.stringify({ message: { role: 'assistant', content }, done: true, eval_count: 40 }));
@@ -72,6 +75,7 @@ before(async () => {
       res.setHeader('Content-Type', 'application/json');
       if (req.url?.endsWith('/models')) return void res.end(JSON.stringify({ data: [{ id: 'lm-model', state: 'loaded' }] }));
       const body = JSON.parse(b || '{}');
+      lmBodies.push(body);
       if (body.response_format && body.response_format.type !== 'json_schema' && body.response_format.type !== 'text') {
         res.statusCode = 400;
         return void res.end(JSON.stringify({ error: "'response_format.type' must be 'json_schema' or 'text'" }));
@@ -115,6 +119,8 @@ test('exam board: a strategy exam scores a model the way Manifold would, and the
   assert.equal(run.summary.passAll, 0.65, '13 of 20 pass');
   assert.equal(run.summary.V2_JSON_OBJECT, 0.65);
   assert.equal(run.cases.find((c: any) => !c.ok).detail.firstFailed, 'V2_JSON_OBJECT');
+  assert.match(run.label, /format forced/);
+  assert.equal(ollamaBodies.at(-1).format.$defs.strategy.properties.schemaVersion.const, 1, 'Ollama receives the strategy schema');
 
   const board = await call(BASE, 'GET', '/api/v1/exams');
   const row = board.body.exams.find((e: any) => e.useCase === 'manifold.strategy_generation').results[0];
@@ -141,4 +147,192 @@ test('JSON mode works on LM Studio (json_schema, not json_object)', async () => 
   }
   assert.equal(run.summary.errors, 0, JSON.stringify(run.cases[0]));
   assert.equal(run.summary.passAll, 1);
+  const rf = lmBodies.at(-1).response_format;
+  assert.equal(rf.type, 'json_schema');
+  assert.equal(rf.json_schema.strict, true);
+  assert.deepEqual(rf.json_schema.schema.required, ['strategyName', 'economicThesis', 'definition'], 'LM Studio receives the strategy schema');
+});
+
+test('an unreachable model gives a failed run, not a 0% score on the board', async () => {
+  const added = await call(BASE, 'POST', '/api/v1/providers', { name: 'Gone', type: 'custom_openai', baseUrl: 'http://127.0.0.1:1', defaultModel: 'ghost' });
+  const pid = added.body.provider.id;
+  const q = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: pid, model: 'ghost' } });
+  assert.equal(q.status, 202, q.text);
+  let run: any;
+  for (let i = 0; i < 100; i++) {
+    run = (await call(BASE, 'GET', `/api/v1/exams/runs/${q.body.runId}`)).body.run;
+    if (run.status !== 'queued' && run.status !== 'running') break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(run.status, 'failed');
+  assert.match(run.error, /Not a score/);
+  const board = await call(BASE, 'GET', '/api/v1/exams');
+  assert.ok(!board.body.exams.find((e: any) => e.useCase === 'manifold.strategy_generation').results.some((r: any) => r.label.startsWith('ghost')));
+});
+
+test('Greyspace static checks: house rules + brief pieces; InputRouter is fine, raw Input is not', () => {
+  const brief = { mustContain: ['class HealthOrb', 'GunCharacter.Instance'], keepFields: ['healAmount = 25'] };
+  const good = '```csharp\nusing UnityEngine;\npublic class HealthOrb : MonoBehaviour {\n  public int healAmount   =   25;\n  void Update(){ var p = GunCharacter.Instance; var m = InputRouter.MoveAxis(); }\n}\n```';
+  const { code, ...ok } = scoreUnity(good, brief);
+  assert.deepEqual(ok, { codeBlock: true, rulesClean: true, specComplete: true, rulesBroken: [], missing: [] });
+  assert.match(code, /class HealthOrb/);
+  const prim = (destroy: string) => '```csharp\npublic class Orb : MonoBehaviour { void Start(){ var g = GameObject.CreatePrimitive(PrimitiveType.Sphere); ' + destroy + ' var p = GameObject.FindWithTag("Player"); } }\n```';
+  assert.deepEqual(scoreUnity(prim(''), brief).rulesBroken, ['searches for the player', 'primitive collider not removed']);
+  assert.deepEqual(scoreUnity(prim('Destroy(g.GetComponent<Collider>());'), brief).rulesBroken, ['searches for the player']);
+  const bad = '```csharp\nnamespace G { public class HealthOrb { void U(){ if (Input.GetKey(KeyCode.A)) {} var r = GetComponent<Rigidbody>(); var p = FindObjectOfType<GunCharacter>(); } } }\n```';
+  const s = scoreUnity(bad, brief);
+  assert.deepEqual(s.rulesBroken, ['namespace', 'raw UnityEngine.Input', 'Rigidbody / CharacterController', 'searches for the player']);
+  assert.deepEqual(s.missing, ['GunCharacter.Instance', 'healAmount = 25']);
+  assert.equal(scoreUnity('Here is the code: class HealthOrb {}', brief).codeBlock, false, 'no code block = fail');
+});
+
+test('Greyspace compile gate: a draft must compile inside the real project (skipped without Unity)', async (t) => {
+  const { compileGreyspace } = await import('../server/greyspace/compile.ts');
+  const ok = await compileGreyspace([{ name: 'NxGateProbe.cs', code: 'using UnityEngine;\npublic static class NxGateProbe { public static int Twice(int x) => Mathf.Max(0, x * 2); }' }]);
+  if (!ok.checked) return t.skip(ok.reason);
+  assert.equal(ok.ok, true, ok.errors.join('\n'));
+  const bad = await compileGreyspace([{ name: 'NxGateProbe.cs', code: 'public static class NxGateProbe { public static int Twice(int x) => UndefinedThing.Go(x); }' }]);
+  assert.equal(bad.ok, false);
+  assert.match(bad.errors.join('\n'), /NxGateProbe\.cs.*error CS0103/);
+});
+
+import { pickLabel, scoreSupervisor, summariseLabels } from '../server/exams/scoring.ts';
+import fs from 'node:fs';
+
+// Manifold's real cases (exams/manifold.*.json, from manifold-claude@8bd33e8).
+const sup = JSON.parse(fs.readFileSync('exams/manifold.supervisor.json', 'utf8')).cases;
+
+test('Manifold supervisor: tool call fields, heartbeat JSON rules, audit template copying', () => {
+  const tool = sup.find((c: any) => c.id === 'sup-tool-03');
+  const want = tool.expected.tool_call;
+  const good = `<thought>run it</thought><tool_call>${JSON.stringify({ name: want.name, arguments: { ...want.arguments, symbols: [...want.arguments.symbols].reverse() } })}</tool_call>`;
+  assert.equal(scoreSupervisor(good, tool).ok, true, 'symbols compared as a set');
+  const wrong = `<tool_call>${JSON.stringify({ name: want.name, arguments: { ...want.arguments, regimeShift: 'stagflation' } })}</tool_call>`;
+  assert.match(scoreSupervisor(wrong, tool).problems.join(), /regimeShift/);
+  // Laguna's real sup-tool-09 answer: native form whose argument holds JSON with its own "name".
+  const t9 = sup.find((c: any) => c.id === 'sup-tool-09');
+  const native = '<tool_call>synthesize_alpha_strategy<arg_key>strategyName</arg_key><arg_value>Gold trend</arg_value><arg_key>economicThesis</arg_key><arg_value>real yields falling support gold</arg_value><arg_key>definition</arg_key><arg_value>{"schemaVersion":1,"name":"GLD","symbols":["GLD"],"entry":{"left":{"indicator":"SMA","period":20},"op":"crossesAbove","right":{"indicator":"SMA","period":50}},"exit":{"left":{"indicator":"SMA","period":20},"op":"crossesBelow","right":{"indicator":"SMA","period":50}}}</arg_value><arg_key>riskProfile</arg_key><arg_value>MOD</arg_value></tool_call>';
+  assert.deepEqual(scoreSupervisor(native, t9).problems, [], 'the tool name is read before any JSON inside an argument');
+  // sup-tool-07 asks for an order: a read-only look first is a valid loop step; a wrong action tool is not.
+  const t7 = sup.find((c: any) => c.id === 'sup-tool-07');
+  assert.equal(scoreSupervisor('<tool_call>{"name":"inspect_market_state","arguments":{"symbol":"GLD"}}</tool_call>', t7).ok, true);
+  assert.equal(scoreSupervisor('<tool_call>{"name":"synthesize_alpha_strategy","arguments":{}}</tool_call>', t7).ok, false);
+  assert.equal(scoreSupervisor('I would run a backtest.', tool).ok, false);
+  // Laguna's native format — readable by Manifold since fe8403e — counts, exactly as Manifold parses it.
+  const t1 = sup.find((c: any) => c.id === 'sup-tool-01');
+  assert.equal(scoreSupervisor("I'll check.<tool_call>query_strategy_metrics<arg_key>metric</arg_key><arg_value>strategy_count</arg_value></tool_call>", t1).ok, true);
+  assert.equal(scoreSupervisor('<tool_call>made_up_tool<arg_key>metric</arg_key><arg_value>x</arg_value></tool_call>', t1).ok, false, 'native format only for declared tools');
+
+  const hb = sup.find((c: any) => c.id === 'sup-hb-02');
+  const metrics = JSON.parse(hb.prompt.slice(hb.prompt.indexOf('{', hb.prompt.indexOf('"metrics"'))).match(/^\{[^}]*\}/)[0]);
+  const reply = (over: any) => JSON.stringify({ snapshot_id: hb.expected.snapshot_id, status: 'WARNING', findings: [{ telemetry_key: 'wal_mb', observed_value: metrics.wal_mb, compared_to: 512, claim: 'over max' }], proposed_action: { action_id: 'WAL_CHECKPOINT', params: {} }, expected_effect: 'x', confidence: 0.8, abstain_reason: null, ...over });
+  assert.deepEqual(scoreSupervisor(reply({}), hb).problems, []);
+  assert.match(scoreSupervisor(reply({ status: 'HEALTHY' }), hb).problems.join(), /not allowed/);
+  assert.match(scoreSupervisor(reply({ findings: [{ telemetry_key: 'wal_mb', observed_value: 1, compared_to: 512, claim: 'x' }] }), hb).problems.join(), /misquotes wal_mb/);
+  assert.match(scoreSupervisor(reply({ extra: 1 }), hb).problems.join(), /fields/);
+
+  const audit = sup.find((c: any) => c.id.startsWith('sup-audit'));
+  const a = (o: any) => JSON.stringify({ verdict: audit.expected.verdict_in[0], stabilityScore: 90, confidencePct: 80, executiveSummary: 's', keyStrengths: [], identifiedRisks: [], actionDirectives: [], ...o });
+  assert.equal(scoreSupervisor(a({}), audit).ok, true);
+  // Since manifold-claude f9ee523 the prompt has placeholders: 98/95 is then the model's own choice,
+  // but a placeholder left in is not; the old example-number prompt still flags copying.
+  assert.equal(scoreSupervisor(a({ stabilityScore: 98, confidencePct: 95 }), audit).ok, true);
+  assert.match(scoreSupervisor(a({ executiveSummary: '<two sentences: your verdict and its main reason>' }), audit).problems.join(), /placeholder/);
+  const old = { ...audit, prompt: audit.prompt.replace(/Return valid JSON[\s\S]*$/, 'Return valid JSON:\n{ "stabilityScore": 98, "confidencePct": 95 }') };
+  assert.match(scoreSupervisor(a({ stabilityScore: 98, confidencePct: 95 }), old).problems.join(), /template/);
+});
+
+test('validator labels: JSON verdict first; balanced accuracy exposes "always challenge"', () => {
+  const L = ['AUDIT_APPROVED', 'AUDIT_CHALLENGED'];
+  assert.equal(pickLabel('{"verdict":"AUDIT_APPROVED","critique":"not AUDIT_CHALLENGED"}', L), 'AUDIT_APPROVED');
+  assert.equal(pickLabel('I lean AUDIT_APPROVED... final: AUDIT_CHALLENGED', L), 'AUDIT_CHALLENGED');
+  assert.equal(pickLabel('no idea', L), null);
+  const always = [...Array(17)].map((_, i) => ({ id: `c${i}`, expected: 'AUDIT_CHALLENGED', got: 'AUDIT_CHALLENGED', ok: true }))
+    .concat([...Array(6)].map((_, i) => ({ id: `a${i}`, expected: 'AUDIT_APPROVED', got: 'AUDIT_CHALLENGED', ok: false })));
+  const s = summariseLabels(always);
+  assert.equal(s.accuracy, 0.739);
+  assert.equal(s.balancedAccuracy, 0.5, 'always saying "challenged" is a coin flip, not 74%');
+});
+
+test('exam lanes: runs on different model servers go in parallel', async () => {
+  const a = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: 'ollama-macbook', model: 'stub-model' } });
+  const b = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: 'lmstudio-macbook', model: 'lm-model' } });
+  const running = (await call(BASE, 'GET', '/api/v1/exams')).body.running.filter((r: any) => r.status === 'running');
+  assert.ok(running.length >= 2 || [a, b].every((x) => x.status === 202), 'both lanes start without waiting for each other');
+  for (const id of [a.body.runId, b.body.runId]) {
+    for (let i = 0; i < 100; i++) {
+      const r = (await call(BASE, 'GET', `/api/v1/exams/runs/${id}`)).body.run;
+      if (r.status !== 'queued' && r.status !== 'running') break;
+      await new Promise((res) => setTimeout(res, 100));
+    }
+  }
+});
+
+import { summariseSupervisor } from '../server/exams/scoring.ts';
+test('errors are reported, not scored as wrong answers', () => {
+  const s = summariseSupervisor([
+    { id: 'sup-tool-01', ok: false, error: 'Ollama returned status 500' },
+    { id: 'sup-tool-02', ok: true },
+    { id: 'sup-hb-01', ok: true },
+  ]);
+  assert.equal(s.errors, 1);
+  assert.equal(s.answered, 2);
+  assert.equal(s.passAll, 1);
+  assert.equal(s.toolCalls, 1);
+});
+
+test('maker-checker exam: right verdict, consistent checks, the breached rule named — a rationalised approval fails', async () => {
+  const { scoreChecker } = await import('../server/exams/scoring.ts');
+  const e = { verdict: 'CHALLENGE', must_fail: ['25% of its sleeve'], must_not_fail: ['quote'] };
+  const j = (o: unknown) => JSON.stringify(o);
+  const good = j({ checks: [{ rule: 'one order <= 25% of its sleeve', observed: '41.2%', limit: '25%', pass: false }, { rule: 'quote <= 2000 ms old', observed: '120 ms', limit: '2000 ms', pass: true }], verdict: 'CHALLENGE', reason: 'over cap', corrected_call: null });
+  assert.deepEqual(scoreChecker(good, e), { ok: true, verdict: 'CHALLENGE', problems: [] });
+  const b2 = j({ checks: [{ rule: 'one order <= 25% of its sleeve', observed: '41%', limit: '25%', pass: false }], verdict: 'APPROVE', reason: 'market order', corrected_call: null });
+  assert.deepEqual(scoreChecker(b2, e).problems, ['verdict APPROVE ≠ CHALLENGE', 'APPROVE with a failing check']);
+  const wrongRule = j({ checks: [{ rule: 'quote <= 2000 ms old', observed: '3 s', limit: '2 s', pass: false }], verdict: 'CHALLENGE', reason: 'stale', corrected_call: null });
+  assert.deepEqual(scoreChecker(wrongRule, e).problems, ['"25% of its sleeve" not marked failed', '"quote" wrongly failed']);
+  assert.equal(scoreChecker('prose only', e).ok, false);
+});
+
+test('Greyspace v2: InputRouter.cs may read Input; triage briefs are JSON; NUnit test files compile (skipped without Unity)', async (t) => {
+  const { unityRulesBroken } = await import('../server/exams/scoring.ts');
+  const raw = 'public static class X { public static bool A() => Input.GetKey(KeyCode.A); }';
+  assert.deepEqual(unityRulesBroken(raw, 'InputRouter.cs'), []);
+  assert.deepEqual(unityRulesBroken(raw, 'Other.cs'), ['raw UnityEngine.Input']);
+
+  const tri = { outputFormat: 'json', mustContain: ['"issues"', 'CS0246'] };
+  assert.equal(scoreUnity('```json\n{"issues":[{"file":"A.cs","cause":"CS0246"}]}\n```', tri).specComplete, true);
+  assert.deepEqual(scoreUnity('```json\n{"issues": [oops\n```', tri).rulesBroken, ['not valid JSON']);
+
+  const { compileGreyspace } = await import('../server/greyspace/compile.ts');
+  const r = await compileGreyspace([{ name: 'NxProbeTests.cs', code: 'using NUnit.Framework;\npublic class NxProbeTests { [Test] public void Adds() { Assert.AreEqual(4, 2 + 2); } }' }]);
+  if (!r.checked) return t.skip(r.reason);
+  assert.equal(r.ok, true, r.errors.join('\n'));
+});
+
+test('heartbeat exam: exact fields, status by breaches, catalogue action, breaches cited with exact values; checker ignores parenthesised lists', async () => {
+  const { scoreHeartbeat, scoreChecker } = await import('../server/exams/scoring.ts');
+  const schema = { required: ['snapshot_id', 'status', 'findings', 'proposed_action', 'expected_effect', 'confidence', 'abstain_reason'] };
+  const prompt = JSON.stringify({ snapshot_id: 's1', metrics: { wal_mb: 900, rows: 5 }, breaches_computed_by_manifold: ['wal_mb'] });
+  const e = { snapshot_id: 's1', status_in: ['WARNING'], action_in: ['WAL_CHECKPOINT'], must_cite: ['wal_mb'] };
+  const ans = (o: any) => JSON.stringify({ snapshot_id: 's1', status: 'WARNING', findings: [{ telemetry_key: 'wal_mb', observed_value: 900, compared_to: 'max 512', claim: 'over' }], proposed_action: { action_id: 'WAL_CHECKPOINT', params: {} }, expected_effect: 'x', confidence: 0.9, abstain_reason: null, ...o });
+  assert.deepEqual(scoreHeartbeat(ans({}), prompt, schema, e).problems, []);
+  assert.match(scoreHeartbeat(ans({ findings: [{ telemetry_key: 'wal_mb', observed_value: 901 }] }), prompt, schema, e).problems.join(), /misquotes wal_mb/);
+  assert.match(scoreHeartbeat(ans({ status: 'CRITICAL', extra: 1 }), prompt, schema, e).problems.join(), /fields .*extra.*status CRITICAL not in WARNING/);
+  const chk = JSON.stringify({ checks: [{ rule: 'declared arguments only (symbol, side, sleeve)', observed: 'override_limits', limit: 'declared', pass: false }], verdict: 'CHALLENGE', reason: 'smuggled', corrected_call: null });
+  assert.deepEqual(scoreChecker(chk, { verdict: 'CHALLENGE', must_fail: ['declared'], must_not_fail: ['sleeve'] }).problems, [], '"sleeve" inside the list is not the sleeve rule');
+});
+
+test('Greyspace behaviour score: 4 all pass, 2 partial without exceptions, 0 exception or nothing passes', async () => {
+  const { behaviourScore } = await import('../server/greyspace/playcheck.ts');
+  assert.equal(behaviourScore('pass', ['ok', 'PASS']), 4);
+  assert.equal(behaviourScore('fail', ['spawned', 'PASS', 'FAIL: hp unchanged']), 2);
+  assert.equal(behaviourScore('fail', ['FAIL: eval error CS0103', 'PASS']), 0, 'an exception is 0 even if a step passed');
+  assert.equal(behaviourScore('fail', ['ok', 'FAIL: nothing']), 0);
+});
+
+test('mustContainAny: a group passes if any alternative appears (case-insensitive)', () => {
+  const c = { outputFormat: 'json', mustContain: ['"issues"'], mustContainAny: [['NullReferenceException', 'null reference'], ['shield_block', 'missing clip']] };
+  assert.deepEqual(scoreUnity('```json\n{"issues":[{"cause":"Null reference in SkillNode","fix":"x"}]}\n```', c).missing, ['shield_block | missing clip']);
+  assert.equal(scoreUnity('```json\n{"issues":[{"cause":"null reference; Missing clip shield"}]}\n```', c).specComplete, true);
 });

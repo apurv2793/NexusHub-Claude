@@ -6,7 +6,7 @@ Question the head answers: "Does the reviewer endorse the draft without a blocki
 Examples are created with the label known BY CONSTRUCTION: a local model is asked to
 write a reviewer reply with a given intent. Two different model families are used so
 the head can't pass by learning one writer's style:
-  - train + validation: nemotron-3.5-lightning (419c Ollama; qwen3:30b was used before 2026-10-07, now retired)
+  - train + validation: gemma4:31b (419c Ollama; nemotron-3.5 before 2026-10-08, qwen3:30b before 2026-10-07; both removed)
   - held-out test:      Laguna (LM Studio) + the real Converge replies (data/laya-evals.jsonl)
 
 Every row is tagged synthetic/real and with its generator. Output: data/endorse/*.jsonl
@@ -21,7 +21,7 @@ LMSTUDIO = os.environ.get("LMSTUDIO_URL", "http://localhost:1234")
 TRAIN_MODEL = "qwen3:30b-a3b-q4_K_M"          # never qwen3-koinon-t1 (role-locked to MANAS)
 # Top-up writers (train split only). A second family adds variety; it must differ from the held-out writer.
 WRITERS = {"qwen3-30b": (OLLAMA, TRAIN_MODEL),
-           "nemotron": (os.environ.get("OLLAMA_419C_URL", "http://100.96.87.0:11434"), "nemotron-3.5-lightning:30b")}
+           "gemma": (os.environ.get("OLLAMA_419C_URL", "http://100.96.87.0:11434"), "gemma4:31b")}
 HELDOUT_MODEL = "poolside/laguna-s-2.1"
 QUESTION = "Does the reviewer endorse the draft without a blocking objection?"
 OUT = os.path.join(os.path.dirname(__file__), "data", "endorse")
@@ -194,7 +194,7 @@ def main():
     ap.add_argument("--variants", type=int, default=2)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--seed", type=int, default=7)
-    ap.add_argument("--writer", choices=list(WRITERS), default="nemotron", help="top-up writer (qwen3-30b retired 2026-10-07)")
+    ap.add_argument("--writer", choices=list(WRITERS), default="gemma", help="top-up writer (qwen3-30b retired 2026-10-07, nemotron removed 2026-10-08)")
     ap.add_argument("--only-intents", default="", help="comma list: top up just these intents into train.jsonl (append)")
     a = ap.parse_args()
     random.seed(a.seed)

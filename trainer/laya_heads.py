@@ -4,7 +4,8 @@ Laya use-case heads — one shared encoder, one small trained "decision part" pe
 
   base  = official Laya checkpoint, pinned to the revision the NexusHub referee serves
   head  = DecisionModel.{head, type_emb, scorer} (~26.5M params, ~6% of the model),
-          trained with the encoder FROZEN; saved alone (fp16, ~50 MB)
+          trained with the encoder FROZEN; saved alone (fp16, ~50 MB).
+          --unfreeze-top N also trains (and saves) the encoder's top N layers.
 
 Training loss follows the method in manifold_laya/training/train_rlcd.py (soft CE +
 Brier + log score), but starts from the pretrained checkpoint instead of a fresh
@@ -34,8 +35,16 @@ def load_base():
     return agent
 
 
-def head_state(model):
-    return {k: v for k, v in model.state_dict().items() if k.startswith(HEAD_PREFIXES)}
+def unfrozen_prefixes(model, n):
+    """The encoder's top `n` layers (+ its final norm) — trained and saved with the head when n > 0."""
+    if not n:
+        return ()
+    total = len(model.encoder.layers)
+    return tuple(f"encoder.layers.{i}." for i in range(total - n, total)) + ("encoder.final_norm.",)
+
+
+def head_state(model, extra=()):
+    return {k: v for k, v in model.state_dict().items() if k.startswith(HEAD_PREFIXES + tuple(extra))}
 
 
 def head_logits(model, h, attention_mask, marker_pos, marker_mask, qtype):
@@ -99,6 +108,16 @@ def encode(agent, rows):
 
 def read(path):
     return [json.loads(l) for l in open(path) if l.strip()]
+
+
+def balanced(rows):
+    """Repeat the rarer label until both labels count the same (owner's strict rule leaves few endorsements)."""
+    lab = lambda r: bool(next(iter(r["expected"].values())))
+    pos, neg = [r for r in rows if lab(r)], [r for r in rows if not lab(r)]
+    small, big = (pos, neg) if len(pos) < len(neg) else (neg, pos)
+    if not small:
+        return rows
+    return big + [small[i % len(small)] for i in range(len(big))]
 
 
 def encode_frozen(agent, rows, batch_size=16):
@@ -167,22 +186,43 @@ def train(args):
     if report.get("status") != "approved" and not args.allow_unapproved:
         sys.exit(f"refusing to train: {report_path} status is {report.get('status', 'missing')!r}, not 'approved' (run curate.py)")
     train_rows, val_rows = read(os.path.join(args.data, "train.jsonl")), read(os.path.join(args.data, "val.jsonl"))
+    if args.balance:
+        train_rows = balanced(train_rows)
     print(f"base {BASE_REPO}@{BASE_REVISION[:8]} on {agent.device} | train {len(train_rows)} | val {len(val_rows)} | T={t:.3f} | true-index {true_idx}")
 
     for p in model.encoder.parameters():
         p.requires_grad_(False)
+    extra = unfrozen_prefixes(model, args.unfreeze_top)
     params = [p for n, p in model.named_parameters() if n.startswith(HEAD_PREFIXES)]
-    for p in params:
+    enc_params = [p for n, p in model.named_parameters() if extra and n.startswith(extra)]
+    for p in params + enc_params:
         p.requires_grad_(True)
-    print(f"trainable: {sum(p.numel() for p in params)/1e6:.1f}M params (encoder frozen)")
+    print(f"trainable: {sum(p.numel() for p in params + enc_params)/1e6:.1f}M params "
+          f"({'encoder frozen' if not extra else f'top {args.unfreeze_top} encoder layers unfrozen'})")
 
     t0 = time.time()
-    tr_cache, va_cache = encode_frozen(agent, train_rows), encode_frozen(agent, val_rows)
+    if extra:  # the encoder changes while training: keep token batches, run it every step
+        tr_cache = [encode(agent, train_rows[i : i + 16]) for i in range(0, len(train_rows), 16)]
+        va_cache = [encode(agent, val_rows[i : i + 16]) for i in range(0, len(val_rows), 16)]
+    else:
+        tr_cache, va_cache = encode_frozen(agent, train_rows), encode_frozen(agent, val_rows)
     print(f"encoded once in {time.time()-t0:.1f}s")
-    base_val = metrics(predict_p(agent, va_cache, true_idx, t), [r["expected"]["endorses"] for r in val_rows])
+
+    def hidden(b):
+        if not extra:
+            return b["h"]
+        return model.encoder(input_ids=b["ids"], attention_mask=b["att"]).last_hidden_state
+
+    def val_p():
+        if not extra:
+            return predict_p(agent, va_cache, true_idx, t)
+        with torch.no_grad():
+            return predict_p(agent, [{**b, "h": hidden(b)} for b in va_cache], true_idx, t)
+    base_val = metrics(val_p(), [r["expected"]["endorses"] for r in val_rows])
     print("val before:", base_val)
 
-    opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=0.01)
+    groups = [{"params": params, "lr": args.lr}] + ([{"params": enc_params, "lr": args.encoder_lr}] if enc_params else [])
+    opt = torch.optim.AdamW(groups, weight_decay=0.01)
     best, best_state, history = float("inf"), None, []
     for epoch in range(1, args.epochs + 1):
         model.train()
@@ -190,20 +230,20 @@ def train(args):
         total = 0.0
         for i in torch.randperm(len(tr_cache), generator=g).tolist():
             b = tr_cache[i]
-            loss = compound_loss(head_logits(model, b["h"], b["att"], b["mpos"], b["mmask"], b["qtype"]), true_idx, b["label"], t)
+            loss = compound_loss(head_logits(model, hidden(b), b["att"], b["mpos"], b["mmask"], b["qtype"]), true_idx, b["label"], t)
             opt.zero_grad()
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(params, 1.0)
+            torch.nn.utils.clip_grad_norm_(params + enc_params, 1.0)
             opt.step()
             total += loss.item() * len(b["label"])
         model.eval()
         with torch.no_grad():
-            vl = sum(compound_loss(head_logits(model, b["h"], b["att"], b["mpos"], b["mmask"], b["qtype"]), true_idx, b["label"], t).item() * len(b["label"]) for b in va_cache) / len(val_rows)
-        vm = metrics(predict_p(agent, va_cache, true_idx, t), [r["expected"]["endorses"] for r in val_rows])
+            vl = sum(compound_loss(head_logits(model, hidden(b), b["att"], b["mpos"], b["mmask"], b["qtype"]), true_idx, b["label"], t).item() * len(b["label"]) for b in va_cache) / len(val_rows)
+        vm = metrics(val_p(), [r["expected"]["endorses"] for r in val_rows])
         history.append({"epoch": epoch, "train_loss": round(total / len(train_rows), 4), "val_loss": round(vl, 4), **{f"val_{k}": v for k, v in vm.items() if k != "n"}})
         print(history[-1], flush=True)
         if vl < best:
-            best, best_state = vl, {k: v.detach().cpu().clone() for k, v in head_state(model).items()}
+            best, best_state = vl, {k: v.detach().cpu().clone() for k, v in head_state(model, extra).items()}
 
     version = datetime.datetime.now().strftime("v%Y%m%d-%H%M%S")
     out = os.path.join(HERE, "runs", args.use_case, version)
@@ -219,7 +259,7 @@ def train(args):
         "temperature_noul": t,
         "true_index": true_idx,
         "data": {n: {"rows": len(read(os.path.join(args.data, f"{n}.jsonl"))), "sha256_16": fp(os.path.join(args.data, f"{n}.jsonl"))} for n in ("train", "val")},
-        "training": {"epochs": args.epochs, "lr": args.lr, "device": str(agent.device), "best_val_loss": round(best, 4), "history": history,
+        "training": {"epochs": args.epochs, "lr": args.lr, "balance": bool(args.balance), "unfreeze_top": args.unfreeze_top, "encoder_lr": args.encoder_lr if extra else None, "device": str(agent.device), "best_val_loss": round(best, 4), "history": history,
                      "loss": "0.5*softCE + 0.3*Brier + 0.2*log (method from manifold_laya train_rlcd.py)"},
         "val_before": base_val,
         "created": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -243,6 +283,8 @@ def evaluate(args):
     meta = json.load(open(os.path.join(args.head, "meta.json")))
     sd = {k: v.float() for k, v in load_file(os.path.join(args.head, "head.safetensors")).items()}
     agent.model.load_state_dict(sd, strict=False)
+    if any(k.startswith("encoder.") for k in sd):  # top encoder layers were trained too: encode again
+        cache = encode_frozen(agent, rows)
     p_head = predict_p(agent, cache, true_idx, meta["temperature_noul"])
 
     def by(tag_prefix):
@@ -291,6 +333,9 @@ if __name__ == "__main__":
     tr.add_argument("--data", required=True)
     tr.add_argument("--epochs", type=int, default=6)
     tr.add_argument("--lr", type=float, default=5e-5)
+    tr.add_argument("--balance", action="store_true", help="repeat the rarer label so both count the same")
+    tr.add_argument("--unfreeze-top", type=int, default=0, help="also train the encoder's top N layers (saved with the head)")
+    tr.add_argument("--encoder-lr", type=float, default=1e-5)
     tr.add_argument("--allow-unapproved", action="store_true", help="dry experiments only; the head is marked unapproved-data")
     ev = sub.add_parser("eval")
     ev.add_argument("--head", required=True)

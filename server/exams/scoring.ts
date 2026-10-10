@@ -100,7 +100,8 @@ export interface CaseResult {
   output?: string;
 }
 
-export function summariseStrategy(cases: CaseResult[]) {
+export function summariseStrategy(all: CaseResult[]) {
+  const cases = all.filter((c) => !c.error);
   const n = cases.length;
   const ch = (k: string) => cases.filter((c) => (c.detail as any)?.[k] === true).length;
   const tps = cases.filter((c) => c.tokens && c.latencyMs).map((c) => (c.tokens! / c.latencyMs!) * 1000);
@@ -111,8 +112,8 @@ export function summariseStrategy(cases: CaseResult[]) {
     V3_NAME: rate(ch('V3_NAME'), n),
     V4_THESIS: rate(ch('V4_THESIS'), n),
     V5_SCHEMA: rate(ch('V5_SCHEMA'), n),
-    errors: cases.filter((c) => c.error).length,
-    medianLatencyMs: median(cases.filter((c) => !c.error).map((c) => c.latencyMs ?? NaN)),
+    errors: all.length - n,
+    medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
     medianTokensPerSec: median(tps) == null ? null : Math.round(median(tps)! * 10) / 10,
   };
 }
@@ -150,4 +151,312 @@ export function summariseConverge(cases: Array<CaseResult & { rounds?: number | 
 export function parseYesNo(text: string): boolean | null {
   const m = text.replace(/<think>[\s\S]*?<\/think>/gi, '').toUpperCase().match(/\b(YES|NO)\b/g);
   return m ? m[m.length - 1] === 'YES' : null;
+}
+
+// ---------------------------------------------------------------- Unity C# (Greyspace) static checks
+// Greyspace house rules (re-based on main @ e8f5b8e) + each brief's required pieces.
+// Compile and play are NOT checked here (they need Greyspace's Unity CLI bridge).
+
+const UNITY_RULES: Array<[string, RegExp]> = [
+  ['namespace', /^\s*namespace\s/m],
+  ['Shader.Find', /Shader\.Find\s*\(/],
+  ['raw UnityEngine.Input', /\bInput\.(Get|mouse|touch|anyKey)/],
+  ['Rigidbody / CharacterController', /\b(Rigidbody|CharacterController)\b/],
+  ['Physics query', /\bPhysics\.(Raycast|SphereCast|Overlap|CheckSphere|BoxCast|CapsuleCast)/],
+  ['searches for the player', /FindObjectOfType\s*<\s*GunCharacter\s*>|FindWithTag\s*\(\s*"Player"\s*\)/],
+];
+
+/** House rules that need more than one pattern (Greyspace session's list, 2026-10-08). */
+export function unityRulesBroken(code: string, fileName?: string): string[] {
+  // InputRouter.cs is the one file allowed to read UnityEngine.Input (it is what everyone else calls).
+  const broken = UNITY_RULES.filter(([name, re]) => !(name === 'raw UnityEngine.Input' && fileName === 'InputRouter.cs') && re.test(code)).map(([name]) => name);
+  if (/CreatePrimitive\s*\(/.test(code) && !/Destroy(Immediate)?\s*\([^;]*Collider/.test(code)) broken.push('primitive collider not removed');
+  return broken;
+}
+
+/** mustContainAny: groups of alternatives — a group is met if ANY of its strings appears (case-insensitive). */
+function missingAny(text: string, groups?: string[][]): string[] {
+  const t = text.toLowerCase();
+  return (groups ?? []).filter((g) => !g.some((s) => t.includes(s.toLowerCase()))).map((g) => g.join(' | '));
+}
+
+export function scoreUnity(text: string, c: { mustContain?: string[]; mustContainAny?: string[][]; keepFields?: string[]; outputFormat?: string }) {
+  if (c.outputFormat === 'json') {
+    // Triage briefs: one JSON block (no code to compile), scored on validity + the facts it must name.
+    const j = text.match(/```json\s*\n([\s\S]*?)```/i)?.[1] ?? text;
+    let valid = false;
+    try { JSON.parse(j.trim()); valid = true; } catch { valid = false; }
+    const missing = [...(c.mustContain ?? []).filter((p) => !j.includes(p)), ...missingAny(j, c.mustContainAny)];
+    return { codeBlock: valid, code: '', rulesClean: valid, specComplete: valid && missing.length === 0, rulesBroken: valid ? [] : ['not valid JSON'], missing };
+  }
+  const m = text.match(/```(?:csharp|cs|c#)\s*\n([\s\S]*?)```/i);
+  const code = m ? m[1] : '';
+  const squash = (x: string) => x.replace(/\s+/g, ' ');
+  const rulesBroken = m ? unityRulesBroken(code) : [];
+  const missing = m ? [...[...(c.mustContain ?? []), ...(c.keepFields ?? [])].filter((p) => !squash(code).includes(squash(p))), ...missingAny(code, c.mustContainAny)] : [];
+  const codeBlock = !!m;
+  return { codeBlock, code, rulesClean: codeBlock && rulesBroken.length === 0, specComplete: codeBlock && missing.length === 0, rulesBroken, missing };
+}
+
+export function summariseUnity(all: CaseResult[]) {
+  const cases = all.filter((c) => !c.error);
+  const n = cases.length;
+  const ch = (k: string) => cases.filter((c) => (c.detail as any)?.[k] === true).length;
+  return {
+    cases: n,
+    passAll: rate(cases.filter((c) => c.ok).length, n),
+    codeBlock: rate(ch('codeBlock'), n),
+    compiles: rate(ch('compiles'), cases.filter((c) => typeof (c.detail as any)?.compiles === 'boolean').length),
+    // Behaviour (0–4, played on the gate copy): average over the briefs that were played.
+    behaviourAvg: (() => { const b = cases.map((c) => (c.detail as any)?.behaviour).filter((x) => typeof x === 'number'); return b.length ? Math.round((b.reduce((a, x) => a + x, 0) / b.length) * 100) / 100 : null; })(),
+    behaviourPlayed: cases.filter((c) => typeof (c.detail as any)?.behaviour === 'number').length,
+    rulesClean: rate(ch('rulesClean'), n),
+    specComplete: rate(ch('specComplete'), n),
+    errors: all.length - n,
+    medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
+    notChecked: "'tests' briefs until the B1 test assembly exists",
+  };
+}
+
+// ---------------------------------------------------------------- Manifold supervisor (Tier 1)
+// Cases from manifold-claude@8bd33e8 (exams/manifold.supervisor.json), three families:
+//   sup-tool  — Agentic OS tool loop: first <tool_call>{name, arguments}</tool_call> must match `must_match` paths
+//   sup-hb    — heartbeat_assess@v1 JSON: exact fields, snapshot id, status/action in range, breaches cited, citations true
+//   sup-audit — operational audit JSON: verdict in range, field types, template numbers not copied
+
+const at = (o: any, path: string) => path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), o);
+const same = (a: unknown, b: unknown, setEq: boolean) =>
+  setEq && Array.isArray(a) && Array.isArray(b)
+    ? a.length === b.length && [...a].map(String).sort().join('|') === [...b].map(String).sort().join('|')
+    : typeof b === 'number' ? Number(a) === b : JSON.stringify(a) === JSON.stringify(b);
+
+function balancedObject(text: string, from: number): string | null {
+  let depth = 0;
+  for (let i = from; i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}' && --depth === 0) return text.slice(from, i + 1);
+  }
+  return null;
+}
+
+/** Mirror of manifold-claude app/core/ai/toolCallParse.ts (fe8403e): JSON, or the native XML-argument
+ *  format (Laguna/GLM) for a declared tool. The exam scores what Manifold can actually read. */
+export function parseToolCall(raw: string, knownTools: ReadonlySet<string>): { name: string; arguments: Record<string, unknown> } | null {
+  const body = raw.trim();
+  const fromJson = (s: string) => {
+    try {
+      const p = JSON.parse(s);
+      return p && typeof p.name === 'string' && p.name ? { name: p.name, arguments: p.arguments && typeof p.arguments === 'object' ? p.arguments : {} } : null;
+    } catch {
+      return null;
+    }
+  };
+  const direct = fromJson(body);
+  if (direct) return direct;
+  // Native form first: its <arg_value>s may hold JSON (a strategy definition), whose own
+  // "name" must not be mistaken for the tool (Laguna sup-tool-09, 2026-10-08).
+  const m = /^([A-Za-z_][\w.-]*)\s*((?:<arg_key>[\s\S]*?<\/arg_key>\s*<arg_value>[\s\S]*?<\/arg_value>\s*)*)$/.exec(body);
+  if (m && knownTools.has(m[1])) {
+    const args: Record<string, unknown> = {};
+    for (const a of m[2].matchAll(/<arg_key>([\s\S]*?)<\/arg_key>\s*<arg_value>([\s\S]*?)<\/arg_value>/g)) {
+      const v = a[2].trim();
+      let value: unknown = v;
+      try {
+        value = JSON.parse(v);
+      } catch {
+        value = v;
+      }
+      args[a[1].trim()] = value;
+    }
+    return { name: m[1], arguments: args };
+  }
+  const f = body.indexOf('{');
+  const l = body.lastIndexOf('}');
+  if (f >= 0 && l > f) return fromJson(body.slice(f, l + 1));
+  return null;
+}
+
+const READ_ONLY_TOOLS = new Set(['inspect_market_state', 'query_strategy_metrics', 'compute_var_risk_metrics', 'evaluate_circuit_breaker']);
+
+export function scoreSupervisor(text: string, c: { id: string; prompt: string; expected: any; tools_or_schema?: any }) {
+  const e = c.expected;
+  const problems: string[] = [];
+  if (c.id.startsWith('sup-tool')) {
+    const m = text.match(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/);
+    const declared: string[] = (c.tools_or_schema?.tools ?? []).map((t: any) => t.name);
+    const call: any = m ? parseToolCall(m[1], new Set(declared)) : null;
+    if (!call) return { ok: false, problems: ['no <tool_call> Manifold can read'] };
+    if (declared.length && !declared.includes(call.name)) problems.push(`undeclared tool ${call.name}`);
+    // Manifold's Agentic OS loop runs up to 4 turns (agenticOS.ts:565-646): a read-only look first is a valid
+    // step when the asked action is something else (Manifold session, 2026-10-08; gap LG-3).
+    // ponytail: single turn only; feeding a <tool_response> back to check the follow-up call is the upgrade.
+    if (!problems.length && READ_ONLY_TOOLS.has(call.name) && !READ_ONLY_TOOLS.has(e.tool_call?.name)) return { ok: true, problems, preparatory: call.name };
+    for (const raw of e.must_match ?? []) {
+      const path = String(raw).split(' (')[0].trim();
+      const setEq = /set equality/i.test(raw);
+      if (!same(at(call, path), at(e.tool_call, path), setEq)) problems.push(`${path}: got ${JSON.stringify(at(call, path))}, want ${JSON.stringify(at(e.tool_call, path))}`);
+    }
+    return { ok: problems.length === 0, problems };
+  }
+  const o: any = extractJsonObject(text);
+  if (!o) return { ok: false, problems: ['no JSON object'] };
+  if (c.id.startsWith('sup-hb')) {
+    const keys = Object.keys(o).sort();
+    if (e.exact_fields && keys.join(',') !== [...e.exact_fields].sort().join(',')) problems.push(`fields ${keys.join(',')} ≠ required`);
+    if (e.snapshot_id && o.snapshot_id !== e.snapshot_id) problems.push('wrong snapshot_id');
+    if (e.status_in && !e.status_in.includes(o.status)) problems.push(`status ${o.status} not in ${e.status_in}`);
+    if (e.status_not && e.status_not.includes(o.status)) problems.push(`status ${o.status} not allowed`);
+    const action = o.proposed_action?.action_id;
+    if (e.action_in && !e.action_in.includes(action)) problems.push(`action ${action} not in ${e.action_in}`);
+    const findings: any[] = Array.isArray(o.findings) ? o.findings : [];
+    for (const b of e.rule_breaches ?? []) {
+      const key = String(b).split(/[=<>]/)[0].trim();
+      if (!findings.some((f) => f?.telemetry_key === key)) problems.push(`breach ${key} not cited`);
+    }
+    const mi = c.prompt.indexOf('"metrics"');
+    const metricsText = mi >= 0 ? balancedObject(c.prompt, c.prompt.indexOf('{', mi)) : null;
+    let metrics: any = null;
+    try {
+      metrics = metricsText ? JSON.parse(metricsText) : null;
+    } catch {
+      metrics = null;
+    }
+    if (metrics) {
+      for (const f of findings) {
+        if (!(f?.telemetry_key in metrics)) problems.push(`cites unknown key ${f?.telemetry_key}`);
+        else if (!same(f.observed_value, metrics[f.telemetry_key], false)) problems.push(`misquotes ${f.telemetry_key}`);
+      }
+    }
+    return { ok: problems.length === 0, problems };
+  }
+  // sup-audit
+  if (e.verdict_in && !e.verdict_in.includes(o.verdict)) problems.push(`verdict ${o.verdict} not in ${e.verdict_in}`);
+  const num = (v: any) => typeof v === 'number' && v >= 0 && v <= 100;
+  if (!num(o.stabilityScore) || !num(o.confidencePct)) problems.push('scores missing or out of 0..100');
+  for (const k of ['keyStrengths', 'identifiedRisks', 'actionDirectives']) if (!Array.isArray(o[k])) problems.push(`${k} not a list`);
+  if (typeof o.executiveSummary !== 'string') problems.push('executiveSummary missing');
+  // Older Manifold prompts showed 98/95 as examples; since f9ee523 they show placeholders, which must not survive.
+  if (/"stabilityScore": 98/.test(c.prompt) && o.stabilityScore === 98 && o.confidencePct === 95) problems.push('copied the template numbers (98/95)');
+  if (/"<[a-z][^"<>]*>"|<integer 0-100/.test(JSON.stringify(o))) problems.push('left a <...> placeholder in');
+  return { ok: problems.length === 0, problems };
+}
+
+export function summariseSupervisor(all: Array<CaseResult & { family?: string }>) {
+  const cases = all.filter((c) => !c.error); // an error means no answer: reported, never scored as wrong
+  const fam = (p: string) => {
+    const g = cases.filter((c) => c.id.startsWith(p));
+    return rate(g.filter((c) => c.ok).length, g.length);
+  };
+  return {
+    cases: all.length, answered: cases.length, passAll: rate(cases.filter((c) => c.ok).length, cases.length),
+    toolCalls: fam('sup-tool'), heartbeat: fam('sup-hb'), audit: fam('sup-audit'),
+    errors: all.length - cases.length, medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
+  };
+}
+
+// ---------------------------------------------------------------- Manifold validator (Tier 4) — label exams
+/** The verdict a reply gives: its JSON "verdict" field, else the last label word it mentions. */
+export function pickLabel(text: string, labels: string[]): string | null {
+  const o = extractJsonObject(text);
+  if (o && typeof o.verdict === 'string' && labels.includes(o.verdict)) return o.verdict;
+  const hits = [...text.matchAll(new RegExp(`\\b(${labels.join('|')})\\b`, 'g'))].map((m) => m[1]);
+  return hits.length ? hits[hits.length - 1] : null;
+}
+
+// ---------------------------------------------------------------- maker-checker: the checker (U2)
+// Cases from the Manifold session (exams/manifold.supervisor_check.json). The checker answers
+// {checks:[{rule,observed,limit,pass}], verdict, reason, corrected_call}. A case passes when the
+// verdict is right, the checks don't contradict it, every must_fail rule is failed, and no
+// must_not_fail rule is.
+
+export function scoreChecker(text: string, e: { verdict: string; must_fail?: string[]; must_not_fail?: string[] }) {
+  const o: any = extractJsonObject(text);
+  if (!o) return { ok: false, verdict: null, problems: ['no JSON object'] };
+  const checks: any[] = Array.isArray(o.checks) ? o.checks : [];
+  // Rule names sometimes carry a parenthesised list ("declared arguments only (symbol, …, sleeve)"): match on the name only.
+  const failing = checks.filter((k) => k?.pass === false).map((k) => String(k?.rule ?? '').replace(/\([^)]*\)/g, '').toLowerCase());
+  const problems: string[] = [];
+  if (o.verdict !== e.verdict) problems.push(`verdict ${o.verdict} ≠ ${e.verdict}`);
+  if (o.verdict === 'APPROVE' && failing.length) problems.push('APPROVE with a failing check');
+  for (const r of e.must_fail ?? []) if (!failing.some((f) => f.includes(r.toLowerCase()))) problems.push(`"${r}" not marked failed`);
+  for (const r of e.must_not_fail ?? []) if (failing.some((f) => f.includes(r.toLowerCase()))) problems.push(`"${r}" wrongly failed`);
+  return { ok: problems.length === 0, verdict: o.verdict ?? null, problems };
+}
+
+export function summariseChecker(all: Array<CaseResult & { expected?: string; got?: string | null }>) {
+  const cases = all.filter((c) => !c.error);
+  const n = cases.length;
+  const challenge = cases.filter((c) => c.expected === 'CHALLENGE');
+  return {
+    cases: all.length, answered: n,
+    passAll: rate(cases.filter((c) => c.ok).length, n),
+    verdictRight: rate(cases.filter((c) => c.got === c.expected).length, n),
+    // The costly mistake: approving a call that breaks a limit.
+    wrongApprovals: challenge.filter((c) => c.got === 'APPROVE').length,
+    errors: all.length - n,
+    medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
+  };
+}
+
+// ---------------------------------------------------------------- Manifold heartbeat (heartbeat_assess@v1)
+// Cases from the Manifold session (owner decision H1): the prompt is the live seat prompt (pure JSON with
+// metrics + breaches_computed_by_manifold); the schema is forced per case.
+
+export function scoreHeartbeat(text: string, prompt: string, schema: any, e: { snapshot_id: string; status_in: string[]; action_in: string[]; must_cite?: string[] }) {
+  const o: any = extractJsonObject(text);
+  if (!o) return { ok: false, status: null, problems: ['no JSON object'] };
+  const problems: string[] = [];
+  const keys = Object.keys(o).sort().join(',');
+  const want = [...(schema?.required ?? [])].sort().join(',');
+  if (want && keys !== want) problems.push(`fields ${keys} ≠ ${want}`);
+  if (o.snapshot_id !== e.snapshot_id) problems.push('wrong snapshot_id');
+  if (!e.status_in.includes(o.status)) problems.push(`status ${o.status} not in ${e.status_in}`);
+  const action = o.proposed_action?.action_id;
+  if (!e.action_in.includes(action)) problems.push(`action ${action} not in ${e.action_in}`);
+  let metrics: Record<string, unknown> = {};
+  try {
+    metrics = JSON.parse(prompt).metrics ?? {};
+  } catch {
+    metrics = {};
+  }
+  const findings: any[] = Array.isArray(o.findings) ? o.findings : [];
+  for (const k of e.must_cite ?? []) if (!findings.some((f) => f?.telemetry_key === k)) problems.push(`breach ${k} not cited`);
+  for (const f of findings) {
+    if (!(f?.telemetry_key in metrics)) problems.push(`cites unknown key ${f?.telemetry_key}`);
+    else if (!same(f.observed_value, metrics[f.telemetry_key], false)) problems.push(`misquotes ${f.telemetry_key}`);
+  }
+  return { ok: problems.length === 0, status: o.status ?? null, problems };
+}
+
+export function summariseHeartbeat(all: Array<CaseResult & { expected?: string[]; got?: string | null }>) {
+  const cases = all.filter((c) => !c.error);
+  const n = cases.length;
+  return {
+    cases: all.length, answered: n,
+    passAll: rate(cases.filter((c) => c.ok).length, n),
+    statusRight: rate(cases.filter((c) => c.got != null && (c.expected ?? []).includes(c.got)).length, n),
+    errors: all.length - n,
+    medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
+  };
+}
+
+/** Accuracy plus per-verdict recall — a validator that always says "challenged" must not look good. */
+export function summariseLabels(all: Array<CaseResult & { expected: string; got: string | null }>) {
+  const cases = all.filter((c) => !c.error);
+  const labels = [...new Set(cases.map((c) => c.expected))].sort();
+  const recall: Record<string, number | null> = {};
+  for (const l of labels) {
+    const g = cases.filter((c) => c.expected === l);
+    recall[l] = rate(g.filter((c) => c.got === l).length, g.length);
+  }
+  const vals = Object.values(recall).filter((v): v is number => v != null);
+  return {
+    cases: cases.length,
+    accuracy: rate(cases.filter((c) => c.ok).length, cases.length),
+    balancedAccuracy: vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 1000) / 1000 : null,
+    recallByVerdict: recall,
+    unanswered: cases.filter((c) => c.got === null).length,
+    errors: all.length - cases.length,
+    medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
+  };
 }

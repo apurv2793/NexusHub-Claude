@@ -53,6 +53,7 @@ export function testServer(port: number): TestServer {
           KIMI_BASE_URL: 'http://127.0.0.1:1/v1', // ...nor the real Kimi cloud endpoint
           LAYA_BASE_URL: 'http://127.0.0.1:1', // referee unreachable → honest "unavailable" paths
           LAYA_HEADS_URL: 'http://127.0.0.1:1', // trained heads (shadow) unreachable unless a test stubs them
+          LAYA_URL_LAYA_MANIFOLD: 'http://127.0.0.1:1', // Manifold's Laya behind manifold.laya: unreachable unless stubbed
           GEMINI_API_KEY: '',
           // Pin every setting the project's own .env could supply, so a developer's
           // local config (e.g. local-only mode pointing at a real GPU box) can
@@ -202,6 +203,10 @@ export async function openAiStub(opts: { delayMs?: number; reply?: string | ((bo
       const reply = () => {
         if (res.writableEnded || res.destroyed) return;
         const content = typeof opts.reply === 'function' ? opts.reply(b) : opts.reply ?? 'stub answer';
+        if (req.url === '/api/generate') {
+          res.end(JSON.stringify({ response: content, done: true, eval_count: 3 }));
+          return;
+        }
         if (req.url === '/api/chat') {
           res.end(JSON.stringify({ message: { role: 'assistant', content }, done: true, eval_count: 3 }));
           return;

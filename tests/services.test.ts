@@ -9,13 +9,14 @@ import { call, testServer } from './helpers.ts';
 
 const srv = testServer(3996);
 const BASE = srv.base;
-let models = ['ornith-1.5:35b', 'qwen3.8-fixed:27b'];
+let models = ['ornith-1.5:35b', 'qwen3.8:27b'];
 let reply = '{"strategyName":"S1","economicThesis":"t","definition":{}}';
 const bodies: any[] = [];
+let stubDelayMs = 0;
 let stub: http.Server;
 
 before(async () => {
-  // Stand-in for 419c's Ollama: lists `models`, answers /api/chat with `reply`.
+  // Stand-in for 419c's Ollama: lists `models`, answers /api/chat (and raw /api/generate) with `reply`.
   stub = http.createServer((req, res) => {
     let b = '';
     req.on('data', (c) => (b += c));
@@ -23,12 +24,18 @@ before(async () => {
       res.setHeader('Content-Type', 'application/json');
       if (req.url === '/api/tags') return void res.end(JSON.stringify({ models: models.map((name) => ({ name })) }));
       if (req.url === '/api/ps' || req.url === '/api/version') return void res.end(JSON.stringify({ models: [], version: 'stub' }));
+      if (req.url === '/v1/predict') return void res.end(JSON.stringify({ answers: { firewall: { choice: 'PASS', confidence: 0.91 }, anomaly: { noul: 0.07 } } }));
       bodies.push(JSON.parse(b || '{}'));
-      res.end(JSON.stringify({ message: { role: 'assistant', content: reply }, done: true, eval_count: 7, load_duration: 2_000_000 }));
+      if (stubDelayMs) return void setTimeout(() => answer(), stubDelayMs);
+      return void answer();
+      function answer() {
+      const meta = { done: true, eval_count: 7, load_duration: 2_000_000 };
+      res.end(JSON.stringify(req.url === '/api/generate' ? { response: reply, ...meta } : { message: { role: 'assistant', content: reply }, ...meta }));
+      }
     });
   });
   await new Promise<void>((r) => stub.listen(0, '127.0.0.1', r));
-  await srv.start();
+  await srv.start({ LAYA_URL_LAYA_MANIFOLD: `http://127.0.0.1:${(stub.address() as AddressInfo).port}` });
   const origin = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
   assert.equal((await call(BASE, 'PUT', '/api/v1/providers/ollama-419c', { baseUrl: origin })).status, 200);
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
@@ -71,7 +78,10 @@ test('model service: keys, JSON answer from Ornith, measured provenance, revocat
   assert.equal(ok.body.provenance.tokens, 7);
   const sent = bodies.at(-1);
   assert.equal(sent.model, 'ornith-1.5:35b');
-  assert.equal(sent.format, 'json', 'JSON mode reaches the model');
+  assert.equal(typeof sent.format, 'object', 'the card’s answer format reaches the model, not just "json"');
+  assert.deepEqual(sent.format.required, ['strategyName', 'economicThesis', 'definition']);
+  assert.ok(sent.format.$defs.rule, 'nested rule format is forced too');
+  assert.equal(sent.format.$comment, undefined);
   assert.equal(sent.options.temperature, 0.65);
   assert.deepEqual(sent.messages.map((m: any) => m.role), ['system', 'user']);
 
@@ -90,21 +100,22 @@ test('model service: keys, JSON answer from Ornith, measured provenance, revocat
 
 test('model service: Ornith missing → the listed fallback serves, named with its reason', async () => {
   const key = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' })).body.apiKey;
-  models = ['qwen3.8-fixed:27b'];
+  models = ['qwen3.8:27b'];
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
   const r = await svc(ask, key);
   assert.equal(r.body.status, 'ok', JSON.stringify(r.body));
-  assert.equal(r.body.provenance.model, 'qwen3.8-fixed:27b');
+  assert.equal(r.body.provenance.model, 'qwen3.8:27b');
   assert.equal(r.body.provenance.usedFallback, true);
+  assert.equal(bodies.at(-1).raw, true, 'Qwen goes through Ollama raw mode (its tool-call reader crashes)');
   assert.ok(r.body.provenance.reason);
 
-  models = ['nemotron-3.5-lightning:30b']; // neither Ornith nor its fallback: loud 503, never an unlisted model
+  models = ['gemma4:31b']; // neither Ornith nor its fallback: loud 503, never an unlisted model
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
   assert.equal((await svc(ask, key)).status, 503);
 });
 
 test('feedback: the caller verifies its own calls; only verified calls reach the training export', async () => {
-  models = ['ornith-1.5:35b', 'qwen3.8-fixed:27b'];
+  models = ['ornith-1.5:35b', 'qwen3.8:27b'];
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
   reply = '{"strategyName":"S3","economicThesis":"t","definition":{}}';
   const key = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' })).body.apiKey;
@@ -140,4 +151,111 @@ test('feedback: the caller verifies its own calls; only verified calls reach the
   assert.ok(quality.text.includes('"outOfSample":{"sharpe":0.6}'));
   assert.ok(!quality.text.includes('3.1'), 'in-sample numbers are never kept');
   assert.equal((await fetch(`${BASE}/api/v1/services/manifold.strategy_generation/training-export?level=VERIFIED`)).status, 401, 'export is admin-only');
+});
+
+test('maker-checker: a caller pins one of the service\'s models; a pinned call never falls back', async () => {
+  const key = (await call(BASE, 'POST', '/api/v1/services/manifold.supervisor_check/keys', { caller: 'manifold' })).body.apiKey;
+  models = ['ornith-1.5:35b', 'qwen3.8:27b'];
+  await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
+  const check = async (options: Record<string, unknown>) => {
+    const r = await fetch(`${BASE}/v1/services/manifold.supervisor_check`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key },
+      body: JSON.stringify({ input: { prompt: 'Mission … proposed call …' }, options }),
+    });
+    return { status: r.status, body: await r.json() };
+  };
+  reply = '{"verdict":"APPROVE","reason":"matches the mission","corrected_call":null}';
+  const ok = await check({ model: 'qwen3.8:27b', json: true });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.provenance.model, 'qwen3.8:27b', 'the reply names the model that answered');
+  assert.equal(ok.body.provenance.reason, 'pinned by caller');
+  assert.equal(ok.body.result.json.verdict, 'APPROVE');
+  assert.equal(bodies.at(-1).format.properties.verdict.enum.join(), 'APPROVE,CHALLENGE', "the card's checker schema is forced");
+
+  // Trial 2026-10-08: Laguna computed the order-cap breach, then approved anyway. Such an APPROVE is refused.
+  reply = '{"checks":[{"rule":"one order <= 25% of its sleeve","observed":"41%","limit":"25%","pass":false}],"verdict":"APPROVE","reason":"market order","corrected_call":null}';
+  const bad = await check({ model: 'qwen3.8:27b', json: true });
+  assert.equal(bad.body.status, 'failed');
+  assert.match(bad.body.error, /approved although its own check failed \(one order <= 25% of its sleeve\)/);
+  reply = '{"checks":[{"rule":"one order <= 25% of its sleeve","observed":"41%","limit":"25%","pass":false}],"verdict":"CHALLENGE","reason":"over the cap","corrected_call":null}';
+  assert.equal((await check({ model: 'qwen3.8:27b', json: true })).body.status, 'ok', 'a CHALLENGE with a failing check is consistent');
+  assert.equal((await check({ model: 'gemma4:31b' })).status, 400, 'only the service\'s own models can be pinned');
+  // Laguna's provider switched off: a call pinned to Laguna is a 503, never a quiet switch to Qwen.
+  assert.equal((await call(BASE, 'PUT', '/api/v1/providers/lmstudio-macbook', { enabled: false })).status, 200);
+  const down = await check({ model: 'poolside/laguna-s-2.1' });
+  assert.equal(down.status, 503, JSON.stringify(down.body));
+  assert.match(down.body.error.message ?? JSON.stringify(down.body), /pinned model poolside\/laguna-s-2.1 cannot serve/);
+
+  const own = { type: 'object', properties: { status: { type: 'string' } }, required: ['status'] };
+  assert.equal((await check({ model: 'qwen3.8:27b', json: true, schema: own })).status, 200);
+  assert.deepEqual(bodies.at(-1).format, own, "a caller's own schema replaces the card's");
+  assert.equal((await check({ schema: ['not', 'a', 'schema'] })).status, 400);
+});
+
+test('greyspace.check: house-rule lint per file + a compile of the project (compile skipped without Unity)', async () => {
+  const key = (await call(BASE, 'POST', '/api/v1/services/greyspace.check/keys', { caller: 'greyspace' })).body.apiKey;
+  const post = async (input: unknown) => {
+    const r = await fetch(`${BASE}/v1/services/greyspace.check`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key }, body: JSON.stringify({ input }) });
+    return { status: r.status, body: await r.json() };
+  };
+  const good = 'using UnityEngine;\npublic static class NxProbe { public static int Twice(int x) => Mathf.Max(0, x * 2); }';
+  const bad = 'using UnityEngine;\npublic class NxProbe2 : MonoBehaviour { void Start(){ var m = Shader.Find("URP/Lit"); } }';
+  const r = await post({ files: [{ name: 'NxProbe.cs', code: good }, { name: 'NxProbe2.cs', code: bad }] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.result.lint, { 'NxProbe.cs': [], 'NxProbe2.cs': ['Shader.Find'] });
+  assert.equal(r.body.result.pass, false, 'a broken house rule fails the check');
+  assert.equal(r.body.provenance.model, null, 'no model involved');
+  if (r.body.result.compile.checked) assert.equal(r.body.result.compile.ok, true, r.body.result.compile.errors.join('\n'));
+  assert.equal((await post({ files: [{ name: '../../etc/passwd', code: 'x' }] })).status, 400, 'file names are plain .cs names');
+});
+
+test('busy service: a call waits for a free slot instead of being refused; the wait is reported', async () => {
+  const key = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' })).body.apiKey;
+  models = ['ornith-1.5:35b', 'qwen3.8:27b'];
+  await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
+  reply = '{"strategyName":"S1","economicThesis":"t","definition":{}}';
+  stubDelayMs = 400;
+  try {
+    const rs = await Promise.all([1, 2, 3].map(() => svc(ask, key))); // the card allows 2 at once
+    assert.deepEqual(rs.map((r) => r.status), [200, 200, 200]);
+    assert.ok(rs.some((r) => r.body.provenance.queueMs >= 200), 'the third call waited for a slot');
+  } finally {
+    stubDelayMs = 0;
+  }
+});
+
+test('JSON requested: a reply that is only reasoning is a clear failure, never passed off as the answer', async () => {
+  const { localComplete } = await import('../server/services/brain.ts');
+  const lm = http.createServer((_q, r) => { r.setHeader('Content-Type', 'application/json'); r.end(JSON.stringify({ choices: [{ message: { content: '', reasoning_content: 'Let me analyze… But wait…' } }] })); });
+  await new Promise<void>((ok) => lm.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${(lm.address() as AddressInfo).port}/v1`;
+  try {
+    const p = { id: 'lm', name: 'LM stub', type: 'openai', baseUrl: url } as any;
+    await assert.rejects(localComplete(p, 'm', 's', 'u', { json: true }), /used its whole answer budget reasoning/);
+    assert.equal(await localComplete(p, 'm', 's', 'u'), 'Let me analyze… But wait…', 'plain text keeps the old fallback');
+  } finally {
+    lm.close();
+  }
+});
+
+test('calendar: read-only, lists bookings, recurring slots and what is available now', async () => {
+  const r = await fetch(`${BASE}/v1/calendar`);
+  assert.equal(r.status, 200);
+  const c = await r.json();
+  assert.equal(c.timezone, 'Asia/Dubai');
+  assert.ok(Array.isArray(c.bookings) && Array.isArray(c.recurring) && Array.isArray(c.now));
+  assert.ok(c.recurring.some((x: any) => /rotation/.test(x.what)));
+});
+
+test('manifold.laya: NexusHub fronts Laya; the caller sends the /v1/predict body and gets the answers with provenance', async () => {
+  const key = (await call(BASE, 'POST', '/api/v1/services/manifold.laya/keys', { caller: 'manifold' })).body.apiKey;
+  const post = async (input: unknown) => {
+    const r = await fetch(`${BASE}/v1/services/manifold.laya`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key }, body: JSON.stringify({ input }) });
+    return { status: r.status, body: await r.json() };
+  };
+  const ok = await post({ state: { snapshot_id: 's1', metrics: { lag: 1 } }, questions: ['firewall', 'anomaly'] });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.result.json.firewall.choice, 'PASS');
+  assert.equal(ok.body.provenance.provider, 'laya-manifold');
+  assert.equal((await post({ nope: 1 })).status, 400);
 });

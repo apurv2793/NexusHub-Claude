@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starter prototype</title>
+<style>
+  body { font: 15px/1.5 ui-sans-serif, system-ui, sans-serif; margin: 0; padding: 32px 16px; max-width: 760px; margin-inline: auto; }
+  h1 { font-size: 24px; margin: 0 0 4px; } p.sub { color: #5d6370; margin: 0 0 24px; }
+  li { margin: 6px 0; } .mode { font: 12px ui-monospace, monospace; color: #5d6370; }
+</style>
+</head>
+<body>
+  <h1>Debates</h1>
+  <p class="sub">The smallest working prototype: copy this folder, rename it, and build a screen on <code>window.nx</code>.</p>
+  <ul id="list"><li>Loading…</li></ul>
+  <p class="mode" id="mode"></p>
+  <script src="../_shared/nx.js"></script>
+  <script>
+    document.getElementById('mode').textContent = 'Data: ' + nx.mode();
+    nx.get('/workflows').then(function (r) {
+      var wfs = r.workflows;
+      var list = document.getElementById('list');
+      list.innerHTML = '';
+      (wfs || []).slice(0, 20).forEach(function (w) {
+        var li = document.createElement('li');
+        li.textContent = w.title + ' · ' + w.status;
+        list.appendChild(li);
+      });
+      if (!wfs || !wfs.length) list.innerHTML = '<li>No debates yet.</li>';
+    }).catch(function (e) {
+      document.getElementById('list').innerHTML = '<li></li>';
+      document.querySelector('#list li').textContent = 'Could not load debates: ' + e.message;
+    });
+  </script>
+</body>
+</html>

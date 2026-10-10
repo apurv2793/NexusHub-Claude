@@ -14,8 +14,14 @@ export interface ModelRegistry {
     label?: string; roleLock?: string[]; owner_note?: string;
     family?: string; status?: 'live' | 'candidate' | 'reserved' | 'utility' | 'rejected' | 'watch' | 'retired';
     license?: string; notes?: string; verdict?: string;
+    /** 'chatml-raw': call Ollama in raw mode with Qwen's chat layout (skips its tool-call reader). */
+    promptFormat?: 'chatml-raw';
+    /** OpenAI-style servers (vLLM): send chat_template_kwargs.enable_thinking=false — reasoning models that otherwise think in prose and never answer. */
+    noThinking?: boolean;
   }>;
   useCases: Record<string, { product: string; description: string; kind?: string }>;
+  /** Laya instances NexusHub fronts (api: predict | systemone). URL overridable per name: LAYA_URL_<NAME> (tests). */
+  layaEndpoints?: Record<string, { url: string; api: string; model: string; runs?: string; notes?: string }>;
   /** Machine facts per provider (docs/OPERATING-MODEL.md §3): memory, load limit, reserved windows. */
   hosts?: Record<string, HostFacts>;
   /** Use-case service cards (docs/SERVICES.md). */
@@ -24,12 +30,14 @@ export interface ModelRegistry {
 
 export interface ServiceCard {
   label: string;
-  kind: 'model' | 'decision' | 'workflow';
+  kind: 'model' | 'decision' | 'workflow' | 'check' | 'laya';
   /** Workflow services: slug of the published API that runs them (key, limits). */
   api?: string;
   apiId?: string;
   /** Model services: the deployment-map key that picks the model. */
   deployment?: string;
+  /** Model services: JSON schema file (repo-relative) that forces the answer's exact shape when the caller asks for JSON. */
+  outputSchema?: string;
   /** Model services: calls running at once before callers get "busy" (429). */
   concurrency?: number;
   stage: 'planned' | 'shadow' | 'canary' | 'live';
@@ -37,6 +45,12 @@ export interface ServiceCard {
   dataRule: string;
   /** Model services: keep call text this many days; only caller-verified calls are kept longer. */
   retainDays?: number;
+  /** Model services: refuse (status failed) a JSON reply whose verdict is APPROVE while one of its own checks[] has pass=false. */
+  approveRequiresPassingChecks?: boolean;
+  /** Model services: answer-length cap in tokens (reasoning counts), so a runaway reply fails fast. */
+  maxTokens?: number;
+  /** Keep NOT_VERIFIED calls for training too (negatives) — checker services only (owner, 2026-10-09). */
+  keepNegatives?: boolean;
   /** Caller's verification spec the owner approved (e.g. manifold-claude docs/contracts/...). */
   verificationSpec?: string;
   notes?: string;
@@ -48,6 +62,8 @@ export interface HostFacts {
   maxLoadedModels?: number;
   notes?: string;
   reservedWindows?: Array<{ name: string; from: string; to: string; tz: string }>;
+  /** One-off owner override of reservedWindows, until this time (ISO), with who/why. */
+  windowOverride?: { until: string; by: string; why: string };
 }
 
 /** "HH:MM" now in a time zone. */
@@ -67,12 +83,19 @@ const REGISTRY_PATH = process.env.NEXUSHUB_MODEL_REGISTRY || path.join(ROOT_DIR,
 let cache: { mtimeMs: number; data: ModelRegistry } | null = null;
 
 /** Read the registry (re-read when the file changes, so edits need no restart). */
+/** A repo-relative JSON schema file (outputSchema / exam schemaFile), without its $comment. */
+export function loadSchema(rel: string): Record<string, unknown> {
+  const s = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8'));
+  delete s.$comment;
+  return s;
+}
+
 export function modelRegistry(): ModelRegistry {
   try {
     const { mtimeMs } = fs.statSync(REGISTRY_PATH);
     if (!cache || cache.mtimeMs !== mtimeMs) {
       const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
-      cache = { mtimeMs, data: { models: raw.models ?? {}, useCases: raw.useCases ?? {}, hosts: raw.hosts ?? {}, services: raw.services ?? {} } };
+      cache = { mtimeMs, data: { models: raw.models ?? {}, useCases: raw.useCases ?? {}, hosts: raw.hosts ?? {}, services: raw.services ?? {}, layaEndpoints: raw.layaEndpoints ?? {} } };
     }
     return cache.data;
   } catch {
@@ -127,6 +150,32 @@ export function deployments(): Record<string, Deployment> {
   }
 }
 
+/**
+ * Owner promotes a version (docs/MODEL-LIFECYCLE.md §3): `target` becomes the primary and the
+ * previous primary moves to fallbacks[0], so rollback is the reverse one-line swap.
+ * Throws when the deployment or the model is unknown, or the target already serves it.
+ */
+export function promoteDeployment(key: string, target: DeploymentTarget): Deployment {
+  const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
+  const d: Deployment | undefined = raw.deployments?.[key];
+  if (!d) throw new Error(`Unknown deployment "${key}"`);
+  if (!raw.models?.[target.model]) throw new Error(`Unknown model "${target.model}" — add it to the registry first`);
+  const same = (a?: DeploymentTarget | null) => a?.provider === target.provider && a?.model === target.model;
+  if (same(d.primary)) throw new Error(`${target.model} on ${target.provider} already serves "${key}"`);
+  const fallbacks = (d.fallbacks ?? []).filter((f) => !same(f));
+  if (d.primary) fallbacks.unshift(d.primary);
+  raw.deployments[key] = { ...d, primary: { provider: target.provider, model: target.model }, fallbacks };
+  fs.writeFileSync(REGISTRY_PATH, JSON.stringify(raw, null, 2) + '\n');
+  return raw.deployments[key];
+}
+
+/** Undo the last promotion: fallbacks[0] becomes the primary again. */
+export function rollbackDeployment(key: string): Deployment {
+  const back = deployments()[key]?.fallbacks?.[0];
+  if (!back) throw new Error(`Deployment "${key}" has no previous version to roll back to`);
+  return promoteDeployment(key, back);
+}
+
 export interface ProviderView {
   id: string;
   status: string;
@@ -170,16 +219,31 @@ export function resolveDeployment(key: string, providers: ProviderView[]): Resol
   throw new Error(`Deployment "${key}": ${why}, and no fallback is usable`);
 }
 
+/**
+ * A caller pins one of the deployment's own models (maker-checker: each role on a named model).
+ * Returns null when `model` is not one of them; throws when it is listed but cannot serve now —
+ * a pinned call never falls back, so two roles can never end up on the same model silently.
+ */
+export function pinDeployment(key: string, model: string, providers: ProviderView[]): Resolution | null {
+  const d = deployments()[key];
+  const t = [d?.primary, ...(d?.fallbacks ?? [])].find((x) => x?.model === model);
+  if (!t) return null;
+  const why = usable(t, providers);
+  if (why) throw new Error(`Deployment "${key}": pinned model ${model} cannot serve (${why})`);
+  return { key, provider: t.provider, model: t.model, usedFallback: false, reason: 'pinned by caller' };
+}
+
 /** Which seat deployment a template agent's (provider, model) default maps to. */
 const SEAT_BY_MODEL: Record<string, string> = {
   'lmstudio-macbook|poolside/laguna-s-2.1': 'seat.laguna',
   'ollama-419c|ornith-1.5:35b': 'seat.ornith',
-  'ollama-419c|qwen3.8-fixed:27b': 'seat.qwen',
+  'ollama-419c|qwen3.8-fixed:27b': 'seat.qwen', // retired name (same weights) 2026-10-08
   'ollama-419c|qwen3.8:27b': 'seat.qwen-base',
-  'ollama-419c|nemotron-3.5-lightning:30b': 'seat.nemotron',
+  'ollama-419c|nemotron-3.5-lightning:30b': 'seat.gemma', // Nemotron removed 2026-10-08
+  'ollama-419c|gemma4:31b': 'seat.gemma',
   'ollama-macbook|qwen3:30b-a3b-q4_K_M': 'seat.qwen3-mac',
   // Owner 2026-10-07: rebuild the demo panels on installed models.
-  'ollama-419c|mistral:latest': 'seat.nemotron',
+  'ollama-419c|mistral:latest': 'seat.gemma',
   'ollama-419c|qwen2.5:7b': 'seat.qwen3-mac',
 };
 
@@ -196,6 +260,7 @@ export function assignSeatDeployments(
   for (const t of templates) {
     if (!t.isBuiltIn) continue;
     for (const a of t.agents) {
+      if (a.deployment === 'seat.nemotron') a.deployment = undefined; // renamed seat.gemma (2026-10-08): re-assign
       if (a.deployment) continue;
       const key = a.providerId === 'kimi-cloud' ? 'seat.coordinator' : SEAT_BY_MODEL[`${a.providerId}|${a.modelId}`];
       if (!key || !deps[key]?.primary) continue;

@@ -1,3 +1,4 @@
+import { ROOT_DIR } from '../config.ts';
 import fs from 'fs';
 import path from 'path';
 import type { Express, Request, Response } from 'express';
@@ -16,7 +17,9 @@ import {
 import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 import { localComplete } from '../services/brain.ts';
-import { assertModelAllowed, modelRegistry, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
+import { assertModelAllowed, deployments, loadSchema, modelRegistry, pinDeployment, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
+import { compileGreyspace } from '../greyspace/compile.ts';
+import { unityRulesBroken } from '../exams/scoring.ts';
 import type { OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
 import { uid } from '../util.ts';
 import { expired, feedbackProblem, trainingRows, type ServiceCall } from '../services/retention.ts';
@@ -69,6 +72,8 @@ function authorise(req: Request, id: string, api?: PublishedApi): string {
 }
 
 function isAvailable(c: ServiceCard): boolean {
+  if (c.kind === 'check') return true; // no model; the reply says when the compiler isn't on this machine
+  if (c.kind === 'laya') return !!c.deployment && !!deployments()[c.deployment]?.primary;
   if (c.kind === 'workflow') return !!c.api && !!findApiBySlug(c.api);
   if (c.kind === 'model' && c.deployment) {
     try {
@@ -79,6 +84,63 @@ function isAvailable(c: ServiceCard): boolean {
     }
   }
   return false;
+}
+
+// ---------------------------------------------------------------- Laya services (owner, 2026-10-09: Laya is part of NexusHub)
+
+/** Forward a Laya /v1/predict body to the deployment's active Laya version; the caller never names an instance. */
+async function runLaya(req: Request, res: Response, id: string, c: ServiceCard) {
+  const caller = authorise(req, id);
+  const input = req.body?.input;
+  if (!input || typeof input !== 'object' || !input.state || !input.questions) throw new GatewayError(400, 'input must be the Laya /v1/predict body: {state, questions}.');
+  const d = deployments()[c.deployment!];
+  const t = d?.primary;
+  const ep = t && modelRegistry().layaEndpoints?.[t.provider];
+  if (!t || !ep) throw new GatewayError(503, `Laya deployment "${c.deployment}" has no active instance.`, 'api_error');
+  const url = process.env[`LAYA_URL_${t.provider.replace(/-/g, '_').toUpperCase()}`] || ep.url;
+  const requestId = uid('req');
+  const started = Date.now();
+  const provenance = { model: t.model, provider: t.provider, layer: 'laya', usedFallback: false, reason: null, latencyMs: 0 };
+  try {
+    const r = await fetch(`${url.replace(/\/+$/, '')}/v1/predict`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: AbortSignal.timeout(c.deadlineSeconds * 1000) });
+    const body: any = await r.json().catch(() => null);
+    provenance.latencyMs = Date.now() - started;
+    // A request Laya can't read is the caller's to fix: pass Laya's own explanation back as a 400, not "unavailable".
+    if (r.status >= 400 && r.status < 500) {
+      return void res.status(400).json({ service: id, requestId, status: 'failed', result: null, confidence: null, provenance, error: `Laya rejected the request: ${JSON.stringify(body?.detail ?? body).slice(0, 600)}` });
+    }
+    if (!r.ok || !body) throw new Error(`Laya ${t.provider} returned status ${r.status}`);
+    if (c.retainDays) {
+      const at = new Date();
+      state.serviceCalls.push({ id: requestId, service: id, caller, callerRef: typeof req.body?.options?.callerRef === 'string' ? req.body.options.callerRef : null,
+        at: at.toISOString(), expiresAt: new Date(at.getTime() + c.retainDays * 86_400_000).toISOString(), model: t.model, provider: t.provider, usedFallback: false,
+        input: { system: '', prompt: JSON.stringify(input) }, options: { json: true, temperature: null }, output: JSON.stringify(body.answers ?? body), latencyMs: provenance.latencyMs } as any);
+    }
+    res.json({ service: id, requestId, status: 'ok', result: { json: body.answers ?? body, text: null }, confidence: null, provenance, error: null });
+  } catch (e) {
+    provenance.latencyMs = Date.now() - started;
+    res.status(503).json({ service: id, requestId, status: 'failed', result: null, confidence: null, provenance, error: `Laya unavailable: ${e instanceof Error ? e.message : String(e)}` });
+  }
+}
+
+// ---------------------------------------------------------------- check services (no model)
+
+/** greyspace.check: house-rule lint per file + one compile of the project with the files overlaid. */
+async function runCheck(req: Request, res: Response, id: string) {
+  authorise(req, id);
+  const files = req.body?.input?.files;
+  if (!Array.isArray(files) || !files.length || files.length > 20 || files.some((f: any) => typeof f?.name !== 'string' || !/^[\w.-]+\.cs$/.test(f.name) || typeof f?.code !== 'string' || f.code.length > 200_000)) {
+    throw new GatewayError(400, 'input.files must be 1–20 items of {name: "Something.cs", code: "<C#>"} (each under 200 KB).');
+  }
+  const started = Date.now();
+  const compile = await compileGreyspace(files.map((f: any) => ({ name: f.name, code: f.code })));
+  const lint: Record<string, string[]> = Object.fromEntries(files.map((f: any) => [f.name, unityRulesBroken(f.code, f.name)]));
+  const clean = Object.values(lint).every((r) => r.length === 0);
+  res.json({
+    service: id, requestId: uid('req'), status: 'ok',
+    result: { pass: clean && compile.ok === true, lint, compile },
+    confidence: null, provenance: { model: null, provider: null, layer: 'rules + Unity C# compiler', latencyMs: Date.now() - started }, error: null,
+  });
 }
 
 // ---------------------------------------------------------------- workflow services
@@ -158,7 +220,16 @@ async function runWorkflow(req: Request, res: Response, id: string, c: ServiceCa
 
 // ---------------------------------------------------------------- model services
 
+const keepsNegatives = (service: string) => modelRegistry().services?.[service]?.keepNegatives === true;
+
 const inFlight = new Map<string, number>();
+
+/** Live service calls running right now (exams yield to them: live first, docs/OPERATING-MODEL.md). */
+export function liveCallsInFlight(): number {
+  let n = 0;
+  for (const v of inFlight.values()) n += v;
+  return n;
+}
 
 async function runModel(req: Request, res: Response, id: string, c: ServiceCard) {
   const caller = authorise(req, id);
@@ -170,16 +241,27 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   if (!prompt.trim()) throw new GatewayError(400, 'input.prompt (or input.messages with a user message) is required.');
 
   const limit = c.concurrency ?? 2;
-  if ((inFlight.get(id) ?? 0) >= limit) {
-    throw new GatewayError(429, `Service "${id}" is busy (${limit} call(s) running). Retry shortly.`, 'rate_limit_error');
+  // Busy: wait for a slot (up to 30 s) instead of refusing at once; still busy → 429.
+  const queuedAt = Date.now();
+  while ((inFlight.get(id) ?? 0) >= limit) {
+    if (Date.now() - queuedAt > 30_000) throw new GatewayError(429, `Service "${id}" is busy (${limit} call(s) running for 30 s). Retry shortly.`, 'rate_limit_error');
+    await new Promise((r) => setTimeout(r, 200));
   }
+  const queueMs = Date.now() - queuedAt;
   // Pick the model now: primary if usable, else a listed fallback (named in the reply), else a loud error.
+  const pin = typeof opts.model === 'string' && opts.model.trim() ? opts.model.trim() : null;
+  // A caller's own answer shape (e.g. Manifold's heartbeat schema); the card's schema is the default.
+  const callerSchema = opts.schema && typeof opts.schema === 'object' && !Array.isArray(opts.schema) ? (opts.schema as Record<string, unknown>) : null;
+  if (opts.schema !== undefined && (!callerSchema || JSON.stringify(callerSchema).length > 20_000)) {
+    throw new GatewayError(400, 'options.schema must be a JSON-schema object under 20 KB.');
+  }
   let r;
   try {
-    r = resolveDeployment(c.deployment!, state.providers);
+    r = pin ? pinDeployment(c.deployment!, pin, state.providers) : resolveDeployment(c.deployment!, state.providers);
   } catch (e) {
     throw new GatewayError(503, e instanceof Error ? e.message : String(e), 'api_error');
   }
+  if (!r) throw new GatewayError(400, `options.model "${pin}" is not one of this service's models.`);
   assertModelAllowed(r.model, id); // role locks: e.g. koinon can never serve this
   const provider = state.providers.find((p) => p.id === r.provider)!;
   const deadlineSeconds = Math.min(Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
@@ -188,15 +270,18 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   const meta: { loadMs?: number; tokens?: number } = {};
   const provenance = () => ({
     model: r.model, provider: r.provider, layer: null, usedFallback: r.usedFallback, reason: r.reason ?? null,
-    latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, queueMs: 0,
+    latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, queueMs,
   });
 
-  inFlight.set(id, (inFlight.get(id) ?? 0) + 1);
+  inFlight.set(id, (inFlight.get(id) ?? 0) + 1); // nothing awaits between the wait loop and here, so the slot is ours
   try {
     const text = await localComplete(provider, r.model, system || 'You are a helpful assistant.', prompt, {
       timeoutMs: deadlineSeconds * 1000,
       temperature: typeof opts.temperature === 'number' ? opts.temperature : undefined,
       json: opts.json === true,
+      maxTokens: c.maxTokens,
+      // The card's answer format is enforced at generation time, not just checked afterwards.
+      schema: opts.json === true ? (callerSchema ?? (c.outputSchema ? loadSchema(c.outputSchema) : undefined)) : undefined,
       meta,
     });
     let json: unknown = null;
@@ -208,6 +293,11 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       }
     }
     const badJson = opts.json === true && json === null;
+    // A checker that works out a failing rule and approves anyway is not a usable check (2026-10-08 trial).
+    const failed = c.approveRequiresPassingChecks && json && typeof json === 'object' && (json as any).verdict === 'APPROVE' && Array.isArray((json as any).checks)
+      ? (json as any).checks.filter((k: any) => k?.pass === false).map((k: any) => String(k?.rule ?? '?'))
+      : [];
+    const inconsistent = failed.length > 0;
     // Data rule: keep the call text for `retainDays` so the caller can verify it (only answers that are "ok").
     if (c.retainDays && !badJson) {
       const at = new Date();
@@ -221,11 +311,12 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     }
     res.json({
       service: id, requestId,
-      status: badJson ? 'failed' : 'ok',
+      status: badJson || inconsistent ? 'failed' : 'ok',
       result: { text, json },
       confidence: null,
       provenance: provenance(),
-      error: badJson ? 'JSON was requested but the model did not return valid JSON.' : null,
+      error: badJson ? 'JSON was requested but the model did not return valid JSON.'
+        : inconsistent ? `Checker approved although its own check failed (${failed.join(', ')}); not a usable approval.` : null,
     });
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
@@ -240,7 +331,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
 
 /** Delete unverified calls past their retention date; every batch is logged (count + ids, never text). */
 export function purgeExpiredCalls(now = new Date()): number {
-  const gone = expired(state.serviceCalls, now);
+  const gone = expired(state.serviceCalls, now, keepsNegatives);
   if (!gone.length) return 0;
   const ids = new Set(gone.map((c) => c.id));
   for (let i = state.serviceCalls.length - 1; i >= 0; i--) if (ids.has(state.serviceCalls[i].id)) state.serviceCalls.splice(i, 1);
@@ -258,7 +349,34 @@ function fail(res: Response, err: unknown): void {
   res.status(e.statusCode).json({ status: 'failed', error: { type: e.errorType, message: e.message } });
 }
 
+/** Read-only calendar: bookings from config/bookings.json plus fixed recurring slots and who is up now. */
+export function calendarSnapshot() {
+  let bookings: unknown[] = [];
+  try {
+    bookings = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'config', 'bookings.json'), 'utf8')).bookings ?? [];
+  } catch {
+    bookings = [];
+  }
+  const now = state.providers.filter((p) => p.id === 'ollama-419c' || p.id === 'lmstudio-macbook')
+    .map((p) => ({ provider: p.id, available: p.enabled !== false && p.status !== 'offline', status: p.status, enabled: p.enabled !== false }));
+  return {
+    timezone: 'Asia/Dubai',
+    now,
+    bookings,
+    recurring: [
+      { what: 'exam rotation (all use-case exams, one call at a time, live calls first)', provider: 'ollama-419c', when: 'Saturday 08:00, even ISO weeks', approxHours: 5, effect: 'slower, not unavailable' },
+      { what: '419c weekly reboot', provider: 'ollama-419c', when: 'Sunday 07:00', approxHours: 0.2, effect: 'unavailable' },
+    ],
+  };
+}
+
 export function registerServiceRoutes(app: Express) {
+  // Read-only calendar (Manifold asked, 2026-10-09): when each machine is booked, so callers can skip or reroute
+  // ahead of time instead of collecting 503s. Bookings come from config/bookings.json; recurring slots are fixed.
+  app.get('/v1/calendar', (_req: Request, res: Response) => {
+    res.json(calendarSnapshot());
+  });
+
   app.get('/v1/services', (_req: Request, res: Response) => {
     const services = Object.entries(modelRegistry().services ?? {}).map(([id, c]) => ({
       id, label: c.label, kind: c.kind, stage: c.stage, deadlineSeconds: c.deadlineSeconds, dataRule: c.dataRule, available: isAvailable(c),
@@ -271,6 +389,8 @@ export function registerServiceRoutes(app: Express) {
       const c = cardOf(req.params.id);
       if (c.kind === 'workflow') return await runWorkflow(req, res, req.params.id, c);
       if (c.kind === 'model' && c.deployment) return await runModel(req, res, req.params.id, c);
+      if (c.kind === 'check') return await runCheck(req, res, req.params.id);
+      if (c.kind === 'laya') return await runLaya(req, res, req.params.id, c);
       throw new GatewayError(501, `Service "${req.params.id}" (${c.kind}) is not available yet.`, 'not_implemented_error');
     } catch (err) {
       fail(res, err);
@@ -309,7 +429,8 @@ export function registerServiceRoutes(app: Express) {
         outOfSample: req.body.level === 'BACKTESTED' ? req.body.results?.outOfSample ?? null : null,
         at: new Date().toISOString(),
       };
-      res.json({ requestId: call.id, recorded: call.feedback.level, keptUntil: call.feedback.level === 'NOT_VERIFIED' ? call.expiresAt : 'kept for training (verified)' });
+      res.json({ requestId: call.id, recorded: call.feedback.level,
+        keptUntil: call.feedback.level !== 'NOT_VERIFIED' ? 'kept for training (verified)' : keepsNegatives(call.service) ? 'kept for training (negative example)' : call.expiresAt });
     } catch (err) {
       fail(res, err);
     }
@@ -372,8 +493,8 @@ export function registerServiceRoutes(app: Express) {
   });
 
   app.get('/api/v1/services/:id/training-export', (req: Request, res: Response) => {
-    const level = req.query.level === 'BACKTESTED' ? 'BACKTESTED' : req.query.level === 'VERIFIED' ? 'VERIFIED' : null;
-    if (!level) return void res.status(400).json({ error: 'level=VERIFIED (format training) or level=BACKTESTED (quality, out-of-sample only)' });
+    const level = req.query.level === 'BACKTESTED' ? 'BACKTESTED' : req.query.level === 'VERIFIED' ? 'VERIFIED' : req.query.level === 'NOT_VERIFIED' && keepsNegatives(req.params.id) ? 'NOT_VERIFIED' : null;
+    if (!level) return void res.status(400).json({ error: 'level=VERIFIED (format training), level=BACKTESTED (quality, out-of-sample only), or level=NOT_VERIFIED (negatives; checker services only)' });
     const rows = trainingRows(state.serviceCalls.filter((c) => c.service === req.params.id), level);
     res.type('application/x-ndjson').send(rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''));
   });

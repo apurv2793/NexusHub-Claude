@@ -74,7 +74,7 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
       stance: 'contributor',
       systemPrompt: 'You are a rigorous contributor in a structured multi-agent debate. Synthesize where arguments converge; sharpen disagreements where they do not.',
       providerId: 'ollama-419c',
-      modelId: 'nemotron-3.5-lightning:30b',
+      modelId: 'gemma4:31b',
       temperature: 0.4,
       avatarColor: '#10b981',
     },
@@ -151,6 +151,18 @@ app.post('/api/v1/workflows/:id/start', (req: Request, res: Response) => {
   workflow.updatedAt = new Date().toISOString();
   runWorkflowExecution(workflow.id);
   res.json({ status: 'running', workflowId: workflow.id });
+});
+
+// Owner rating of a finished answer — the training signal for Think Tank (docs/TRAINING-PLAN.md §3).
+app.post('/api/v1/workflows/:id/rating', (req: Request, res: Response) => {
+  const workflow = state.workflows.find((w) => w.id === req.params.id);
+  if (!workflow) return void res.status(404).json({ error: 'Workflow not found' });
+  if (!workflow.consensusReport) return void res.status(409).json({ error: 'Only a finished debate with an answer can be rated' });
+  const value = req.body?.value;
+  if (value !== 'up' && value !== 'down') return void res.status(400).json({ error: 'value must be "up" or "down"' });
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
+  workflow.ownerRating = { value, ...(note ? { note } : {}), at: new Date().toISOString() };
+  res.json({ ownerRating: workflow.ownerRating });
 });
 
 app.post('/api/v1/workflows/:id/pause', (req: Request, res: Response) => {

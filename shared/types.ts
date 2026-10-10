@@ -209,8 +209,19 @@ export interface Ratification {
   referee?: Array<{ agentId: string; p: number }>;
   /** Agents whose endorsement the referee confirmed (p >= 0.5). */
   refereeConfirmed?: number;
-  /** Shadow: the trained endorse head's answer for the same replies. Recorded only — never decides. */
-  refereeShadow?: Array<{ agentId: string; p: number | null; version: string | null }>;
+  /** Shadow: the trained endorse head's answer for the same replies (+ each shadow candidate from
+   *  trainer/shadow.json). Recorded only — never decides. */
+  refereeShadow?: Array<{ agentId: string; p: number | null; version: string | null; shadow?: HeadShadow[] }>;
+}
+
+/** One shadow referee candidate's answer (trainer/head_server.py); `error` instead of p when it failed. */
+export interface HeadShadow {
+  name: string;
+  version?: string;
+  p?: number;
+  threshold?: number;
+  endorses?: boolean;
+  error?: string;
 }
 
 /** Converge protocol: the single shared answer the panel reviews and signs. */
@@ -274,6 +285,8 @@ export interface ClarificationExchange {
 
 export interface Workflow {
   id: string;
+  /** Owner's verdict on the final answer (training signal, docs/TRAINING-PLAN.md): 👍/👎 + optional note. */
+  ownerRating?: { value: 'up' | 'down'; note?: string; at: string };
   title: string;
   taskDescription: string;
   protocol: DebateProtocol;

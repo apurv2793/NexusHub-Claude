@@ -57,7 +57,7 @@ before(async () => {
     req.on('end', () => {
       headCalls.push(req.url ?? '');
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ p: 0.05, version: 'vTEST' }));
+      res.end(JSON.stringify({ p: 0.05, version: 'vTEST', shadow: [{ name: 'cand-a', version: 'vA', p: 0.9, threshold: 0.07, endorses: true }, { name: 'cand-b', error: 'boom' }] }));
     });
   });
   await new Promise<void>((r) => heads.listen(0, '127.0.0.1', r));
@@ -113,7 +113,16 @@ test('converge: the panel ratifies the shared draft and the debate stops right t
   const shadow = done.rounds[1].ratification.refereeShadow;
   assert.equal(shadow.length, 3);
   assert.ok(shadow.every((s: any) => s.p === 0.05 && s.version === 'vTEST'));
+  // Shadow candidates ride along per turn — recorded as answered (incl. a failed one), still not decisive.
+  assert.ok(shadow.every((s: any) => s.shadow.length === 2 && s.shadow[0].name === 'cand-a' && s.shadow[0].endorses === true && s.shadow[1].error === 'boom'));
   assert.ok(headCalls.every((u) => u === '/v1/heads/nexushub.referee.endorse'));
+  // Owner rating on the answer (training signal): saved, validated, only for finished answers.
+  const wid = done.id;
+  assert.equal((await call(BASE, 'POST', `/api/v1/workflows/${wid}/rating`, { value: 'meh' })).status, 400);
+  const rated = await call(BASE, 'POST', `/api/v1/workflows/${wid}/rating`, { value: 'up', note: '  spot on  ' });
+  assert.equal(rated.status, 200);
+  assert.equal(rated.body.ownerRating.note, 'spot on');
+  assert.equal((await call(BASE, 'GET', `/api/v1/workflows/${wid}`)).body.workflow.ownerRating.value, 'up');
   // Fleet load view counts the measured calls per model.
   const fleet = await call(BASE, 'GET', '/api/v1/fleet/load');
   assert.equal(fleet.status, 200);

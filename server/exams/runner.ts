@@ -4,14 +4,18 @@ import { ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
 import { localComplete } from '../services/brain.ts';
 import { layaHead, layaYesNo } from '../services/layaReferee.ts';
-import { activeWindow, assertModelAllowed, modelRegistry } from '../modelRegistry.ts';
+import { activeWindow, assertModelAllowed, loadSchema, modelRegistry } from '../modelRegistry.ts';
 import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
 import { uid } from '../util.ts';
-import { parseYesNo, scoreStrategy, summariseConverge, summariseStrategy, summariseYesNo, type CaseResult } from './scoring.ts';
+import { compileGreyspace } from '../greyspace/compile.ts';
+import { playCheck } from '../greyspace/playcheck.ts';
+import { liveCallsInFlight } from '../routes/services.ts';
+import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, summariseHeartbeat, scoreStrategy, scoreSupervisor, scoreUnity, summariseChecker, summariseConverge, summariseLabels, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
 
 // Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
 // every model, one run at a time in the background (bulk work). 419c is never used
-// 02:00–05:00 UAE: a run that reaches the window stops and says so.
+// a reserved window on its machine (registry hosts.reservedWindows; none on 419c since the owner relaxed
+// the old 02:00–05:00 rule on 2026-10-08): a run that reaches one stops and says so.
 
 export type ExamTarget =
   | { kind: 'model'; provider: string; model: string }
@@ -22,12 +26,14 @@ export type ExamTarget =
 export interface ExamDef {
   useCase: string;
   title: string;
-  kind: 'strategy-format' | 'yes-no' | 'converge';
+  kind: 'strategy-format' | 'yes-no' | 'converge' | 'code-static' | 'manifold-supervisor' | 'label' | 'checker' | 'heartbeat';
+  /** code-static: the house rules sent as the system prompt. */
+  system?: string;
   about: string;
-  options?: { json?: boolean; temperature?: number };
+  options?: { json?: boolean; temperature?: number; schemaFile?: string; maxTokens?: number };
   question?: string;
   rowsFile?: string;
-  cases?: Array<Record<string, string>>;
+  cases?: Array<Record<string, any>>;
 }
 
 export interface ExamRun {
@@ -75,6 +81,11 @@ const ALLOWED: Record<ExamDef['kind'], ExamTarget['kind'][]> = {
   'strategy-format': ['model'],
   'yes-no': ['model', 'laya', 'laya-head'],
   converge: ['service'],
+  'code-static': ['model'],
+  'manifold-supervisor': ['model'],
+  label: ['model'],
+  checker: ['model'],
+  heartbeat: ['model'],
 };
 
 /** Validate and queue a run. Throws with a plain message when the run can't be valid. */
@@ -89,16 +100,21 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
   }
   const cases = examCases(def);
   if (!cases.length) throw new Error(`Exam "${useCase}" has no cases on this machine (${def.rowsFile ?? 'cases'} missing).`);
-  const run: ExamRun = { id: uid('exam'), useCase, target, label: targetLabel(target), status: 'queued', queuedAt: new Date().toISOString(), total: cases.length, cases: [], summary: null };
+  const forced = def.options?.schemaFile ? ' · format forced' : '';
+  const run: ExamRun = { id: uid('exam'), useCase, target, label: targetLabel(target) + forced, status: 'queued', queuedAt: new Date().toISOString(), total: cases.length, cases: [], summary: null };
   state.examRuns.unshift(run);
   state.examRuns.splice(KEEP_RUNS);
-  queue.push(run.id);
-  void drain();
+  const lane = laneOf(target);
+  (queues.get(lane) ?? queues.set(lane, []).get(lane)!).push(run.id);
+  void drain(lane);
   return run;
 }
 
-const queue: string[] = [];
-let draining = false;
+// One lane per model server: runs on different machines/servers go in parallel; runs on the
+// same server go one at a time (they'd only compete for the same memory and GPU).
+const queues = new Map<string, string[]>();
+const draining = new Set<string>();
+const laneOf = (t: ExamTarget) => (t.kind === 'model' ? t.provider : t.kind);
 
 // Runs interrupted by a restart can't resume half-way: mark them, honestly.
 for (const r of state.examRuns) {
@@ -108,29 +124,44 @@ for (const r of state.examRuns) {
   }
 }
 
-async function drain() {
-  if (draining) return;
-  draining = true;
+// Re-score finished runs with the current scorers' summaries (e.g. errors no longer counted as wrong).
+setImmediate(() => {
+  for (const r of state.examRuns) {
+    const def = loadExams().find((e) => e.useCase === r.useCase);
+    if (def && r.cases.length) r.summary = summarise(def, r.cases);
+  }
+});
+
+async function drain(lane: string) {
+  if (draining.has(lane)) return;
+  draining.add(lane);
+  const q = queues.get(lane)!;
   try {
-    while (queue.length) {
-      const run = state.examRuns.find((r) => r.id === queue[0]);
-      queue.shift();
+    while (q.length) {
+      const run = state.examRuns.find((r) => r.id === q[0]);
+      q.shift();
       if (run) await execute(run);
     }
   } finally {
-    draining = false;
+    draining.delete(lane);
   }
 }
 
 function summarise(def: ExamDef, cases: any[]) {
   if (def.kind === 'strategy-format') return summariseStrategy(cases);
   if (def.kind === 'yes-no') return summariseYesNo(cases);
+  if (def.kind === 'code-static') return summariseUnity(cases);
+  if (def.kind === 'manifold-supervisor') return summariseSupervisor(cases);
+  if (def.kind === 'label') return summariseLabels(cases);
+  if (def.kind === 'checker') return summariseChecker(cases);
+  if (def.kind === 'heartbeat') return summariseHeartbeat(cases);
   return summariseConverge(cases);
 }
 
 function inYugaWindow(target: ExamTarget): boolean {
   if (target.kind !== 'model') return false;
   const host = modelRegistry().hosts?.[target.provider];
+  if (host?.windowOverride && Date.now() < Date.parse(host.windowOverride.until)) return false; // owner's one-off override
   return !!host && !!activeWindow(host);
 }
 
@@ -142,13 +173,19 @@ async function execute(run: ExamRun) {
     for (const c of examCases(def)) {
       if (inYugaWindow(run.target)) {
         run.status = 'stopped';
-        run.error = `Stopped at ${run.cases.length}/${run.total}: 419c is reserved 02:00–05:00 UAE.`;
+        run.error = `Stopped at ${run.cases.length}/${run.total}: the machine is in a reserved window.`;
         break;
       }
+      // Live first: a case only starts when no live service call is running (it then waits at most one case).
+      while (liveCallsInFlight() > 0) await new Promise((r) => setTimeout(r, 250));
       run.cases.push(await runCase(def, run.target, c));
       run.summary = summarise(def, run.cases);
     }
     if (run.status === 'running') run.status = 'done';
+    if (run.cases.length && run.cases.every((c) => c.error)) {
+      run.status = 'failed';
+      run.error = `Every case failed to reach the model (first error: ${run.cases[0].error}). Not a score.`;
+    }
   } catch (e) {
     run.status = 'failed';
     run.error = e instanceof Error ? e.message : String(e);
@@ -165,9 +202,75 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     try {
       const text = await localComplete(provider, target.model, c.system, c.prompt, {
         timeoutMs: 300_000, json: def.options?.json, temperature: def.options?.temperature, meta,
+        schema: def.options?.schemaFile ? loadSchema(def.options.schemaFile) : undefined,
       });
       const s = scoreStrategy(text);
-      return { id: c.id, ok: !s.firstFailed, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { ...s }, output: text.slice(0, 1500) } satisfies CaseResult;
+      return { id: c.id, ok: !s.firstFailed, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { ...s }, output: text.slice(0, 8000) } satisfies CaseResult;
+    } catch (e) {
+      return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  if (def.kind === 'heartbeat' && target.kind === 'model') {
+    // As the live council seat is called: the case's own heartbeat_assess@v1 schema forced, answer capped.
+    const provider = state.providers.find((p) => p.id === target.provider)!;
+    const meta: { loadMs?: number; tokens?: number } = {};
+    try {
+      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, {
+        timeoutMs: 300_000, temperature: def.options?.temperature ?? 0, json: true, maxTokens: def.options?.maxTokens, schema: c.schema, meta });
+      const s = scoreHeartbeat(text, c.prompt, c.schema, c.expected);
+      return { id: c.id, ok: s.ok, expected: c.expected.status_in, got: s.status, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { problems: s.problems }, output: text.slice(0, 4000) } as any;
+    } catch (e) {
+      return { id: c.id, ok: false, expected: c.expected?.status_in, got: null, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) } as any;
+    }
+  }
+  if (def.kind === 'checker' && target.kind === 'model') {
+    // Called exactly as the live service does: the checker schema forced, the answer length capped.
+    const provider = state.providers.find((p) => p.id === target.provider)!;
+    const meta: { loadMs?: number; tokens?: number } = {};
+    try {
+      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, {
+        timeoutMs: 300_000, temperature: def.options?.temperature ?? 0, json: true, maxTokens: def.options?.maxTokens,
+        schema: def.options?.schemaFile ? loadSchema(def.options.schemaFile) : undefined, meta });
+      const s = scoreChecker(text, c.expected);
+      return { id: c.id, ok: s.ok, expected: c.expected.verdict, got: s.verdict, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { problems: s.problems }, output: text.slice(0, 4000) };
+    } catch (e) {
+      return { id: c.id, ok: false, expected: c.expected?.verdict, got: null, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  if ((def.kind === 'manifold-supervisor' || def.kind === 'label') && target.kind === 'model') {
+    const provider = state.providers.find((p) => p.id === target.provider)!;
+    const meta: { loadMs?: number; tokens?: number } = {};
+    try {
+      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, { timeoutMs: 300_000, temperature: def.options?.temperature, meta });
+      const base = { id: c.id, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, output: text.slice(0, 4000) };
+      if (def.kind === 'label') {
+        const got = pickLabel(text, c.labels);
+        return { ...base, expected: c.expected_verdict, got, ok: got === c.expected_verdict };
+      }
+      const s = scoreSupervisor(text, c as any);
+      return { ...base, ok: s.ok, detail: { problems: s.problems } };
+    } catch (e) {
+      const err = { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
+      return def.kind === 'label' ? { ...err, expected: c.expected_verdict, got: null } : err;
+    }
+  }
+  if (def.kind === 'code-static' && target.kind === 'model') {
+    const provider = state.providers.find((p) => p.id === target.provider)!;
+    const meta: { loadMs?: number; tokens?: number } = {};
+    try {
+      // 10 min: a whole C# file from a slow model (Gemma ~6 tokens/s) ran past 5 min (gap GM-1).
+      const text = await localComplete(provider, target.model, def.system ?? '', c.prompt, { timeoutMs: 600_000, temperature: def.options?.temperature, meta });
+      const { code, ...s } = scoreUnity(text, c);
+      // Compile gate: the draft must compile inside the real project (fail = not a pass, whatever else it does).
+      const cr = s.codeBlock && c.className ? await compileGreyspace([{ name: `${c.className}.cs`, code }]) : null;
+      const compiles = cr?.checked ? cr.ok : null;
+      // Behaviour gate: a draft that compiled is played on the gate copy (0–4). 'tests' briefs wait for the B1 test assembly.
+      const play = compiles === true && c.behaviour && c.behaviour.mode !== 'tests'
+        ? await playCheck(path.join(ROOT_DIR, 'exams', 'greyspace.unity_code.json'), c.id, [{ name: `${c.className}.cs`, code }])
+        : null;
+      const behaviour = play?.checked ? play.score : null;
+      return { id: c.id, ok: s.rulesClean && s.specComplete && compiles !== false && (behaviour === null || behaviour === 4), latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null,
+        detail: { ...s, compiles, compileErrors: cr?.errors.slice(0, 5) ?? [], behaviour, behaviourSteps: play?.steps ?? [], behaviourNote: play?.reason ?? (c.behaviour?.mode === 'tests' ? 'needs the B1 test assembly' : null) }, output: text.slice(0, 8000) } satisfies CaseResult;
     } catch (e) {
       return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
     }
@@ -226,6 +329,7 @@ export function leaderboard() {
   for (const r of state.examRuns) {
     if (r.status !== 'done' && r.status !== 'stopped') continue;
     if (!r.cases.length) continue; // a run cancelled before its first case has no result to show
+    if (r.cases.every((c) => c.error)) continue; // every case failed to reach the model: an outage, not a score
     const k = `${r.useCase}|${r.label}`;
     if (!out.has(k)) out.set(k, r); // runs are newest-first
   }

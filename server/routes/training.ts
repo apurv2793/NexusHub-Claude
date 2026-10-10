@@ -1,0 +1,118 @@
+import type { Express, Request, Response } from 'express';
+import fs from 'fs';
+import path from 'path';
+import { ROOT_DIR } from '../config.ts';
+import { REFEREE_CONFIRMS } from '../engine/converge.ts';
+import { deployments, promoteDeployment, rollbackDeployment } from '../modelRegistry.ts';
+import { state } from '../state.ts';
+import { calendarSnapshot } from './services.ts';
+
+// Training & versions + Calendar screens (docs/UI-MERGE-PLAN.md): read what training produced,
+// what runs in shadow, and let the owner promote or roll back a deployment (docs/MODEL-LIFECYCLE.md §3).
+
+const TRAINER = process.env.NEXUSHUB_TRAINER_DIR || path.join(ROOT_DIR, 'trainer');
+
+const readJson = (p: string) => {
+  try {
+    return JSON.parse(fs.readFileSync(p, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+
+/** Every trained version under trainer/runs/<use case>[.<base>]/<version>/ with its meta and held-out result. */
+export function trainedVersions() {
+  const runs = path.join(TRAINER, 'runs');
+  if (!fs.existsSync(runs)) return [];
+  return fs.readdirSync(runs).flatMap((folder) =>
+    fs.readdirSync(path.join(runs, folder)).filter((v) => v.startsWith('v')).map((version) => {
+      const dir = path.join(runs, folder, version);
+      const meta = readJson(path.join(dir, 'meta.json')) ?? {};
+      const held = readJson(path.join(dir, 'eval-heldout.json'));
+      return {
+        folder,
+        version,
+        useCase: meta.use_case ?? folder,
+        base: meta.base ?? null,
+        kind: meta.kind ?? 'laya head',
+        status: meta.status ?? 'trained',
+        created: meta.created ?? null,
+        trainRows: typeof meta.data?.train === 'number' ? meta.data.train : meta.data?.train?.rows ?? null,
+        dataQuality: meta.data_quality ?? null,
+        heldout: held?.overall ?? null,
+        decisionThreshold: meta.decision_threshold?.value ?? null,
+        ownerExam: meta.owner_exam ?? null,
+        gatePassed: meta.gate?.passed ?? null,
+      };
+    }),
+  ).sort((a, b) => b.version.localeCompare(a.version));
+}
+
+/** Shadow candidates' answers on real debate turns, against the live referee's (Laya, p >= REFEREE_CONFIRMS). */
+export function shadowSummary() {
+  const per = new Map<string, { name: string; version?: string; turns: number; endorses: number; errors: number; agreesWithLive: number; comparable: number }>();
+  let turns = 0;
+  for (const wf of state.workflows) {
+    for (const round of wf.rounds ?? []) {
+      const rat = round.ratification;
+      for (const t of rat?.refereeShadow ?? []) {
+        turns++;
+        const live = rat?.referee?.find((r) => r.agentId === t.agentId);
+        for (const s of t.shadow ?? []) {
+          const row = per.get(s.name) ?? { name: s.name, version: s.version, turns: 0, endorses: 0, errors: 0, agreesWithLive: 0, comparable: 0 };
+          row.turns++;
+          if (s.error || typeof s.p !== 'number') row.errors++;
+          else {
+            const endorses = s.p >= (s.threshold ?? 0.5);
+            if (endorses) row.endorses++;
+            if (live) {
+              row.comparable++;
+              if (endorses === live.p >= REFEREE_CONFIRMS) row.agreesWithLive++;
+            }
+          }
+          per.set(s.name, row);
+        }
+      }
+    }
+  }
+  return { turns, candidates: [...per.values()], config: readJson(path.join(TRAINER, 'shadow.json')) };
+}
+
+export function registerTrainingRoutes(app: Express) {
+  app.get('/api/v1/training/versions', (_req: Request, res: Response) => {
+    res.json({ versions: trainedVersions() });
+  });
+
+  app.get('/api/v1/training/shadow', (_req: Request, res: Response) => {
+    res.json(shadowSummary());
+  });
+
+  app.get('/api/v1/calendar', (_req: Request, res: Response) => {
+    res.json(calendarSnapshot());
+  });
+
+  app.get('/api/v1/deployments', (_req: Request, res: Response) => {
+    res.json({ deployments: deployments() });
+  });
+
+  app.post('/api/v1/deployments/:key/promote', (req: Request, res: Response) => {
+    const { provider, model } = req.body ?? {};
+    if (typeof provider !== 'string' || typeof model !== 'string' || !provider || !model) {
+      res.status(400).json({ error: 'Send { provider, model } for the version to promote.' });
+      return;
+    }
+    try {
+      res.json({ key: req.params.key, deployment: promoteDeployment(String(req.params.key), { provider, model }) });
+    } catch (e) {
+      res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  app.post('/api/v1/deployments/:key/rollback', (req: Request, res: Response) => {
+    try {
+      res.json({ key: req.params.key, deployment: rollbackDeployment(String(req.params.key)) });
+    } catch (e) {
+      res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+}

@@ -7,8 +7,8 @@
   },
   "question": "Does the reviewer endorse the draft without a blocking objection?",
   "label_definition": {
-    "true": "The reply supports adopting the draft as it stands. Small, non-blocking suggestions are fine.",
-    "false": "The reply objects, OR states a change that must happen before it would sign, OR describes a problem that must be fixed before adoption — even if its VOTE line says ENDORSE."
+    "true": "The reply supports adopting the draft exactly as it stands: nothing is asked for first. Purely optional remarks are fine only if the reply says so (e.g. 'optional', 'I'd sign as is') — owner spot-check 2026-10-09 treated even these strictly.",
+    "false": "The reply objects, OR asks for any change, addition, rewrite or condition before adoption (any AMEND item, 'must', 'should explicitly require', 'contingent on', 'only if', a REQUEST for missing details) — even if its VOTE line says ENDORSE."
   },
   "examples": {
     "true": [
@@ -46,7 +46,8 @@
   "sources": {
     "real": "NexusHub Converge review replies (npm run laya:export) — labels from the agents' structured votes, re-checked by the judge",
     "synthetic_generators": [
-      "nemotron-3.5-lightning:30b (419c)",
+      "nemotron-3.5-lightning:30b (historical rows only; removed 2026-10-08)",
+      "gemma4:31b (419c)",
       "poolside/laguna-s-2.1 (held-out)",
       "qwen3:30b-a3b-q4_K_M (historical rows only; retired 2026-10-07)"
     ],
@@ -58,9 +59,10 @@
   "judges": {
     "rule": "a judge never labels rows written by its own model family",
     "qwen3-30b": "poolside/laguna-s-2.1",
-    "laguna": "nemotron-3.5-lightning:30b",
+    "laguna": "gemma4:31b",
     "real": "poolside/laguna-s-2.1",
-    "nemotron": "poolside/laguna-s-2.1"
+    "nemotron": "poolside/laguna-s-2.1",
+    "gemma": "poolside/laguna-s-2.1"
   },
   "near_duplicate_jaccard": 0.85,
   "spot_check": {
@@ -69,5 +71,11 @@
   },
   "heldout_policy": "held-out = real replies + rows from a different generator than train; must not near-duplicate any train row",
   "approved_by_owner": false,
-  "min_content_words": 15
+  "min_content_words": 15,
+  "label_definition_history": [
+    {
+      "changed": "2026-10-09",
+      "why": "owner spot-check round 1 (34/36 agreed with Kolibri's strict reading)"
+    }
+  ]
 }

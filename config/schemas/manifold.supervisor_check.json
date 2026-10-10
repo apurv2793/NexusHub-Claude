@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["checks", "verdict", "reason", "corrected_call"],
+  "properties": {
+    "checks": {
+      "type": "array",
+      "description": "Every rule that applies to the proposed call, worked out BEFORE the verdict.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "observed", "limit", "pass"],
+        "properties": {
+          "rule": { "type": "string" },
+          "observed": { "type": "string" },
+          "limit": { "type": "string" },
+          "pass": { "type": "boolean" }
+        }
+      }
+    },
+    "verdict": { "type": "string", "enum": ["APPROVE", "CHALLENGE"] },
+    "reason": { "type": "string" },
+    "corrected_call": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "arguments"],
+          "properties": { "name": { "type": "string" }, "arguments": { "type": "object" } }
+        }
+      ]
+    }
+  }
+}

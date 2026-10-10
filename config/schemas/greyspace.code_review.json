@@ -1,0 +1,61 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "checks",
+    "verdict",
+    "reason",
+    "corrected_call"
+  ],
+  "properties": {
+    "checks": {
+      "type": "array",
+      "description": "Every house rule and brief requirement that applies to the code, worked out BEFORE the verdict.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule",
+          "observed",
+          "limit",
+          "pass"
+        ],
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "observed": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "string"
+          },
+          "pass": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "APPROVE",
+        "CHALLENGE"
+      ]
+    },
+    "reason": {
+      "type": "string"
+    },
+    "corrected_call": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "Optional: the corrected C# file, or null."
+    }
+  }
+}

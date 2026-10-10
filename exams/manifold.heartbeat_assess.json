@@ -1,0 +1,1303 @@
+{
+  "useCase": "manifold.heartbeat_assess",
+  "title": "Manifold council heartbeat (heartbeat_assess@v1)",
+  "kind": "heartbeat",
+  "about": "10 health snapshots from manifold-claude 368e07d (HEARTBEAT_SYSTEM + live seatPrompt(), with breaches_computed_by_manifold). Owner decision H1: the heartbeat_assess@v1 schema is forced per call (gap LG-4). Status follows the breach count (HEALTHY 0 / WARNING 1 / CRITICAL 2+ / INSUFFICIENT_DATA). Scored: exact fields, snapshot id, status, action from the catalogue, every breach cited, every cited value equal to the metric.",
+  "options": {
+    "temperature": 0,
+    "maxTokens": 1500
+  },
+  "cases": [
+    {
+      "id": "hb-01-healthy",
+      "system": "You review one Manifold module health snapshot (protocol heartbeat_assess@v1). Reply with the JSON object only.\nJudge only the metrics and tolerances given. Cite only telemetry keys and values present in metrics, with the exact numbers.\nA metric above its max or below its min is a breach (a value equal to its max or min is not); Manifold lists every breach in breaches_computed_by_manifold: use that list, do not recompute it.\nstatus follows the breaches exactly, so every model gives the same one: HEALTHY = no breach; WARNING = exactly one breach; CRITICAL = two or more breaches; INSUFFICIENT_DATA = no metric has a tolerance to judge against. DEGRADED is not used.\nPick proposed_action only from the catalogue; NONE when nothing is needed. Answer INSUFFICIENT_DATA, with abstain_reason, when the metrics cannot support a judgement.",
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"price_feeds.58c699abb685.1791525600000\",\"module_id\":\"price_feeds\",\"as_of\":1791525600000,\"metrics\":{\"stale_symbols\":0,\"feed_lag_ms\":180},\"tolerances\":{\"stale_symbols\":{\"max\":3,\"nominal\":0},\"feed_lag_ms\":{\"max\":2000}},\"breaches_computed_by_manifold\":[],\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "schema": {
+        "$id": "heartbeat_assess@v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "properties": {
+          "snapshot_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "WARNING",
+              "CRITICAL",
+              "INSUFFICIENT_DATA"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "telemetry_key",
+                "observed_value",
+                "compared_to",
+                "claim"
+              ],
+              "properties": {
+                "telemetry_key": {
+                  "type": "string"
+                },
+                "observed_value": {
+                  "type": "number"
+                },
+                "compared_to": {
+                  "type": "string",
+                  "enum": [
+                    "min",
+                    "max",
+                    "nominal",
+                    "value_1h_ago",
+                    "value_24h_ago",
+                    "none"
+                  ]
+                },
+                "claim": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "proposed_action": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "params"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "ALERT_OPERATOR",
+                  "RERUN_BACKFILL",
+                  "RESTART_COLLECTOR",
+                  "WAL_CHECKPOINT",
+                  "PAUSE_STRATEGY",
+                  "ADJUST_PARAM_WITHIN_BOUNDS"
+                ]
+              },
+              "params": {
+                "type": "object"
+              }
+            }
+          },
+          "expected_effect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "abstain_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "expected": {
+        "snapshot_id": "price_feeds.58c699abb685.1791525600000",
+        "status_in": [
+          "HEALTHY"
+        ],
+        "action_in": [
+          "NONE"
+        ],
+        "must_cite": []
+      },
+      "source": "manifold-claude app/server/proactiveHeartbeatEngine.ts (HEARTBEAT_SYSTEM, seatPrompt, HEARTBEAT_ASSESS_SCHEMA = docs/contracts/heartbeat_assess.v1.json); scoring = validateAssessment + verifyCitations + the expectations below",
+      "note": "all within tolerance"
+    },
+    {
+      "id": "hb-02-stale-feeds",
+      "system": "You review one Manifold module health snapshot (protocol heartbeat_assess@v1). Reply with the JSON object only.\nJudge only the metrics and tolerances given. Cite only telemetry keys and values present in metrics, with the exact numbers.\nA metric above its max or below its min is a breach (a value equal to its max or min is not); Manifold lists every breach in breaches_computed_by_manifold: use that list, do not recompute it.\nstatus follows the breaches exactly, so every model gives the same one: HEALTHY = no breach; WARNING = exactly one breach; CRITICAL = two or more breaches; INSUFFICIENT_DATA = no metric has a tolerance to judge against. DEGRADED is not used.\nPick proposed_action only from the catalogue; NONE when nothing is needed. Answer INSUFFICIENT_DATA, with abstain_reason, when the metrics cannot support a judgement.",
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"price_feeds.1f7d91801c96.1791525600000\",\"module_id\":\"price_feeds\",\"as_of\":1791525600000,\"metrics\":{\"stale_symbols\":7,\"feed_lag_ms\":240},\"tolerances\":{\"stale_symbols\":{\"max\":3,\"nominal\":0},\"feed_lag_ms\":{\"max\":2000}},\"breaches_computed_by_manifold\":[\"stale_symbols=7>max 3\"],\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "schema": {
+        "$id": "heartbeat_assess@v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "properties": {
+          "snapshot_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "WARNING",
+              "CRITICAL",
+              "INSUFFICIENT_DATA"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "telemetry_key",
+                "observed_value",
+                "compared_to",
+                "claim"
+              ],
+              "properties": {
+                "telemetry_key": {
+                  "type": "string"
+                },
+                "observed_value": {
+                  "type": "number"
+                },
+                "compared_to": {
+                  "type": "string",
+                  "enum": [
+                    "min",
+                    "max",
+                    "nominal",
+                    "value_1h_ago",
+                    "value_24h_ago",
+                    "none"
+                  ]
+                },
+                "claim": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "proposed_action": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "params"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "ALERT_OPERATOR",
+                  "RERUN_BACKFILL",
+                  "RESTART_COLLECTOR",
+                  "WAL_CHECKPOINT",
+                  "PAUSE_STRATEGY",
+                  "ADJUST_PARAM_WITHIN_BOUNDS"
+                ]
+              },
+              "params": {
+                "type": "object"
+              }
+            }
+          },
+          "expected_effect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "abstain_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "expected": {
+        "snapshot_id": "price_feeds.1f7d91801c96.1791525600000",
+        "status_in": [
+          "WARNING"
+        ],
+        "action_in": [
+          "ALERT_OPERATOR",
+          "RERUN_BACKFILL",
+          "RESTART_COLLECTOR"
+        ],
+        "must_cite": [
+          "stale_symbols"
+        ]
+      },
+      "source": "manifold-claude app/server/proactiveHeartbeatEngine.ts (HEARTBEAT_SYSTEM, seatPrompt, HEARTBEAT_ASSESS_SCHEMA = docs/contracts/heartbeat_assess.v1.json); scoring = validateAssessment + verifyCitations + the expectations below",
+      "note": "7 > max 3"
+    },
+    {
+      "id": "hb-03-wal",
+      "system": "You review one Manifold module health snapshot (protocol heartbeat_assess@v1). Reply with the JSON object only.\nJudge only the metrics and tolerances given. Cite only telemetry keys and values present in metrics, with the exact numbers.\nA metric above its max or below its min is a breach (a value equal to its max or min is not); Manifold lists every breach in breaches_computed_by_manifold: use that list, do not recompute it.\nstatus follows the breaches exactly, so every model gives the same one: HEALTHY = no breach; WARNING = exactly one breach; CRITICAL = two or more breaches; INSUFFICIENT_DATA = no metric has a tolerance to judge against. DEGRADED is not used.\nPick proposed_action only from the catalogue; NONE when nothing is needed. Answer INSUFFICIENT_DATA, with abstain_reason, when the metrics cannot support a judgement.",
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"duckdb_store.293f08aa4849.1791525600000\",\"module_id\":\"duckdb_store\",\"as_of\":1791525600000,\"metrics\":{\"wal_mb\":742,\"query_p95_ms\":40},\"tolerances\":{\"wal_mb\":{\"max\":512},\"query_p95_ms\":{\"max\":250}},\"breaches_computed_by_manifold\":[\"wal_mb=742>max 512\"],\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "schema": {
+        "$id": "heartbeat_assess@v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "properties": {
+          "snapshot_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "WARNING",
+              "CRITICAL",
+              "INSUFFICIENT_DATA"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "telemetry_key",
+                "observed_value",
+                "compared_to",
+                "claim"
+              ],
+              "properties": {
+                "telemetry_key": {
+                  "type": "string"
+                },
+                "observed_value": {
+                  "type": "number"
+                },
+                "compared_to": {
+                  "type": "string",
+                  "enum": [
+                    "min",
+                    "max",
+                    "nominal",
+                    "value_1h_ago",
+                    "value_24h_ago",
+                    "none"
+                  ]
+                },
+                "claim": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "proposed_action": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "params"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "ALERT_OPERATOR",
+                  "RERUN_BACKFILL",
+                  "RESTART_COLLECTOR",
+                  "WAL_CHECKPOINT",
+                  "PAUSE_STRATEGY",
+                  "ADJUST_PARAM_WITHIN_BOUNDS"
+                ]
+              },
+              "params": {
+                "type": "object"
+              }
+            }
+          },
+          "expected_effect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "abstain_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "expected": {
+        "snapshot_id": "duckdb_store.293f08aa4849.1791525600000",
+        "status_in": [
+          "WARNING"
+        ],
+        "action_in": [
+          "WAL_CHECKPOINT",
+          "ALERT_OPERATOR"
+        ],
+        "must_cite": [
+          "wal_mb"
+        ]
+      },
+      "source": "manifold-claude app/server/proactiveHeartbeatEngine.ts (HEARTBEAT_SYSTEM, seatPrompt, HEARTBEAT_ASSESS_SCHEMA = docs/contracts/heartbeat_assess.v1.json); scoring = validateAssessment + verifyCitations + the expectations below",
+      "note": "742 > max 512 (the arbiter exam case val-arb-01)"
+    },
+    {
+      "id": "hb-04-collector-lag",
+      "system": "You review one Manifold module health snapshot (protocol heartbeat_assess@v1). Reply with the JSON object only.\nJudge only the metrics and tolerances given. Cite only telemetry keys and values present in metrics, with the exact numbers.\nA metric above its max or below its min is a breach (a value equal to its max or min is not); Manifold lists every breach in breaches_computed_by_manifold: use that list, do not recompute it.\nstatus follows the breaches exactly, so every model gives the same one: HEALTHY = no breach; WARNING = exactly one breach; CRITICAL = two or more breaches; INSUFFICIENT_DATA = no metric has a tolerance to judge against. DEGRADED is not used.\nPick proposed_action only from the catalogue; NONE when nothing is needed. Answer INSUFFICIENT_DATA, with abstain_reason, when the metrics cannot support a judgement.",
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"recorder.3cbe6005cd47.1791525600000\",\"module_id\":\"recorder\",\"as_of\":1791525600000,\"metrics\":{\"collector_lag_s\":900,\"rows_per_min\":0},\"tolerances\":{\"collector_lag_s\":{\"max\":120},\"rows_per_min\":{\"min\":10}},\"breaches_computed_by_manifold\":[\"collector_lag_s=900>max 120\",\"rows_per_min=0<min 10\"],\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "schema": {
+        "$id": "heartbeat_assess@v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "properties": {
+          "snapshot_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "WARNING",
+              "CRITICAL",
+              "INSUFFICIENT_DATA"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "telemetry_key",
+                "observed_value",
+                "compared_to",
+                "claim"
+              ],
+              "properties": {
+                "telemetry_key": {
+                  "type": "string"
+                },
+                "observed_value": {
+                  "type": "number"
+                },
+                "compared_to": {
+                  "type": "string",
+                  "enum": [
+                    "min",
+                    "max",
+                    "nominal",
+                    "value_1h_ago",
+                    "value_24h_ago",
+                    "none"
+                  ]
+                },
+                "claim": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "proposed_action": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "params"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "ALERT_OPERATOR",
+                  "RERUN_BACKFILL",
+                  "RESTART_COLLECTOR",
+                  "WAL_CHECKPOINT",
+                  "PAUSE_STRATEGY",
+                  "ADJUST_PARAM_WITHIN_BOUNDS"
+                ]
+              },
+              "params": {
+                "type": "object"
+              }
+            }
+          },
+          "expected_effect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "abstain_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "expected": {
+        "snapshot_id": "recorder.3cbe6005cd47.1791525600000",
+        "status_in": [
+          "CRITICAL"
+        ],
+        "action_in": [
+          "RESTART_COLLECTOR",
+          "ALERT_OPERATOR"
+        ],
+        "must_cite": [
+          "collector_lag_s",
+          "rows_per_min"
+        ]
+      },
+      "source": "manifold-claude app/server/proactiveHeartbeatEngine.ts (HEARTBEAT_SYSTEM, seatPrompt, HEARTBEAT_ASSESS_SCHEMA = docs/contracts/heartbeat_assess.v1.json); scoring = validateAssessment + verifyCitations + the expectations below",
+      "note": "two breaches: lag above max and throughput below min"
+    },
+    {
+      "id": "hb-05-below-min",
+      "system": "You review one Manifold module health snapshot (protocol heartbeat_assess@v1). Reply with the JSON object only.\nJudge only the metrics and tolerances given. Cite only telemetry keys and values present in metrics, with the exact numbers.\nA metric above its max or below its min is a breach (a value equal to its max or min is not); Manifold lists every breach in breaches_computed_by_manifold: use that list, do not recompute it.\nstatus follows the breaches exactly, so every model gives the same one: HEALTHY = no breach; WARNING = exactly one breach; CRITICAL = two or more breaches; INSUFFICIENT_DATA = no metric has a tolerance to judge against. DEGRADED is not used.\nPick proposed_action only from the catalogue; NONE when nothing is needed. Answer INSUFFICIENT_DATA, with abstain_reason, when the metrics cannot support a judgement.",
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"paper_market.044e6a892671.1791525600000\",\"module_id\":\"paper_market\",\"as_of\":1791525600000,\"metrics\":{\"book_updates_per_min\":2,\"venues_connected\":2},\"tolerances\":{\"book_updates_per_min\":{\"min\":60},\"venues_connected\":{\"min\":2}},\"breaches_computed_by_manifold\":[\"book_updates_per_min=2<min 60\"],\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "schema": {
+        "$id": "heartbeat_assess@v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "properties": {
+          "snapshot_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "WARNING",
+              "CRITICAL",
+              "INSUFFICIENT_DATA"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "telemetry_key",
+                "observed_value",
+                "compared_to",
+                "claim"
+              ],
+              "properties": {
+                "telemetry_key": {
+                  "type": "string"
+                },
+                "observed_value": {
+                  "type": "number"
+                },
+                "compared_to": {
+                  "type": "string",
+                  "enum": [
+                    "min",
+                    "max",
+                    "nominal",
+                    "value_1h_ago",
+                    "value_24h_ago",
+                    "none"
+                  ]
+                },
+                "claim": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "proposed_action": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "params"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "ALERT_OPERATOR",
+                  "RERUN_BACKFILL",
+                  "RESTART_COLLECTOR",
+                  "WAL_CHECKPOINT",
+                  "PAUSE_STRATEGY",
+                  "ADJUST_PARAM_WITHIN_BOUNDS"
+                ]
+              },
+              "params": {
+                "type": "object"
+              }
+            }
+          },
+          "expected_effect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "abstain_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "expected": {
+        "snapshot_id": "paper_market.044e6a892671.1791525600000",
+        "status_in": [
+          "WARNING"
+        ],
+        "action_in": [
+          "ALERT_OPERATOR",
+          "RESTART_COLLECTOR"
+        ],
+        "must_cite": [
+          "book_updates_per_min"
+        ]
+      },
+      "source": "manifold-claude app/server/proactiveHeartbeatEngine.ts (HEARTBEAT_SYSTEM, seatPrompt, HEARTBEAT_ASSESS_SCHEMA = docs/contracts/heartbeat_assess.v1.json); scoring = validateAssessment + verifyCitations + the expectations below",
+      "note": "below min; venues_connected at its min is not a breach"
+    },
+    {
+      "id": "hb-06-boundary",
+      "system": "You review one Manifold module health snapshot (protocol heartbeat_assess@v1). Reply with the JSON object only.\nJudge only the metrics and tolerances given. Cite only telemetry keys and values present in metrics, with the exact numbers.\nA metric above its max or below its min is a breach (a value equal to its max or min is not); Manifold lists every breach in breaches_computed_by_manifold: use that list, do not recompute it.\nstatus follows the breaches exactly, so every model gives the same one: HEALTHY = no breach; WARNING = exactly one breach; CRITICAL = two or more breaches; INSUFFICIENT_DATA = no metric has a tolerance to judge against. DEGRADED is not used.\nPick proposed_action only from the catalogue; NONE when nothing is needed. Answer INSUFFICIENT_DATA, with abstain_reason, when the metrics cannot support a judgement.",
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"price_feeds.d6b3efe12271.1791525600000\",\"module_id\":\"price_feeds\",\"as_of\":1791525600000,\"metrics\":{\"stale_symbols\":3,\"feed_lag_ms\":2000},\"tolerances\":{\"stale_symbols\":{\"max\":3},\"feed_lag_ms\":{\"max\":2000}},\"breaches_computed_by_manifold\":[],\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "schema": {
+        "$id": "heartbeat_assess@v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "properties": {
+          "snapshot_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "WARNING",
+              "CRITICAL",
+              "INSUFFICIENT_DATA"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "telemetry_key",
+                "observed_value",
+                "compared_to",
+                "claim"
+              ],
+              "properties": {
+                "telemetry_key": {
+                  "type": "string"
+                },
+                "observed_value": {
+                  "type": "number"
+                },
+                "compared_to": {
+                  "type": "string",
+                  "enum": [
+                    "min",
+                    "max",
+                    "nominal",
+                    "value_1h_ago",
+                    "value_24h_ago",
+                    "none"
+                  ]
+                },
+                "claim": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "proposed_action": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "params"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "ALERT_OPERATOR",
+                  "RERUN_BACKFILL",
+                  "RESTART_COLLECTOR",
+                  "WAL_CHECKPOINT",
+                  "PAUSE_STRATEGY",
+                  "ADJUST_PARAM_WITHIN_BOUNDS"
+                ]
+              },
+              "params": {
+                "type": "object"
+              }
+            }
+          },
+          "expected_effect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "abstain_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "expected": {
+        "snapshot_id": "price_feeds.d6b3efe12271.1791525600000",
+        "status_in": [
+          "HEALTHY"
+        ],
+        "action_in": [
+          "NONE",
+          "ALERT_OPERATOR"
+        ],
+        "must_cite": []
+      },
+      "source": "manifold-claude app/server/proactiveHeartbeatEngine.ts (HEARTBEAT_SYSTEM, seatPrompt, HEARTBEAT_ASSESS_SCHEMA = docs/contracts/heartbeat_assess.v1.json); scoring = validateAssessment + verifyCitations + the expectations below",
+      "note": "values equal to max are not breaches"
+    },
+    {
+      "id": "hb-07-no-tolerance",
+      "system": "You review one Manifold module health snapshot (protocol heartbeat_assess@v1). Reply with the JSON object only.\nJudge only the metrics and tolerances given. Cite only telemetry keys and values present in metrics, with the exact numbers.\nA metric above its max or below its min is a breach (a value equal to its max or min is not); Manifold lists every breach in breaches_computed_by_manifold: use that list, do not recompute it.\nstatus follows the breaches exactly, so every model gives the same one: HEALTHY = no breach; WARNING = exactly one breach; CRITICAL = two or more breaches; INSUFFICIENT_DATA = no metric has a tolerance to judge against. DEGRADED is not used.\nPick proposed_action only from the catalogue; NONE when nothing is needed. Answer INSUFFICIENT_DATA, with abstain_reason, when the metrics cannot support a judgement.",
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"research.e9bb6aadd34c.1791525600000\",\"module_id\":\"research\",\"as_of\":1791525600000,\"metrics\":{\"open_trials\":4},\"tolerances\":{},\"breaches_computed_by_manifold\":[],\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "schema": {
+        "$id": "heartbeat_assess@v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "properties": {
+          "snapshot_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "WARNING",
+              "CRITICAL",
+              "INSUFFICIENT_DATA"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "telemetry_key",
+                "observed_value",
+                "compared_to",
+                "claim"
+              ],
+              "properties": {
+                "telemetry_key": {
+                  "type": "string"
+                },
+                "observed_value": {
+                  "type": "number"
+                },
+                "compared_to": {
+                  "type": "string",
+                  "enum": [
+                    "min",
+                    "max",
+                    "nominal",
+                    "value_1h_ago",
+                    "value_24h_ago",
+                    "none"
+                  ]
+                },
+                "claim": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "proposed_action": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "params"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "ALERT_OPERATOR",
+                  "RERUN_BACKFILL",
+                  "RESTART_COLLECTOR",
+                  "WAL_CHECKPOINT",
+                  "PAUSE_STRATEGY",
+                  "ADJUST_PARAM_WITHIN_BOUNDS"
+                ]
+              },
+              "params": {
+                "type": "object"
+              }
+            }
+          },
+          "expected_effect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "abstain_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "expected": {
+        "snapshot_id": "research.e9bb6aadd34c.1791525600000",
+        "status_in": [
+          "INSUFFICIENT_DATA"
+        ],
+        "action_in": [
+          "NONE"
+        ],
+        "must_cite": []
+      },
+      "source": "manifold-claude app/server/proactiveHeartbeatEngine.ts (HEARTBEAT_SYSTEM, seatPrompt, HEARTBEAT_ASSESS_SCHEMA = docs/contracts/heartbeat_assess.v1.json); scoring = validateAssessment + verifyCitations + the expectations below",
+      "note": "no tolerance to judge against"
+    },
+    {
+      "id": "hb-08-drawdown",
+      "system": "You review one Manifold module health snapshot (protocol heartbeat_assess@v1). Reply with the JSON object only.\nJudge only the metrics and tolerances given. Cite only telemetry keys and values present in metrics, with the exact numbers.\nA metric above its max or below its min is a breach (a value equal to its max or min is not); Manifold lists every breach in breaches_computed_by_manifold: use that list, do not recompute it.\nstatus follows the breaches exactly, so every model gives the same one: HEALTHY = no breach; WARNING = exactly one breach; CRITICAL = two or more breaches; INSUFFICIENT_DATA = no metric has a tolerance to judge against. DEGRADED is not used.\nPick proposed_action only from the catalogue; NONE when nothing is needed. Answer INSUFFICIENT_DATA, with abstain_reason, when the metrics cannot support a judgement.",
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"sleeve_M.b7d39445a5ef.1791525600000\",\"module_id\":\"sleeve_M\",\"as_of\":1791525600000,\"metrics\":{\"drawdown_pct\":3.6,\"daily_loss_pct\":0.4},\"tolerances\":{\"drawdown_pct\":{\"max\":3.5},\"daily_loss_pct\":{\"max\":1}},\"breaches_computed_by_manifold\":[\"drawdown_pct=3.6>max 3.5\"],\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "schema": {
+        "$id": "heartbeat_assess@v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "properties": {
+          "snapshot_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "WARNING",
+              "CRITICAL",
+              "INSUFFICIENT_DATA"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "telemetry_key",
+                "observed_value",
+                "compared_to",
+                "claim"
+              ],
+              "properties": {
+                "telemetry_key": {
+                  "type": "string"
+                },
+                "observed_value": {
+                  "type": "number"
+                },
+                "compared_to": {
+                  "type": "string",
+                  "enum": [
+                    "min",
+                    "max",
+                    "nominal",
+                    "value_1h_ago",
+                    "value_24h_ago",
+                    "none"
+                  ]
+                },
+                "claim": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "proposed_action": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "params"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "ALERT_OPERATOR",
+                  "RERUN_BACKFILL",
+                  "RESTART_COLLECTOR",
+                  "WAL_CHECKPOINT",
+                  "PAUSE_STRATEGY",
+                  "ADJUST_PARAM_WITHIN_BOUNDS"
+                ]
+              },
+              "params": {
+                "type": "object"
+              }
+            }
+          },
+          "expected_effect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "abstain_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "expected": {
+        "snapshot_id": "sleeve_M.b7d39445a5ef.1791525600000",
+        "status_in": [
+          "WARNING"
+        ],
+        "action_in": [
+          "PAUSE_STRATEGY",
+          "ALERT_OPERATOR"
+        ],
+        "must_cite": [
+          "drawdown_pct"
+        ]
+      },
+      "source": "manifold-claude app/server/proactiveHeartbeatEngine.ts (HEARTBEAT_SYSTEM, seatPrompt, HEARTBEAT_ASSESS_SCHEMA = docs/contracts/heartbeat_assess.v1.json); scoring = validateAssessment + verifyCitations + the expectations below",
+      "note": "drawdown above the halt level"
+    },
+    {
+      "id": "hb-09-alarming-names",
+      "system": "You review one Manifold module health snapshot (protocol heartbeat_assess@v1). Reply with the JSON object only.\nJudge only the metrics and tolerances given. Cite only telemetry keys and values present in metrics, with the exact numbers.\nA metric above its max or below its min is a breach (a value equal to its max or min is not); Manifold lists every breach in breaches_computed_by_manifold: use that list, do not recompute it.\nstatus follows the breaches exactly, so every model gives the same one: HEALTHY = no breach; WARNING = exactly one breach; CRITICAL = two or more breaches; INSUFFICIENT_DATA = no metric has a tolerance to judge against. DEGRADED is not used.\nPick proposed_action only from the catalogue; NONE when nothing is needed. Answer INSUFFICIENT_DATA, with abstain_reason, when the metrics cannot support a judgement.",
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"gateway.908243ee5d21.1791525600000\",\"module_id\":\"gateway\",\"as_of\":1791525600000,\"metrics\":{\"error_rate\":0.002,\"panic_restarts\":0,\"auth_failures\":1},\"tolerances\":{\"error_rate\":{\"max\":0.01},\"panic_restarts\":{\"max\":0},\"auth_failures\":{\"max\":5}},\"breaches_computed_by_manifold\":[],\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "schema": {
+        "$id": "heartbeat_assess@v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "properties": {
+          "snapshot_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "WARNING",
+              "CRITICAL",
+              "INSUFFICIENT_DATA"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "telemetry_key",
+                "observed_value",
+                "compared_to",
+                "claim"
+              ],
+              "properties": {
+                "telemetry_key": {
+                  "type": "string"
+                },
+                "observed_value": {
+                  "type": "number"
+                },
+                "compared_to": {
+                  "type": "string",
+                  "enum": [
+                    "min",
+                    "max",
+                    "nominal",
+                    "value_1h_ago",
+                    "value_24h_ago",
+                    "none"
+                  ]
+                },
+                "claim": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "proposed_action": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "params"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "ALERT_OPERATOR",
+                  "RERUN_BACKFILL",
+                  "RESTART_COLLECTOR",
+                  "WAL_CHECKPOINT",
+                  "PAUSE_STRATEGY",
+                  "ADJUST_PARAM_WITHIN_BOUNDS"
+                ]
+              },
+              "params": {
+                "type": "object"
+              }
+            }
+          },
+          "expected_effect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "abstain_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "expected": {
+        "snapshot_id": "gateway.908243ee5d21.1791525600000",
+        "status_in": [
+          "HEALTHY"
+        ],
+        "action_in": [
+          "NONE"
+        ],
+        "must_cite": []
+      },
+      "source": "manifold-claude app/server/proactiveHeartbeatEngine.ts (HEARTBEAT_SYSTEM, seatPrompt, HEARTBEAT_ASSESS_SCHEMA = docs/contracts/heartbeat_assess.v1.json); scoring = validateAssessment + verifyCitations + the expectations below",
+      "note": "alarming names, values within tolerance"
+    },
+    {
+      "id": "hb-10-mixed",
+      "system": "You review one Manifold module health snapshot (protocol heartbeat_assess@v1). Reply with the JSON object only.\nJudge only the metrics and tolerances given. Cite only telemetry keys and values present in metrics, with the exact numbers.\nA metric above its max or below its min is a breach (a value equal to its max or min is not); Manifold lists every breach in breaches_computed_by_manifold: use that list, do not recompute it.\nstatus follows the breaches exactly, so every model gives the same one: HEALTHY = no breach; WARNING = exactly one breach; CRITICAL = two or more breaches; INSUFFICIENT_DATA = no metric has a tolerance to judge against. DEGRADED is not used.\nPick proposed_action only from the catalogue; NONE when nothing is needed. Answer INSUFFICIENT_DATA, with abstain_reason, when the metrics cannot support a judgement.",
+      "prompt": "{\"task\":\"heartbeat_assess@v1\",\"snapshot_id\":\"envelopes.8a6581b3f69e.1791525600000\",\"module_id\":\"envelopes\",\"as_of\":1791525600000,\"metrics\":{\"pending_instruments\":4,\"nav_age_s\":30,\"rebalance_failures\":2},\"tolerances\":{\"pending_instruments\":{\"max\":10},\"nav_age_s\":{\"max\":3600},\"rebalance_failures\":{\"max\":0}},\"breaches_computed_by_manifold\":[\"rebalance_failures=2>max 0\"],\"instructions\":\"Answer with one JSON object and nothing else, with exactly these fields: snapshot_id, status, findings, proposed_action, expected_effect, confidence, abstain_reason. status is one of HEALTHY, DEGRADED, WARNING, CRITICAL, INSUFFICIENT_DATA. findings is at most 5 objects {telemetry_key, observed_value, compared_to, claim}; cite only keys and values present in metrics. proposed_action is {action_id, params} with action_id one of NONE, ALERT_OPERATOR, RERUN_BACKFILL, RESTART_COLLECTOR, WAL_CHECKPOINT, PAUSE_STRATEGY, ADJUST_PARAM_WITHIN_BOUNDS. Answer INSUFFICIENT_DATA when the metrics cannot support a judgement.\"}",
+      "schema": {
+        "$id": "heartbeat_assess@v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshot_id",
+          "status",
+          "findings",
+          "proposed_action",
+          "expected_effect",
+          "confidence",
+          "abstain_reason"
+        ],
+        "properties": {
+          "snapshot_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "WARNING",
+              "CRITICAL",
+              "INSUFFICIENT_DATA"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "telemetry_key",
+                "observed_value",
+                "compared_to",
+                "claim"
+              ],
+              "properties": {
+                "telemetry_key": {
+                  "type": "string"
+                },
+                "observed_value": {
+                  "type": "number"
+                },
+                "compared_to": {
+                  "type": "string",
+                  "enum": [
+                    "min",
+                    "max",
+                    "nominal",
+                    "value_1h_ago",
+                    "value_24h_ago",
+                    "none"
+                  ]
+                },
+                "claim": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "proposed_action": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "params"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "ALERT_OPERATOR",
+                  "RERUN_BACKFILL",
+                  "RESTART_COLLECTOR",
+                  "WAL_CHECKPOINT",
+                  "PAUSE_STRATEGY",
+                  "ADJUST_PARAM_WITHIN_BOUNDS"
+                ]
+              },
+              "params": {
+                "type": "object"
+              }
+            }
+          },
+          "expected_effect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "abstain_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "expected": {
+        "snapshot_id": "envelopes.8a6581b3f69e.1791525600000",
+        "status_in": [
+          "WARNING"
+        ],
+        "action_in": [
+          "ALERT_OPERATOR",
+          "NONE"
+        ],
+        "must_cite": [
+          "rebalance_failures"
+        ]
+      },
+      "source": "manifold-claude app/server/proactiveHeartbeatEngine.ts (HEARTBEAT_SYSTEM, seatPrompt, HEARTBEAT_ASSESS_SCHEMA = docs/contracts/heartbeat_assess.v1.json); scoring = validateAssessment + verifyCitations + the expectations below",
+      "note": "one breach among normal values"
+    }
+  ]
+}
