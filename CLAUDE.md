@@ -33,7 +33,7 @@ Kimi is kept away from this version for now (owner, 2026-10-07): run with
 ## Map
 server/ (backend: engine/, routes/, services/, auth.ts, net.ts) · shared/types.ts ·
 web/ (Control Room UI at `/`; **Studio**, the Claude-designed UI, at `/studio` in web/src/studio — see
-docs/STUDIO-DESIGN.md) · src/ (legacy UI, slated for removal) · tests/ · scripts/
+docs/STUDIO-DESIGN.md) · web/prototypes/ (front-end prototypes, served at /proto/<name>/) · archive/legacy-prototype/ (old UI, reference only) · tests/ · scripts/
 
 Studio rules: plain-language labels from `studio/lib/words.ts`; every score shows its
 source; unmeasured values render as "—" (`Measured`); destructive actions go through

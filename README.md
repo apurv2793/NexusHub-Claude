@@ -198,8 +198,8 @@ tests/     automated tests (node:test via tsx; `npm test`)
 scripts/   start.sh (one-command boot), smoke.sh (end-to-end check of a running stack)
 docs/      audit handoff: what was fixed, how it is tested, what is open
 data/      SQLite state (gitignored)
-src/       legacy prototype UI — still served on :3000 in dev; scheduled for
-           removal once its remaining screens are ported (see docs/AUDIT-HANDOFF.md)
+web/prototypes/  front-end prototypes, served at /proto/<name>/ against the real API
+archive/  the original prototype UI (reference only; tag legacy-prototype-final)
 ```
 
 ## Desktop launcher

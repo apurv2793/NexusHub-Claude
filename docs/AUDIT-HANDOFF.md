@@ -9,7 +9,7 @@ This branch closes the items that were still open after audit Waves 1–3. It is
 
 ```bash
 npm install --legacy-peer-deps && npm install --legacy-peer-deps --prefix web
-npm run lint && npm run build      # strict type-check (server, shared, legacy UI, tests) + Control Room build
+npm run lint && npm run build      # strict type-check (server, shared, scripts, tests) + Control Room build
 npm test                           # 37 tests, ~40s, boots its own server on a temp DB, fully offline
 ```
 
@@ -19,7 +19,7 @@ Then, against a running stack (`./scripts/start.sh`): `./scripts/smoke.sh` (14 c
 
 | Verified | How |
 |---|---|
-| Type-check (strict), Control Room build, legacy UI build | `npm run lint`, `npm run build`, `npm run build:legacy` — all clean |
+| Type-check (strict), app build | `npm run lint`, `npm run build` — all clean (legacy UI archived 2026-10-10, no build) |
 | 37 automated tests | `npm test` — all pass |
 | Smoke script | Run live against a temp server with and without a token (14/14, 13/13); exits non-zero with the backend down |
 | Production mode serves the Control Room | Booted with `NODE_ENV=production`, fetched `/` and a deep link |
@@ -78,7 +78,7 @@ Status: ✅ fixed + tested · 🟡 partly done · 🟢 fixed, checked by hand/ty
 | C2 fabricated telemetry | ✅ (Wave 2, server) | — | `static: C2` (no `Math.random` in server code). Hardcoded strings remain in legacy `src/` |
 | C3 Control Room stream | ✅ (Wave 1) | — | `C3:` (server emits named events) + `static: C3` |
 | C4 legacy stream double-wrap | 🟢 | `src/services/apiClient.ts` passes engine events through | type-check only |
-| C5 legacy UI cannot answer clarifications | ➖ | Not fixed — the Control Room has this; goes away when `src/` is retired | — |
+| C5 legacy UI cannot answer clarifications | ✅ | Legacy UI archived 2026-10-10; Studio and the Control Room answer clarifications | — |
 | C6 wrong stats field | ✅ (Wave 1) | — | `static: C6` |
 | C7 slot leak / crash | ✅ | `unhandledRejection` handler, Express error handler, `.catch` on fire-and-forget dispatch/batch, priority validated at the gateway | 2× `C7:`, `O4: malformed JSON` |
 | C8 stale busy counter | ✅ | Wave 2 reset + API PUT now mutates in place | restart assertion in `D2 + C8 + S3` |
@@ -115,7 +115,7 @@ Status: ✅ fixed + tested · 🟡 partly done · 🟢 fixed, checked by hand/ty
 
 ## Decisions needed from the owner
 
-1. **Retire the legacy UI (`src/`)?** It is still the only place to manage providers, batches, fleet nodes, analytics and report export. Options: port those screens to the Control Room first (recommended), or keep both. Until then `src/` stays and dev mode still serves it on :3000.
+1. ✅ **Decided 2026-10-10 (owner): archived** to `archive/legacy-prototype/` (tag `legacy-prototype-final`); every feature it had is carried into the merged app (docs/UI-MERGE-PLAN.md §1a, endpoints in docs/FRONTEND-API.md). Original question: **Retire the legacy UI (`src/`)?** It is still the only place to manage providers, batches, fleet nodes, analytics and report export. Options: port those screens to the Control Room first (recommended), or keep both. Until then `src/` stays and dev mode still serves it on :3000.
 2. ~~shadcn components~~ — decided 2026-10-07: keep; used by Studio.
 
 ## Known limits left in place (marked `ponytail:` in code)

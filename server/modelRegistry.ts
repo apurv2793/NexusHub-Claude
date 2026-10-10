@@ -150,6 +150,32 @@ export function deployments(): Record<string, Deployment> {
   }
 }
 
+/**
+ * Owner promotes a version (docs/MODEL-LIFECYCLE.md §3): `target` becomes the primary and the
+ * previous primary moves to fallbacks[0], so rollback is the reverse one-line swap.
+ * Throws when the deployment or the model is unknown, or the target already serves it.
+ */
+export function promoteDeployment(key: string, target: DeploymentTarget): Deployment {
+  const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
+  const d: Deployment | undefined = raw.deployments?.[key];
+  if (!d) throw new Error(`Unknown deployment "${key}"`);
+  if (!raw.models?.[target.model]) throw new Error(`Unknown model "${target.model}" — add it to the registry first`);
+  const same = (a?: DeploymentTarget | null) => a?.provider === target.provider && a?.model === target.model;
+  if (same(d.primary)) throw new Error(`${target.model} on ${target.provider} already serves "${key}"`);
+  const fallbacks = (d.fallbacks ?? []).filter((f) => !same(f));
+  if (d.primary) fallbacks.unshift(d.primary);
+  raw.deployments[key] = { ...d, primary: { provider: target.provider, model: target.model }, fallbacks };
+  fs.writeFileSync(REGISTRY_PATH, JSON.stringify(raw, null, 2) + '\n');
+  return raw.deployments[key];
+}
+
+/** Undo the last promotion: fallbacks[0] becomes the primary again. */
+export function rollbackDeployment(key: string): Deployment {
+  const back = deployments()[key]?.fallbacks?.[0];
+  if (!back) throw new Error(`Deployment "${key}" has no previous version to roll back to`);
+  return promoteDeployment(key, back);
+}
+
 export interface ProviderView {
   id: string;
   status: string;

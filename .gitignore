@@ -18,3 +18,6 @@ trainer/data/
 __pycache__/
 docs/architecture/*.visual-check.*
 exams/incoming/
+
+# front-end prototypes: sample data exported from the live server (scripts/ui-fixtures.ts)
+web/prototypes/_fixtures/

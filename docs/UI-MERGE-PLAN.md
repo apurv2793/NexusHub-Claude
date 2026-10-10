@@ -1,6 +1,6 @@
 # One app: merging Control Room and Studio
 
-**Status:** approved by the owner (2026-10-10); phase 0 (Claude Design) next.
+**Status:** approved by the owner (2026-10-10). Backend ready for every screen (phase B, done). Next: the owner explores several design directions in Claude Design before one is chosen (owner, 2026-10-10: "more design ideas before finalizing").
 
 **Owner ask:** "merge control room and studio to become a one stop shop for all the screens", with the new UI generated in Claude Design on the same base.
 
@@ -48,7 +48,7 @@ The server endpoints for all of these still exist; only the screens are missing.
 | Node-graph template builder with auto-layout and zoom | — | Folded into **Build → Canvas** (auto-layout + zoom added) |
 | Provider add / edit / test / delete | `/providers*` | Already in **Fleet**; adds **Edit** |
 
-**Archive:** once every row above is live, `src/` moves to `archive/legacy-prototype/` (git tag `legacy-prototype-final`), the root `index.html`, `build:legacy` script and the dev-mode Vite middleware for it are removed.
+**Archived 2026-10-10** (owner): `src/` → `archive/legacy-prototype/` (git tag `legacy-prototype-final`); root `index.html`, `build:legacy` and the dev-mode Vite middleware removed. Every row above still has to appear in the merged app; `docs/FRONTEND-API.md` lists the endpoints for each.
 
 **New screens worth adding** (data already exists; your call):
 - **Training & versions:** shadow tests, trained versions, promotion and rollback buttons (docs/MODEL-LIFECYCLE.md).
@@ -64,12 +64,13 @@ Home · Debates (List · Queue · Batches) · Build (Panels · Canvas · Advisor
 
 | # | What | Who and where | Done when |
 |---|---|---|---|
-| **0** | **Design in Claude Design:** a canvas with one artboard per merged screen, desktop and phone, using real NexusHub content. You comment on the canvas and it is iterated until you approve. | This session, as a Claude Design artifact | You approve the designs |
+| **B** ✅ | **Backend ready for any front end** (done 2026-10-10): endpoints for Training & versions, Calendar, promote/rollback; the prototype slot `/proto/<name>/`; the shared data layer `nx.js` with committed sample data; the old prototype archived. Contract: `docs/FRONTEND-API.md`. | `server/`, `web/prototypes/` | Lint, build, 99 tests green |
+| **0** | **Design exploration in Claude Design:** 3–4 distinct directions for the merged app, built from this repo (`docs/FRONTEND-API.md`, the NexusHub design system, the sample data). Each direction is a working prototype that can also run at `/proto/<name>/` against the live server. The owner compares and picks (or mixes). | Owner in Claude Design; Claude Code drops chosen prototypes into `web/prototypes/` to test live | Owner picks a direction |
 | **1** | **Foundation:** Studio serves at `/`. Control Room moves to `/classic` as a safety net. | `web/` | Both reachable, tests green |
 | **2** | **Move the Control Room screens in:** panel editor, canvas, advisor, publish, catalog. Each is rebuilt with Studio's shared components and plain words. | `web/src/studio` | Every row in §1 has a home in the new app |
-| **3** | **Apply the approved design** to every screen: colours, type and layout from phase 0, through the shared components, so one change restyles everything. | `web/src/components/ui` + pages | Matches the artboards; light and dark; phone width works |
+| **3** | **Apply the chosen direction** to every screen: colours, type and layout from phase 0, through the shared components, so one change restyles everything. | `web/src/components/ui` + pages | Matches the artboards; light and dark; phone width works |
 | **2b** | **Bring the old prototype's features in** (§1a) | `web/src/studio` | Every row in §1a works in the new app |
-| **4** | **Retire and archive:** after a week of you using the new one, remove `/classic`; archive the old prototype (§1a). | `web/`, `src/` → `archive/` | Lint, build, tests and CI green; PR merged |
+| **4** | **Retire:** after a week of you using the new one, remove `/classic`. (The old prototype is already archived in `archive/legacy-prototype/`, tag `legacy-prototype-final`; its features are still owed per §1a.) | `web/` | Lint, build, tests and CI green; PR merged |
 
 ## 4. Rules carried over
 
