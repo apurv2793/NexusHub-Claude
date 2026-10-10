@@ -3,12 +3,19 @@ import { state } from '../state.ts';
 import { runWorkflowExecution } from '../engine/orchestrator.ts';
 import type { AgentConfig, WorkflowTemplate, WorkflowTemplateEdge, WorkflowTemplateNode } from '../../shared/types.ts';
 import { pick, uid } from '../util.ts';
+import { deployments } from '../modelRegistry.ts';
 
 /** Fields an operator may edit on a template. id, isBuiltIn, stats, and version lineage are server-owned. */
 const TEMPLATE_EDITABLE = [
   'title', 'category', 'description', 'detailedOverview', 'protocol', 'defaultRounds',
   'consensusThreshold', 'agents', 'nodes', 'edges', 'exampleFlow', 'tags', 'serviceContract',
 ] as const satisfies readonly (keyof WorkflowTemplate)[];
+
+/** A generated panel seat on the model the deployment map serves it with today (fallback: the named default). */
+function seat(key: string, provider: string, model: string): { providerId: string; modelId: string; deployment: string } {
+  const p = deployments()[key]?.primary;
+  return { providerId: p?.provider ?? provider, modelId: p?.model ?? model, deployment: key };
+}
 
 export function registerTemplateRoutes(app: Express) {
 // -------------------------------------------------------------
@@ -104,7 +111,9 @@ app.delete('/api/v1/templates/:id', (req: Request, res: Response) => {
   res.json({ success: true });
 });
 
-// Free-Text Understanding to Dialectic Workflow Template Synthesis
+// Free-Text Understanding to Dialectic Workflow Template Synthesis.
+// N9: rule-based (no model call). Seats come from the real deployment map (the fleet that exists today),
+// and the preview describes each step instead of inventing an agreement figure.
 app.post('/api/v1/templates/generate-from-prompt', async (req: Request, res: Response) => {
   const { prompt } = req.body;
   if (!prompt || typeof prompt !== 'string') {
@@ -147,8 +156,7 @@ app.post('/api/v1/templates/generate-from-prompt', async (req: Request, res: Res
       role: category === 'red_teaming' ? 'Offensive Exploit Researcher' : category === 'brainstorming' ? 'Unconstrained Solutions Engineer' : 'Primary Solution Architect',
       stance: category === 'red_teaming' ? 'skeptic' : 'proponent',
       systemPrompt: `You are the lead domain specialist addressing: "${cleanPrompt}". Propose bold technical arguments grounded in architectural mechanics and concrete empirical premises.`,
-      providerId: 'ollama-local',
-      modelId: 'llama3.2:latest',
+      ...seat('seat.qwen-base', 'ollama-419c', 'qwen3.8:27b'),
       temperature: category === 'brainstorming' ? 0.85 : 0.6,
       avatarColor: '#3b82f6',
     },
@@ -158,8 +166,7 @@ app.post('/api/v1/templates/generate-from-prompt', async (req: Request, res: Res
       role: category === 'red_teaming' ? 'Defensive Boundary Architect' : category === 'brainstorming' ? 'Pragmatic Constraint Auditor' : 'Failure Mode & Risk Analyst',
       stance: category === 'red_teaming' ? 'proponent' : 'skeptic',
       systemPrompt: `You examine proposals regarding "${cleanPrompt}" for latent failure modes, bottleneck races, security regressions, or operational complexity. Demand concessions.`,
-      providerId: 'lmstudio-local',
-      modelId: 'deepseek-r1-distill-qwen-7b',
+      ...seat('seat.laguna', 'lmstudio-macbook', 'poolside/laguna-s-2.1'),
       temperature: 0.35,
       avatarColor: '#f97316',
     },
@@ -169,8 +176,7 @@ app.post('/api/v1/templates/generate-from-prompt', async (req: Request, res: Res
       role: 'Consensus Arbiter & Protocol Synthesizer',
       stance: 'arbiter',
       systemPrompt: `You synthesize concessions and debate transcripts regarding "${cleanPrompt}" to forge an unassailable, actionable consensus decision.`,
-      providerId: 'local-simulated',
-      modelId: 'synthesizer-arbiter-14b',
+      ...seat('seat.gemma', 'ollama-419c', 'gemma4:31b'),
       temperature: 0.2,
       avatarColor: '#10b981',
     },
@@ -281,7 +287,7 @@ app.post('/api/v1/templates/generate-from-prompt', async (req: Request, res: Res
         speaker: `${customAgents[2].name} (${customAgents[2].role})`,
         role: customAgents[2].stance,
         action: 'Synthesizes Reconciled Consensus',
-        previewContent: `Consensus synthesized (89% alignment): Adopt primary architecture with sandboxed fallback mechanisms and automated telemetry thresholds.`,
+        previewContent: `Reconciles the positions into one answer. How much the panel agrees is measured when the debate runs, not predicted here.`,
         argumentType: 'synthesis' as const,
       },
     ],

@@ -49,7 +49,7 @@ function withTimeout(timeoutMs: number, outer?: AbortSignal): AbortSignal {
 }
 
 /** Reasoning models (qwen3, etc.) may wrap their working in <think> tags. */
-function stripThinking(text: string): string {
+export function stripThinking(text: string): string {
   return text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 }
 

@@ -1,6 +1,7 @@
 import type { BatchJob, BatchTask, OrchestratorRequest, PublishedApi, Workflow } from '../../shared/types.ts';
 import { state } from '../state.ts';
 import { executeOrchestratedWorkflowRequest } from './requests.ts';
+import { admit, GatewayError } from '../services/apiGateway.ts';
 import { uid } from '../util.ts';
 
 // -------------------------------------------------------------
@@ -43,6 +44,21 @@ export async function executeBatchJob(batch: BatchJob) {
   }
 }
 
+/** N3: wait (up to `maxWaitMs`) for the API's own limits to admit one more call; returns an error or null. */
+async function admitted(api: PublishedApi, maxWaitMs = 120_000): Promise<string | null> {
+  const until = Date.now() + maxWaitMs;
+  for (;;) {
+    try {
+      admit(api);
+      return null;
+    } catch (e) {
+      const saturated = e instanceof GatewayError && e.statusCode === 429;
+      if (!saturated || Date.now() > until) return e instanceof Error ? e.message : String(e);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
 async function runBatch(batch: BatchJob) {
   batch.status = 'running';
   batch.startedAt = new Date().toISOString();
@@ -72,6 +88,11 @@ async function runBatch(batch: BatchJob) {
         continue;
       }
       const { api, templateWorkflow } = target;
+      const refused = await admitted(api);
+      if (refused) {
+        failTask(task, `Not admitted by the API's limits: ${refused}`);
+        continue;
+      }
 
       task.status = 'executing';
       task.startedAt = new Date().toISOString();
@@ -170,6 +191,14 @@ async function runBatch(batch: BatchJob) {
             continue;
           }
           const { api, templateWorkflow } = target;
+          try {
+            admit(api);
+          } catch (e) {
+            // Saturated: leave the task pending and try again on the next tick. Anything else fails it.
+            if (e instanceof GatewayError && e.statusCode === 429) break;
+            failTask(task, e instanceof Error ? e.message : String(e));
+            continue;
+          }
 
           task.status = 'executing';
           task.startedAt = new Date().toISOString();

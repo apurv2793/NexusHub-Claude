@@ -146,3 +146,25 @@ Open:
 - Workflow-service time limit (abort past `deadlineSeconds`) has no automated test.
 - `trainer/` (Python) is outside CI; its checks run by hand.
 - The panel seat is still *named* "Kimi" while Nemotron serves it (local-only mode).
+
+## Independent validation 2026-10-09 (N1–N13), remediated 2026-10-10
+
+Source: `/Users/apurv2793/Claude only/independent-validation-2026-10-09.md` §1. Guards: `tests/validation-fixes.test.ts`.
+
+| # | Fix | Status |
+|---|---|---|
+| N1 | Debate turns strip `<think>…</think>` (shared `stripThinking` from brain.ts) | ✅ tested |
+| N2 | Resuming a paused round skips agents who already spoke in it | ✅ (no offline test: needs a live round) |
+| N3 | Batch tasks go through the same `admit()` (status, concurrency, rate) as every gateway call; sequential waits up to 2 min, concurrent retries next tick | ✅ |
+| N4 | `rateLimitPerMinute` / `concurrencyLimit` must be whole numbers 1..10000 on create and edit | ✅ tested |
+| N5 | `uncaughtException` flushes state then exits; `unhandledRejection` flushes and keeps running. Row-level upserts still open | ✅ minimum · ➖ upserts |
+| N6 | Kimi CLI has no stdin mode (`--help`), so prompts stay an argument; prompts over 512 KB now fail clearly. Kimi is off (local-only) | ➖ blocked by the CLI |
+| N7 | Referee / trained-heads / judge outages counted, logged (first of a streak and every 20th), shown on `/api/v1/system/health` → `referee` | ✅ tested |
+| N8 | Debate create validates protocol and each agent (name, known provider, model, temperature); live stream sends `: ping` every 20 s | ✅ tested |
+| N9 | Quick generate kept (owner: keep every feature) but seats come from the deployment map and the preview no longer invents "89% alignment" | ✅ tested |
+| N10 | `/v1/services` and `/v1/calendar` stay public by design (no secrets, callers plan before holding a key); documented in code and SERVICES.md | ✅ documented |
+| N11 | Webhooks resolve DNS before each send and refuse private addresses (`assertWebhookTarget`) | ✅ tested |
+| N12 | Ollama debate turns capped at `num_predict` 4096 (LM Studio keeps 2048) | ✅ |
+| N13 | Agents see two full rounds of the panel (≥ 6 turns), overridable per debate with `contextTurns` | ✅ |
+
+Still open from the report (§5.1, later): `/metrics` counters, provider outage streak → degraded → fallback, exam-based promotion gate.

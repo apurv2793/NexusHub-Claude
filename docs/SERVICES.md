@@ -32,6 +32,8 @@ Request options for model services:
 | **Decision** | YES / NO (or a choice) with calibrated confidence, and an honest "unsure" | `POST /v1/services/<id>` |
 | **Workflow** | A template run as a job: accepted → status link → final result | `POST /v1/services/<id>` → `202` + `GET /v1/services/<id>/jobs/<jobId>` (optional webhook) |
 
+**Public read endpoints (by design):** `GET /v1/services` (the catalogue: names, kinds, stages, limits) and `GET /v1/calendar` (bookings and who is up) need no key, so a caller can plan before it holds one. Neither returns secrets; every `POST` needs a key. NexusHub listens on loopback/tailnet only; if it is ever exposed beyond that, put these two behind a key.
+
 ## 2. The same envelope for every service
 
 **Request**

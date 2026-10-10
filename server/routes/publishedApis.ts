@@ -20,6 +20,19 @@ const API_EDITABLE = [
   'tags', 'webhookCallbackUrl', 'prerequisites', 'clarificationPolicy', 'reviewNotes', 'version',
 ] as const satisfies readonly (keyof PublishedApi)[];
 
+/**
+ * N4: limits must be whole numbers 1..10000. 0 would make every call 429 (`stamps.length >= 0`).
+ * Returns an error message, or null when every limit present is valid.
+ */
+export function badLimit(body: Record<string, unknown>): string | null {
+  for (const k of ['rateLimitPerMinute', 'concurrencyLimit'] as const) {
+    const v = body?.[k];
+    if (v === undefined || v === null) continue;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 10000) return `${k} must be a whole number from 1 to 10000`;
+  }
+  return null;
+}
+
 export function registerPublishedApiRoutes(app: Express) {
 // -------------------------------------------------------------
 // Published APIs & Request Orchestrator Endpoints
@@ -35,6 +48,11 @@ app.post('/api/v1/published-apis', (req: Request, res: Response) => {
   const { name, slug, description, workflowTemplateId, authType, rateLimitPerMinute, concurrencyLimit, tags, prerequisites, clarificationPolicy } = req.body;
   if (!name || !workflowTemplateId) {
     res.status(400).json({ error: 'name and workflowTemplateId are required' });
+    return;
+  }
+  const limitError = badLimit(req.body);
+  if (limitError) {
+    res.status(400).json({ error: limitError });
     return;
   }
 
@@ -97,6 +115,11 @@ app.put('/api/v1/published-apis/:id', (req: Request, res: Response) => {
   }
   if (changes.authType && !['api_key', 'bearer', 'none'].includes(changes.authType)) {
     res.status(400).json({ error: 'authType must be api_key, bearer, or none' });
+    return;
+  }
+  const limitError = badLimit(changes as Record<string, unknown>);
+  if (limitError) {
+    res.status(400).json({ error: limitError });
     return;
   }
   // Mutate in place: in-flight executions hold a reference to this object

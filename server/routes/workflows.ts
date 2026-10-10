@@ -13,6 +13,26 @@ function clamp(value: unknown, min: number, max: number, fallback: number): numb
   return Number.isFinite(n) && n > 0 ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
 }
 
+const PROTOCOLS = ['dialectic', 'red_teaming', 'task_decomposition', 'delphi', 'converge'];
+
+/**
+ * N8: reject a bad debate up front instead of failing mid-run. Checks the protocol and, when a
+ * roster is sent, each agent's name, provider (must exist) and model. Returns a message or null.
+ */
+export function workflowInputError(p: Partial<CreateWorkflowPayload>): string | null {
+  if (p.protocol !== undefined && !PROTOCOLS.includes(p.protocol as string)) return `protocol must be one of: ${PROTOCOLS.join(', ')}`;
+  if (p.agents === undefined) return null;
+  if (!Array.isArray(p.agents) || p.agents.length > 12) return 'agents must be a list of at most 12 agents';
+  for (const [i, a] of p.agents.entries()) {
+    const at = `agents[${i}]`;
+    if (!a || typeof a.name !== 'string' || !a.name.trim()) return `${at}.name is required`;
+    if (typeof a.providerId !== 'string' || !state.providers.some((x) => x.id === a.providerId)) return `${at}.providerId "${a?.providerId}" is not a known provider`;
+    if (typeof a.modelId !== 'string' || !a.modelId.trim()) return `${at}.modelId is required`;
+    if (a.temperature !== undefined && (typeof a.temperature !== 'number' || a.temperature < 0 || a.temperature > 2)) return `${at}.temperature must be between 0 and 2`;
+  }
+  return null;
+}
+
 export function registerWorkflowRoutes(app: Express) {
 app.get('/api/v1/workflows', (req: Request, res: Response) => {
   res.json({
@@ -31,6 +51,11 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
   const payload: CreateWorkflowPayload = req.body;
   if (!payload.title || !payload.taskDescription) {
     res.status(400).json({ error: 'title and taskDescription are required' });
+    return;
+  }
+  const invalid = workflowInputError(payload);
+  if (invalid) {
+    res.status(400).json({ error: invalid });
     return;
   }
   if (payload.webhookUrl) {
@@ -89,6 +114,7 @@ app.post('/api/v1/workflows', (req: Request, res: Response) => {
     agents: payload.agents && payload.agents.length > 0 ? payload.agents : defaultAgents,
     rounds: [],
     maxRounds: clamp(payload.maxRounds, 1, 10, 3),
+    ...(payload.contextTurns !== undefined ? { contextTurns: clamp(payload.contextTurns, 1, 60, 6) } : {}),
     consensusThreshold: clamp(payload.consensusThreshold, 5, 100, 80),
     currentRound: 1,
     logs: [
@@ -274,8 +300,12 @@ app.get('/api/v1/workflows/:id/stream', (req: Request, res: Response) => {
 
   // Send initial snapshot
   res.write(`event: initial_state\ndata: ${JSON.stringify({ workflow })}\n\n`);
+  // N8: a comment line every 20 s keeps proxies and browsers from dropping a quiet stream.
+  const keepalive = setInterval(() => res.write(': ping\n\n'), 20_000);
+  keepalive.unref?.();
 
   req.on('close', () => {
+    clearInterval(keepalive);
     const subs = sseSubscribers.get(id);
     if (subs) {
       subs.delete(res);

@@ -89,6 +89,11 @@ export interface KimiCompleteOpts {
 /** One completion via the local CLI. Throws on timeout/abort/empty output. */
 export async function kimiCliComplete(system: string, user: string, opts: KimiCompleteOpts = {}): Promise<string> {
   const prompt = system ? `${system}\n\n${user}` : user;
+  // N6: the Kimi CLI only takes its prompt as an argument (`-p`, no stdin mode in its --help), so the
+  // prompt is visible in `ps` and bounded by the OS argument limit (1 MB on macOS). Fail clearly well
+  // before that limit instead of an opaque spawn error.
+  // ponytail: switch to stdin when the CLI gains a stdin prompt mode.
+  if (Buffer.byteLength(prompt) > 512_000) throw new Error(`Kimi CLI prompt too long (${Buffer.byteLength(prompt)} bytes; the CLI only accepts the prompt as an argument)`);
   const args = [kimiCliPath(), '-p', prompt, '--output-format', 'stream-json'];
   if (config.kimiCli.model) args.push('-m', config.kimiCli.model);
   const stdout = await runProcess(args, opts.timeoutMs ?? config.kimiCli.timeoutMs, opts.signal);

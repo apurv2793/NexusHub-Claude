@@ -2,11 +2,12 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import fs from 'fs';
 import path from 'path';
 import { config, ROOT_DIR } from './config.ts';
-import { getPersistenceHealth, startPersistence } from './store.ts';
+import { flushDirtyCollections, getPersistenceHealth, startPersistence } from './store.ts';
 import { state } from './state.ts';
 import { isLoopbackHost, keyPrefix, registerAuthRoutes, requireAdmin, sha256 } from './auth.ts';
 import { startProviderWatchdog } from './services/providerService.ts';
 import { brainLabel } from './services/brain.ts';
+import { refereeHealth } from './services/layaReferee.ts';
 import { registerProviderRoutes } from './routes/providers.ts';
 import { registerWorkflowRoutes } from './routes/workflows.ts';
 import { registerPublishedApiRoutes } from './routes/publishedApis.ts';
@@ -36,6 +37,12 @@ if (!isLoopbackHost(config.host) && !config.adminToken) {
 // not allowed to terminate the process.
 process.on('unhandledRejection', (err) => {
   console.error('[unhandledRejection]', err);
+  // N5: keep running, but get state onto disk now rather than at the next tick.
+  try {
+    flushDirtyCollections();
+  } catch (e) {
+    console.error('[unhandledRejection] flush failed:', e);
+  }
 });
 
 const app = express();
@@ -65,6 +72,7 @@ app.get('/api/v1/system/health', (_req: Request, res: Response) => {
     persistence,
     localOnly: config.localOnly,
     brain: brainLabel(),
+    referee: refereeHealth(),
   });
 });
 registerAuthRoutes(app);

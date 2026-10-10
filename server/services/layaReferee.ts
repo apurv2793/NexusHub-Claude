@@ -17,6 +17,32 @@ interface LayaAnswers {
   [key: string]: any;
 }
 
+// N7: referee outages used to fall back silently. Count them, log the first of a streak and every
+// 20th, and show the counts on /api/v1/system/health so a week-long Laya outage is visible.
+type Part = 'referee' | 'heads' | 'judge';
+const health: Record<Part, { failures: number; streak: number; lastError: string | null; lastFailureAt: string | null; lastSuccessAt: string | null }> = {
+  referee: { failures: 0, streak: 0, lastError: null, lastFailureAt: null, lastSuccessAt: null },
+  heads: { failures: 0, streak: 0, lastError: null, lastFailureAt: null, lastSuccessAt: null },
+  judge: { failures: 0, streak: 0, lastError: null, lastFailureAt: null, lastSuccessAt: null },
+};
+function failed(part: Part, err: unknown): null {
+  const h = health[part];
+  h.failures++;
+  h.streak++;
+  h.lastError = err instanceof Error ? err.message : String(err);
+  h.lastFailureAt = new Date().toISOString();
+  if (h.streak === 1 || h.streak % 20 === 0) console.warn(`[laya] ${part} unavailable (${h.streak} in a row): ${h.lastError}`);
+  return null;
+}
+function ok(part: Part): void {
+  health[part].streak = 0;
+  health[part].lastSuccessAt = new Date().toISOString();
+}
+/** Failures since start, current streak and last error per part (referee, trained heads, judge LLM). */
+export function refereeHealth() {
+  return JSON.parse(JSON.stringify(health)) as typeof health;
+}
+
 async function layaPredict(stateText: string, questions: Record<string, any>): Promise<LayaAnswers | null> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), LAYA_TIMEOUT_MS);
@@ -28,12 +54,13 @@ async function layaPredict(stateText: string, questions: Record<string, any>): P
       signal: controller.signal,
     });
     clearTimeout(timeout);
-    if (!res.ok) return null;
+    if (!res.ok) return failed('referee', `HTTP ${res.status}`);
     const data = await res.json();
+    ok('referee');
     return data.answers ?? null;
-  } catch {
+  } catch (err) {
     clearTimeout(timeout);
-    return null;
+    return failed('referee', err);
   }
 }
 
@@ -88,10 +115,11 @@ async function judgeLlmScore(digest: string): Promise<RoundScore | null> {
     // (Stripping all non-digits would fuse "85/100" into 85100 and be dropped.)
     const m = text.match(/\d{1,3}/);
     const n = m ? parseInt(m[0], 10) : NaN;
-    if (Number.isNaN(n) || n < 0 || n > 100) return null;
+    if (Number.isNaN(n) || n < 0 || n > 100) return failed('judge', `unreadable score: ${text.slice(0, 40)}`);
+    ok('judge');
     return { score: n, confidence: 0.5, source: 'judge_llm' };
-  } catch {
-    return null;
+  } catch (err) {
+    return failed('judge', err);
   }
 }
 
@@ -161,12 +189,13 @@ export async function layaHead(
       body: JSON.stringify({ state }),
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return failed('heads', `HTTP ${res.status}`);
     const d = await res.json();
-    if (typeof d?.p !== 'number') return null;
+    if (typeof d?.p !== 'number') return failed('heads', 'no p in reply');
+    ok('heads');
     return { p: clamp01(d.p), version: String(d.version ?? '?'), ...(Array.isArray(d.shadow) ? { shadow: d.shadow as HeadShadow[] } : {}) };
-  } catch {
-    return null;
+  } catch (err) {
+    return failed('heads', err);
   }
 }
 

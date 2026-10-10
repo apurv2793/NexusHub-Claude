@@ -373,6 +373,9 @@ export function calendarSnapshot() {
 export function registerServiceRoutes(app: Express) {
   // Read-only calendar (Manifold asked, 2026-10-09): when each machine is booked, so callers can skip or reroute
   // ahead of time instead of collecting 503s. Bookings come from config/bookings.json; recurring slots are fixed.
+  // N10: public BY DESIGN, like /v1/services below: callers (Manifold, Greyspace) read them before they
+  // hold a key, and neither returns secrets: names, stages, limits, bookings. Calls still need a key.
+  // The server is loopback/tailnet-only (S1); if it is ever exposed publicly, put these behind a key.
   app.get('/v1/calendar', (_req: Request, res: Response) => {
     res.json(calendarSnapshot());
   });

@@ -14,7 +14,7 @@ import { brainComplete, brainLabel } from '../services/brain.ts';
 import { config } from '../config.ts';
 import { recordWorkflowOutcome } from '../services/templateService.ts';
 import { uid } from '../util.ts';
-import { assertWebhookUrl } from '../net.ts';
+import { assertWebhookTarget } from '../net.ts';
 
 // -------------------------------------------------------------
 // Workflow Execution Orchestrator (v2)
@@ -85,6 +85,8 @@ export async function runWorkflowExecution(workflowId: string) {
       // Execute turns for all agents
       for (const agent of workflow.agents) {
         if (workflow.status !== 'running' || controller.signal.aborted) break;
+        // N2: resuming a paused round — agents who already spoke in it do not speak again.
+        if (currentRound.turns.some((t) => t.agentId === agent.id)) continue;
 
         broadcastWorkflowEvent(workflowId, {
           type: 'turn_started',
@@ -510,7 +512,7 @@ export async function triggerWebhookNotification(workflow: Workflow) {
   try {
     // Re-validated at send time (stored URLs predate the guard) and bounded:
     // a slow receiver must not hold the run open.
-    await fetch(assertWebhookUrl(workflow.webhookUrl), {
+    await fetch(await assertWebhookTarget(workflow.webhookUrl), {
       method: 'POST',
       signal: AbortSignal.timeout(10_000),
       headers: { 'Content-Type': 'application/json', 'X-NexusHub-Event': 'workflow.completed' },

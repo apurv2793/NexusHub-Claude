@@ -294,6 +294,8 @@ export interface Workflow {
   agents: AgentConfig[];
   rounds: DebateRound[];
   maxRounds: number;
+  /** How many earlier turns each agent sees (default: two full rounds of the panel, at least 6). */
+  contextTurns?: number;
   consensusThreshold: number; // 0 - 100, e.g. 80
   currentRound: number;
   consensusReport?: ConsensusReport;
@@ -330,6 +332,8 @@ export interface CreateWorkflowPayload {
   protocol: DebateProtocol;
   agents: AgentConfig[];
   maxRounds?: number;
+  /** Earlier turns each agent sees (default two full rounds). */
+  contextTurns?: number;
   consensusThreshold?: number;
   webhookUrl?: string;
   autoStart?: boolean;
