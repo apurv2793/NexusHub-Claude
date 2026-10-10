@@ -21,3 +21,9 @@ exams/incoming/
 
 # front-end prototypes: sample data exported from the live server (scripts/ui-fixtures.ts)
 web/prototypes/_fixtures/
+
+# CodeGraph index (local, rebuilt with `codegraph sync`)
+.codegraph/
+
+# graphify knowledge graph (local)
+graphify-out/
