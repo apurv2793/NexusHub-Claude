@@ -1,0 +1,246 @@
+/* The Citadel's look (owner decision D3): MANIFOLD design-system tokens, copied from the Claude Design
+ * handoff and scoped under .citadel so they cannot reach Studio or the Control Room. Fonts: Inter and
+ * JetBrains Mono (MANIFOLD), Cinzel (fantasy display) and Silkscreen (pixel world), from Google Fonts. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Cinzel:wght@500;600;700&family=Silkscreen&display=swap');
+/* ---- colors.css (MANIFOLD DS, scoped to .citadel) ---- */
+/* MANIFOLD Design System v2.1 — Colour Tokens
+ * Single source of truth, mirrored from the product's tokens/colors.ts +
+ * compiled .citadel. Doctrine I-1: tokens-only colour, never inline #hex.
+ *
+ * Two product accents share one dark substrate:
+ *   • Gold   (--go #d4a843)  → YUGA·SOL primary (finance intelligence layer)
+ *   • Purple (--mn #a855f7 / --ot #c084fc) → MANIFOLD / Forge primary (agentic OS)
+ */
+.citadel {
+  /* ── Base substrate — near-black, cool ───────────────────────────── */
+  --bg:  #08080f;   /* app canvas */
+  --s1:  #0f0f1a;   /* surface / card */
+  --s2:  #161624;   /* overlay / elevated */
+  --s3:  #1e1e30;   /* deep inset */
+  --b1:  #1e1e30;   /* hairline border */
+  --b2:  #2a2a44;   /* border emphasis */
+  --b3:  #3a3a5a;   /* border strong */
+
+  /* ── Text hierarchy ──────────────────────────────────────────────── */
+  --tx:  #f0f0f5;   /* primary */
+  --tx2: #9090a8;   /* secondary */
+  --tx3: #5a5a72;   /* muted */
+  --hd:  #ffffff;   /* pure white headline */
+
+  /* ── Brand accents ───────────────────────────────────────────────── */
+  --go:  #d4a843;   /* YUGA·SOL gold */
+  --mn:  #a855f7;   /* MANIFOLD purple 500 */
+  --ot:  #c084fc;   /* MANIFOLD purple 400 (light) */
+
+  /* ── Status / semantic ───────────────────────────────────────────── */
+  --gn:   #4ade80;  /* ok / buy / bull */
+  --am:   #fbbf24;  /* warn / hold */
+  --fail: #f87171;  /* fail / sell / bear */
+  --cy:   #06b6d4;  /* info / data */
+  --ys:   #16a34a;  /* deep green */
+  --neutral:  #94a3b8;  /* neutral / sideways */
+  --opr-blue: #60a5fa;  /* operator / locked state */
+  --danger:   #e04848;  /* destructive */
+
+  /* ── Gold scale ──────────────────────────────────────────────────── */
+  --gold-50:  #fdf9ed;
+  --gold-100: #f9edca;
+  --gold-200: #f2d990;
+  --gold-300: #eabf4e;   /* gold-light */
+  --gold-400: var(--go);
+  --gold-500: #b8902f;
+  --gold-600: #9a7424;   /* gold-dim */
+
+  /* ── Purple scale ────────────────────────────────────────────────── */
+  --purple-50:  #faf5ff;
+  --purple-100: #f3e8ff;
+  --purple-200: #e9d5ff;
+  --purple-300: #d8b4fe;
+  --purple-400: var(--ot);
+  --purple-500: var(--mn);
+  --purple-600: #9333ea;
+
+  /* ── RGB triplets (for rgba(var(--rgb-x), a) tinting) ────────────── */
+  --rgb-go:   212, 168, 67;   /* @kind color */
+  --rgb-mn:   168, 85, 247;   /* @kind color */
+  --rgb-ot:   192, 132, 252;  /* @kind color */
+  --rgb-gn:   74, 222, 128;   /* @kind color */
+  --rgb-am:   251, 191, 36;   /* @kind color */
+  --rgb-fail: 248, 113, 113;  /* @kind color */
+  --rgb-cy:   6, 182, 212;    /* @kind color */
+  --rgb-neutral:  148, 163, 184;  /* @kind color */
+  --rgb-opr-blue: 96, 165, 250;   /* @kind color */
+  --rgb-tx:   240, 240, 245;  /* @kind color */
+  --rgb-tx2:  144, 144, 168;  /* @kind color */
+  --rgb-b1:   30, 30, 48;     /* @kind color */
+  --rgb-s1:   15, 15, 26;     /* @kind color */
+  --rgb-s2:   22, 22, 36;     /* @kind color */
+
+  /* ── Semantic aliases (use these in components) ──────────────────── */
+  --color-canvas:  var(--bg);
+  --color-surface: var(--s1);
+  --color-overlay: var(--s2);
+  --color-border:  var(--b1);
+
+  --color-text-primary:   var(--tx);
+  --color-text-secondary: var(--tx2);
+  --color-text-muted:     var(--tx3);
+  --color-text-inverse:   var(--bg);
+
+  --color-gold:    var(--go);
+  --color-purple:  var(--mn);
+
+  --color-ok:      var(--gn);
+  --color-warn:    var(--am);
+  --color-fail:    var(--fail);
+  --color-info:    var(--cy);
+  --color-planned: var(--ot);
+  --color-neutral: var(--neutral);
+
+  /* Signal direction */
+  --color-buy:  var(--gn);
+  --color-sell: var(--fail);
+  --color-hold: var(--am);
+  --color-bull: var(--gn);
+  --color-bear: var(--fail);
+  --color-sideways: var(--neutral);
+}
+
+/* ---- typography.css (MANIFOLD DS, scoped to .citadel) ---- */
+/* MANIFOLD Design System — Typography Tokens
+ * Two families. Inter for prose + display; JetBrains Mono for ALL technical
+ * chrome (labels, IDs, numbers, chips, statuses, timestamps). The platform is
+ * mono-forward: when in doubt, data is mono and uppercase with wide tracking.
+ */
+.citadel {
+  --font-heading: "Inter", system-ui, sans-serif;
+  --font-body:    "Inter", system-ui, sans-serif;
+  --font-sans:    "Inter", system-ui, sans-serif;
+  --font-mono:    "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+
+  /* Type scale (rem) */
+  --fs-display-xl: 3rem;      /* 48 — hero numerals */
+  --fs-display-lg: 2.25rem;   /* 36 */
+  --fs-display:    1.875rem;  /* 30 */
+  --fs-xl:         1.25rem;   /* 20 */
+  --fs-lg:         1.125rem;  /* 18 */
+  --fs-base:       1rem;      /* 16 */
+  --fs-sm:         0.875rem;  /* 14 */
+  --fs-xs:         0.75rem;   /* 12 */
+  --fs-label:      0.6875rem; /* 11 — mono label */
+  --fs-micro:      0.5625rem; /* 9  — chip / dense data */
+
+  /* Weights */
+  --fw-regular:  400;  /* @kind font */
+  --fw-medium:   500;  /* @kind font */
+  --fw-semibold: 600;  /* @kind font */
+  --fw-bold:     700;  /* @kind font */
+
+  /* Line heights */
+  --lh-tight:   1.1;   /* @kind font */
+  --lh-snug:    1.25;  /* @kind font */
+  --lh-normal:  1.5;   /* @kind font */
+  --lh-relaxed: 1.6;   /* @kind font */
+
+  /* Letter spacing — wide tracking is the signature of mono labels */
+  --ls-tight:  -0.02em;  /* @kind font */
+  --ls-snug:   -0.01em;  /* @kind font */
+  --ls-normal:  0em;     /* @kind font */
+  --ls-wide:    0.08em;  /* @kind font */
+  --ls-wider:   0.12em;  /* @kind font */
+  --ls-widest:  0.2em;   /* @kind font */
+}
+
+/* ---- spacing.css (MANIFOLD DS, scoped to .citadel) ---- */
+/* MANIFOLD Design System — Spacing, Radii & Sizing Tokens */
+.citadel {
+  /* Spacing scale */
+  --sp-1: 0.25rem;  /* 4  */
+  --sp-2: 0.5rem;   /* 8  */
+  --sp-3: 0.75rem;  /* 12 */
+  --sp-4: 1rem;     /* 16 */
+  --sp-5: 1.5rem;   /* 24 */
+  --sp-6: 2rem;     /* 32 */
+  --sp-7: 3rem;     /* 48 */
+  --sp-8: 4rem;     /* 64 */
+
+  /* Corner radii — restrained; cards sit at 6–12px */
+  --r-sm: 0.25rem;  /* 4  — chips, badges, inputs */
+  --r-md: 0.5rem;   /* 8  — cards, buttons */
+  --r-lg: 0.75rem;  /* 12 — panels, modals */
+  --r-full: 9999px; /* pills, avatars, dots */
+
+  /* Layout */
+  --sidebar-w: 13rem;  /* 208px — product left nav. @kind spacing */
+  --spine-h:   32px;   /* global top spine. @kind spacing */
+}
+
+/* ---- effects.css (MANIFOLD DS, scoped to .citadel) ---- */
+/* MANIFOLD Design System — Effects: motion, shadows, Forge surface
+ * Motion is quick and functional (120–320ms, standard ease). No bounce.
+ * Shadows are sparse — depth comes from surface steps + 1px borders, not blur.
+ * The Forge surface adds an ambient purple grid + scan-line for the
+ * governance-console (command-center) feel.
+ */
+.citadel {
+  /* Motion */
+  --dur-fast: 0.12s;  /* @kind other */
+  --dur-mid:  0.2s;   /* @kind other */
+  --dur-slow: 0.32s;  /* @kind other */
+  --ease-standard:   cubic-bezier(0.4, 0, 0.2, 1);  /* @kind other */
+  --ease-emphasised: cubic-bezier(0.4, 0, 0, 1);     /* @kind other */
+
+  /* Shadows — used rarely */
+  --shadow-panel: 0 4px 16px 0 rgba(0, 0, 0, 0.5);
+  --shadow-lg:    0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -4px rgba(0, 0, 0, 0.4);
+  --shadow-gold:  0 0 20px 0 rgba(var(--rgb-go), 0.15);   /* selection glow (YUGA·SOL) */
+  --shadow-glow:  0 0 24px 0 rgba(var(--rgb-ot), 0.18);   /* selection glow (Forge) */
+
+  /* Forge surface overlays */
+  --forge-canvas:      #07070e;
+  --forge-canvas-deep: #050509;
+  --forge-glow:     rgba(var(--rgb-ot), 0.25);
+  --forge-scanline: rgba(var(--rgb-mn), 0.025);
+  --forge-grid:     rgba(var(--rgb-mn), 0.035);
+  --forge-edge:     rgba(var(--rgb-ot), 0.16);
+}
+
+/* ── Forge root: grid + ambient glow + scan-line ───────────────────────
+ * Apply class="forge-root" to a full-height container for the MANIFOLD /
+ * Forge governance-console aesthetic. YUGA·SOL surfaces stay flat (no grid).
+ */
+.forge-root {
+  position: relative;
+  background-color: var(--forge-canvas);
+  background-image:
+    linear-gradient(var(--forge-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--forge-grid) 1px, transparent 1px),
+    radial-gradient(ellipse 80% 60% at 50% -10%, var(--forge-glow), transparent 70%);
+  background-size: 34px 34px, 34px 34px, 100% 100%;
+}
+.forge-scanline {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(var(--forge-scanline) 1px, transparent 1px);
+  background-size: 100% 3px;
+  opacity: 0.6;
+  mix-blend-mode: screen;
+}
+
+@keyframes ds-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+@keyframes ds-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ds-spin { to { transform: rotate(360deg); } }
+
+/* ---- Citadel root ---- */
+.citadel, .citadel *, .citadel *::before, .citadel *::after { box-sizing: border-box; }
+.citadel {
+  background: var(--bg);
+  color: var(--tx);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.citadel .cinzel { font-family: 'Cinzel', Georgia, serif; }
+.citadel .mono { font-family: var(--font-mono); }
+.citadel ::selection { background: rgba(var(--rgb-go), 0.25); }

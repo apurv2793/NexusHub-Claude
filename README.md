@@ -202,6 +202,17 @@ web/prototypes/  front-end prototypes, served at /proto/<name>/ against the real
 archive/  the original prototype UI (reference only; tag legacy-prototype-final)
 ```
 
+## The Citadel (game-world front end)
+
+`http://localhost:3200/citadel`: every NexusHub screen as a building (docs/CITADEL-PLAN.md). The 3D models are vendored, not committed:
+
+```bash
+python3 scripts/fetch-citadel-assets.py   # pinned KayKit packs (CC0), sha256-checked
+npm run build
+```
+
+Studio (`/studio`) and the Control Room (`/`) stay available as the fallback.
+
 ## Desktop launcher
 
 A macOS app bundle can live at `~/Desktop/NexusHub.app` (icon: `assets/nexushub.icns`).

@@ -135,3 +135,10 @@ The advisor runs on the local models (`brain.ts`); never label it "Kimi".
 | Answer `verdict` | reached → Agreement reached · partial → Partial agreement · impasse → No agreement |
 
 Tones: live (sky), attention (amber), good (emerald), bad (red), neutral; tokens in the design system.
+
+## 6. The Citadel (`/citadel`)
+
+The production front end being built from the Claude Design prototype (docs/CITADEL-PLAN.md). It uses this same contract:
+- **Reads:** `web/src/citadel/shared/data.ts` (`loadCitadelData`, the 12 GETs in §3 Home/Fleet/APIs/Services plus per-debate detail).
+- **Writes:** `act.*` in the same file. Phase 0: start a debate, rate an answer, answer the agents, free GPU memory.
+- **Guard:** `tests/citadel-guard.test.ts` fails if the Citadel calls a path the server lacks.

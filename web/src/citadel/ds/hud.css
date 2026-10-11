@@ -1,0 +1,170 @@
+/* Citadel HUD: top bar, roster, quest card, orb dock, panels. Values from the handoff (HANDOFF.md
+ * "Shared HUD"), all colours from the scoped MANIFOLD tokens in citadel.css. */
+.cz-root { position: fixed; inset: 0; overflow: hidden; }
+.cz-stage { position: absolute; inset: 0; }
+.cz-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 120% 90% at 50% 45%, transparent 58%, rgba(4,4,12,.6) 100%); }
+.cz-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.cz-top { position: absolute; z-index: 5; top: 0; left: 0; right: 0; display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
+.cz-mono { font-family: var(--font-mono); }
+.cz-cinzel { font-family: 'Cinzel', Georgia, serif; }
+
+/* top bar */
+.cz-bar { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 16px; background: rgba(var(--rgb-s1), .84); backdrop-filter: blur(2px); border-bottom: 1px solid var(--b1); }
+.cz-brand { display: flex; align-items: baseline; gap: 10px; }
+.cz-brand-a { font: 700 12px var(--font-mono); letter-spacing: .14em; color: var(--ot); }
+.cz-brand-b { font: 700 16px 'Cinzel', serif; letter-spacing: .06em; color: var(--go); }
+.cz-seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(0,0,0,.35); border: 1px solid var(--b1); }
+.cz-seg button { display: flex; align-items: baseline; gap: 6px; height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--tx3); cursor: pointer; font: 700 10px var(--font-mono); letter-spacing: .08em; }
+.cz-seg button[aria-pressed="true"] { background: rgba(var(--rgb-go), .14); border-color: rgba(var(--rgb-go), .45); color: var(--tx); }
+.cz-seg b { color: var(--go); }
+.cz-stats { display: flex; gap: 14px; flex-wrap: wrap; }
+.cz-stat { display: flex; gap: 6px; align-items: baseline; font: 10px var(--font-mono); letter-spacing: .08em; color: var(--tx3); }
+.cz-stat strong { font-size: 12px; font-weight: 700; }
+.cz-spacer { flex: 1; }
+.cz-small { font: 10px var(--font-mono); letter-spacing: .08em; color: var(--tx2); }
+.cz-btn { height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--b2); background: rgba(0,0,0,.25); color: var(--tx2); cursor: pointer; font: 700 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.cz-btn:hover { color: var(--tx); border-color: var(--b3); }
+.cz-btn[aria-pressed="true"] { color: var(--go); border-color: rgba(var(--rgb-go), .5); }
+.cz-btn.primary { background: rgba(var(--rgb-go), .16); border-color: rgba(var(--rgb-go), .55); color: var(--gold-100, var(--go)); }
+.cz-btn.danger { background: rgba(var(--rgb-fail), .14); border-color: rgba(var(--rgb-fail), .5); color: var(--fail); }
+.cz-btn:disabled { opacity: .5; cursor: default; }
+.cz-links { display: flex; gap: 12px; font: 10px var(--font-mono); letter-spacing: .08em; }
+.cz-links a, .citadel a.cz-link { color: var(--go); text-decoration: none; }
+.cz-links a:hover, .citadel a.cz-link:hover { color: var(--gold-200, var(--go)); }
+.citadel :is(button, a, input, textarea, select, [tabindex]):focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+
+/* row under the bar */
+.cz-row { position: relative; padding: 0 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; flex-wrap: wrap; }
+.cz-card { pointer-events: auto; border-radius: 12px; background: rgba(var(--rgb-s1), .9); border: 1px solid var(--b1); box-shadow: var(--shadow-panel); }
+
+/* roster */
+.cz-roster { width: 228px; display: flex; flex-direction: column; gap: 4px; padding: 10px; }
+.cz-kicker { display: flex; justify-content: space-between; font: 700 9px var(--font-mono); letter-spacing: .14em; color: var(--tx3); padding: 0 4px 4px; text-transform: uppercase; }
+.cz-hero { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 4px 9px; align-items: center; padding: 7px 8px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--tx); text-align: left; cursor: pointer; }
+.cz-hero:hover { background: rgba(255,255,255,.05); border-color: var(--b2); }
+.cz-sw { grid-row: span 2; width: 22px; height: 22px; border-radius: 6px; box-shadow: inset 0 -4px 0 rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.4); }
+.cz-hero-top { display: flex; justify-content: space-between; gap: 6px; min-width: 0; }
+.cz-hero-name { font: 700 13px 'Cinzel', serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cz-hero-cls { font: 9px var(--font-mono); letter-spacing: .08em; color: var(--tx3); white-space: nowrap; }
+.cz-hp { display: block; height: 4px; border-radius: 2px; background: rgba(0,0,0,.5); overflow: hidden; }
+.cz-hp > span { display: block; height: 100%; transition: width .35s cubic-bezier(.4,0,.2,1); }
+
+/* quest card */
+.cz-right { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.cz-needs { pointer-events: auto; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--go); background: rgba(var(--rgb-s1), .95); color: var(--go); font: 700 14px 'Cinzel', serif; cursor: pointer; box-shadow: var(--shadow-gold); }
+.cz-quest { width: min(420px, calc(100vw - 28px)); display: flex; flex-direction: column; gap: 10px; padding: 14px; border-color: var(--b2); }
+.cz-qhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cz-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font: 700 9px var(--font-mono); letter-spacing: .1em; border: 1px solid currentColor; }
+.cz-chip i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.cz-chip.live i { animation: czPulse 1.4s ease-in-out infinite; }
+.cz-qtitle { font: 600 15px/1.3 'Cinzel', serif; color: var(--gold-100, var(--tx)); text-wrap: pretty; }
+.cz-teambar-h { display: flex; justify-content: space-between; font: 700 9px var(--font-mono); letter-spacing: .14em; }
+.cz-teambar { display: block; height: 12px; border-radius: 3px; background: rgba(0,0,0,.55); border: 1px solid var(--b2); overflow: hidden; }
+.cz-teambar > span { display: block; height: 100%; background: linear-gradient(90deg, #b3261e, #f87171); box-shadow: inset 0 -3px 0 rgba(0,0,0,.25); transition: width .5s cubic-bezier(.4,0,.2,1); }
+.cz-teambar-f { display: flex; justify-content: space-between; font: 10px var(--font-mono); letter-spacing: .06em; }
+.cz-dlg { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 8px; background: rgba(0,0,0,.42); border: 1px solid var(--b1); min-height: 72px; }
+.cz-dlg-name { font: 700 12px 'Cinzel', serif; }
+.cz-dlg-text { font-size: 13px; line-height: 1.45; color: var(--tx); text-wrap: pretty; }
+.cz-ctl { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* orb dock */
+.cz-dock { position: absolute; z-index: 5; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(940px, calc(100vw - 28px)); display: grid; grid-template-columns: auto minmax(0,1fr); gap: 14px; align-items: center; padding: 12px 16px; border-radius: 14px; background: rgba(var(--rgb-s1), .92); border: 1px solid var(--b2); box-shadow: var(--shadow-panel); }
+.cz-orb { position: relative; width: 50px; height: 50px; border-radius: 50%; border: 0; cursor: pointer; background: radial-gradient(circle at 38% 32%, #f0feff 0%, #22d3ee 32%, #0e7490 68%, #082f3a 100%); box-shadow: 0 0 22px rgba(34,211,238,.55); animation: czOrbIdle 3.4s ease-in-out infinite; }
+.cz-orb.talk { animation: czOrbTalk .55s ease-in-out infinite; }
+.cz-orb::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px dashed rgba(var(--rgb-go), .65); animation: czSpin 6s linear infinite; }
+.cz-narr { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cz-narr p { margin: 0; font-size: 13px; line-height: 1.4; }
+.cz-narr p.old { color: var(--tx3); }
+.cz-cmd { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; background: rgba(0,0,0,.35); border: 1px solid var(--b1); }
+.cz-cmd span { font: 700 13px var(--font-mono); color: var(--cy); }
+.cz-cmd input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--tx); font: 13px var(--font-body); outline: none; }
+.cz-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.cz-chips button { height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--b2); background: rgba(0,0,0,.25); color: var(--tx2); cursor: pointer; font: 700 10px var(--font-mono); letter-spacing: .08em; }
+.cz-chips button:hover { color: var(--go); border-color: rgba(var(--rgb-go), .5); }
+
+/* overlays */
+.cz-tip { position: absolute; z-index: 6; width: 260px; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 8px; background: rgba(var(--rgb-s1), .96); border: 1px solid var(--b2); box-shadow: var(--shadow-panel); pointer-events: none; }
+.cz-tip b { font: 700 14px 'Cinzel', serif; color: var(--go); }
+.cz-tip span { font-size: 12px; line-height: 1.4; }
+.cz-tip small { font: 9px/1.5 var(--font-mono); letter-spacing: .06em; color: var(--cy); }
+.cz-verdict { position: absolute; z-index: 4; left: 50%; top: 26%; transform: translate(-50%,-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; text-align: center; }
+.cz-verdict b { font: 700 44px 'Cinzel', serif; letter-spacing: .04em; text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 40px rgba(0,0,0,.6); }
+.cz-verdict span { font: 12px var(--font-mono); letter-spacing: .1em; color: var(--tx); text-shadow: 0 1px 4px rgba(0,0,0,.9); text-transform: uppercase; }
+.cz-loading { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; background: radial-gradient(ellipse at center, #141426 0%, #08080f 70%); }
+.cz-loading > div { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(360px, 80vw); }
+.cz-loading b { font: 700 26px 'Cinzel', serif; letter-spacing: .08em; color: var(--go); }
+.cz-prog { display: block; width: 100%; height: 3px; border-radius: 2px; background: var(--b1); overflow: hidden; }
+.cz-prog > span { display: block; height: 100%; background: var(--go); transition: width .3s; }
+
+/* side panel */
+.cz-panel { position: absolute; z-index: 7; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); display: flex; flex-direction: column; background: rgba(var(--rgb-s1), .97); border-left: 1px solid var(--b2); box-shadow: -12px 0 40px rgba(0,0,0,.45); }
+.cz-ph { display: flex; justify-content: space-between; gap: 10px; padding: 16px 18px 12px; border-bottom: 1px solid var(--b1); }
+.cz-ph-k { font: 700 9px var(--font-mono); letter-spacing: .16em; color: var(--go); text-transform: uppercase; }
+.cz-ph-t { margin: 4px 0 0; font: 700 21px/1.2 'Cinzel', serif; color: var(--gold-100, var(--tx)); }
+.cz-ph-s { margin: 2px 0 0; font-size: 13px; color: var(--tx2); }
+.cz-x { flex: none; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--b2); background: transparent; color: var(--tx2); cursor: pointer; font-size: 14px; }
+.cz-pb { flex: 1; overflow-y: auto; padding: 16px 18px 24px; display: flex; flex-direction: column; gap: 16px; }
+.cz-pf { padding: 12px 18px; border-top: 1px solid var(--b1); display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 12px; }
+.cz-sec { display: flex; flex-direction: column; gap: 8px; }
+.cz-sec h4 { margin: 0; font: 700 10px var(--font-mono); letter-spacing: .14em; color: var(--tx3); text-transform: uppercase; }
+.cz-rows { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 6px 14px; font-size: 13px; }
+.cz-rows dt { color: var(--tx3); font: 11px var(--font-mono); letter-spacing: .04em; padding-top: 2px; }
+.cz-rows dd { margin: 0; color: var(--tx); min-width: 0; overflow-wrap: anywhere; }
+.cz-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.cz-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--b1); background: rgba(0,0,0,.18); color: var(--tx); text-align: left; cursor: pointer; font-size: 13px; }
+.cz-item:hover { border-color: var(--b3); }
+.cz-item small { color: var(--tx3); font: 10px var(--font-mono); letter-spacing: .06em; }
+.cz-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--tx2); }
+.cz-warn { color: var(--am); }
+.cz-was { border-top: 1px solid var(--b1); padding-top: 10px; }
+.cz-was h4 { color: var(--cy); }
+.cz-field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--tx2); }
+.cz-field textarea, .cz-field select { width: 100%; border-radius: 8px; border: 1px solid var(--b2); background: rgba(0,0,0,.3); color: var(--tx); padding: 8px 10px; font: 13px/1.45 var(--font-body); }
+.cz-field textarea { min-height: 86px; resize: vertical; }
+.cz-check { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--tx2); }
+.cz-trophy { padding: 14px; border-radius: 10px; border: 1px solid rgba(var(--rgb-go), .35); background: rgba(var(--rgb-go), .06); display: flex; flex-direction: column; gap: 6px; }
+.cz-trophy b { font: 700 20px 'Cinzel', serif; }
+.cz-heat { display: block; height: 8px; border-radius: 4px; background: rgba(0,0,0,.45); overflow: hidden; }
+.cz-heat > span { display: block; height: 100%; background: linear-gradient(90deg, #c2410c, #fbbf24); }
+.cz-phase { font: 700 10px var(--font-mono); letter-spacing: .08em; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--b3); color: var(--tx2); }
+
+/* modal (confirm, list view) */
+.cz-scrim { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(4,4,12,.62); padding: 16px; }
+.cz-modal { width: min(420px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; border-radius: 12px; background: var(--s1); border: 1px solid var(--b2); box-shadow: var(--shadow-panel); display: flex; flex-direction: column; gap: 12px; }
+.cz-modal.danger { border-color: rgba(var(--rgb-fail), .4); }
+.cz-modal h3 { margin: 0; font: 700 18px 'Cinzel', serif; }
+.cz-modal.danger h3 { color: var(--fail); }
+.cz-modal p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--tx2); }
+.cz-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.cz-modal.wide { width: min(760px, 100%); }
+.cz-lv { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.cz-lv button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--b1); background: rgba(0,0,0,.2); color: var(--tx); cursor: pointer; text-align: left; }
+.cz-lv button:hover { border-color: rgba(var(--rgb-go), .5); }
+.cz-lv strong { font-size: 14px; }
+.cz-lv span { font: 11px 'Cinzel', serif; color: var(--go); }
+.cz-lv small { font: 9px var(--font-mono); letter-spacing: .08em; color: var(--tx3); }
+
+@keyframes czPulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes czOrbIdle { 0%,100% { transform: scale(1); filter: brightness(1); } 50% { transform: scale(1.05); filter: brightness(1.15); } }
+@keyframes czOrbTalk { 0%,100% { transform: scale(1); filter: brightness(1.1); } 50% { transform: scale(1.12); filter: brightness(1.45); } }
+@keyframes czSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cz-orb, .cz-orb::after, .cz-chip.live i { animation: none; } }
+/* Phones (Pixel world, D2): the world stays visible. Bar = one compact row; roster = colour chips;
+   dock = latest line + command box. Hidden controls stay reachable: list view, the Gatehouse (settings). */
+@media (max-width: 767px) {
+  .cz-bar { gap: 6px 10px; padding: 6px 10px; }
+  .cz-hide-sm, .cz-links, .cz-bar > .cz-small { display: none; }
+  .cz-stats { gap: 8px; }
+  .cz-stat { font-size: 9px; gap: 4px; }
+  .cz-stat strong { font-size: 11px; }
+  .cz-row { padding: 0 10px; }
+  .cz-roster { flex-direction: row; width: auto; padding: 5px; gap: 4px; }
+  .cz-roster .cz-kicker, .cz-roster .cz-hero-top, .cz-roster .cz-hp { display: none; }
+  .cz-roster .cz-hero { display: block; padding: 3px; }
+  .cz-roster .cz-sw { display: block; width: 26px; height: 26px; }
+  .cz-quest { padding: 10px; gap: 6px; }
+  .cz-dock { grid-template-columns: auto minmax(0,1fr); bottom: 8px; padding: 8px 10px; gap: 10px; }
+  .cz-orb { width: 38px; height: 38px; }
+  .cz-narr p.old, .cz-chips { display: none; }
+  .cz-narr p { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}

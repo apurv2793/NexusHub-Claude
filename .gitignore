@@ -27,3 +27,6 @@ web/prototypes/_fixtures/
 
 # graphify knowledge graph (local)
 graphify-out/
+
+# Citadel 3D models: vendored by scripts/fetch-citadel-assets.py (pinned + sha256 in web/src/citadel/world3d/assets.lock.json)
+web/public/citadel/models/

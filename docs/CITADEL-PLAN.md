@@ -15,7 +15,7 @@
 | D5 | **Each screen is its own building, and its look shows what it does** (a harbour for APIs, a clock tower for the calendar…). |
 | D6 | **The current screens stay active** as fallback and verification point: Studio `/studio`, Control Room `/`, and the same backend. |
 | D7 | **Building art = a reference image per building**: a painted cut-out in 3D, the room backdrop in Pixel, replaceable at any time by dropping in a new file (`CITADEL-MODULES.md` Part D). |
-| D8 | New libraries approved: three.js, @react-three/fiber, drei (Citadel pages only). |
+| D8 | New libraries approved: three.js, @react-three/fiber, drei (Citadel pages only). **P0 uses three.js only:** the prototype's engine is imperative, so it was ported as a plain module instead of rewritten for React Three Fiber; fiber/drei stay approved but unused until a module needs them. |
 | D9 | **Defaults approved (2026-10-11):** backend additions A1, A5, A8 only (A2, A3, A4, A6, A9 not now); creative layer E1, E3, E4, E5, E6, E8, E11, E12, E13, E16. |
 | D10 | **Phase-wise with samples:** each phase opens with a working sample for the owner to try before the full build of that phase; the full build follows the owner's OK on the sample. |
 

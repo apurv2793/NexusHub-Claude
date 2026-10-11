@@ -33,8 +33,13 @@ Kimi is kept away from this version for now (owner, 2026-10-07): run with
 ## Map
 server/ (backend: engine/, routes/, services/, auth.ts, net.ts) · shared/types.ts ·
 web/ (Control Room UI at `/`; **Studio**, the Claude-designed UI, at `/studio` in web/src/studio — see
-docs/STUDIO-DESIGN.md) · web/prototypes/ (front-end prototypes, served at /proto/<name>/) · archive/legacy-prototype/ (old UI, reference only) · tests/ · scripts/
+docs/STUDIO-DESIGN.md) · **The Citadel** at `/citadel` in web/src/citadel (every screen as a building; docs/CITADEL-PLAN.md, CITADEL-MODULES.md; 3D models: `python3 scripts/fetch-citadel-assets.py`) · web/prototypes/ (front-end prototypes, served at /proto/<name>/) · archive/legacy-prototype/ (old UI, reference only) · tests/ · scripts/
 
 Studio rules: plain-language labels from `studio/lib/words.ts`; every score shows its
 source; unmeasured values render as "—" (`Measured`); destructive actions go through
 `Confirm`; build only with the shared shadcn components in web/src/components/ui.
+
+Citadel rules: all debate logic in `citadel/shared/director.ts` (honesty: no invented numbers;
+tests/citadel-director.test.ts); every API call in `citadel/shared/data.ts` (`act`), checked by
+tests/citadel-guard.test.ts; worlds (3D `world3d/engine3d.js`, Pixel `worldPixel/enginePixel.js`) only
+render and report through `shared/engine.ts` callbacks; panels are React in `citadel/hud/`.
