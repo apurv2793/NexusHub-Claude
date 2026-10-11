@@ -293,10 +293,14 @@
         {
           "provider": "ollama-419c",
           "model": "qwen3.8:27b"
+        },
+        {
+          "provider": "ollama-419c",
+          "model": "gemma4:31b"
         }
       ],
       "stage": "live",
-      "notes": "Owner 2026-10-07: Ornith via NexusHub, replacing Manifold's koinon default. Becomes live when Manifold calls NexusHub."
+      "notes": "Owner 2026-10-07: Ornith via NexusHub, replacing Manifold's koinon default. Becomes live when Manifold calls NexusHub. Owner 2026-10-11 (via manifold-claude): the strategy factory pins ornith-1.5:35b, gemma4:31b and qwen3.8:27b, ~10 ideas each per night at 01:40 UTC; gemma4 added as second fallback so it can be pinned."
     },
     "yuga.manas.signal": {
       "useCase": "yuga.manas.signal",
