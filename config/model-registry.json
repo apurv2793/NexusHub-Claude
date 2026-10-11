@@ -157,7 +157,7 @@
     "seat.ornith": {
       "primary": {
         "provider": "ollama-419c",
-        "model": "ornith-1.5:35b"
+        "model": "gemma4:31b"
       },
       "fallbacks": [
         {
@@ -165,7 +165,8 @@
           "model": "qwen3.8:27b"
         }
       ],
-      "stage": "live"
+      "stage": "live",
+      "notes": "TEMPORARY (owner 2026-10-12): Gemma 4 sits in for Ornith in debates while Ornith crashes 419c's GPU on long turns (CUDA illegal memory access). Restore primary ollama-419c/ornith-1.5:35b once fixed."
     },
     "seat.qwen": {
       "primary": {
