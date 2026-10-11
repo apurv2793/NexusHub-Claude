@@ -16,6 +16,8 @@
 | D6 | **The current screens stay active** as fallback and verification point: Studio `/studio`, Control Room `/`, and the same backend. |
 | D7 | **Building art = a reference image per building**: a painted cut-out in 3D, the room backdrop in Pixel, replaceable at any time by dropping in a new file (`CITADEL-MODULES.md` Part D). |
 | D8 | New libraries approved: three.js, @react-three/fiber, drei (Citadel pages only). |
+| D9 | **Defaults approved (2026-10-11):** backend additions A1, A5, A8 only (A2, A3, A4, A6, A9 not now); creative layer E1, E3, E4, E5, E6, E8, E11, E12, E13, E16. |
+| D10 | **Phase-wise with samples:** each phase opens with a working sample for the owner to try before the full build of that phase; the full build follows the owner's OK on the sample. |
 
 **D5, confirmed by the owner 2026-10-11:** clicking a building flies the camera to it, and the building "opens" into an **interior panel** with the full working controls (tables, forms, buttons) in the Citadel look. The building itself shows live state from outside, for example ships in the harbour, one per published API.
 
