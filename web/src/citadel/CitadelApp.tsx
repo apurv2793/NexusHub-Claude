@@ -45,7 +45,7 @@ export default function CitadelApp() {
   const [roster, setRoster] = useState<RosterRow[]>([]);
   const [quest, setQuest] = useState<QuestVM | null>(null);
   const [dlg, setDlg] = useState<DialogueVM | null>(null);
-  const [narr, setNarr] = useState<Array<{ text: string; color?: string }>>([{ text: 'Welcome back.' }]);
+  const [narr, setNarr] = useState<Array<{ text: string; color?: string }>>([]);
   const [talking, setTalking] = useState(false);
   const [verdict, setVerdict] = useState<VerdictVM | null>(null);
   const [needs, setNeeds] = useState<{ workflowId: string; who: string; clarification: CClarification } | null>(null);
@@ -124,9 +124,6 @@ export default function CitadelApp() {
   useEffect(() => { eng.current?.setView(prefs.view); }, [prefs.view]);
   useEffect(() => { eng.current?.setSound(prefs.sound); }, [prefs.sound]);
   useEffect(() => { eng.current?.setLegend(prefs.legend); }, [prefs.legend]);
-  useEffect(() => {
-    if (ready && D) narrate(`Welcome back. ${statusSentence(D)} ${window.matchMedia('(pointer: coarse)').matches ? 'Tap a room to open it' : 'Hover a building to see what it holds; click it to go in'}, or watch a quest.`);
-  }, [ready, D !== null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Browsers allow sound only after a gesture; Esc closes the top-most thing.
   useEffect(() => {
