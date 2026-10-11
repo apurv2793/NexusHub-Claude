@@ -4,6 +4,7 @@ import path from 'path';
 import { config, ROOT_DIR } from './config.ts';
 import { flushDirtyCollections, getPersistenceHealth, startPersistence } from './store.ts';
 import { state } from './state.ts';
+import { uid } from './util.ts';
 import { isLoopbackHost, keyPrefix, registerAuthRoutes, requireAdmin, sha256 } from './auth.ts';
 import { startProviderWatchdog } from './services/providerService.ts';
 import { brainLabel } from './services/brain.ts';
@@ -140,6 +141,13 @@ async function setupServer() {
   // C8: activeExecutions counts in-memory slots — after a restart nothing is
   // executing, so reset persisted counters to zero instead of trusting them.
   for (const api of state.publishedApis) api.activeExecutions = 0;
+  // A debate that was mid-run when the server stopped (restart, reboot) has no live loop any more:
+  // mark it failed with the reason instead of leaving it "running" forever.
+  for (const w of state.workflows) {
+    if (w.status !== 'running') continue;
+    w.status = 'failed';
+    w.logs.push({ id: uid('log'), timestamp: new Date().toISOString(), level: 'error', source: 'Orchestrator', message: 'Workflow halted: the server restarted while it was running. Start it again to rerun.' });
+  }
   migrateApiKeys();
 
   startPersistence();
