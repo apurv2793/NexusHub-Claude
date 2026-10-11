@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Figtree:wght@400;500;600;700&display=swap">
+  <script src="nexus-map.js"></script>
+  <style>
+    html, body { margin: 0; background: #07060d; color: #efe9ff; font-family: "Figtree", system-ui, sans-serif; }
+    a { color: #5ee6d0; text-decoration: none; }
+    a:hover { color: #ffc857; }
+    input, button { font-family: inherit; }
+  </style>
+</helmet>
+
+<div style="min-height: 100vh; padding: 28px 24px 48px; display: flex; flex-direction: column; gap: 20px; max-width: 1400px; margin: 0 auto;">
+  <header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px;">
+    <div style="display: flex; flex-direction: column; gap: 6px; max-width: 720px;">
+      <span style="font-family: 'Pixelify Sans', monospace; font-size: 14px; color: #5ee6d0;">NexusHub · mapping board</span>
+      <h1 style="margin: 0; font-family: 'Pixelify Sans', monospace; font-size: 34px; line-height: 1.1; font-weight: 600; color: #ffc857;">Where every old screen lives in the new worlds</h1>
+      <p style="margin: 0; font-size: 14px; line-height: 1.55; color: #b7add6; text-wrap: pretty;">Every Studio, Control Room and old-prototype feature from the merge plan, and its place in each of the four directions. Nothing is dropped.</p>
+    </div>
+    <a href="Tower.dc.html" style="height: 40px; display: flex; align-items: center; padding: 0 16px; border-radius: 10px; background: #ffc857; color: #1d1530; font-weight: 700; font-size: 14px;">Open the Tower →</a>
+  </header>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px;">
+    <sc-for list="{{ worlds }}" as="w" hint-placeholder-count="4">
+      <button onClick="{{ w.pick }}" style="display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 12px; border: 1px solid {{ w.ring }}; background: {{ w.bg }}; text-align: left; cursor: pointer; color: #efe9ff;">
+        <span style="display: flex; justify-content: space-between; gap: 8px;"><span style="font-family: 'Pixelify Sans', monospace; font-size: 18px; color: {{ w.ink }};">{{ w.name }}</span><span style="font-family: 'Pixelify Sans', monospace; font-size: 11px; padding: 2px 7px; border-radius: 6px; color: {{ w.tagInk }}; border: 1px solid {{ w.tagInk }};">{{ w.status }}</span></span>
+        <span style="font-size: 12px; color: #b7add6;">{{ w.kind }}</span>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+    <input value="{{ q }}" onChange="{{ onQ }}" placeholder="Find a screen or endpoint…" style="flex: 1 1 260px; height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid #2c2547; background: #100c1e; color: #efe9ff; font-size: 13px; outline: none;">
+    <sc-for list="{{ origins }}" as="o" hint-placeholder-count="4">
+      <button onClick="{{ o.pick }}" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid {{ o.ring }}; background: {{ o.bg }}; color: {{ o.ink }}; font-size: 12px; cursor: pointer;">{{ o.label }} · {{ o.n }}</button>
+    </sc-for>
+  </div>
+
+  <div style="overflow-x: auto; border-radius: 14px; border: 1px solid #2c2547; background: #0c0918;">
+    <div style="min-width: 1040px; display: grid; grid-template-columns: minmax(200px, 1.3fr) repeat(4, minmax(150px, 1fr));">
+      <span style="padding: 12px 14px; font-family: 'Pixelify Sans', monospace; font-size: 13px; color: #8c82ad; border-bottom: 1px solid #2c2547;">Old screen / feature</span>
+      <sc-for list="{{ heads }}" as="h" hint-placeholder-count="4">
+        <span style="padding: 12px 14px; font-family: 'Pixelify Sans', monospace; font-size: 13px; color: {{ h.ink }}; background: {{ h.bg }}; border-bottom: 1px solid #2c2547;">{{ h.name }}</span>
+      </sc-for>
+      <sc-for list="{{ rows }}" as="r" hint-placeholder-count="10">
+        <div style="display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-bottom: 1px solid #1c1730;">
+          <span style="display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;"><span style="font-size: 14px; font-weight: 600; color: #efe9ff;">{{ r.old }}</span><span style="font-size: 11px; color: {{ r.fromInk }};">{{ r.from }}</span></span>
+          <span style="font-size: 12px; color: #b7add6;">{{ r.what }}</span>
+          <span style="font-size: 10px; color: #6f6694; word-break: break-word;">{{ r.calls }}</span>
+        </div>
+        <span style="padding: 12px 14px; font-size: 13px; line-height: 1.4; color: {{ r.c0 }}; background: {{ r.b0 }}; border-bottom: 1px solid #1c1730;">{{ r.tower }}</span>
+        <span style="padding: 12px 14px; font-size: 13px; line-height: 1.4; color: {{ r.c1 }}; background: {{ r.b1 }}; border-bottom: 1px solid #1c1730;">{{ r.realm }}</span>
+        <span style="padding: 12px 14px; font-size: 13px; line-height: 1.4; color: {{ r.c2 }}; background: {{ r.b2 }}; border-bottom: 1px solid #1c1730;">{{ r.ship }}</span>
+        <span style="padding: 12px 14px; font-size: 13px; line-height: 1.4; color: {{ r.c3 }}; background: {{ r.b3 }}; border-bottom: 1px solid #1c1730;">{{ r.deck }}</span>
+      </sc-for>
+    </div>
+  </div>
+  <span style="font-size: 12px; color: #8c82ad;">{{ footnote }}</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const ORIGIN_INK = { 'Studio': '#5ee6d0', 'Control Room': '#ff7a45', 'Legacy': '#ff5d8f', 'New': '#ffc857' };
+class Component extends DCLogic {
+  state = { q: '', origin: 'All', world: 'tower', ready: !!window.NX_MAP };
+  componentDidMount() { if (!window.NX_MAP) { const t = setInterval(() => { if (window.NX_MAP) { clearInterval(t); this.setState({ ready: true }); } }, 50); } }
+  renderVals() {
+    const S = this.state, MAP = window.NX_MAP || [], WORLDS = window.NX_WORLDS || [];
+    const tag = r => r.from.includes('Legacy') || r.from.includes('legacy') ? 'Legacy' : r.from.includes('Control') ? 'Control Room' : r.from.includes('New') ? 'New' : 'Studio';
+    const q = S.q.trim().toLowerCase();
+    const rows = MAP.filter(r => (S.origin === 'All' || tag(r) === S.origin) && (!q || JSON.stringify(r).toLowerCase().includes(q)));
+    const wi = WORLDS.findIndex(w => w.id === S.world);
+    const col = i => i === wi ? ['#efe9ff', 'rgba(255,200,87,0.07)'] : ['#b7add6', 'transparent'];
+    return {
+      q: S.q, onQ: e => this.setState({ q: e.target.value }),
+      worlds: WORLDS.map(w => { const on = w.id === S.world; return { ...w, pick: () => this.setState({ world: w.id }), ring: on ? '#ffc857' : '#2c2547', bg: on ? 'rgba(255,200,87,0.08)' : '#100c1e', ink: on ? '#ffc857' : '#efe9ff', tagInk: w.status.startsWith('Built') ? '#7ee081' : '#8c82ad' }; }),
+      heads: WORLDS.map((w, i) => ({ name: w.name, ink: i === wi ? '#ffc857' : '#8c82ad', bg: i === wi ? 'rgba(255,200,87,0.07)' : 'transparent' })),
+      origins: ['All', 'Studio', 'Control Room', 'Legacy', 'New'].map(o => { const on = S.origin === o; return { label: o, n: o === 'All' ? MAP.length : MAP.filter(r => tag(r) === o).length, pick: () => this.setState({ origin: o }), ring: on ? (ORIGIN_INK[o] || '#efe9ff') : '#2c2547', bg: on ? 'rgba(255,255,255,0.05)' : 'transparent', ink: on ? (ORIGIN_INK[o] || '#efe9ff') : '#b7add6' }; }),
+      rows: rows.map(r => { const [c0, b0] = col(0), [c1, b1] = col(1), [c2, b2] = col(2), [c3, b3] = col(3); return { ...r, fromInk: ORIGIN_INK[tag(r)], c0, b0, c1, b1, c2, b2, c3, b3 }; }),
+      footnote: `${rows.length} of ${MAP.length} features shown. ⚠ marks actions that always ask before they run. Source: docs/UI-MERGE-PLAN.md §1, §1a · docs/FRONTEND-API.md §3.`,
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+// Every Studio / Control Room / legacy feature → where it lives in each of the four worlds.
+// Source: docs/UI-MERGE-PLAN.md §1, §1a and docs/FRONTEND-API.md §3.
+window.NX_WORLDS = [
+  { id: 'tower', name: 'The Tower', kind: 'Fantasy · cross-section', status: 'Built (deep)' },
+  { id: 'realm', name: 'Realm Map', kind: 'Fantasy · top-down', status: 'Next' },
+  { id: 'ship', name: 'Ship Slice', kind: 'Space · cross-section', status: 'Next' },
+  { id: 'deck', name: 'Iso Deck', kind: 'Space · isometric', status: 'Next' },
+];
+window.NX_MAP = [
+  { old: 'Home', from: 'Studio', what: 'Ask box, status sentence, setup card', calls: 'GET /system/health · /system/monitor · /providers', tower: 'Rooftop observatory', realm: 'Citadel spire', ship: 'Bridge', deck: 'Command deck', towerKey: 'roof' },
+  { old: 'Top status bar', from: 'Control Room', what: 'Machines, VRAM, loaded models', calls: 'GET /system/monitor', tower: 'Sky HUD over the tower', realm: 'Banner over the citadel', ship: 'Bridge viewport HUD', deck: 'Deck ceiling ticker', towerKey: 'roof' },
+  { old: 'Jarvis / advisor voice', from: 'New', what: 'Narrates, takes typed commands', calls: 'POST /advisor/design · brain.ts', tower: 'The orb (rooftop + dock)', realm: 'Oracle crystal', ship: 'Ship AI core', deck: 'Holo-companion', towerKey: 'roof' },
+  { old: 'Needs you', from: 'Studio', what: 'Agents asking a question mid-debate', calls: 'POST /workflows/:id/respond', tower: 'Hero raises “!” in the arena', realm: 'Messenger flare on the map', ship: 'Crew hails the bridge', deck: 'Alert beacon on the pod', towerKey: 'arena' },
+  { old: 'Debates list', from: 'Studio', what: 'Every debate, filters, search', calls: 'GET /workflows', tower: 'Quest board in the arena', realm: 'Battlefields across the map', ship: 'Mission log', deck: 'Sim queue', towerKey: 'arena' },
+  { old: 'Build (workflow list)', from: 'Control Room', what: 'Debates with quick actions', calls: 'GET /workflows', tower: 'Quest board in the arena', realm: 'Battlefields across the map', ship: 'Mission log', deck: 'Sim queue', towerKey: 'arena' },
+  { old: 'Debate detail', from: 'Studio', what: 'Question, rounds, transcript, answer', calls: 'GET /workflows/:id', tower: 'Battle arena (duels = turns)', realm: 'Battlefield close-up', ship: 'Away mission on the planet', deck: 'Simulation arena', towerKey: 'arena' },
+  { old: 'Run (watch live)', from: 'Control Room', what: 'Watch a debate run live', calls: 'nx.stream(id)', tower: 'Battle arena, live', realm: 'Battlefield, live', ship: 'Away mission, live feed', deck: 'Simulation arena, live', towerKey: 'arena' },
+  { old: 'Start · Pause · Stop', from: 'Studio + legacy', what: 'Control a running debate', calls: 'POST /workflows/:id/start · /pause · /cancel ⚠', tower: 'Arena horn (controls)', realm: 'War drums', ship: 'Mission control buttons', deck: 'Sim console', towerKey: 'arena' },
+  { old: 'Analytics charts', from: 'Legacy', what: 'Agreement & tokens per round/agent', calls: 'from GET /workflows/:id', tower: 'Arena scoreboard', realm: 'Battle chronicle', ship: 'Mission telemetry', deck: 'Sim stats wall', towerKey: 'arena' },
+  { old: 'Answer / verdict', from: 'Studio', what: 'Agreed answer, score + source', calls: 'GET /workflows/:id', tower: 'Trophy carried home → Guild hall', realm: 'Trophy in the guild quarter', ship: 'Mission patch in crew quarters', deck: 'Medal wall', towerKey: 'guild' },
+  { old: 'Export report · Rate', from: 'Legacy + Studio', what: 'Markdown/JSON report, thumbs', calls: 'POST /workflows/:id/rating', tower: 'Trophy scroll', realm: 'Trophy scroll', ship: 'Mission debrief', deck: 'Medal citation', towerKey: 'guild' },
+  { old: 'Queue', from: 'Legacy', what: 'Requests via published APIs', calls: 'GET /orchestrator/requests · cancel ⚠', tower: 'Messenger post · pigeonholes', realm: 'Courier roads', ship: 'Comms array inbox', deck: 'Docking queue', towerKey: 'messenger' },
+  { old: 'Batches', from: 'Legacy', what: 'Create, start, pause, reset ⚠, delete ⚠', calls: '/orchestrator/batches*', tower: 'Messenger post · caravans', realm: 'Supply caravans', ship: 'Convoy scheduler', deck: 'Cargo manifests', towerKey: 'messenger' },
+  { old: 'Panels', from: 'Studio', what: 'Ready-made agent groups', calls: 'GET /templates', tower: 'Guild halls (banners)', realm: 'Guild quarter', ship: 'Crew quarters', deck: 'Squad pods', towerKey: 'guild' },
+  { old: 'Design (panel editor)', from: 'Control Room', what: 'Create, edit, evolve panels', calls: 'POST · PUT · DELETE ⚠ /templates', tower: 'Workshop · recruiting desk', realm: "Artisans' row", ship: 'Fabrication bay', deck: 'Holo-lab', towerKey: 'workshop' },
+  { old: 'Canvas', from: 'Control Room + legacy', what: 'Agents on a board → debate', calls: 'POST /workflows', tower: 'Workshop · war table', realm: "Artisans' row · map table", ship: 'Fabrication bay · holo-table', deck: 'Holo-lab', towerKey: 'workshop' },
+  { old: 'Advisor dock', from: 'Control Room', what: 'Goal → draft panel, refine, tests', calls: 'POST /advisor/*', tower: 'Workshop · the orb consults', realm: 'Oracle crystal', ship: 'Ship AI core', deck: 'Holo-companion', towerKey: 'workshop' },
+  { old: 'Services', from: 'Studio', what: 'Contracts, who serves, caller keys', calls: 'GET /services/overview · /services/keys', tower: 'Messenger post · seal desk', realm: 'Harbour', ship: 'Comms array', deck: 'Transmitter', towerKey: 'messenger' },
+  { old: 'APIs + Publish', from: 'Studio + Control Room', what: 'Publish, keys ⚠, contract tests, how to call', calls: '/published-apis*', tower: 'Messenger post · outgoing birds', realm: 'Harbour ships', ship: 'Comms array · beacons', deck: 'Transmitter', towerKey: 'messenger' },
+  { old: 'Models + exam board', from: 'Studio', what: 'Every model, exam scores, jobs', calls: 'GET /model-register · /exams', tower: 'Forge · anvils (one per model)', realm: 'Volcano forge', ship: 'Reactor core · cells', deck: 'Engine room', towerKey: 'forge' },
+  { old: 'Repository (catalog)', from: 'Control Room', what: 'Models you could add, fit per machine', calls: 'GET /catalog/models', tower: 'Forge · ore cart', realm: 'Mines', ship: 'Cargo hold', deck: 'Parts bay', towerKey: 'forge' },
+  { old: 'Training & versions', from: 'New', what: 'Shadow tests, promote ⚠ / roll back', calls: 'GET /training/* · /deployments', tower: 'Forge · tempering trough', realm: 'Volcano forge', ship: 'Reactor test chamber', deck: 'Engine test rig', towerKey: 'forge' },
+  { old: 'Fleet (machines)', from: 'Studio', what: 'Machines, Tailscale, ping, benchmark', calls: 'GET /tailscale/nodes · /providers', tower: 'Forge · furnaces (one per machine)', realm: 'Volcano forge', ship: 'Reactor core', deck: 'Engine room', towerKey: 'forge' },
+  { old: 'Memory & load · Free GPU', from: 'Legacy', what: 'VRAM, unload ⚠, purge ⚠', calls: 'GET /fleet/load · POST purge-vram ⚠', tower: 'Furnace heat · bank the fire ⚠', realm: 'Lava flow', ship: 'Reactor heat · vent ⚠', deck: 'Coolant valve ⚠', towerKey: 'forge' },
+  { old: 'Calendar', from: 'New', what: 'Bookings & windows', calls: 'GET /calendar', tower: 'Day/night sky + forge rota', realm: 'Sundial', ship: 'Shift roster', deck: 'Shift clock', towerKey: 'forge' },
+  { old: 'Settings', from: 'Studio', what: 'Sign in, version, saving health', calls: 'GET /auth/status · /system/health', tower: 'Gatehouse', realm: 'City gate', ship: 'Airlock', deck: 'Security checkpoint', towerKey: 'gate' },
+];

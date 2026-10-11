@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="_ds/manifold-design-system-39eb3350-bd5d-4652-9dab-cba905da22db/tokens/fonts.css">
+  <link rel="stylesheet" href="_ds/manifold-design-system-39eb3350-bd5d-4652-9dab-cba905da22db/tokens/colors.css">
+  <link rel="stylesheet" href="_ds/manifold-design-system-39eb3350-bd5d-4652-9dab-cba905da22db/tokens/typography.css">
+  <link rel="stylesheet" href="_ds/manifold-design-system-39eb3350-bd5d-4652-9dab-cba905da22db/tokens/spacing.css">
+  <link rel="stylesheet" href="_ds/manifold-design-system-39eb3350-bd5d-4652-9dab-cba905da22db/tokens/effects.css">
+  <link rel="stylesheet" href="_ds/manifold-design-system-39eb3350-bd5d-4652-9dab-cba905da22db/tokens/base.css">
+  <link rel="stylesheet" href="_ds/manifold-design-system-39eb3350-bd5d-4652-9dab-cba905da22db/styles.css">
+  <script src="_ds/manifold-design-system-39eb3350-bd5d-4652-9dab-cba905da22db/_ds_bundle.js"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&display=swap">
+  <script src="../_shared/nx.js"></script>
+  <script src="nexus-map.js"></script>
+  <style>
+    html, body { margin: 0; background: #08080f; overflow: hidden; }
+    a { color: var(--go); text-decoration: none; }
+    a:hover { color: var(--gold-200); }
+    textarea, input, button { font-family: inherit; }
+    @keyframes orbIdle { 0%,100% { transform: scale(1); filter: brightness(1); } 50% { transform: scale(1.05); filter: brightness(1.15); } }
+    @keyframes orbTalk { 0%,100% { transform: scale(1); filter: brightness(1.1); } 50% { transform: scale(1.12); filter: brightness(1.45); } }
+    @keyframes ringSpin { to { transform: rotate(360deg); } }
+  </style>
+</helmet>
+
+<div style="position: fixed; inset: 0; overflow: hidden; background: var(--bg); color: var(--tx); font-family: var(--font-body);">
+  <div ref="{{ stageRef }}" style="position: absolute; inset: 0; cursor: {{ cursor }};"></div>
+  <div style="position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 120% 90% at 50% 45%, transparent 58%, rgba(4,4,12,.6) 100%);"></div>
+  <div ref="{{ labelsRef }}" style="position: absolute; inset: 0; pointer-events: none; overflow: hidden;"></div>
+
+  <div style="position: absolute; z-index: 5; top: 0; left: 0; right: 0; display: flex; flex-direction: column; gap: 12px; pointer-events: none;">
+  <header style="pointer-events: auto; position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 16px; background: rgba(var(--rgb-s1), .84); backdrop-filter: blur(2px); border-bottom: 1px solid var(--b1);">
+    <span style="display: flex; align-items: baseline; gap: 10px;">
+      <span style="font-family: var(--font-mono); font-size: 12px; font-weight: 700; letter-spacing: .14em; color: var(--ot);">⬡ NEXUSHUB</span>
+      <span style="font-family: 'Cinzel', serif; font-size: 16px; font-weight: 700; letter-spacing: .06em; color: var(--go);">The Citadel</span>
+    </span>
+    <span style="display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(0,0,0,.35); border: 1px solid var(--b1);">
+      <sc-for list="{{ viewBtns }}" as="v" hint-placeholder-count="2">
+        <button onClick="{{ v.run }}" style="display: flex; align-items: baseline; gap: 6px; height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid {{ v.ring }}; background: {{ v.bg }}; color: {{ v.ink }}; cursor: pointer; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: .08em;"><span style="color: var(--go);">{{ v.id }}</span><span>{{ v.label }}</span></button>
+      </sc-for>
+    </span>
+    <span style="display: flex; gap: 14px; flex-wrap: wrap;">
+      <sc-for list="{{ stats }}" as="s" hint-placeholder-count="4">
+        <span style="display: flex; gap: 6px; align-items: baseline; font-family: var(--font-mono); font-size: 10px; letter-spacing: .08em;"><span style="color: var(--tx3);">{{ s.label }}</span><span style="font-size: 12px; font-weight: 700; color: {{ s.color }};">{{ s.value }}</span></span>
+      </sc-for>
+    </span>
+    <span style="flex: 1;"></span>
+    <span style="font-family: var(--font-mono); font-size: 10px; letter-spacing: .08em; color: var(--tx2);">{{ clock }}</span>
+    <span style="font-family: var(--font-mono); font-size: 10px; letter-spacing: .08em; color: var(--tx3);">GFX <span style="color: var(--cy); font-weight: 700;">{{ tierLabel }}</span></span>
+    <span style="display: flex; gap: 6px; align-items: center;">
+      <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="{{ legendVariant }}" size="sm" mono="{{ true }}" onClick="{{ toggleLegend }}" hint-size="72px,26px">Legend</x-import>
+      <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="ghost" size="sm" mono="{{ true }}" onClick="{{ toggleSound }}" hint-size="86px,26px">{{ soundLabel }}</x-import>
+    </span>
+    <span style="display: flex; gap: 12px; font-family: var(--font-mono); font-size: 10px; letter-spacing: .08em;">
+      <a href="citadel-pixel.html">PIXEL ↗</a>
+      <a href="Citadel.dc.html">V1 ↗</a>
+      <a href="mapping-board.html">MAP BOARD ↗</a>
+    </span>
+  </header>
+
+  <div style="position: relative; padding: 0 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; flex-wrap: wrap;">
+    <sc-if value="{{ hasRoster }}" hint-placeholder-val="{{ false }}">
+      <div style="pointer-events: auto; width: 228px; display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 12px; background: rgba(var(--rgb-s1), .88); border: 1px solid var(--b1); box-shadow: var(--shadow-panel);">
+        <span style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: .14em; color: var(--tx3); padding: 0 4px 4px;"><span>PARTY</span><span>{{ partyName }}</span></span>
+        <sc-for list="{{ roster }}" as="r" hint-placeholder-count="4">
+          <button onClick="{{ r.focus }}" style="display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 4px 9px; align-items: center; padding: 7px 8px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--tx); text-align: left; cursor: pointer;" style-hover="background: rgba(255,255,255,.05); border-color: var(--b2);">
+            <span style="grid-row: span 2; width: 22px; height: 22px; border-radius: 6px; background: {{ r.color }}; box-shadow: inset 0 -4px 0 rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.4);"></span>
+            <span style="display: flex; justify-content: space-between; gap: 6px; min-width: 0;"><span style="font-family: 'Cinzel', serif; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ r.name }}</span><span style="font-family: var(--font-mono); font-size: 9px; letter-spacing: .06em; color: var(--tx3); white-space: nowrap;">{{ r.cls }}</span></span>
+            <span style="display: block; height: 4px; border-radius: 2px; background: rgba(0,0,0,.5); overflow: hidden;"><span style="display: block; height: 100%; width: {{ r.hpPct }}; background: {{ r.hpColor }}; transition: width .35s;"></span></span>
+          </button>
+        </sc-for>
+      </div>
+    </sc-if>
+    <span style="flex: 1;"></span>
+    <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 10px;">
+      <sc-if value="{{ hasNeeds }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ openAnswer }}" style="pointer-events: auto; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--go); background: rgba(var(--rgb-s1), .95); color: var(--go); font-family: 'Cinzel', serif; font-weight: 700; font-size: 14px; cursor: pointer; box-shadow: var(--shadow-gold);">! {{ needs.who }} needs your answer</button>
+      </sc-if>
+      <sc-if value="{{ hasQuest }}" hint-placeholder-val="{{ false }}">
+        <div style="pointer-events: auto; width: min(420px, calc(100vw - 28px)); display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: rgba(var(--rgb-s1), .92); border: 1px solid var(--b2); box-shadow: var(--shadow-panel);">
+          <span style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+            <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.StatusChip" variant="{{ quest.chipVariant }}" label="{{ quest.kicker }}" pulse="{{ quest.live }}" hint-size="90px,16px"></x-import>
+            <span style="font-family: var(--font-mono); font-size: 10px; letter-spacing: .06em; color: var(--tx2);">{{ quest.roundLine }}</span>
+          </span>
+          <span style="font-family: 'Cinzel', serif; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--gold-100); text-wrap: pretty;">{{ quest.title }}</span>
+          <div style="display: flex; flex-direction: column; gap: 5px;">
+            <span style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: .14em;"><span style="color: var(--fail);">DISAGREEMENT · TEAM HP</span><span style="color: var(--tx);">{{ quest.discord }}</span></span>
+            <span style="display: block; height: 12px; border-radius: 3px; background: rgba(0,0,0,.55); border: 1px solid var(--b2); overflow: hidden;"><span style="display: block; height: 100%; width: {{ quest.discordPct }}; background: linear-gradient(90deg, #b3261e, #f87171); box-shadow: inset 0 -3px 0 rgba(0,0,0,.25); transition: width .5s cubic-bezier(.4,0,.2,1);"></span></span>
+            <span style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10px; letter-spacing: .06em;"><span style="color: var(--tx3);">{{ quest.src }}</span><span style="color: var(--gn); font-weight: 700;">AGREEMENT {{ quest.agree }}</span></span>
+          </div>
+          <div ref="{{ dlgRef }}" style="display: none; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 8px; background: rgba(0,0,0,.42); border: 1px solid var(--b1); min-height: 72px;">
+            <span ref="{{ dlgNameRef }}" style="font-family: 'Cinzel', serif; font-size: 12px; font-weight: 700;"></span>
+            <span ref="{{ dlgTextRef }}" style="font-size: 13px; line-height: 1.45; color: var(--tx); text-wrap: pretty;"></span>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <sc-for list="{{ questCtl }}" as="c" hint-placeholder-count="4">
+              <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="ghost" size="sm" mono="{{ true }}" onClick="{{ c.run }}" hint-size="80px,26px">{{ c.label }}</x-import>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+    </div>
+  </div>
+  </div>
+
+  <sc-if value="{{ loading }}" hint-placeholder-val="{{ true }}">
+    <div style="position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; background: radial-gradient(ellipse at center, #141426 0%, #08080f 70%);">
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(360px, 80vw);">
+        <span style="font-family: 'Cinzel', serif; font-size: 26px; font-weight: 700; letter-spacing: .08em; color: var(--go);">The Citadel</span>
+        <span style="display: block; width: 100%; height: 3px; border-radius: 2px; background: var(--b1); overflow: hidden;"><span style="display: block; height: 100%; width: {{ progPct }}; background: var(--go); transition: width .3s;"></span></span>
+        <span style="font-family: var(--font-mono); font-size: 10px; letter-spacing: .12em; color: var(--tx2);">{{ progText }}</span>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{ hasErr }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: var(--bg);"><span style="font-family: var(--font-mono); font-size: 12px; color: var(--fail);">{{ err }}</span></div>
+  </sc-if>
+
+  <sc-if value="{{ hasVerdict }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; z-index: 4; left: 50%; top: 26%; transform: translate(-50%,-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; text-align: center;">
+      <span style="font-family: 'Cinzel', serif; font-size: 44px; font-weight: 700; letter-spacing: .04em; color: {{ verdict.color }}; text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 40px rgba(0,0,0,.6);">{{ verdict.word }}</span>
+      <span style="font-family: var(--font-mono); font-size: 12px; letter-spacing: .1em; color: var(--tx); text-shadow: 0 1px 4px rgba(0,0,0,.9);">{{ verdict.score }} · MEASURED BY {{ verdict.src }}</span>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ hasHover }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; z-index: 6; left: {{ hover.left }}; top: {{ hover.top }}; width: 260px; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 8px; background: rgba(var(--rgb-s1), .96); border: 1px solid var(--b2); box-shadow: var(--shadow-panel); pointer-events: none;">
+      <span style="font-family: 'Cinzel', serif; font-size: 14px; font-weight: 700; color: var(--go);">{{ hover.title }}</span>
+      <span style="font-size: 12px; line-height: 1.4; color: var(--tx); text-wrap: pretty;">{{ hover.sub }}</span>
+      <span style="font-family: var(--font-mono); font-size: 9px; line-height: 1.5; letter-spacing: .06em; color: var(--cy);">WAS · {{ hover.was }}</span>
+    </div>
+  </sc-if>
+
+  <div style="position: absolute; z-index: 4; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(940px, calc(100vw - 28px)); display: grid; grid-template-columns: auto minmax(0,1fr); gap: 14px; align-items: center; padding: 12px 16px; border-radius: 14px; background: rgba(var(--rgb-s1), .9); border: 1px solid var(--b2); box-shadow: var(--shadow-panel);">
+    <div onClick="{{ orbClick }}" style="cursor: pointer; width: 56px; height: 56px; display: grid; place-items: center;">{{ orbEl }}</div>
+    <div style="display: flex; flex-direction: column; gap: 8px; min-width: 0;">
+      <div style="display: flex; flex-direction: column; gap: 2px; min-height: 34px; justify-content: flex-end;">
+        <sc-for list="{{ narr }}" as="n" hint-placeholder-count="1">
+          <span style="font-size: 13px; line-height: 1.4; color: {{ n.color }}; text-wrap: pretty;">{{ n.text }}</span>
+        </sc-for>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center; padding: 0 10px; height: 34px; border-radius: 8px; background: rgba(0,0,0,.4); border: 1px solid var(--b1);">
+        <span style="font-family: var(--font-mono); font-size: 13px; color: var(--cy);">›</span>
+        <input value="{{ cmd }}" onChange="{{ onCmd }}" onKeyDown="{{ onCmdKey }}" placeholder="Ask a question to start a quest, or: watch · forge · tower · realm · help" style="flex: 1; min-width: 0; height: 100%; border: none; outline: none; background: transparent; color: var(--tx); font-size: 13px;">
+      </div>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+        <sc-for list="{{ chips }}" as="c" hint-placeholder-count="5">
+          <button onClick="{{ c.run }}" style="height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--b2); background: transparent; color: var(--tx2); font-family: var(--font-mono); font-size: 10px; letter-spacing: .06em; cursor: pointer;" style-hover="border-color: rgba(var(--rgb-go), .5); color: var(--go);">{{ c.label }}</button>
+        </sc-for>
+      </div>
+    </div>
+  </div>
+
+  <sc-if value="{{ panelOpen }}" hint-placeholder-val="{{ false }}">
+    <aside style="position: absolute; z-index: 7; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); display: flex; flex-direction: column; background: rgba(var(--rgb-s1), .97); border-left: 1px solid var(--b2); box-shadow: var(--shadow-panel);">
+      <div style="display: flex; align-items: flex-start; gap: 12px; padding: 18px 18px 14px; border-bottom: 1px solid var(--b1);">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0;">
+          <span style="font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: .16em; color: var(--go);">{{ pn.kicker }}</span>
+          <span style="font-family: 'Cinzel', serif; font-size: 21px; font-weight: 700; line-height: 1.25; color: var(--gold-100); text-wrap: pretty;">{{ pn.title }}</span>
+        </div>
+        <button onClick="{{ closePanel }}" style="width: 30px; height: 30px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--b2); background: transparent; color: var(--tx2); font-size: 14px; cursor: pointer;">✕</button>
+      </div>
+      <div style="flex: 1; overflow: auto; padding: 16px 18px 24px; display: flex; flex-direction: column; gap: 16px;">
+        <sc-if value="{{ pn.hasSub }}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0; font-size: 13px; line-height: 1.55; color: var(--tx2); text-wrap: pretty;">{{ pn.sub }}</p>
+        </sc-if>
+        <sc-if value="{{ pn.isTrophy }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; background: rgba(var(--rgb-go), .06); border: 1px solid rgba(var(--rgb-go), .25);">
+            <span style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px;"><span style="font-family: 'Cinzel', serif; font-size: 20px; font-weight: 700; color: {{ pn.verdictColor }};">{{ pn.verdictWord }}</span><span style="font-family: var(--font-mono); font-size: 18px; font-weight: 700; color: var(--tx);">{{ pn.score }}</span></span>
+            <span style="font-family: var(--font-mono); font-size: 9px; letter-spacing: .1em; color: var(--tx3);">MEASURED BY {{ pn.src }}</span>
+            <p style="margin: 0; font-size: 13px; line-height: 1.55; color: var(--tx); text-wrap: pretty;">{{ pn.answer }}</p>
+            <span style="font-size: 11px; line-height: 1.45; color: var(--tx3);">{{ pn.writtenBy }}</span>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <sc-for list="{{ pn.votes }}" as="v" hint-placeholder-count="3">
+                <span style="font-family: var(--font-mono); font-size: 10px; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--b2); color: {{ v.color }};">{{ v.text }}</span>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{ pn.hasRows }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column;">
+            <sc-for list="{{ pn.rows }}" as="r" hint-placeholder-count="3">
+              <div style="display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--b1);"><span style="font-size: 12px; color: var(--tx2); text-wrap: pretty;">{{ r.k }}</span><span style="font-family: var(--font-mono); font-size: 11px; text-align: right; color: {{ r.c }};">{{ r.v }}</span></div>
+            </sc-for>
+          </div>
+        </sc-if>
+        <sc-if value="{{ pn.isMachine }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: .14em;"><span style="color: var(--tx3);">FURNACE HEAT · GPU MEMORY</span><span style="color: var(--am);">{{ pn.heatText }}</span></span>
+            <span style="display: block; height: 10px; border-radius: 3px; background: rgba(0,0,0,.5); border: 1px solid var(--b1); overflow: hidden;"><span style="display: block; height: 100%; width: {{ pn.heatPct }}; background: linear-gradient(90deg, #c2410c, #fbbf24);"></span></span>
+          </div>
+        </sc-if>
+        <sc-if value="{{ pn.hasItems }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: .14em; color: var(--tx3);">{{ pn.itemsLabel }}</span>
+            <sc-for list="{{ pn.items }}" as="it" hint-placeholder-count="3">
+              <button onClick="{{ it.run }}" style="display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--b1); background: rgba(0,0,0,.25); color: var(--tx); text-align: left; cursor: pointer;" style-hover="border-color: rgba(var(--rgb-go), .4);">
+                <span style="width: 8px; height: 8px; flex-shrink: 0; border-radius: 2px; background: {{ it.color }};"></span>
+                <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1;"><span style="font-size: 13px; text-wrap: pretty;">{{ it.label }}</span><span style="font-family: var(--font-mono); font-size: 10px; color: var(--tx3);">{{ it.meta }}</span></span>
+                <span style="font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: {{ it.tagColor }};">{{ it.tag }}</span>
+              </button>
+            </sc-for>
+          </div>
+        </sc-if>
+        <sc-if value="{{ pn.isTrophy }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="primary" size="md" onClick="{{ pn.replay }}" hint-size="140px,34px">Replay the quest</x-import>
+            <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="{{ pn.upVariant }}" size="md" onClick="{{ pn.rateUp }}" hint-size="90px,34px">▲ Useful</x-import>
+            <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="{{ pn.downVariant }}" size="md" onClick="{{ pn.rateDown }}" hint-size="90px,34px">▼ Not</x-import>
+            <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="ghost" size="md" onClick="{{ pn.exportMd }}" hint-size="90px,34px">Export .md</x-import>
+          </div>
+        </sc-if>
+        <sc-if value="{{ pn.isGuild }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 4px;">
+            <span style="font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: .14em; color: var(--tx3);">SEND THEM ON A QUEST</span>
+            <textarea value="{{ qText }}" onChange="{{ onQText }}" rows="3" placeholder="The question they should settle…" style="width: 100%; box-sizing: border-box; resize: vertical; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--b2); background: rgba(0,0,0,.35); color: var(--tx); font-size: 13px; line-height: 1.45; outline: none;"></textarea>
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--tx2); cursor: pointer;"><input type="checkbox" checked="{{ dryRun }}" onChange="{{ toggleDry }}">Practice run (no model calls)</label>
+            <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="primary" size="md" onClick="{{ pn.start }}" hint-size="100%,36px">Start the quest</x-import>
+          </div>
+        </sc-if>
+        <sc-if value="{{ pn.isMachine }}" hint-placeholder-val="{{ false }}">
+          <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="danger" size="md" onClick="{{ pn.purge }}" hint-size="100%,36px">Bank the fire · free GPU memory</x-import>
+        </sc-if>
+        <sc-if value="{{ pn.isAnswer }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <textarea value="{{ ansText }}" onChange="{{ onAnsText }}" rows="4" placeholder="Your answer goes to every hero in the arena…" style="width: 100%; box-sizing: border-box; resize: vertical; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--b2); background: rgba(0,0,0,.35); color: var(--tx); font-size: 13px; line-height: 1.45; outline: none;"></textarea>
+            <div style="display: flex; gap: 8px;">
+              <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="primary" size="md" onClick="{{ pn.send }}" hint-size="140px,34px">Send answer</x-import>
+              <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="ghost" size="md" onClick="{{ pn.skip }}" hint-size="80px,34px">Skip</x-import>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{ pn.hasWas }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--b1);">
+            <span style="font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: .14em; color: var(--cy);">WAS IN THE OLD UI</span>
+            <sc-for list="{{ pn.was }}" as="w" hint-placeholder-count="2">
+              <div style="display: flex; flex-direction: column; gap: 2px;">
+                <span style="font-size: 12px; color: var(--tx);">{{ w.old }} <span style="color: var(--tx3);">· {{ w.from }}</span></span>
+                <span style="font-size: 11px; color: var(--tx2); text-wrap: pretty;">{{ w.what }}</span>
+                <span style="font-family: var(--font-mono); font-size: 9px; color: var(--tx3);">{{ w.calls }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+    </aside>
+  </sc-if>
+
+  <sc-if value="{{ hasConfirm }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(4,4,10,.6);">
+      <div style="width: min(420px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 12px; background: var(--s1); border: 1px solid rgba(var(--rgb-fail), .4); box-shadow: var(--shadow-panel);">
+        <span style="font-family: 'Cinzel', serif; font-size: 18px; font-weight: 700; color: var(--fail);">{{ confirm.title }}</span>
+        <p style="margin: 0; font-size: 13px; line-height: 1.55; color: var(--tx2); text-wrap: pretty;">{{ confirm.body }}</p>
+        <div style="display: flex; justify-content: flex-end; gap: 8px;">
+          <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="ghost" size="md" onClick="{{ cancelConfirm }}" hint-size="80px,34px">Cancel</x-import>
+          <x-import component-from-global-scope="MANIFOLDDesignSystem_39eb33.Button" variant="danger" size="md" onClick="{{ doConfirm }}" hint-size="140px,34px">{{ confirm.cta }}</x-import>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;view&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;tower&quot;, &quot;realm&quot;], &quot;default&quot;: &quot;tower&quot;, &quot;tsType&quot;: &quot;'tower' | 'realm'&quot;}, &quot;quality&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;auto&quot;, &quot;high&quot;, &quot;medium&quot;, &quot;low&quot;], &quot;default&quot;: &quot;auto&quot;, &quot;tsType&quot;: &quot;string&quot;}, &quot;timeOfDay&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;local&quot;, &quot;dawn&quot;, &quot;day&quot;, &quot;dusk&quot;, &quot;night&quot;], &quot;default&quot;: &quot;local&quot;, &quot;tsType&quot;: &quot;string&quot;}}">
+const ESM = 'https://esm.sh/three@0.170.0';
+const CDN = 'https://cdn.jsdelivr.net/gh/KayKit-Game-Assets/';
+const KA = CDN + 'KayKit-Character-Pack-Adventures-1.0@main/addons/kaykit_character_pack_adventures/Characters/gltf/';
+const KS = CDN + 'KayKit-Character-Pack-Skeletons-1.0@main/addons/kaykit_character_pack_skeletons/Characters/gltf/';
+const HX = CDN + 'KayKit-Medieval-Hexagon-Pack-1.0@main/addons/kaykit_medieval_hexagon_pack/Assets/gltf/';
+const DG = CDN + 'KayKit-Dungeon-Remastered-1.0@main/addons/kaykit_dungeon_remastered/Assets/gltf/';
+const B = n => HX + 'buildings/' + n + '.gltf', N = n => HX + 'decoration/nature/' + n + '.gltf', PR = n => HX + 'decoration/props/' + n + '.gltf';
+const M1 = ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop', '1H_Melee_Attack_Slice_Horizontal'];
+const UA = ['Unarmed_Melee_Attack_Punch_A', 'Unarmed_Melee_Attack_Kick', 'Unarmed_Melee_Attack_Punch_B'];
+const CLS = {
+  knight: { name: 'Knight', race: 'Human', url: KA + 'Knight.glb', keep: /^(1H_Sword|Round_Shield|Knight_Helmet|Knight_Cape)$/, atk: M1 },
+  barbarian: { name: 'Barbarian', race: 'Human', url: KA + 'Barbarian.glb', keep: /^(2H_Axe|Barbarian_Hat|Barbarian_Cape)$/, atk: ['2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice', '2H_Melee_Attack_Spin'], idle: '2H_Melee_Idle' },
+  mage: { name: 'Mage', race: 'Human', url: KA + 'Mage.glb', keep: /^(2H_Staff|Mage_Hat|Mage_Cape)$/, atk: ['Spellcast_Shoot', 'Spellcast_Long'], ranged: 'bolt' },
+  rogue: { name: 'Rogue', race: 'Human', url: KA + 'Rogue_Hooded.glb', keep: /^(Knife|Knife_Offhand|Rogue_Cape)$/, atk: ['Dualwield_Melee_Attack_Stab', 'Dualwield_Melee_Attack_Slice', 'Dualwield_Melee_Attack_Chop'] },
+  ranger: { name: 'Ranger', race: 'Human', url: KA + 'Rogue.glb', keep: /^(1H_Crossbow|Rogue_Cape)$/, atk: ['1H_Ranged_Shoot'], ranged: 'arrow' },
+  skwarrior: { name: 'Bone knight', race: 'Undead', url: KS + 'Skeleton_Warrior.glb', atk: UA },
+  skmage: { name: 'Lich', race: 'Undead', url: KS + 'Skeleton_Mage.glb', atk: ['Spellcast_Shoot', 'Spellcast_Long'], ranged: 'bolt' },
+  skrogue: { name: 'Bone rogue', race: 'Undead', url: KS + 'Skeleton_Rogue.glb', atk: UA },
+  skminion: { name: 'Bone squire', race: 'Undead', url: KS + 'Skeleton_Minion.glb', atk: UA },
+};
+const ORDER = ['knight', 'skwarrior', 'barbarian', 'rogue', 'skrogue', 'ranger', 'skminion', 'skmage'];
+const CASTLE = [0, 0], ARENA = [4, -2], GUILDS = [[-4, 3], [-3, 3], [-2, 3], [-1, 3]], FORGES = [[1, -3], [2, -3], [0, -3]], MINE = [2, -4];
+const WORK = [-2, -1], SCAF = [-3, -1], MSG = [-4, 1], MARKET = [-5, 2], GATE = [0, 4], MILL = [2, 1], HOMES = [[3, 0, 'home_A'], [-1, -2, 'home_B'], [-3, 0, 'tavern'], [1, -1, 'well']];
+const GCOL = ['blue', 'red', 'green', 'yellow'], GINK = ['var(--opr-blue)', 'var(--fail)', 'var(--gn)', 'var(--go)'];
+const RUN = { pending: 'Not started', running: 'Debating', awaiting_input: 'Needs your answer', paused: 'Paused', completed: 'Finished', failed: 'Failed', cancelled: 'Cancelled' };
+const VERDICT = { reached: ['Agreement reached', 'var(--gn)'], partial: ['Partial agreement', 'var(--am)'], impasse: ['No agreement', 'var(--fail)'] };
+const SRC = { laya: ['Laya referee', true], judge_llm: ['Judge model', true], unavailable: ['Not measured', false], dry_run: ['Practice run', false] };
+const VOTE = { endorse: 'signs', amend: 'signs with changes', object: 'objects', none: 'no vote' };
+const PLACES = { roof: 'Oracle Keep', guild: 'Guild Halls', workshop: 'Workshop', forge: 'The Forge', messenger: 'Messenger Tower', gate: 'Gatehouse', arena: 'Arena' };
+const TIERS = [{ n: 'ULTRA', pr: 2, sh: 2048 }, { n: 'HIGH', pr: 1.5, sh: 2048 }, { n: 'MEDIUM', pr: 1, sh: 1024 }, { n: 'LOW', pr: 0.8, sh: 1024 }, { n: 'MIN', pr: 0.65, sh: 0 }];
+const SKY = [
+  [0, 0x8fa3ff, 0.75, 0x3a4a85, 0x1a1f2c, 0.75, 0x050a1c, 0x1c2a52],
+  [5, 0x9aa3e8, 0.7, 0x3d4a80, 0x1f1f2a, 0.75, 0x0d1430, 0x343560],
+  [6.5, 0xffb37a, 1.4, 0xf3c39b, 0x4b4a3a, 0.7, 0x5f7fb8, 0xf6b88a],
+  [8.5, 0xffe6c2, 2.3, 0xcfe3ff, 0x5d6b44, 0.85, 0x5d9be0, 0xd4e4f0],
+  [12, 0xfff4e0, 2.6, 0xd9ecff, 0x617048, 0.95, 0x4f93e6, 0xcfe6f7],
+  [16.5, 0xffd9a3, 2.4, 0xd8e4f5, 0x606a44, 0.85, 0x5a8fd6, 0xeadcc2],
+  [18.6, 0xff9050, 1.6, 0xf2a77f, 0x4a3d34, 0.65, 0x3c4f8f, 0xf39a6a],
+  [20, 0x9aa3e8, 0.7, 0x3d4a80, 0x1f1f2a, 0.75, 0x0f1638, 0x3b3866],
+  [24, 0x8fa3ff, 0.75, 0x3a4a85, 0x1a1f2c, 0.75, 0x050a1c, 0x1c2a52]];
+const LSK = 'nx-citadel-v2';
+function srcOf(k) { const s = SRC[k]; return s ? { short: s[0], measured: s[1] } : { short: 'Unknown source', measured: false }; }
+function hsh(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; }
+function rng(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+const hd = (q, r) => (Math.abs(q) + Math.abs(r) + Math.abs(q + r)) / 2;
+const key = (q, r) => q + ',' + r;
+const angLerp = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
+
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    let s = {}; try { s = JSON.parse(localStorage.getItem(LSK) || '{}'); } catch (e) {}
+    this.state = { data: null, ready: false, err: null, prog: 0, progText: 'RAISING THE REALM', sound: s.sound !== false, legend: !!s.legend, view: s.view || null, hover: null, panel: null, confirm: null, narr: [], speaking: false, cmd: '', qText: '', ansText: '', dryRun: false, quest: null, needs: null, verdict: null, rating: {}, clock: '', roster: [], tier: 1, party: '' };
+    ['stageRef', 'labelsRef', 'dlgRef', 'dlgNameRef', 'dlgTextRef'].forEach(k => this[k] = React.createRef());
+    this.heroes = []; this.q = null; this.picks = []; this.nums = []; this.tags = []; this.cache = {}; this.queued = 0; this.loadedN = 0; this.timers = [];
+    this.cam = { tx: 0, tz: 0, yaw: 0.9, pitch: 0.9, dist: 60 }; this.goal = { ...this.cam }; this.sim = 0; this.hitStop = 0; this.slow = 0; this.shake = 0; this.proj = []; this.anim = [];
+    this.perf = { acc: 0, n: 0, good: 0, cool: 0 };
+  }
+  get view() { return this.state.view || this.props.view || 'tower'; }
+  persist() { try { localStorage.setItem(LSK, JSON.stringify({ sound: this.state.sound, legend: this.state.legend, view: this.state.view })); } catch (e) {} }
+
+  componentDidMount() { const prev = window.__citadel; if (prev && prev !== this && prev.teardown) prev.teardown(); window.__citadel = this; this.boot(this.tok = {}); }
+  teardown() {
+    this.tok = null; cancelAnimationFrame(this.raf); clearInterval(this.clockT); clearTimeout(this.musicT); clearInterval(this.ambT); clearInterval(this.drumT);
+    ['pointerdown', 'resize', 'keydown', 'keyup'].forEach((ev, i) => window.removeEventListener(ev, [this.onDown, this.onResize, this.onKey, this.onKeyUp][i]));
+    if (this.ac) { try { this.ac.close(); } catch (e) {} this.ac = null; } if (this.renderer) { this.renderer.dispose(); this.renderer.domElement.remove(); this.renderer = null; }
+    if (this.labelsRef.current) this.labelsRef.current.innerHTML = ''; this.heroes = []; this.picks = []; this.tags = []; this.nums = []; this.cache = {}; this.queued = this.loadedN = 0; this.S = 0;
+  }
+  async boot(tok) {
+    const alive = () => this.tok === tok;
+    if (this.stageRef.current) this.stageRef.current.innerHTML = ''; if (this.labelsRef.current) this.labelsRef.current.innerHTML = '';
+    this.tickClock(); this.clockT = setInterval(() => this.tickClock(), 20000);
+    this.onDown = () => this.ensureAudio(); window.addEventListener('pointerdown', this.onDown);
+    try {
+      const [T, GL, SU] = await Promise.all([import(ESM), import(ESM + '/examples/jsm/loaders/GLTFLoader.js'), import(ESM + '/examples/jsm/utils/SkeletonUtils.js')]);
+      this.T = T; this.SU = SU; T.Cache.enabled = true; this.loader = new GL.GLTFLoader();
+    } catch (e) { this.setState({ err: 'Could not load the 3D engine. Check your connection.' }); return; }
+    if (!alive()) return; this.initScene(); this.loop();
+    const dataP = this.loadData();
+    try { await this.buildWorld(); } catch (e) { console.error(e); if (alive()) this.setState({ err: 'The realm failed to load: ' + e.message }); return; }
+    if (!alive()) return; const D = await dataP; this.D = D;
+    await this.buildFeatures(D); if (!alive()) return;
+    const home = D.done.find(d => (d.clarifications || []).length) || D.done[0]; this.home = home;
+    this.setState({ progText: 'SUMMONING HEROES' });
+    if (home) await this.setRoster(home.agents || [], home.templateId); if (!alive()) return;
+    this.applyView(true);
+    this.setState({ data: D, ready: true });
+    this.narrate('Welcome back. ' + this.statusSentence(D) + ' Hover a building to see what it holds; click the arena to watch a quest.');
+  }
+  componentWillUnmount() { this.teardown(); if (window.__citadel === this) window.__citadel = null; }
+  componentDidUpdate(pp) { if (pp.quality !== this.props.quality && this.renderer) this.setTier(this.props.quality && this.props.quality !== 'auto' ? { high: 1, medium: 2, low: 3 }[this.props.quality] ?? 1 : this.state.tier); if (pp.view !== this.props.view && !this.state.view) this.applyView(); }
+  tickClock() { const d = new Date(); const h = d.getHours() + d.getMinutes() / 60; const part = h < 5 ? 'NIGHT' : h < 7.5 ? 'DAWN' : h < 17 ? 'DAY' : h < 19.5 ? 'DUSK' : 'NIGHT'; this.setState({ clock: part + ' · ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }); }
+  hour() { const o = this.props.timeOfDay; const m = { dawn: 6.6, day: 12.5, dusk: 18.4, night: 22.5 }; if (o && m[o] != null) return m[o]; const d = new Date(); return d.getHours() + d.getMinutes() / 60; }
+  statusSentence(D) { const pr = D['/providers'].providers || []; const off = pr.filter(p => p.status === 'offline'); return off.length ? `${pr.length - off.length} of ${pr.length} model servers are up; ${off.map(p => p.name.split(' (')[0].split(' — ')[0]).join(' and ')} ${off.length > 1 ? 'are' : 'is'} offline.` : 'Every model server is up.'; }
+
+  async loadData() {
+    for (let i = 0; i < 100 && !window.nx; i++) await new Promise(r => setTimeout(r, 50));
+    const g = p => window.nx.get(p).catch(() => null);
+    const PATHS = ['/system/health', '/system/monitor', '/providers', '/workflows', '/templates', '/orchestrator/requests', '/orchestrator/batches', '/tailscale/nodes', '/fleet/load', '/published-apis', '/services/overview', '/auth/status'];
+    const res = await Promise.all(PATHS.map(g)); const D = {}; PATHS.forEach((p, i) => D[p] = res[i] || {});
+    const list = (D['/workflows'].workflows || []).filter(w => !w.id.startsWith('wf-exec-'));
+    const details = {}; await Promise.all(list.map(async w => { const d = await g('/workflows/' + w.id); details[w.id] = (d && d.workflow) || w; }));
+    D.details = details; D.done = list.map(w => details[w.id]).filter(d => d.consensusReport);
+    const tpls = D['/templates'].templates || []; const won = t => D.done.filter(d => d.templateId === t.id).length;
+    D.templates = tpls; D.halls = tpls.slice().sort((a, b) => won(b) - won(a)).slice(0, 4); D.machines = (D['/fleet/load'].machines || []).slice(0, 3);
+    return D;
+  }
+
+  // ── engine ──
+  initScene() {
+    const T = this.T, el = this.stageRef.current;
+    const r = this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    r.setSize(el.clientWidth, el.clientHeight); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.outputColorSpace = T.SRGBColorSpace;
+    r.domElement.style.cssText = 'display:block;width:100%;height:100%;filter:saturate(1.08) contrast(1.04);'; el.appendChild(r.domElement);
+    const sc = this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(36, el.clientWidth / el.clientHeight, 0.1, 900);
+    this.hemi = new T.HemisphereLight(0xd9ecff, 0x617048, 0.9); sc.add(this.hemi);
+    this.sun = new T.DirectionalLight(0xfff4e0, 2.5); this.sun.castShadow = true; sc.add(this.sun); sc.add(this.sun.target);
+    this.fill = new T.DirectionalLight(0x9fb6ff, 0.25); sc.add(this.fill);
+    sc.fog = new T.Fog(0xcfe6f7, 60, 200);
+    this.skyU = { top: { value: new T.Color() }, hor: { value: new T.Color() }, sunDir: { value: new T.Vector3(0, 1, 0) }, sunCol: { value: new T.Color() } };
+    const sky = new T.Mesh(new T.SphereGeometry(500, 32, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: this.skyU,
+      vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+      fragmentShader: 'uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vD; void main(){ float y = clamp(vD.y,0.,1.); vec3 c = mix(hor, top, pow(y, .55)); float s = max(dot(normalize(vD), normalize(sunDir)), 0.); c += sunCol * (pow(s, 600.) * 2.5 + pow(s, 12.) * .35); if (vD.y < 0.) c = mix(hor, hor*.55, clamp(-vD.y*4.,0.,1.)); gl_FragColor = vec4(c,1.); }' }));
+    sky.renderOrder = -1; sc.add(sky); this.sky = sky;
+    const sg = new T.BufferGeometry(), sp = []; const rr = rng(7); for (let i = 0; i < 700; i++) { const a = rr() * 6.283, y = 0.08 + rr() * 0.92, rad = Math.sqrt(1 - y * y); sp.push(Math.cos(a) * rad * 450, y * 450, Math.sin(a) * rad * 450); }
+    sg.setAttribute('position', new T.Float32BufferAttribute(sp, 3)); this.stars = new T.Points(sg, new T.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false })); sc.add(this.stars);
+    this.fxA = this.pool(1400, true); this.fxN = this.pool(700, false);
+    this.ray = new T.Raycaster(); this.ndc = new T.Vector2(); this.clock = new T.Clock(); this.tmpV = new T.Vector3();
+    this.setTier(this.props.quality && this.props.quality !== 'auto' ? { high: 1, medium: 2, low: 3 }[this.props.quality] ?? 1 : 1);
+    this.bindInput(el);
+  }
+  setTier(i) {
+    const t = TIERS[i]; this.tier = i; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, t.pr));
+    this.sun.castShadow = t.sh > 0; if (t.sh && this.sun.shadow.mapSize.x !== t.sh) { this.sun.shadow.mapSize.set(t.sh, t.sh); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
+    if (this.state.tier !== i) this.setState({ tier: i });
+  }
+  pool(n, add) {
+    const T = this.T, g = new T.BufferGeometry(); const pos = new Float32Array(n * 3), col = new Float32Array(n * 4), size = new Float32Array(n);
+    g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('pc', new T.BufferAttribute(col, 4)); g.setAttribute('ps', new T.BufferAttribute(size, 1));
+    const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: add ? T.AdditiveBlending : T.NormalBlending, uniforms: { scale: { value: 600 } },
+      vertexShader: 'attribute float ps; attribute vec4 pc; varying vec4 vC; uniform float scale; void main(){ vC = pc; vec4 mv = modelViewMatrix * vec4(position,1.); gl_PointSize = ps * scale / -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'varying vec4 vC; void main(){ float d = length(gl_PointCoord - .5); float a = smoothstep(.5, .05, d); gl_FragColor = vec4(vC.rgb, vC.a * a); }' });
+    const pts = new T.Points(g, m); pts.frustumCulled = false; this.scene.add(pts); return { g, pos, col, size, n, list: [], pts, m };
+  }
+  emit(P, o) { if (P.list.length < P.n) P.list.push({ g: 0, drag: 0, a: 1, s: 0.2, s1: null, ...o, age: 0 }); }
+  updPool(P, dt) {
+    let k = 0; const L = P.list;
+    for (let i = L.length - 1; i >= 0; i--) { const p = L[i]; p.age += dt; if (p.age >= p.life) { L[i] = L[L.length - 1]; L.pop(); continue; } p.vy += p.g * dt; const dr = Math.exp(-p.drag * dt); p.vx *= dr; p.vy *= dr; p.vz *= dr; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; }
+    for (const p of L) { const f = p.age / p.life; P.pos[k * 3] = p.x; P.pos[k * 3 + 1] = p.y; P.pos[k * 3 + 2] = p.z; P.col[k * 4] = p.r; P.col[k * 4 + 1] = p.gg; P.col[k * 4 + 2] = p.b; P.col[k * 4 + 3] = p.a * (1 - f) * Math.min(1, p.age * 12); P.size[k] = p.s1 != null ? p.s + (p.s1 - p.s) * f : p.s; k++; }
+    P.g.setDrawRange(0, k); P.g.attributes.position.needsUpdate = true; P.g.attributes.pc.needsUpdate = true; P.g.attributes.ps.needsUpdate = true; P.m.uniforms.scale.value = this.renderer.domElement.height * 0.5;
+  }
+  gltf(url) {
+    if (!this.cache[url]) { this.queued++; this.cache[url] = this.loader.loadAsync(url).then(g => { g.scene.updateMatrixWorld(true); g.box = new this.T.Box3().setFromObject(g.scene); g.scene.traverse(o => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => { if (m.roughness != null) { m.roughness = Math.max(m.roughness, 0.85); m.metalness = 0; } }); } }); return g; }).catch(e => { console.warn('asset failed', url, e && e.message); return null; }).finally(() => { this.loadedN++; if (!this.state.ready) this.setState({ prog: this.loadedN / Math.max(1, this.queued) }); }); }
+    return this.cache[url];
+  }
+  ax(q, r) { const s = this.S; return this.flat ? { x: s * 1.5 * q, z: s * Math.sqrt(3) * (r + q / 2) } : { x: s * Math.sqrt(3) * (q + r / 2), z: s * 1.5 * r }; }
+  baseY(g) { return g && g.box.min.y > this.top * 0.6 ? 0 : this.top; }
+  async instance(url, list, cast = true) {
+    if (!list.length) return; const g = await this.gltf(url); if (!g) return; const T = this.T; const by = this.baseY(g);
+    const m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), sc = new T.Vector3();
+    g.scene.traverse(mesh => { if (!mesh.isMesh) return; const im = new T.InstancedMesh(mesh.geometry, mesh.material, list.length);
+      list.forEach((p, i) => { q.setFromEuler(e.set(0, p.rot || 0, 0)); m4.compose(v.set(p.x, (p.y ?? by), p.z), q, sc.setScalar(p.s || 1)).multiply(mesh.matrixWorld); im.setMatrixAt(i, m4); });
+      im.castShadow = cast; im.receiveShadow = true; im.computeBoundingSphere(); this.scene.add(im); });
+  }
+  async place(url, x, z, rot = 0, s = 1) { const g = await this.gltf(url); if (!g) return null; const o = g.scene.clone(true); o.position.set(x, this.baseY(g), z); o.rotation.y = rot; o.scale.setScalar(s); o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); this.scene.add(o); return o; }
+  faceRot(fromQ, fromR, toQ, toR) { const a = this.ax(fromQ, fromR), b = this.ax(toQ, toR); const ang = Math.atan2(b.x - a.x, b.z - a.z); return Math.round(ang / (Math.PI / 3)) * (Math.PI / 3); }
+
+  async buildWorld() {
+    const T = this.T; const tile = await this.gltf(HX + 'tiles/base/hex_grass.gltf'); if (!tile) throw new Error('tiles unavailable');
+    const bx = tile.box.max.x - tile.box.min.x, bz = tile.box.max.z - tile.box.min.z; this.top = tile.box.max.y; this.flat = bx > bz * 1.05; this.S = (this.flat ? bx : bz) / 2;
+    const S = this.S; this.HH = S * 0.92;
+    const R = 9, cells = []; for (let q = -R; q <= R; q++) for (let r = -R; r <= R; r++) if (hd(q, r) <= R) cells.push([q, r]);
+    const used = new Set(); const mark = (q, r) => used.add(key(q, r));
+    [CASTLE, ARENA, ...GUILDS, ...FORGES, MINE, WORK, SCAF, MSG, MARKET, GATE, MILL, ...HOMES].forEach(c => mark(c[0], c[1]));
+    for (const [q, r] of cells) if (hd(q - ARENA[0], r - ARENA[1]) <= 1) mark(q, r);
+    const PATHC = [[-4, 4], [-3, 4], [-2, 4], [-1, 4], [0, 3], [0, 2], [1, 1], [2, 0], [3, -1], [0, 1]]; PATHC.forEach(c => mark(c[0], c[1]));
+    const water = (q, r) => hd(q, r) >= 4 && q >= 1 && r >= 2;
+    const rr = rng(42); const lists = {}; const add = (u, p) => (lists[u] = lists[u] || []).push(p);
+    const rot6 = () => Math.floor(rr() * 6) * Math.PI / 3;
+    for (const [q, r] of cells) {
+      const p = this.ax(q, r), d = hd(q, r), w = water(q, r);
+      add(HX + 'tiles/base/' + (w ? 'hex_water' : 'hex_grass') + '.gltf', { x: p.x, z: p.z, y: 0, rot: 0 });
+      if (w || used.has(key(q, r))) continue; const u = rr();
+      if (d >= 8) add(N(r < 0 ? ['mountain_A_grass_trees', 'mountain_B_grass_trees', 'mountain_C_grass', 'mountain_A', 'mountain_B_grass'][Math.floor(rr() * 5)] : ['hills_A_trees', 'hills_B_trees', 'hills_C_trees', 'trees_A_large', 'trees_B_large'][Math.floor(rr() * 5)]), { x: p.x, z: p.z, rot: rot6() });
+      else if (d >= 6) { if (u < 0.6) add(N(['trees_A_large', 'trees_B_large', 'trees_A_medium', 'trees_B_medium', 'hills_A_trees', 'hills_B_trees'][Math.floor(rr() * 6)]), { x: p.x, z: p.z, rot: rot6() }); else if (u < 0.75) add(N(['rock_single_A', 'rock_single_B', 'rock_single_C', 'hill_single_A', 'hill_single_B'][Math.floor(rr() * 5)]), { x: p.x + (rr() - .5) * S, z: p.z + (rr() - .5) * S, rot: rot6() }); }
+      else if (d >= 5) { if (u < 0.45) add(N(['trees_A_medium', 'trees_B_medium', 'trees_A_small', 'trees_B_small'][Math.floor(rr() * 4)]), { x: p.x, z: p.z, rot: rot6() }); else if (u < 0.6) add(N(['tree_single_A', 'tree_single_B'][Math.floor(rr() * 2)]), { x: p.x + (rr() - .5) * S, z: p.z + (rr() - .5) * S, rot: rot6() }); }
+      else if (u < 0.3) add(N(['tree_single_A', 'tree_single_B', 'rock_single_D', 'rock_single_E', 'trees_A_small'][Math.floor(rr() * 5)]), { x: p.x + (rr() - .5) * S * .6, z: p.z + (rr() - .5) * S * .6, rot: rot6() });
+    }
+    for (const [q, r] of cells) if (water(q, r) && rr() < 0.25) { const p = this.ax(q, r); add(N(['waterlily_A', 'waterlily_B', 'waterplant_A', 'waterplant_B'][Math.floor(rr() * 4)]), { x: p.x + (rr() - .5) * S * .8, z: p.z + (rr() - .5) * S * .8, rot: rot6() }); }
+    this.setState({ progText: 'PAINTING THE LAND' });
+    await Promise.all(Object.entries(lists).map(([u, l]) => this.instance(u, l, !/hex_/.test(u))));
+    const skirt = new T.Mesh(new T.CircleGeometry(S * 90, 48), new T.MeshStandardMaterial({ color: 0x3f5a2e, roughness: 1 })); skirt.rotation.x = -Math.PI / 2; skirt.position.y = this.top - S * 0.35; skirt.receiveShadow = true; this.scene.add(skirt);
+    // paths
+    const tex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(140,108,70,0)'); gr.addColorStop(0.3, 'rgba(150,118,78,.9)'); gr.addColorStop(0.7, 'rgba(150,118,78,.9)'); gr.addColorStop(1, 'rgba(140,108,70,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(${90 + Math.random() * 60},${70 + Math.random() * 40},50,${Math.random() * .35})`; g.fillRect(Math.random() * 64, 14 + Math.random() * 36, 2, 2); } const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = T.RepeatWrapping; return t; })();
+    const pm = new T.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 });
+    const seg = (a, b, w) => { const A = this.ax(a[0], a[1]), Bp = this.ax(b[0], b[1]); const L = Math.hypot(Bp.x - A.x, Bp.z - A.z); const m = new T.Mesh(new T.PlaneGeometry(L + w * 0.6, w), pm.clone()); m.material.map = tex.clone(); m.material.map.repeat.set(L / w, 1); m.material.map.needsUpdate = true; m.rotation.x = -Math.PI / 2; m.rotation.z = -Math.atan2(Bp.z - A.z, Bp.x - A.x); m.position.set((A.x + Bp.x) / 2, this.top + 0.012, (A.z + Bp.z) / 2); m.receiveShadow = true; this.scene.add(m); };
+    [[[-4, 4], [0, 4]], [[0, 2], [1, 1]], [[1, 1], [2, 0]], [[2, 0], [3, -1]], [[0, 4], [0, 2]], [[0, 2], [0, 1]], [[1, -1], [1, -2]], [[0, 2], [-3, 2]], [[-3, 2], [-4, 1]], [[-2, 2], [-2, 0]]].forEach(([a, b]) => seg(a, b, S * 0.62));
+    // grass tufts
+    const tufts = []; for (const [q, r] of cells) { if (water(q, r) || hd(q, r) > 7) continue; const p = this.ax(q, r), busy = used.has(key(q, r)); const n = busy ? 2 : 7; for (let i = 0; i < n; i++) { const a = rr() * 6.283, d = Math.sqrt(rr()) * S * 0.85; tufts.push([p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, rr()]); } }
+    const tg = new T.ConeGeometry(S * 0.022, S * 0.1, 3, 1); tg.translate(0, S * 0.05, 0);
+    this.windU = { value: 0 }; const tm = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+    tm.onBeforeCompile = sh => { sh.uniforms.uT = this.windU; sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n float h = max(position.y, 0.) / ' + (S * 0.1).toFixed(3) + '; vec4 wp = instanceMatrix * vec4(0.,0.,0.,1.); transformed.x += sin(uT*1.7 + wp.x*.6 + wp.z*.4) * h * ' + (S * 0.05).toFixed(3) + '; transformed.z += cos(uT*1.3 + wp.z*.5) * h * ' + (S * 0.03).toFixed(3) + ';'); };
+    const tim = new T.InstancedMesh(tg, tm, tufts.length); const m4 = new T.Matrix4(), qq = new T.Quaternion(), cc = new T.Color(); const GR = [0x5d8a34, 0x6f9a3c, 0x4f7a2c, 0x86a848, 0x9aa850];
+    tufts.forEach(([x, z, u], i) => { const s = 0.7 + u * 0.8; m4.compose(new T.Vector3(x, this.top, z), qq.setFromAxisAngle(new T.Vector3(0, 1, 0), u * 6), new T.Vector3(s, s * (0.8 + u * .6), s)); tim.setMatrixAt(i, m4); tim.setColorAt(i, cc.setHex(GR[Math.floor(u * 4.99)])); });
+    tim.receiveShadow = true; this.scene.add(tim);
+    this.cells = cells; this.water = water;
+  }
+
+  async buildFeatures(D) {
+    const T = this.T, S = this.S;
+    const pick = (obj, g, q, r, rad = 0.9, h = 2.2) => { const p = this.ax(q, r); const m = new T.Mesh(new T.CylinderGeometry(S * rad, S * rad, S * h, 6), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false })); m.position.set(p.x, this.top + S * h / 2, p.z); m.userData.pick = g; this.scene.add(m); this.picks.push(m);
+      const ring = new T.Mesh(new T.RingGeometry(S * rad * 0.92, S * rad, 6), new T.MeshBasicMaterial({ color: 0xd4a843, transparent: true, opacity: 0.95, depthWrite: false })); ring.rotation.x = -Math.PI / 2; if (!this.flat) ring.rotation.z = Math.PI / 6; ring.position.set(p.x, this.top + 0.02, p.z); ring.visible = false; this.scene.add(ring); g.ring = ring; g.pos = [p.x, p.z]; return m; };
+    const lab = (text, sub, q, r, h) => { const p = this.ax(q, r); const el = document.createElement('div'); el.style.cssText = 'position:absolute;transform:translate(-50%,-100%);display:none;flex-direction:column;align-items:center;gap:1px;padding:4px 9px;border-radius:6px;background:rgba(15,15,26,.88);border:1px solid rgba(212,168,67,.45);white-space:nowrap;'; el.innerHTML = `<span style="font-family:Cinzel,serif;font-size:12px;font-weight:700;color:var(--go)">${text}</span><span style="font-family:var(--font-mono);font-size:8.5px;letter-spacing:.08em;color:var(--tx2)">${sub}</span>`; this.labelsRef.current.appendChild(el); this.tags.push({ el, x: p.x, y: this.top + S * h, z: p.z, legend: true }); };
+    const jobs = [];
+    const toPlaza = (c) => this.faceRot(c[0], c[1], 0, 2);
+    jobs.push(this.place(B('blue/building_castle_blue'), this.ax(...CASTLE).x, this.ax(...CASTLE).z, this.faceRot(0, 0, 0, 2)));
+    pick(null, { kind: 'floor', key: 'roof' }, ...CASTLE, 0.95, 3.2); lab('Oracle Keep', 'HOME · STATUS · ADVISOR', ...CASTLE, 3.3);
+    this.halls = GUILDS.map((c, i) => { const p = this.ax(...c); jobs.push(this.place(B(GCOL[i] + '/building_barracks_' + GCOL[i]), p.x, p.z, this.faceRot(c[0], c[1], c[0], c[1] + 1))); const t = D.halls[i]; pick(null, t ? { kind: 'guild', ref: t } : { kind: 'floor', key: 'guild' }, c[0], c[1], 0.9, 2.4); const f = this.ax(c[0], c[1] + 1); return { tpl: t, i, x: p.x, z: p.z, fx: f.x * 0.75 + p.x * 0.25, fz: f.z * 0.75 + p.z * 0.25 }; });
+    lab('Guild Halls', 'PANELS · AGENT GROUPS', -2.5, 3, 2.3);
+    this.forges = D.machines.map((m, i) => { const c = FORGES[i]; const p = this.ax(...c); jobs.push(this.place(B('blue/building_blacksmith_blue'), p.x, p.z, this.faceRot(c[0], c[1], 1, -1))); pick(null, { kind: 'machine', ref: m }, c[0], c[1], 0.9, 2.2); const heat = m.memoryGb ? (m.loadedGb || 0) / m.memoryGb : 0.2; const L = new T.PointLight(0xff7a2a, 0, S * 4, 1.6); L.position.set(p.x, this.top + S * 0.7, p.z); this.scene.add(L); return { m, x: p.x, z: p.z, heat: Math.max(0.12, heat), L }; });
+    lab('The Forge', 'MACHINES · MODELS · GPU', 1, -3, 2.4);
+    { const p = this.ax(...MINE); jobs.push(this.place(B('blue/building_mine_blue'), p.x, p.z, this.faceRot(MINE[0], MINE[1], 1, -3))); pick(null, { kind: 'floor', key: 'forge' }, ...MINE, 0.9, 2); }
+    { const p = this.ax(...WORK); jobs.push(this.place(B('blue/building_lumbermill_blue'), p.x, p.z, this.faceRot(WORK[0], WORK[1], 0, 1))); const s2 = this.ax(...SCAF); jobs.push(this.place(B('neutral/building_scaffolding'), s2.x, s2.z, 0)); pick(null, { kind: 'floor', key: 'workshop' }, ...WORK, 0.9, 2.2); lab('Workshop', 'PANEL EDITOR · CANVAS', ...WORK, 2.4); }
+    { const p = this.ax(...MSG); jobs.push(this.place(B('blue/building_tower_A_blue'), p.x, p.z, 0)); const m2 = this.ax(...MARKET); jobs.push(this.place(B('blue/building_market_blue'), m2.x, m2.z, this.faceRot(MARKET[0], MARKET[1], -4, 2))); pick(null, { kind: 'floor', key: 'messenger' }, ...MSG, 0.9, 3.2); lab('Messenger Tower', 'APIS · QUEUE · BATCHES', ...MSG, 3.4); this.dove = { x: p.x, z: p.z }; }
+    { const p = this.ax(...GATE); jobs.push(this.place(B('neutral/wall_straight_gate'), p.x, p.z, this.flat ? 0 : Math.PI / 6)); pick(null, { kind: 'floor', key: 'gate' }, ...GATE, 0.9, 2); lab('Gatehouse', 'SETTINGS · SIGN-IN', ...GATE, 2.2); }
+    { const p = this.ax(...MILL); jobs.push(this.place(B('blue/building_windmill_blue'), p.x, p.z, this.faceRot(MILL[0], MILL[1], 0, 2)).then(o => { if (o) o.traverse(n => { if (/blade|wing|sail|rotor|fan|propel|top/i.test(n.name) && !this.millBlade && n !== o) this.millBlade = n; }); return o; })); }
+    HOMES.forEach(([q, r, n]) => { const p = this.ax(q, r); jobs.push(this.place(B('blue/building_' + n + '_blue'), p.x, p.z, this.faceRot(q, r, 0, 2))); });
+    // arena
+    const A = this.ax(...ARENA); this.A = A; const AR = S * 2.45; this.AR = AR;
+    const sand = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#c9a66b'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 2600; i++) { const v = Math.random(); g.fillStyle = v < .5 ? 'rgba(120,90,50,.18)' : 'rgba(240,215,160,.22)'; g.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 3, 2 + Math.random() * 3); } const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(3, 3); return t; })();
+    const disk = new T.Mesh(new T.CircleGeometry(AR, 48), new T.MeshStandardMaterial({ map: sand, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 })); disk.rotation.x = -Math.PI / 2; disk.position.set(A.x, this.top + 0.015, A.z); disk.receiveShadow = true; this.scene.add(disk);
+    const rim = new T.Mesh(new T.TorusGeometry(AR, S * 0.06, 6, 64), new T.MeshStandardMaterial({ color: 0x8a6a44, roughness: 1 })); rim.rotation.x = -Math.PI / 2; rim.position.set(A.x, this.top + 0.03, A.z); rim.castShadow = true; this.scene.add(rim);
+    const ent = this.ax(3, -1); const entA = Math.atan2(ent.z - A.z, ent.x - A.x);
+    const fence = []; for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; let da = Math.abs(((a - entA + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (da < 0.35) continue; fence.push({ x: A.x + Math.cos(a) * AR * 1.08, z: A.z + Math.sin(a) * AR * 1.08, rot: -a, s: 0.62 }); }
+    jobs.push(this.instance(B('neutral/fence_wood_straight'), fence));
+    this.braziers = []; for (let i = 0; i < 4; i++) { const a = entA + Math.PI / 4 + i * Math.PI / 2; const x = A.x + Math.cos(a) * AR * 0.98, z = A.z + Math.sin(a) * AR * 0.98; const post = new T.Mesh(new T.CylinderGeometry(S * 0.05, S * 0.08, S * 0.7, 6), new T.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 1 })); post.position.set(x, this.top + S * 0.35, z); post.castShadow = true; this.scene.add(post); const bowl = new T.Mesh(new T.CylinderGeometry(S * 0.14, S * 0.07, S * 0.1, 8), new T.MeshStandardMaterial({ color: 0x2c2420, roughness: .8 })); bowl.position.set(x, this.top + S * 0.74, z); this.scene.add(bowl); this.braziers.push({ x, y: this.top + S * 0.8, z }); }
+    this.arenaL = new T.PointLight(0xffa04a, 0, AR * 2.4, 1.4); this.arenaL.position.set(A.x, this.top + S * 1.6, A.z); this.scene.add(this.arenaL);
+    const oa = (a, d) => ({ x: A.x + Math.cos(entA + a) * AR * d, z: A.z + Math.sin(entA + a) * AR * d });
+    [[PR('tent'), 2.5, 1.45, 0.8], [PR('weaponrack'), -1.9, 1.3, 0.8], [PR('target'), 2.0, 1.32, 0.8], [PR('flag_red'), 0.32, 1.15, 0.9], [PR('flag_blue'), -0.32, 1.15, 0.9], [PR('barrel'), -2.4, 1.3, 0.7], [PR('crate_A_big'), 3.0, 1.35, 0.7]].forEach(([u, a, d, s]) => { const p = oa(a, d); jobs.push(this.place(u, p.x, p.z, -(entA + a) + Math.PI / 2, s)); });
+    pick(null, { kind: 'arena' }, ARENA[0], ARENA[1], 2.3, 1.2); lab('Arena', 'DEBATES · LIVE · REPLAYS', ARENA[0], ARENA[1], 1.6);
+    // trophies (gold chests)
+    this.trophies = []; const chest = DG + 'chest_gold.glb';
+    D.done.forEach(d => { const hi = this.halls.findIndex(h => h.tpl && h.tpl.id === d.templateId); if (hi < 0) return; const hall = this.halls[hi]; const n = this.trophies.filter(t => t.hall === hi).length; if (n >= 3) return; const off = (n - 1) * S * 0.36; const x = hall.fx + off, z = hall.fz; jobs.push(this.place(chest, x, z + S * 0.38, 0, S * 0.28).then(o => { const t = { id: d.id, d, hall: hi, x, z, o, glow: 0 }; this.trophies.push(t); const m = new T.Mesh(new T.BoxGeometry(S * .3, S * .3, S * .3), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false })); m.position.set(x, this.top + S * .15, z + S * 0.38); m.userData.pick = { kind: 'trophy', ref: d, pos: [x, z] }; this.scene.add(m); this.picks.push(m); })); });
+    // orb over the keep
+    const C = this.ax(...CASTLE); const orb = new T.Mesh(new T.IcosahedronGeometry(S * 0.22, 3), new T.MeshStandardMaterial({ color: 0x0b2a33, emissive: 0x22d3ee, emissiveIntensity: 2.2, roughness: .2 })); orb.position.set(C.x, this.top + S * 3.6, C.z); this.scene.add(orb); this.orb = orb;
+    this.orbL = new T.PointLight(0x22d3ee, 2, S * 6, 1.5); this.orbL.position.copy(orb.position); this.scene.add(this.orbL);
+    // clouds
+    this.clouds = []; for (let i = 0; i < 7; i++) { const u = rng(100 + i); jobs.push(this.place(N(i % 2 ? 'cloud_big' : 'cloud_small'), (u() - .5) * S * 34, (u() - .5) * S * 30, u() * 6, 1 + u()).then(o => { if (o) { o.position.y = this.top + S * (4.5 + u() * 2); o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } }); this.clouds.push(o); } })); }
+    await Promise.all(jobs);
+  }
+
+  // ── heroes ──
+  assign(agents) { const used = new Set(); return agents.map((a, i) => { let c = /orchestrat|validator|arbiter|coordinat|referee|judge/i.test((a.role || '') + ' ' + a.name) ? (used.has('mage') ? 'skmage' : 'mage') : null; if (!c) { const start = Math.floor(hsh(a.name) * ORDER.length); for (let k = 0; k < ORDER.length; k++) { const o = ORDER[(start + k) % ORDER.length]; if (!used.has(o) && o !== 'mage') { c = o; break; } } } used.add(c); return c; }); }
+  async makeHero(agent, ck) {
+    const T = this.T, C = CLS[ck]; const g = await this.gltf(C.url); if (!g) return null;
+    const model = this.SU.clone(g.scene); const col = new T.Color(agent.avatarColor || '#a78bfa');
+    model.traverse(o => { if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (!o.isSkinnedMesh && C.keep && !C.keep.test(o.name)) o.visible = false; if (/Cape|Hat|Hood|Cloak/.test(o.name)) { o.material = o.material.clone(); o.material.color = col.clone().lerp(new T.Color(1, 1, 1), 0.15); } });
+    const hgt = (g.box.max.y - g.box.min.y) || 2.5; model.scale.setScalar(this.HH / hgt);
+    const root = new T.Group(); root.add(model);
+    const ring = new T.Mesh(new T.RingGeometry(this.S * 0.2, this.S * 0.26, 28), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.025; root.add(ring);
+    const proxy = new T.Mesh(new T.CylinderGeometry(this.S * .25, this.S * .25, this.HH, 8), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false })); proxy.position.y = this.HH / 2; root.add(proxy);
+    this.scene.add(root);
+    const el = document.createElement('div'); el.style.cssText = 'position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:none;';
+    el.innerHTML = `<span data-b style="display:none;font-family:Cinzel,serif;font-weight:700;font-size:22px;line-height:1;color:var(--go);text-shadow:0 0 12px rgba(212,168,67,.9),0 2px 0 #000">!</span><span style="font-family:Cinzel,serif;font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.8);white-space:nowrap">${agent.name}</span><span style="display:block;width:46px;height:5px;border-radius:2px;background:rgba(0,0,0,.65);box-shadow:0 0 0 1px rgba(0,0,0,.6);overflow:hidden"><span data-f style="display:block;height:100%;width:100%;background:${agent.avatarColor || '#a78bfa'};transition:width .3s"></span></span>`;
+    this.labelsRef.current.appendChild(el);
+    const h = { id: agent.id, name: agent.name, agent, ck, cls: C, root, model, mixer: new T.AnimationMixer(model), clips: g.animations, acts: {}, x: 0, z: 0, yaw: 0, face: 0, path: [], run: false, hp: 100, lock: 0, el, bang: el.querySelector('[data-b]'), fill: el.querySelector('[data-f]'), idleT: 3 + Math.random() * 6 };
+    proxy.userData.pick = { kind: 'hero', ref: h }; this.picks.push(proxy); h.proxy = proxy;
+    this.loco(h, 'idle'); return h;
+  }
+  clipOf(h, names) { for (const n of names) { const c = h.clips.find(x => x.name === n); if (c) return c; } for (const n of names) { const k = n.split('_').filter(w => !/^(1H|2H|A|B|C)$/.test(w))[0]; const c = k && h.clips.find(x => x.name.includes(k)); if (c) return c; } return null; }
+  act(h, names, o = {}) {
+    const T = this.T, c = this.clipOf(h, names); if (!c) return 0; const a = h.acts[c.name] || (h.acts[c.name] = h.mixer.clipAction(c)); const loop = !!o.loop, fade = o.fade ?? 0.12;
+    a.setLoop(loop ? T.LoopRepeat : T.LoopOnce, Infinity); a.clampWhenFinished = !loop; a.timeScale = o.ts || 1; a.enabled = true; a.setEffectiveWeight(1);
+    if (h.cur && h.cur !== a) { a.reset(); a.play(); a.crossFadeFrom(h.cur, fade, false); } else { a.reset(); a.play(); }
+    h.cur = a; h.curName = c.name; const d = c.duration / (o.ts || 1); h.lock = o.lock === false ? 0 : (o.hold ? 1e9 : Math.max(0.05, d - fade)); return d;
+  }
+  loco(h, kind) { if (h.lockKind === kind && h.lock <= 0 && h.cur) return; h.lockKind = kind; const n = kind === 'run' ? ['Running_A', 'Running_B'] : kind === 'walk' ? ['Walking_A', 'Walking_B'] : (this.q && this.q.phase !== 'return' ? [h.cls.idle || 'Idle', 'Idle'] : ['Idle']); this.act(h, n, { loop: true, lock: false, fade: 0.22 }); }
+  async setRoster(agents, tplId) {
+    const list = agents.slice(0, 4); const cls = this.assign(list); const keep = {}; this.heroes.forEach(h => keep[h.name] = h);
+    const hi = Math.max(0, this.halls.findIndex(h => h.tpl && h.tpl.id === tplId)); const hall = this.halls[hi]; this.rosterTpl = tplId;
+    const next = []; for (let i = 0; i < list.length; i++) { const a = list[i]; let h = keep[a.name]; if (h && h.ck === cls[i]) delete keep[a.name]; else h = await this.makeHero(a, cls[i]); if (!h) continue; h.agent = a; h.id = a.id; h.hall = hall; h.home = { x: hall.fx + (i - (list.length - 1) / 2) * this.S * 0.42 + this.S * 0.05, z: hall.fz - this.S * 0.05 }; if (!h.placed) { h.x = h.home.x; h.z = h.home.z; h.yaw = h.face = 0; h.placed = true; } next.push(h); }
+    Object.values(keep).forEach(h => { this.scene.remove(h.root); h.el.remove(); this.picks = this.picks.filter(p => p !== h.proxy); });
+    this.heroes = next; this.syncRoster(); this.setState({ party: (hall.tpl ? hall.tpl.title.split(' (')[0] : 'GUILD').toUpperCase().slice(0, 22) });
+  }
+  syncRoster() { this.setState({ roster: this.heroes.map(h => ({ name: h.name, color: h.agent.avatarColor || '#a78bfa', cls: (h.cls.race === 'Undead' ? '☠ ' : '') + h.cls.name.toUpperCase(), role: h.agent.role || '', hpPct: (h.hp == null ? 0 : Math.max(0, h.hp)) + '%', hpColor: h.hp > 50 ? 'var(--gn)' : h.hp > 25 ? 'var(--am)' : 'var(--fail)', focus: () => { this.ensureAudio(); this.focusOn(h.x, h.z, this.S * 5); this.open({ kind: 'hero', ref: h }); } })) }); }
+  hero(id) { return this.heroes.find(h => h.id === id || h.name === id) || this.heroes[0]; }
+  updHero(h, dt) {
+    if (h.down) { if (this.sim >= h.riseAt) { h.down = false; h.hp = 70; this.act(h, ['Lie_StandUp', 'Jump_Land'], { fade: 0.1 }); this.syncRoster(); } }
+    let moving = false;
+    if (h.path.length && !h.down && h.lock < 0.6) { const p = h.path[0]; const dx = p.x - h.x, dz = p.z - h.z, L = Math.hypot(dx, dz); const sp = (h.run ? 3.4 : 1.35) * this.S; if (L < (h.path.length > 1 ? 0.3 : 0.04) * this.S) h.path.shift(); else { const st = Math.min(L, sp * dt); h.x += dx / L * st; h.z += dz / L * st; h.face = Math.atan2(dx, dz); moving = true; if (h.run && Math.random() < dt * 10) this.emit(this.fxN, { x: h.x, y: this.top + 0.05, z: h.z, vx: (Math.random() - .5) * .4, vy: .5, vz: (Math.random() - .5) * .4, drag: 2, life: .6, r: .72, gg: .62, b: .46, a: .35, s: this.S * .12, s1: this.S * .3 }); } }
+    if (!moving && h.faceT) h.face = Math.atan2(h.faceT.x - h.x, h.faceT.z - h.z);
+    if (h.kb > 0) { h.x += h.kbx * dt; h.z += h.kbz * dt; h.kb -= dt; h.kbx *= 0.9; h.kbz *= 0.9; }
+    for (const o of this.heroes) { if (o === h) continue; const dx = h.x - o.x, dz = h.z - o.z, d = Math.hypot(dx, dz), m = this.S * 0.42; if (d < m && d > 1e-4) { const k = (m - d) * (moving ? 0.08 : 0.3); h.x += dx / d * k; h.z += dz / d * k; } }
+    h.yaw = angLerp(h.yaw, h.face, 1 - Math.exp(-dt * 12));
+    if (h.lock > 0) h.lock -= dt; else if (!h.down) this.loco(h, moving ? (h.run ? 'run' : 'walk') : 'idle');
+    if (!this.q && !moving && h.lock <= 0 && !h.down) { h.idleT -= dt; if (h.idleT < 0) { h.idleT = 6 + Math.random() * 8; this.act(h, [['Interact', 'Cheer', 'Use_Item', 'PickUp'][Math.floor(Math.random() * 4)]]); } }
+    h.root.position.set(h.x, this.top, h.z); h.root.rotation.y = h.yaw; h.mixer.update(dt);
+  }
+
+  // ── director ──
+  // P0 sample, honesty rule (docs/CITADEL-PLAN.md §5): no invented per-turn numbers. Each turn gets a visual
+  // effect from the agent's REAL sign-off vote in that round (Converge); no vote = neutral exchange.
+  plan(d) {
+    return (d.rounds || []).map(r => { const votes = ((r.ratification || {}).votes) || [];
+      return (r.turns || []).map(t => { const v = votes.find(x => x.agentId === t.agentId); return !v ? 'neutral' : v.vote === 'endorse' ? 'strike' : v.vote === 'amend' ? 'glance' : v.vote === 'object' ? 'parry' : 'neutral'; }); });
+  }
+  async startReplay(d, why) {
+    if (!d || !this.T || !this.halls) return; this.q = null; this.hideDlg();
+    await this.setRoster(d.agents || [], d.templateId); const n = this.heroes.length;
+    const slots = []; for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * Math.PI * 2 + 0.4; slots.push({ x: this.A.x + Math.cos(a) * this.AR * 0.58, z: this.A.z + Math.sin(a) * this.AR * 0.58 }); }
+    this.heroes.forEach((h, i) => { h.slot = slots[i]; h.hp = null; h.down = false; h.faceT = null; h.bang.style.display = 'none'; h.run = true; const inA = Math.hypot(h.x - this.A.x, h.z - this.A.z) < this.AR * 1.2; h.path = inA ? [slots[i]] : this.outPath(h, slots[i]); });
+    this.syncRoster();
+    this.q = { d, ri: 0, ti: -1, phase: 'depart', t: 0, paused: false, speed: 1, done: {}, plan: this.plan(d), discord: null };
+    this.focusOn((this.heroes[0] || this.A).x, (this.heroes[0] || this.A).z, this.view === 'tower' ? this.S * 9 : this.S * 16); this.follow = true;
+    this.setState({ quest: this.qvm({ kicker: 'REPLAY · ' + (RUN[d.status] || d.status).toUpperCase(), title: d.title, roundLine: 'MARCHING OUT', src: 'Agreement appears after each round' }), verdict: null, needs: null, panel: null });
+    this.narrate(why || `The party marches to the arena to replay “${d.title}”.`); this.sfx('horn'); this.battle = true;
+  }
+  qvm(o) { const q = this.q; const un = !q || q.discord == null; const dis = un ? 0 : Math.max(0, Math.round(q.discord)); return { chipVariant: 'pending', live: true, ...(this.state.quest || {}), ...o, discord: un ? '— not measured yet' : dis + ' / 100', discordPct: dis + '%', agree: un ? '—' : (100 - dis) + '%' }; }
+  outPath(h, slot) { const P = c => this.ax(c[0], c[1]); const j = (p, k) => ({ x: p.x + (Math.random() - .5) * this.S * .25, z: p.z + (Math.random() - .5) * this.S * .25 }); return [j(P([h.hall.i - 4, 4])), j(P([0, 4])), j(P([0, 3])), j(P([0, 2])), j(P([1, 1])), j(P([2, 0])), j(P([3, -1])), slot]; }
+  homePath(h) { const P = c => this.ax(c[0], c[1]); return [P([3, -1]), P([2, 0]), P([1, 1]), P([0, 2]), P([0, 3]), P([0, 4]), P([h.hall.i - 4, 4]), h.home]; }
+  endQuest() { const q = this.q; this.q = null; this.battle = false; this.hideDlg(); this.heroes.forEach(h => { h.bang.style.display = 'none'; h.faceT = null; h.run = false; h.down = false; h.lock = 0; h.path = Math.hypot(h.x - this.A.x, h.z - this.A.z) < this.AR * 1.6 ? this.homePath(h) : [h.home]; }); this.setState({ quest: null, needs: null, verdict: null }); if (q) this.narrate('Quest ended. The party walks home.'); this.applyView(); }
+  hideDlg() { if (this.dlgRef.current) this.dlgRef.current.style.display = 'none'; }
+  nextTurn() {
+    const q = this.q, r = q.d.rounds[q.ri]; q.ti++;
+    if (!r || q.ti >= (r.turns || []).length) return this.roundEnd();
+    const t = r.turns[q.ti], h = this.hero(t.agentId); const others = this.heroes.filter(o => o !== h && !o.down); const prev = q.lastSpeaker && q.lastSpeaker !== h && !q.lastSpeaker.down ? q.lastSpeaker : null;
+    const tg = prev || others.sort((a, b) => b.hp - a.hp)[0] || h; q.lastSpeaker = h;
+    let text = ((t.argumentNode && t.argumentNode.title) || t.content || '').trim(); const ka = t.argumentNode && t.argumentNode.keyAssertions; if (ka && ka[0]) text += ' — ' + ka[0]; if (text.length > 240) text = text.slice(0, 238) + '…'; text = text.replace(new RegExp('^\\s*' + h.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[:—-]\\s*', 'i'), '');
+    const fx = (q.plan[q.ri] || [])[q.ti] || 'neutral';
+    let eng = null; if (!h.cls.ranged && tg !== h) { const dx = h.x - tg.x, dz = h.z - tg.z, L = Math.hypot(dx, dz) || 1; eng = { x: tg.x + dx / L * this.S * 0.5, z: tg.z + dz / L * this.S * 0.5 }; }
+    q.cur = { h, tg, t, fx, sub: 'approach', text, dur: Math.min(8, 2.6 + text.length * 0.026), shown: 0, hit: false, done: false };
+    h.path = eng ? [eng] : []; h.run = true; h.faceT = tg; if (tg !== h) tg.faceT = h; q.phase = 'turn'; q.t = 0;
+    if (this.dlgRef.current) { this.dlgRef.current.style.display = 'flex'; this.dlgNameRef.current.textContent = h.name + ' · ' + h.cls.name + ' · ran on ' + (t.modelId || (h.agent && h.agent.modelId) || '?'); this.dlgNameRef.current.style.color = h.agent.avatarColor || 'var(--go)'; this.dlgTextRef.current.textContent = ''; }
+    this.setState({ quest: this.qvm({ roundLine: `ROUND ${r.roundNumber}/${q.d.rounds.length} · TURN ${q.ti + 1}/${r.turns.length}` }) });
+  }
+  strike(c) {
+    const h = c.h, C = h.cls; const d = this.act(h, [C.atk[Math.floor(Math.random() * C.atk.length)]], { ts: 1.05 }); c.atkDur = d || 0.8; c.contact = c.atkDur * (C.ranged ? 0.5 : 0.42); this.sfx(C.ranged ? 'cast' : 'whoosh');
+  }
+  impact(c) {
+    const { h, tg, fx } = c; c.done = true; const q = this.q; if (!q) return; const S = this.S; const p = { x: tg.x, y: this.top + this.HH * 0.6, z: tg.z };
+    const burst = (n, col, sp) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, b = Math.random() * 3.14, v = sp * (0.4 + Math.random()); this.emit(this.fxA, { x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * Math.sin(b) * v, vy: Math.cos(b) * v + v * .4, vz: Math.sin(a) * Math.sin(b) * v, g: -9 * S, drag: 1.5, life: 0.35 + Math.random() * 0.4, r: col[0], gg: col[1], b: col[2], s: S * 0.07, s1: S * 0.02 }); } };
+    if (tg === h) return;
+    // Effects only (no numbers): endorse = the point lands, amend = glancing blow, object = parry and counter.
+    if (fx === 'strike') { this.act(tg, [Math.random() < .5 ? 'Hit_A' : 'Hit_B']); burst(46, [1, 0.78, 0.35], 5 * S); this.hitStop = 0.09; this.shake = 0.25; this.sfx('clash'); }
+    else if (fx === 'parry') { this.act(tg, ['Block_Attack', 'Block_Hit', 'Block']); this.timers.push({ at: this.sim + 0.25, fn: () => this.act(h, ['Hit_B', 'Hit_A']) }); burst(26, [0.75, 0.55, 1], 4 * S); this.sfx('block'); }
+    else { this.act(tg, ['Block_Hit', 'Block', 'Hit_A']); burst(22, [0.6, 0.8, 1], 3.5 * S); this.sfx('block'); this.hitStop = 0.05; }
+  }
+  knock(tg, from) { tg.down = true; tg.hp = 0; tg.riseAt = this.sim + 1.7; tg.path = []; this.act(tg, ['Death_B', 'Death_A'], { hold: true, fade: 0.06 }); const dx = tg.x - from.x, dz = tg.z - from.z, L = Math.hypot(dx, dz) || 1; tg.kb = 0.35; tg.kbx = dx / L * this.S * 2.6; tg.kbz = dz / L * this.S * 2.6; this.slow = 0.6; this.shake = 0.6; this.sfx('knock'); this.num(tg, 'KNOCKED BACK', 'crit'); for (let i = 0; i < 26; i++) this.emit(this.fxN, { x: tg.x, y: this.top + 0.05, z: tg.z, vx: (Math.random() - .5) * this.S * 2, vy: Math.random() * this.S, vz: (Math.random() - .5) * this.S * 2, drag: 3, life: 1 + Math.random() * .6, r: .75, gg: .64, b: .48, a: .5, s: this.S * .15, s1: this.S * .45 }); }
+  num(h, text, kind) { const col = { dmg: '#fbbf24', crit: '#f87171', block: '#93c5fd', rebut: '#c084fc', heal: '#4ade80' }[kind] || '#fff'; const el = document.createElement('div'); el.textContent = text; el.style.cssText = `position:absolute;transform:translate(-50%,-50%);font-family:Cinzel,serif;font-weight:700;font-size:${kind === 'crit' ? 26 : kind === 'block' ? 15 : 21}px;color:${col};text-shadow:0 2px 0 #000,0 0 10px rgba(0,0,0,.7);white-space:nowrap;pointer-events:none;`; this.labelsRef.current.appendChild(el); this.nums.push({ el, x: h.x + (Math.random() - .5) * this.S * .3, y: this.top + this.HH * 1.35, z: h.z, t: 0, life: 1.3 }); }
+  roundEnd() {
+    const q = this.q, r = q.d.rounds[q.ri]; if (!r) return this.verdictPhase(); const s = srcOf(r.scoringSource), m = s.measured && r.roundConsensusScore != null;
+    this.hideDlg(); this.heroes.forEach(h => { h.faceT = { x: this.A.x, z: this.A.z }; h.run = false; if (!h.down) h.path = [h.slot]; });
+    if (m) q.discord = 100 - r.roundConsensusScore; // unmeasured round: the bar holds
+    const votes = ((r.ratification || {}).votes) || []; this.heroes.forEach(h => { const v = votes.find(x => x.agentId === (h.agent && h.agent.id)); h.hp = v && typeof v.score === 'number' ? v.score : null; }); this.syncRoster();
+    this.setState({ quest: this.qvm({ roundLine: `ROUND ${r.roundNumber} COMPLETE`, src: 'Measured by: ' + s.short }) });
+    this.narrate(`Round ${r.roundNumber}: ${m ? r.roundConsensusScore + '% agreement' : 'agreement not measured'} (${s.short}).`, 'var(--cy)'); q.phase = 'roundPause'; q.t = 0; this.sfx('chime');
+  }
+  verdictPhase() {
+    const q = this.q, cr = q.d.consensusReport || {}; const v = VERDICT[cr.status] || ['Finished', 'var(--tx2)']; const s = srcOf(cr.scoringSource), m = s.measured && cr.finalScore != null;
+    q.phase = 'verdict'; q.t = 0; this.hideDlg(); this.battle = false; if (m) q.discord = 100 - cr.finalScore;
+    this.heroes.forEach((h, i) => { h.faceT = this.camera.position; if (cr.status === 'reached' || (cr.status === 'partial' && i % 2 === 0)) this.timers.push({ at: this.sim + i * 0.15, fn: () => this.act(h, ['Cheer'], { loop: true, hold: true }) }); });
+    if (cr.status === 'reached') { this.fw = 3.2; } this.focusOn(this.A.x, this.A.z, this.view === 'tower' ? this.S * 6.5 : this.S * 12, 0.5);
+    this.setState({ verdict: { word: v[0], color: v[1], score: m ? cr.finalScore + '%' : '—', src: s.short.toUpperCase() }, quest: this.qvm({ roundLine: 'VERDICT', kicker: v[0].toUpperCase(), chipVariant: cr.status === 'reached' ? 'ok' : cr.status === 'partial' ? 'warn' : 'fail', live: false }) });
+    this.narrate(`${v[0]}. ${cr.verdictSummary || ''}`.slice(0, 220), v[1]); this.sfx(cr.status === 'reached' ? 'fanfare' : 'alert');
+  }
+  director(dt) {
+    const q = this.q; if (!q || q.paused) return; q.t += dt;
+    if (q.phase === 'depart') { const c = this.heroes.reduce((a, h) => ({ x: a.x + h.x / this.heroes.length, z: a.z + h.z / this.heroes.length }), { x: 0, z: 0 }); if (this.follow) { this.goal.tx = c.x; this.goal.tz = c.z; } if (this.heroes.every(h => !h.path.length)) { q.phase = 'ready'; q.t = 0; this.follow = false; this.heroes.forEach(h => h.faceT = { x: this.A.x, z: this.A.z }); this.narrate(`Round 1: ${q.d.rounds[0] ? q.d.rounds[0].title.replace(/^Round \d+:\s*/, '') : ''}.`); this.focusOn(this.A.x, this.A.z, this.view === 'tower' ? this.S * 7.5 : this.S * 13, this.view === 'tower' ? 0.62 : 0.86); this.sfx('horn'); } }
+    if (q.phase === 'ready' && q.t > 1) this.nextTurn();
+    if (q.phase === 'turn') { const c = q.cur, h = c.h;
+      if (c.sub === 'approach' && !h.path.length && !h.down) { c.sub = 'strike'; q.t = 0; this.strike(c); }
+      if (c.sub === 'strike') { if (!c.hit && q.t >= c.contact) { c.hit = true; if (h.cls.ranged) this.shoot(c); else this.impact(c); } if (c.done && q.t > (c.atkDur || 0.8) * 0.9) { c.sub = 'talk'; q.t = 0; } }
+      if (c.sub === 'talk') { const n = Math.min(c.text.length, Math.floor(q.t * 46)); if (n > c.shown) { if (n % 6 === 0) this.sfx('blip'); c.shown = n; if (this.dlgTextRef.current) this.dlgTextRef.current.textContent = c.text.slice(0, n); } if (q.t > c.dur) { c.sub = 'back'; h.path = [h.slot]; h.run = false; h.faceT = null; if (c.tg) c.tg.faceT = null; } }
+      if (c.sub === 'back' && !h.path.length && h.lock <= 0) { h.faceT = { x: this.A.x, z: this.A.z }; this.nextTurn(); } }
+    if (q.phase === 'roundPause' && q.t > 2.4) { const r = q.d.rounds[q.ri]; const clar = (q.d.clarifications || []).find(c => c.roundNumber === r.roundNumber && !q.done[c.id]);
+      if (clar) { q.phase = 'needs'; const who = this.hero(clar.questions[0].agentName); who.bang.style.display = 'block'; this.setState({ needs: { clar, who: who.name } }); this.narrate(`${who.name} has ${clar.questions.length} question${clar.questions.length > 1 ? 's' : ''} for you before round ${r.roundNumber + 1}.`, 'var(--go)'); this.sfx('alert'); }
+      else { q.ri++; q.ti = -1; q.lastSpeaker = null; if (q.ri >= q.d.rounds.length) this.verdictPhase(); else { this.narrate(`Round ${q.d.rounds[q.ri].roundNumber}: ${q.d.rounds[q.ri].title.replace(/^Round \d+:\s*/, '')}.`); q.phase = 'ready'; q.t = 0; } } }
+    if (q.phase === 'verdict' && q.t > 4.5) { q.phase = 'return'; this.setState({ verdict: null }); this.heroes.forEach(h => { h.lock = 0; h.faceT = null; h.run = false; h.path = this.homePath(h); }); this.follow = true; }
+    if (q.phase === 'return') { const c = this.heroes.reduce((a, h) => ({ x: a.x + h.x / this.heroes.length, z: a.z + h.z / this.heroes.length }), { x: 0, z: 0 }); if (this.follow) { this.goal.tx = c.x; this.goal.tz = c.z; }
+      if (this.heroes.every(h => !h.path.length)) { const d = q.d; this.q = null; this.follow = false; this.heroes.forEach(h => { h.yaw = h.face = 0; }); const tr = this.trophies.find(t => t.id === d.id); if (tr) tr.glow = 6; this.setState({ quest: null }); this.narrate(`The trophy for “${d.title.slice(0, 60)}” is back at the guild hall. Click the gold chest to read the answer.`, 'var(--go)'); this.sfx('chime'); this.applyView(); } }
+  }
+  shoot(c) { const h = c.h, tg = c.tg; const S = this.S; this.proj.push({ x: h.x + Math.sin(h.yaw) * S * .3, y: this.top + this.HH * 0.7, z: h.z + Math.cos(h.yaw) * S * .3, tg, t: 0, dur: 0.32, kind: h.cls.ranged, c }); }
+  updProj(dt) { for (let i = this.proj.length - 1; i >= 0; i--) { const p = this.proj[i]; p.t += dt; const k = Math.min(1, p.t / p.dur); const tx = p.tg.x, ty = this.top + this.HH * 0.6, tz = p.tg.z; const x = p.x + (tx - p.x) * k, y = p.y + (ty - p.y) * k + Math.sin(k * Math.PI) * this.S * .15, z = p.z + (tz - p.z) * k; const col = p.kind === 'bolt' ? [0.55, 0.45, 1] : [1, 0.9, 0.6]; for (let j = 0; j < 4; j++) this.emit(this.fxA, { x, y, z, vx: (Math.random() - .5) * .3, vy: (Math.random() - .5) * .3, vz: (Math.random() - .5) * .3, life: 0.3, r: col[0], gg: col[1], b: col[2], s: this.S * (p.kind === 'bolt' ? .16 : .07), s1: 0.01 }); if (k >= 1) { this.proj.splice(i, 1); this.impact(p.c); } } }
+
+  // ── camera & input ──
+  presets() { const S = this.S, C = this.ax(...CASTLE); return this.view === 'realm' ? { tx: C.x + S * 0.6, tz: C.z + S * 1.0, yaw: 0.72, pitch: 1.0, dist: S * 27 } : (() => { const hr = this.ax(-2.5, 4); return { tx: C.x * 0.35 + this.A.x * 0.3 + hr.x * 0.35, tz: C.z * 0.35 + this.A.z * 0.3 + hr.z * 0.35, yaw: 0.3, pitch: 0.66, dist: S * 14 }; })(); }
+  applyView(snap) { if (!this.S) return; const p = this.presets(); Object.assign(this.goal, p); if (snap) Object.assign(this.cam, { ...p, dist: p.dist * 1.5, pitch: p.pitch + 0.15 }); if (this.scene) { const S = this.S; this.scene.fog.near = this.view === 'realm' ? S * 30 : S * 16; this.scene.fog.far = this.view === 'realm' ? S * 80 : S * 52; } }
+  setView(v) { if (v === this.view) return; this.setState({ view: v }, () => { this.persist(); if (!this.q) this.applyView(); else { this.goal.dist = v === 'tower' ? this.S * 7.5 : this.S * 13; this.goal.pitch = v === 'tower' ? 0.62 : 0.86; const S = this.S; this.scene.fog.near = v === 'realm' ? S * 30 : S * 16; this.scene.fog.far = v === 'realm' ? S * 80 : S * 52; } }); this.sfx('whoosh'); }
+  focusOn(x, z, dist, pitch) { this.goal.tx = x; this.goal.tz = z; if (dist) this.goal.dist = dist; if (pitch) this.goal.pitch = pitch; }
+  bindInput(el) {
+    this.drag = null; this.keys = {};
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    el.addEventListener('pointerdown', e => { this.drag = { x: e.clientX, y: e.clientY, b: e.button, moved: 0 }; el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', e => { const r = el.getBoundingClientRect(); this.mouse = { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+      if (this.drag) { const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y; this.drag.moved += Math.abs(dx) + Math.abs(dy); this.drag.x = e.clientX; this.drag.y = e.clientY;
+        if (this.drag.b === 2 || e.shiftKey) { this.goal.yaw -= dx * 0.006; this.goal.pitch = Math.max(0.35, Math.min(1.35, this.goal.pitch + dy * 0.004)); }
+        else if (this.drag.moved > 4) { const k = this.goal.dist * 0.0016, c = Math.cos(this.goal.yaw), s = Math.sin(this.goal.yaw); this.goal.tx -= (dx * c + dy * s) * k; this.goal.tz -= (-dx * s + dy * c) * k; this.follow = false; } }
+      this.hoverDirty = true; });
+    el.addEventListener('pointerup', e => { const d = this.drag; this.drag = null; if (d && d.moved < 5 && d.b === 0) { const g = this.pickAt(); if (g) this.open(g); } });
+    el.addEventListener('pointerleave', () => { this.mouse = null; this.hoverDirty = true; });
+    el.addEventListener('wheel', e => { e.preventDefault(); const S = this.S || 1; this.goal.dist = Math.max(S * 3.2, Math.min(S * 40, this.goal.dist * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: false });
+    this.onKey = e => { if (/INPUT|TEXTAREA/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); this.keys[k] = true; if (k === 'escape') this.setState({ panel: null, confirm: null }); if (k === '1') this.setView('tower'); if (k === '2') this.setView('realm'); };
+    this.onKeyUp = e => { this.keys[e.key.toLowerCase()] = false; };
+    this.onResize = () => { const w = el.clientWidth, h = el.clientHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); };
+    window.addEventListener('keydown', this.onKey); window.addEventListener('keyup', this.onKeyUp); window.addEventListener('resize', this.onResize);
+  }
+  pickAt() { if (!this.mouse) return null; this.ndc.set(this.mouse.x / this.mouse.w * 2 - 1, -(this.mouse.y / this.mouse.h) * 2 + 1); this.ray.setFromCamera(this.ndc, this.camera); const hit = this.ray.intersectObjects(this.picks, false); return hit.length ? hit[0].object.userData.pick : null; }
+  updCam(dt) {
+    const g = this.goal, c = this.cam, S = this.S || 1; const K = this.keys || {}; const pan = g.dist * 0.9 * dt; const cy = Math.cos(g.yaw), sy = Math.sin(g.yaw);
+    let mx = (K.d || K.arrowright ? 1 : 0) - (K.a || K.arrowleft ? 1 : 0), mz = (K.s || K.arrowdown ? 1 : 0) - (K.w || K.arrowup ? 1 : 0); if (mx || mz) { g.tx += (mx * cy + mz * sy) * pan; g.tz += (-mx * sy + mz * cy) * pan; this.follow = false; }
+    if (K.q) g.yaw += dt * 1.4; if (K.e) g.yaw -= dt * 1.4; if (K.r) g.dist = Math.max(S * 3.2, g.dist * (1 - dt)); if (K.f) g.dist = Math.min(S * 40, g.dist * (1 + dt));
+    const lim = S * 16; const L = Math.hypot(g.tx, g.tz); if (L > lim) { g.tx *= lim / L; g.tz *= lim / L; }
+    const k = 1 - Math.exp(-dt * 4.2); c.tx += (g.tx - c.tx) * k; c.tz += (g.tz - c.tz) * k; c.dist += (g.dist - c.dist) * k; c.pitch += (g.pitch - c.pitch) * k; c.yaw = angLerp(c.yaw, g.yaw, k);
+    const br = Math.sin(this.sim * 0.25) * 0.012; const sh = this.shake > 0 ? this.shake * S * 0.12 : 0; this.shake = Math.max(0, this.shake - dt * 2.2);
+    const ty = (this.top || 0) + S * 0.3; const cp = Math.cos(c.pitch + br), sp = Math.sin(c.pitch + br);
+    this.camera.position.set(c.tx + Math.sin(c.yaw) * cp * c.dist + (Math.random() - .5) * sh, ty + sp * c.dist + (Math.random() - .5) * sh, c.tz + Math.cos(c.yaw) * cp * c.dist); this.camera.lookAt(c.tx, ty, c.tz);
+  }
+
+  // ── lighting by local time ──
+  updSky() {
+    const T = this.T, h = this.hour(); let i = 0; while (i < SKY.length - 2 && SKY[i + 1][0] <= h) i++; const a = SKY[i], b = SKY[i + 1], t = (h - a[0]) / (b[0] - a[0]);
+    const mix = (x, y) => new T.Color(x).lerp(new T.Color(y), t), num = (x, y) => x + (y - x) * t;
+    const el = Math.sin((h - 6) / 12 * Math.PI); const night = Math.max(0, Math.min(1, -el * 3 + 0.3)); this.night = night;
+    const az = (h / 24) * Math.PI * 2 + 0.6; const se = el > 0.05 ? el : Math.max(0.35, -el * 0.8);
+    const dir = new T.Vector3(Math.cos(az) * Math.cos(Math.asin(Math.min(.98, se))), Math.max(0.12, se), Math.sin(az) * Math.cos(Math.asin(Math.min(.98, se)))).normalize(); if (el <= 0.05) dir.x *= -1;
+    const S = this.S || 1, cx = this.cam.tx, cz = this.cam.tz; this.sun.position.set(cx + dir.x * S * 30, dir.y * S * 30, cz + dir.z * S * 30); this.sun.target.position.set(cx, 0, cz);
+    const ext = Math.max(S * 9, this.cam.dist * 0.75); const sc = this.sun.shadow.camera; if (sc.right !== ext) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = S; sc.far = S * 80; sc.updateProjectionMatrix(); this.sun.shadow.bias = -0.0012; this.sun.shadow.normalBias = 0.06 * S; }
+    this.sun.color.copy(mix(a[1], b[1])); this.sun.intensity = num(a[2], b[2]); this.hemi.color.copy(mix(a[3], b[3])); this.hemi.groundColor.copy(mix(a[4], b[4])); this.hemi.intensity = num(a[5], b[5]);
+    this.fill.position.set(cx - dir.x * S * 20, S * 10, cz - dir.z * S * 20); this.fill.intensity = 0.25 + night * 0.15;
+    this.skyU.top.value.copy(mix(a[6], b[6])); this.skyU.hor.value.copy(mix(a[7], b[7])); this.skyU.sunDir.value.copy(el > 0 ? dir : new T.Vector3(0, -1, 0)); this.skyU.sunCol.value.copy(this.sun.color); this.scene.fog.color.copy(this.skyU.hor.value);
+    this.stars.material.opacity = night * 0.9; this.renderer.toneMappingExposure = 1.0 + night * 0.25;
+  }
+
+  // ── loop ──
+  loop() {
+    if (!this.tok || !this.renderer) return; this.raf = requestAnimationFrame(() => this.loop());
+    const raw = this.clock.getDelta(); const dt = Math.min(raw, 0.05);
+    this.perfTick(raw);
+    let sdt = dt; if (this.hitStop > 0) { this.hitStop -= dt; sdt *= 0.05; } else if (this.slow > 0) { this.slow -= dt; sdt *= 0.35; }
+    if (this.q && !this.q.paused) sdt *= this.q.speed; else if (this.q && this.q.paused) sdt = 0;
+    this.sim += sdt;
+    for (let i = this.timers.length - 1; i >= 0; i--) if (this.sim >= this.timers[i].at) { const f = this.timers[i].fn; this.timers.splice(i, 1); f(); }
+    if (this.S) {
+      if (!this.skyT || (this.skyT -= dt) < 0) { this.skyT = 1; this.updSky(); }
+      this.director(sdt); this.heroes.forEach(h => this.updHero(h, sdt)); this.updProj(sdt);
+      this.windU && (this.windU.value += dt);
+      if (this.orb) { this.orb.position.y = this.top + this.S * (3.6 + Math.sin(this.sim * 1.4) * 0.08); this.orb.rotation.y += dt * 0.6; this.orbL.intensity = 2 + Math.sin(this.sim * 3) * 0.4 + (this.state.speaking ? 1.5 : 0); if (Math.random() < dt * 14) this.emit(this.fxA, { x: this.orb.position.x + (Math.random() - .5) * this.S * .3, y: this.orb.position.y, z: this.orb.position.z + (Math.random() - .5) * this.S * .3, vx: 0, vy: -this.S * 0.4, vz: 0, life: 1.2, r: .2, gg: .85, b: .95, s: this.S * .06, s1: 0 }); }
+      if (this.millBlade) this.millBlade.rotation.z += dt * 0.8;
+      this.clouds && this.clouds.forEach((o, i) => { o.position.x += dt * this.S * 0.15 * (1 + i % 3 * .3); if (o.position.x > this.S * 20) o.position.x = -this.S * 20; o.visible = this.view === 'realm'; });
+      (this.forges || []).forEach((f, i) => { const k = f.heat; f.L.intensity = (2 + Math.sin(this.sim * 9 + i) * 0.6) * (0.4 + k * 1.6) * (0.5 + this.night); if (Math.random() < dt * (3 + k * 14)) this.emit(this.fxN, { x: f.x + this.S * .25, y: this.top + this.S * 1.5, z: f.z, vx: this.S * .1, vy: this.S * (.3 + k * .3), vz: 0, drag: .3, life: 3, r: .35, gg: .33, b: .32, a: .32, s: this.S * .25, s1: this.S * .9 }); if (Math.random() < dt * k * 10) this.emit(this.fxA, { x: f.x + this.S * .25, y: this.top + this.S * 1.4, z: f.z, vx: (Math.random() - .5) * this.S * .4, vy: this.S * (.8 + Math.random()), vz: (Math.random() - .5) * this.S * .4, g: -this.S * .4, life: 1.2, r: 1, gg: .55, b: .2, s: this.S * .05, s1: 0 }); });
+      (this.braziers || []).forEach(b => { if (Math.random() < dt * 22) this.emit(this.fxA, { x: b.x + (Math.random() - .5) * this.S * .12, y: b.y, z: b.z + (Math.random() - .5) * this.S * .12, vx: 0, vy: this.S * (.5 + Math.random() * .5), vz: 0, drag: 1, life: .55, r: 1, gg: .6, b: .22, s: this.S * .14, s1: this.S * .03 }); });
+      if (this.arenaL) this.arenaL.intensity = 0.6 + this.night * 3 + Math.sin(this.sim * 11) * 0.2;
+      (this.trophies || []).forEach(t => { if (t.glow > 0) { t.glow -= dt; if (Math.random() < dt * 20) this.emit(this.fxA, { x: t.x + (Math.random() - .5) * this.S * .3, y: this.top + this.S * .2, z: t.z, vx: 0, vy: this.S * .6, vz: 0, life: 1, r: 1, gg: .85, b: .35, s: this.S * .06, s1: 0 }); } });
+      if (this.fw > 0) { this.fw -= dt; if (Math.random() < dt * 4) { const x = this.A.x + (Math.random() - .5) * this.AR, z = this.A.z + (Math.random() - .5) * this.AR, y = this.top + this.S * (3 + Math.random() * 1.5); const cs = [[1, .8, .3], [.5, .85, 1], [.75, .5, 1], [.4, 1, .55]][Math.floor(Math.random() * 4)]; for (let i = 0; i < 70; i++) { const a = Math.random() * 6.28, b = Math.random() * 3.14, v = this.S * (1.5 + Math.random() * 1.5); this.emit(this.fxA, { x, y, z, vx: Math.cos(a) * Math.sin(b) * v, vy: Math.cos(b) * v, vz: Math.sin(a) * Math.sin(b) * v, g: -this.S * 1.2, drag: 1.2, life: 1.2 + Math.random() * .6, r: cs[0], gg: cs[1], b: cs[2], s: this.S * .08, s1: this.S * .02 }); } this.sfx('pop'); } }
+      this.updPool(this.fxA, sdt || dt * 0.05); this.updPool(this.fxN, sdt || dt * 0.05);
+      this.updCam(dt); this.updHover(); this.updLabels(dt);
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+  perfTick(raw) {
+    if (this.props.quality && this.props.quality !== 'auto') return; const P = this.perf; if (raw > 0.25) return; P.acc += raw; P.n++; P.cool -= raw;
+    if (P.acc > 2) { const ms = P.acc / P.n * 1000; P.acc = 0; P.n = 0; if (P.cool > 0) return;
+      if (ms > 26 && this.tier < TIERS.length - 1) { this.setTier(this.tier + 1); P.cool = 3; P.good = 0; } else if (ms < 13) { if (++P.good >= 3 && this.tier > 0) { this.setTier(this.tier - 1); P.good = 0; P.cool = 4; } } else P.good = 0; }
+  }
+  updHover() {
+    if (!this.hoverDirty || this.drag) return; this.hoverDirty = false; const g = this.pickAt(); const prev = this.hoverPick;
+    if (prev && prev !== g && prev.ring) prev.ring.visible = false; if (g && g.ring) g.ring.visible = true; this.hoverPick = g;
+    if (!g) { if (this.state.hover) this.setState({ hover: null }); return; }
+    if (prev !== g || !this.state.hover) this.sfx('tick');
+    this.setState({ hover: { info: this.describe(g), px: this.mouse.x, py: this.mouse.y, rw: this.mouse.w, rh: this.mouse.h } });
+  }
+  updLabels(dt) {
+    const v = this.tmpV, W = this.renderer.domElement.clientWidth, H = this.renderer.domElement.clientHeight; const proj = (x, y, z) => { v.set(x, y, z).project(this.camera); return v.z < 1 && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2 ? [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H] : null; };
+    this.heroes.forEach(h => { const p = proj(h.x, this.top + this.HH * 1.18, h.z); if (!p) { h.el.style.display = 'none'; return; } h.el.style.display = 'flex'; h.el.style.left = p[0] + 'px'; h.el.style.top = p[1] + 'px'; h.fill.style.width = Math.max(0, h.hp) + '%'; });
+    const showL = this.state.legend; this.tags.forEach(t => { const p = showL && proj(t.x, t.y, t.z); if (!p) { t.el.style.display = 'none'; return; } t.el.style.display = 'flex'; t.el.style.left = p[0] + 'px'; t.el.style.top = p[1] + 'px'; });
+    for (let i = this.nums.length - 1; i >= 0; i--) { const n = this.nums[i]; n.t += dt; n.y += dt * this.S * 0.55; const p = proj(n.x, n.y, n.z); const f = n.t / n.life; if (f >= 1) { n.el.remove(); this.nums.splice(i, 1); continue; } if (!p) { n.el.style.display = 'none'; continue; } n.el.style.display = 'block'; n.el.style.left = p[0] + 'px'; n.el.style.top = p[1] + 'px'; n.el.style.opacity = String(1 - Math.max(0, f - 0.6) / 0.4); n.el.style.transform = `translate(-50%,-50%) scale(${f < 0.12 ? 0.6 + f / 0.12 * 0.7 : 1.3 - Math.min(0.3, (f - 0.12) * 1.5)})`; }
+  }
+
+  // ── sound: synthesized orchestral pad + SFX ──
+  ensureAudio() {
+    if (this.ac) { if (this.ac.state === 'suspended') this.ac.resume(); return; }
+    try { const ac = this.ac = new (window.AudioContext || window.webkitAudioContext)(); this.master = ac.createGain(); this.master.gain.value = this.state.sound ? 0.55 : 0; this.master.connect(ac.destination);
+      const len = ac.sampleRate * 2.6, ir = ac.createBuffer(2, len, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+      this.verb = ac.createConvolver(); this.verb.buffer = ir; const vg = ac.createGain(); vg.gain.value = 0.5; this.verb.connect(vg); vg.connect(this.master);
+      this.mus = ac.createGain(); this.mus.gain.value = 0.32; this.mus.connect(this.master); this.mus.connect(this.verb);
+      this.sfxBus = ac.createGain(); this.sfxBus.gain.value = 0.8; this.sfxBus.connect(this.master); const sv = ac.createGain(); sv.gain.value = 0.25; this.sfxBus.connect(sv); sv.connect(this.verb);
+      const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1; this.noiseB = nb;
+      this.startMusic(); this.startAmb(); } catch (e) {}
+  }
+  osc(type, f, t, dur, vol, dest, o = {}) { const ac = this.ac, os = ac.createOscillator(), g = ac.createGain(); os.type = type; os.frequency.setValueAtTime(f, t); if (o.to) os.frequency.exponentialRampToValueAtTime(o.to, t + (o.tt || dur)); if (o.det) os.detune.value = o.det; const at = o.at || 0.005; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + at); if (o.hold) g.gain.setValueAtTime(vol, t + o.hold); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); let n = os; if (o.lp) { const f2 = ac.createBiquadFilter(); f2.type = 'lowpass'; f2.frequency.value = o.lp; os.connect(f2); n = f2; } n.connect(g); g.connect(dest || this.sfxBus); os.start(t); os.stop(t + dur + 0.05); }
+  noise(t, dur, vol, type, f, dest, o = {}) { const ac = this.ac, s = ac.createBufferSource(); s.buffer = this.noiseB; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t); if (o.to) fl.frequency.exponentialRampToValueAtTime(o.to, t + dur); fl.Q.value = o.q || 0.8; const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + (o.at || 0.004)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(fl); fl.connect(g); g.connect(dest || this.sfxBus); s.start(t, Math.random()); s.stop(t + dur + 0.05); }
+  startMusic() {
+    const mf = n => 440 * Math.pow(2, (n - 69) / 12); const CH = [[50, 57, 62, 65], [46, 53, 58, 62], [53, 57, 60, 65], [48, 55, 60, 64], [50, 57, 62, 65], [43, 50, 58, 62], [45, 52, 57, 61], [45, 52, 57, 64]]; let i = 0;
+    const bar = () => { if (!this.ac) return; const t = this.ac.currentTime + 0.05, ch = CH[i++ % CH.length], L = 6.4;
+      ch.forEach((n, k) => { [-7, 7].forEach(dt => this.osc('sawtooth', mf(n), t, L + 1.5, 0.018, this.mus, { at: 1.8, hold: L - 0.5, det: dt, lp: 900 + k * 120 })); });
+      this.osc('sine', mf(ch[0] - 12), t, L + 1, 0.06, this.mus, { at: 1, hold: L - 1 });
+      this.osc('sine', mf(ch[0] - 12) * 1.5, t, 1.6, 0.12, this.mus, { to: mf(ch[0] - 12), tt: 0.3 });
+      const arp = [0, 1, 2, 3, 2, 1, 2, 3]; arp.forEach((a, j) => this.osc('triangle', mf(ch[a] + 12), t + 0.4 + j * 0.75, 1.4, 0.022, this.mus));
+      if (i % 2 === 0) [0, 2, 3, 1].forEach((a, j) => this.osc('sine', mf(ch[a] + 24), t + 1.2 + j * 1.5, 2, 0.012, this.mus, { at: 0.3 }));
+      this.musicT = setTimeout(bar, L * 1000); };
+    bar();
+    this.drumT = setInterval(() => { if (!this.ac || !this.battle) return; const t = this.ac.currentTime + 0.02; [0, 0.33, 0.66, 0.99, 1.16].forEach((o, k) => { this.osc('sine', k === 3 ? 70 : 95, t + o, 0.45, k === 0 ? 0.28 : 0.16, this.mus, { to: 42, tt: 0.3 }); this.noise(t + o, 0.12, 0.05, 'lowpass', 900, this.mus); }); }, 1330);
+  }
+  startAmb() {
+    const ac = this.ac, s = ac.createBufferSource(); s.buffer = this.noiseB; s.loop = true; const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.4; const g = ac.createGain(); g.gain.value = 0.028; const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 0.018; lfo.connect(lg); lg.connect(g.gain); lfo.start(); s.connect(f); f.connect(g); g.connect(this.master); s.start();
+    this.ambT = setInterval(() => { if (!this.ac) return; const t = ac.currentTime + Math.random() * 0.5; if ((this.night || 0) < 0.5) { if (Math.random() < 0.5) { const b = 2400 + Math.random() * 1600; for (let k = 0; k < 2 + Math.floor(Math.random() * 3); k++) this.osc('sine', b, t + k * 0.11, 0.09, 0.012, this.master, { to: b * (1.2 + Math.random() * .3), tt: 0.07 }); } } else for (let k = 0; k < 6; k++) this.osc('sine', 4300, t + k * 0.05, 0.03, 0.006, this.master); }, 1700);
+  }
+  sfx(k) {
+    if (!this.ac || !this.state.sound) return; const t = this.ac.currentTime + 0.005;
+    if (k === 'clash') { this.noise(t, 0.16, 0.5, 'highpass', 2200); [1870, 2730, 3910].forEach((f, i) => this.osc('sine', f * (0.97 + Math.random() * .06), t, 0.55 - i * 0.12, 0.06, null)); this.osc('sine', 140, t, 0.2, 0.3, null, { to: 60 }); }
+    if (k === 'block') { this.osc('sine', 180, t, 0.18, 0.3, null, { to: 70 }); this.noise(t, 0.06, 0.25, 'bandpass', 1400); this.osc('sine', 1250, t, 0.3, 0.035, null); }
+    if (k === 'whoosh') this.noise(t, 0.28, 0.16, 'bandpass', 500, null, { to: 2600, at: 0.08, q: 1.2 });
+    if (k === 'cast') { this.osc('sine', 300, t, 0.5, 0.08, null, { to: 1300, tt: 0.35 }); this.noise(t, 0.4, 0.06, 'highpass', 5000, null, { at: 0.1 }); }
+    if (k === 'knock') { this.osc('sine', 90, t, 0.6, 0.45, null, { to: 35 }); this.noise(t, 0.5, 0.25, 'lowpass', 600); }
+    if (k === 'horn') [62, 69].forEach((n, i) => [-5, 5].forEach(d => this.osc('sawtooth', 440 * Math.pow(2, (n - 69) / 12), t + i * 0.35, 1.2, 0.05, null, { at: 0.08, hold: 0.7, det: d, lp: 1300 })));
+    if (k === 'fanfare') [62, 66, 69, 74].forEach((n, i) => [-6, 6].forEach(d => this.osc('sawtooth', 440 * Math.pow(2, (n - 69) / 12), t + i * 0.18, i === 3 ? 1.8 : 0.5, 0.05, null, { at: 0.03, hold: i === 3 ? 1.2 : 0.3, det: d, lp: 2200 })));
+    if (k === 'alert') [0, 0.2].forEach((o, i) => this.osc('triangle', i ? 784 : 659, t + o, 0.35, 0.08, null));
+    if (k === 'blip') this.osc('square', 520 + Math.random() * 120, t, 0.03, 0.012, null, { lp: 2000 });
+    if (k === 'tick') this.osc('sine', 1600, t, 0.05, 0.02, null);
+    if (k === 'chime') [880, 1320, 1760].forEach((f, i) => this.osc('sine', f, t + i * 0.09, 1.4, 0.04, null));
+    if (k === 'pop') { this.noise(t, 0.25, 0.2, 'lowpass', 1800); this.osc('sine', 600 + Math.random() * 400, t + 0.05, 0.5, 0.02, null); }
+  }
+  narrate(text, color) { const L = this.state.narr[this.state.narr.length - 1]; if (L && L.text === text) return; this.setState(s => ({ narr: [...s.narr, { text, color: color || 'var(--tx)' }].slice(-2), speaking: true })); clearTimeout(this.spT); this.spT = setTimeout(() => this.setState({ speaking: false }), 2200); }
+
+  // ── content ──
+  wasFor(k) { return (window.NX_MAP || []).filter(m => m.towerKey === k); }
+  describe(g) {
+    const short = arr => arr.map(m => m.old).slice(0, 4).join(', ');
+    if (g.kind === 'hero') { const a = g.ref.agent || {}; return { title: g.ref.name + ' · ' + g.ref.cls.name, sub: `${a.role || 'Agent'} · ${(a.modelId || '').split('/').pop() || 'model —'}`, was: 'Agent seat in a panel (Studio · Panels)' }; }
+    if (g.kind === 'trophy') { const cr = g.ref.consensusReport || {}; const v = VERDICT[cr.status] || ['Finished']; const s = srcOf(cr.scoringSource); return { title: 'Trophy · ' + v[0], sub: g.ref.title, was: `Answer / verdict · ${s.measured ? cr.finalScore + '%' : '—'} by ${s.short}` }; }
+    if (g.kind === 'guild') return { title: 'Guild hall · ' + g.ref.title.split(' (')[0], sub: `${(g.ref.agents || []).length} heroes. ${(g.ref.description || '').slice(0, 90)}…`, was: 'Panels (Studio) + panel editor (Control Room)' };
+    if (g.kind === 'machine') { const heat = g.ref.memoryGb ? Math.round((g.ref.loadedGb || 0) / g.ref.memoryGb * 100) : null; return { title: 'Smithy · ' + g.ref.label, sub: `${(g.ref.loaded || []).length} models loaded · furnace heat ${heat == null ? '—' : heat + '%'}`, was: 'Fleet (Studio) · Memory & load (legacy)' }; }
+    if (g.kind === 'arena') return { title: 'Arena', sub: this.q ? 'A quest is being fought now.' : 'Debates are fought here as duels. Disagreement is the team’s HP. Click to watch one.', was: short(this.wasFor('arena')) };
+    return { title: PLACES[g.key], sub: this.floorSub(g.key), was: short(this.wasFor(g.key)) };
+  }
+  floorSub(k) {
+    const D = this.state.data || this.D; if (!D) return '';
+    if (k === 'roof') return 'The orb above the keep watches over everything. ' + this.statusSentence(D);
+    if (k === 'guild') return `${D.templates.length} guilds · ${D.done.length} trophies won`;
+    if (k === 'workshop') return 'Recruit and edit guilds, lay out heroes on the war table, consult the orb.';
+    if (k === 'forge') return `${D.machines.length} smithies (machines). Furnace heat = GPU memory in use. The mine holds models you could add.`;
+    if (k === 'messenger') { const r = D['/orchestrator/requests'].requests || []; return `${r.length} letters (API requests) · ${(D['/published-apis'].apis || []).length} published API`; }
+    if (k === 'gate') return `Version ${(D['/system/health'] || {}).version || '—'} · ${(D['/auth/status'] || {}).authRequired ? 'sign-in required' : 'open on this machine'}`;
+    return '';
+  }
+  open(g) {
+    if (!g) return; this.ensureAudio(); this.sfx('tick');
+    if (g.pos && !this.q) this.focusOn(g.pos[0], g.pos[1], Math.min(this.goal.dist, this.S * (this.view === 'tower' ? 8 : 14)));
+    if (g.kind === 'arena') { if (this.q) return; return this.startReplay(this.home); }
+    this.setState({ panel: { kind: g.kind, key: g.key, ref: g.ref } });
+  }
+  purge(m) { if (!m) return; const node = /419c/.test(m.providerId) ? 'ts-419c' : 'ts-macbook'; this.setState({ confirm: { title: `Bank the fire on ${m.label}?`, body: `This frees all GPU memory on the machine by unloading its ${(m.loaded || []).length} models. It interrupts live work there, including any running debates, until the models load again.`, cta: 'Free GPU memory', run: async () => { try { const r = await window.nx.post(`/tailscale/nodes/${node}/purge-vram`); this.narrate(r && r.practice ? 'Sample mode: the fire stays lit. On the live server this frees the memory.' : 'GPU memory freed.', 'var(--am)'); } catch (e) { this.narrate('Could not free memory: ' + e.message, 'var(--fail)'); } } } }); }
+  async startQuest(tpl) { const qt = this.state.qText.trim(); if (!qt) { this.narrate('Write the question first, then send them out.', 'var(--go)'); return; } let r; try { r = await window.nx.post(`/templates/${tpl.id}/instantiate`, { title: qt.slice(0, 80), taskDescription: qt, autoStart: true, dryRun: this.state.dryRun }); } catch (e) { this.narrate('The quest could not start: ' + e.message, 'var(--fail)'); return; } this.setState({ qText: '' }); if (r && r.practice) { const d = this.state.data.done[0]; return this.startReplay(d, `Sample mode: nothing was started. To show how it looks, the party replays “${d.title.slice(0, 70)}”.`); } const w = (r && (r.workflow || r)) || {}; this.narrate(`Quest started: “${(w.title || qt).slice(0, 70)}”. Live play in the arena comes in phase 1; follow it in Studio meanwhile (/studio/runs/${w.id || ''}).`, 'var(--gn)'); }
+  runCmd(raw) {
+    const s = raw.trim(), q = s.toLowerCase(); const D = this.state.data; if (!s || !D) return; this.setState({ cmd: '' }); const go = k => this.open({ kind: 'floor', key: k });
+    if (/^(help|\?)$/.test(q)) return this.narrate('Try: watch · tower · realm · forge · free memory · answer · trophies · guilds · messenger · gate · legend. Or type a question to start a quest. WASD pans, Q/E turns, right-drag orbits, scroll zooms, 1/2 switch views.');
+    if (/^tower|close/.test(q)) return this.setView('tower'); if (/^realm|wide/.test(q)) return this.setView('realm');
+    if (/legend|labels/.test(q)) return this.toggleLegend();
+    if (/watch|replay|arena/.test(q)) return this.startReplay(this.home);
+    if (/free|purge|bank/.test(q)) return this.purge(D.machines[0]);
+    if (/forge|smith|furnace|machine|gpu|fleet|model/.test(q)) return D.machines[0] && this.open({ kind: 'machine', ref: D.machines[0], pos: this.forges[0] && [this.forges[0].x, this.forges[0].z] });
+    if (/answer|needs/.test(q)) return this.state.needs ? this.setState({ panel: { kind: 'answer' } }) : this.narrate('Nobody needs you right now. Heroes raise a “!” mid-quest when they do.');
+    if (/trophy|trophies|verdict|answers/.test(q)) return D.done[0] && this.open({ kind: 'trophy', ref: D.done[0] });
+    if (/guild|panel|template/.test(q)) return go('guild'); if (/workshop|build|canvas|advisor/.test(q)) return go('workshop');
+    if (/messenger|dove|api|service|queue|batch/.test(q)) return go('messenger'); if (/gate|setting|sign/.test(q)) return go('gate'); if (/keep|oracle|status|orb/.test(q)) return go('roof');
+    const tpl = D.templates.find(t => t.id === (this.rosterTpl || 'template-think-tank-converge')) || D.templates[0];
+    this.setState({ qText: s }); this.open({ kind: 'guild', ref: tpl }); this.narrate(`A good question for a quest. ${tpl.title} is ready; check the guild and press Start.`);
+  }
+  toggleLegend() { this.setState(s => ({ legend: !s.legend }), () => this.persist()); }
+  panelVM() {
+    const Pn = this.state.panel, D = this.state.data; if (!Pn || !D) return {};
+    const base = { kicker: '', title: '', sub: '', rows: [], items: [], itemsLabel: '', was: [], votes: [] };
+    const fin = o => ({ ...base, ...o, hasSub: !!o.sub, hasRows: !!(o.rows && o.rows.length), hasItems: !!(o.items && o.items.length), hasWas: !!(o.was && o.was.length) });
+    const W = 'var(--tx)';
+    const trophyItem = d => { const cr = d.consensusReport || {}; const v = VERDICT[cr.status] || ['Finished', 'var(--tx2)']; const s = srcOf(cr.scoringSource); return { label: d.title, meta: v[0] + ' · ' + s.short, color: v[1], tag: s.measured ? cr.finalScore + '%' : '—', tagColor: 'var(--go)', run: () => this.open({ kind: 'trophy', ref: d }) }; };
+    if (Pn.kind === 'guild') { const t = Pn.ref; const tr = D.done.filter(d => d.templateId === t.id); const hi = this.halls.findIndex(h => h.tpl && h.tpl.id === t.id);
+      return fin({ isGuild: true, kicker: 'GUILD HALL · PANEL', title: t.title, sub: t.description, rows: [{ k: 'Heroes', v: (t.agents || []).map(a => a.name).join(', '), c: W }, { k: 'Banner', v: hi >= 0 ? GCOL[hi].toUpperCase() : '—', c: hi >= 0 ? GINK[hi] : W }, { k: 'Rounds', v: String(t.defaultRounds || '—'), c: W }, { k: 'Needs agreement of', v: t.consensusThreshold ? t.consensusThreshold + '%' : '—', c: W }], itemsLabel: tr.length ? 'TROPHIES WON' : 'OTHER GUILDS', items: tr.length ? tr.map(trophyItem) : D.templates.filter(x => x.id !== t.id).map((x, i) => ({ label: x.title, meta: (x.agents || []).length + ' heroes', color: GINK[i % 4], tag: '', tagColor: 'var(--tx3)', run: () => this.setState({ panel: { kind: 'guild', ref: x } }) })), was: this.wasFor('guild').filter(m => /Panels|Design/.test(m.old)), start: () => this.startQuest(t) }); }
+    if (Pn.kind === 'trophy') { const d = Pn.ref, cr = d.consensusReport || {}; const v = VERDICT[cr.status] || ['Finished', 'var(--tx2)']; const s = srcOf(cr.scoringSource); const lastR = (d.rounds || []).slice().reverse().find(r => r.ratification); const col = {}; (d.agents || []).forEach(a => col[a.id] = a.avatarColor);
+      const wb = typeof cr.writtenBy === 'string' ? cr.writtenBy : cr.generationMethod === 'extraction_fallback' ? "Stitched together from the agents' own words; no model was available to write a summary." : 'Written by a judge model from the full debate.';
+      const rate = val => { this.setState(st => ({ rating: { ...st.rating, [d.id]: val } })); window.nx.post(`/workflows/${d.id}/rating`, { value: val }).then(r => this.narrate(r && r.practice ? 'Noted (sample mode, not saved).' : 'Thanks, noted.')); };
+      return fin({ isTrophy: true, kicker: 'TROPHY · THE ANSWER', title: d.title, verdictWord: v[0], verdictColor: v[1], score: s.measured && cr.finalScore != null ? cr.finalScore + '%' : '—', src: s.short.toUpperCase(), answer: cr.verdictSummary || '', writtenBy: wb, votes: lastR ? lastR.ratification.votes.map(x => ({ text: `${x.agentName} ${VOTE[x.vote] || x.vote} · ${x.score}`, color: col[x.agentId] || 'var(--tx2)' })) : [],
+        rows: (d.rounds || []).map(r => { const rs = srcOf(r.scoringSource); return { k: r.title, v: (rs.measured && r.roundConsensusScore != null ? r.roundConsensusScore + '%' : '—') + ' · ' + rs.short, c: W }; }),
+        replay: () => this.startReplay(d), rateUp: () => rate('up'), rateDown: () => rate('down'), upVariant: this.state.rating[d.id] === 'up' ? 'secondary' : 'ghost', downVariant: this.state.rating[d.id] === 'down' ? 'danger' : 'ghost',
+        exportMd: () => { const md = `# ${d.title}\n\n**Question:** ${d.taskDescription}\n\n**${v[0]}** — ${s.measured ? cr.finalScore + '%' : '—'} (${s.short})\n\n${cr.synthesisedSolution || cr.verdictSummary || ''}\n`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' })); a.download = d.id + '.md'; a.click(); },
+        was: this.wasFor('guild').filter(m => /Answer|Export/.test(m.old)) }); }
+    if (Pn.kind === 'machine') { const m = Pn.ref; const heat = m.memoryGb ? (m.loadedGb || 0) / m.memoryGb : null; const prov = (D['/providers'].providers || []).find(p => p.id === m.providerId) || {}; const node = (D['/tailscale/nodes'].nodes || []).find(n => (n.hostedProviderIds || []).includes(m.providerId)) || {};
+      return fin({ isMachine: true, kicker: 'FORGE · SMITHY (MACHINE)', title: m.label, sub: (m.notes || '').slice(0, 220) + ((m.notes || '').length > 220 ? '…' : ''), heatText: heat == null ? '—' : `${(m.loadedGb || 0).toFixed(1)} OF ${m.memoryGb} GB`, heatPct: heat == null ? '0%' : Math.round(heat * 100) + '%',
+        rows: [{ k: 'Status', v: m.online ? 'ONLINE' : 'OFFLINE', c: m.online ? 'var(--gn)' : 'var(--fail)' }, { k: 'Ping', v: node.pingMs != null ? node.pingMs + ' ms' : '—', c: W }, { k: 'Model server', v: prov.name || m.providerId, c: W }, { k: 'Max models at once', v: String(m.maxLoadedModels || '—'), c: W }],
+        itemsLabel: 'ANVILS · MODELS LOADED NOW', items: (m.loaded || []).map(l => ({ label: l.model, meta: l.gb + ' GB in memory', color: 'var(--neutral)', tag: '', tagColor: 'var(--tx3)', run: () => {} })), purge: () => this.purge(m), was: this.wasFor('forge').filter(x => /Fleet|Memory|Models/.test(x.old)) }); }
+    if (Pn.kind === 'hero') { const h = Pn.ref, a = h.agent || {}; return fin({ kicker: 'HERO · AGENT', title: h.name, sub: (a.systemPrompt || '').slice(0, 220) + ((a.systemPrompt || '').length > 220 ? '…' : ''), rows: [{ k: 'Class', v: h.cls.name.toUpperCase() + ' · ' + h.cls.race.toUpperCase(), c: a.avatarColor || W }, { k: 'Role', v: a.role || '—', c: W }, { k: 'Model', v: a.modelId || '—', c: W }, { k: 'Model server', v: a.providerId || '—', c: W }, { k: 'Sign-off score', v: h.hp == null ? '— (no vote yet)' : h.hp + ' / 100', c: h.hp > 50 ? 'var(--gn)' : 'var(--am)' }], was: [{ old: 'Agent in a panel', from: 'Studio', what: 'Each hero is one agent seat; the model behind it lives at the Forge.', calls: 'GET /templates/:id · GET /model-platform' }] }); }
+    if (Pn.kind === 'answer') { const n = this.state.needs; if (!n) return fin({ kicker: 'NEEDS YOU', title: 'Nobody is waiting', sub: 'Heroes raise a “!” in the arena when they need you.' });
+      const finish = async skip => { try { await window.nx.post(`/workflows/${this.q.d.id}/respond`, skip ? { skip: true } : { answer: this.state.ansText }); } catch (e) {} this.q.done[n.clar.id] = true; this.heroes.forEach(h => h.bang.style.display = 'none'); this.setState({ needs: null, panel: null, ansText: '' }); this.narrate(skip ? 'Skipped. The party carries on with what it knows.' : 'Answer delivered (sample mode, not sent). The party carries on.'); this.q.phase = 'roundPause'; this.q.t = 99; };
+      return fin({ isAnswer: true, kicker: 'NEEDS YOU · MID-QUEST', title: `${n.who} and the others are asking`, items: n.clar.questions.map(x => ({ label: x.question, meta: x.agentName, color: (this.hero(x.agentName) || {}).agent ? this.hero(x.agentName).agent.avatarColor : 'var(--tx3)', tag: '', tagColor: 'var(--tx3)', run: () => {} })), itemsLabel: 'THEIR QUESTIONS', sub: n.clar.declined ? 'In the real debate the owner declined to answer. You can answer now; in sample mode nothing is sent.' : '', send: () => finish(false), skip: () => finish(true), was: this.wasFor('arena').filter(m => m.old === 'Needs you') }); }
+    if (Pn.kind === 'floor') { const k = Pn.key; const was = this.wasFor(k); let rows = [], items = [], itemsLabel = '';
+      if (k === 'roof') rows = (D['/providers'].providers || []).map(p => ({ k: p.name, v: p.status === 'online' ? 'ONLINE' : p.status === 'offline' ? 'OFFLINE' : 'NOT CHECKED', c: p.status === 'online' ? 'var(--gn)' : p.status === 'offline' ? 'var(--fail)' : 'var(--tx3)' }));
+      if (k === 'guild') { itemsLabel = 'GUILDS · PANELS'; items = D.templates.map((t, i) => ({ label: t.title, meta: (t.agents || []).length + ' heroes · ' + (t.protocol || ''), color: GINK[i % 4], tag: D.done.filter(d => d.templateId === t.id).length + ' TROPHIES', tagColor: 'var(--go)', run: () => this.open({ kind: 'guild', ref: t }) })); }
+      if (k === 'forge') { itemsLabel = 'SMITHIES · MACHINES'; items = D.machines.map(m => ({ label: m.label, meta: `${(m.loaded || []).length} models · ${(m.loadedGb || 0).toFixed(1)} of ${m.memoryGb} GB`, color: 'var(--am)', tag: m.online ? 'ONLINE' : 'OFFLINE', tagColor: m.online ? 'var(--gn)' : 'var(--fail)', run: () => this.open({ kind: 'machine', ref: m }) })); }
+      if (k === 'messenger') { const r = D['/orchestrator/requests'].requests || []; const c = st => r.filter(x => x.status === st).length; rows = [{ k: 'Letters delivered (finished)', v: String(c('completed')), c: 'var(--gn)' }, { k: 'Letters returned (failed)', v: String(c('failed')), c: 'var(--fail)' }, { k: 'Waiting', v: String(r.length - c('completed') - c('failed')), c: W }, { k: 'Caravans (batches)', v: String((D['/orchestrator/batches'].batches || []).length), c: W }]; itemsLabel = 'DOVES SENT OUT · PUBLISHED APIS'; items = (D['/published-apis'].apis || []).map(a => ({ label: a.name, meta: '/v1/run/' + a.slug, color: 'var(--tx)', tag: a.status === 'active' ? 'LIVE' : (a.status || '').toUpperCase(), tagColor: 'var(--gn)', run: () => {} })); }
+      if (k === 'gate') { const hl = D['/system/health'] || {}, au = D['/auth/status'] || {}; rows = [{ k: 'Version', v: hl.version || '—', c: W }, { k: 'Sign-in', v: au.authRequired ? 'REQUIRED' : 'NOT REQUIRED HERE', c: W }, { k: 'Signed in', v: au.authenticated ? 'YES' : 'NO', c: au.authenticated ? 'var(--gn)' : 'var(--am)' }, { k: 'Last saved', v: hl.persistence && hl.persistence.lastPersistAt ? new Date(hl.persistence.lastPersistAt).toLocaleString() : '—', c: W }]; }
+      if (k === 'workshop') { itemsLabel = 'TOOLS HERE'; items = was.map(m => ({ label: m.tower.replace('Workshop · ', ''), meta: m.what, color: 'var(--am)', tag: 'NEXT BUILD', tagColor: 'var(--tx3)', run: () => {} })); }
+      return fin({ kicker: 'BUILDING', title: PLACES[k], sub: this.floorSub(k), rows, items, itemsLabel, was }); }
+    return fin({});
+  }
+
+  renderVals() {
+    const S = this.state, D = S.data, q = this.q;
+    const stats = D ? (() => { const pr = D['/providers'].providers || []; const on = pr.filter(p => p.status === 'online').length; const mon = (D['/system/monitor'] || {}).summary || {}; const nodes = D['/tailscale/nodes'].nodes || []; return [{ label: 'MACHINES', value: `${nodes.filter(n => n.status === 'connected').length}/${nodes.length}`, color: 'var(--gn)' }, { label: 'SERVERS', value: `${on}/${pr.length}`, color: on < pr.length ? 'var(--am)' : 'var(--gn)' }, { label: 'GPU', value: mon.totalVramUsedMb != null ? (mon.totalVramUsedMb / 1024).toFixed(1) + ' GB' : '—', color: 'var(--am)' }, { label: 'TROPHIES', value: String(D.done.length), color: 'var(--go)' }]; })() : [];
+    const hv = S.hover; const hover = hv ? { ...hv.info, left: Math.min(hv.px + 18, hv.rw - 278) + 'px', top: Math.min(hv.py + 14, hv.rh - 150) + 'px' } : {};
+    const questCtl = q ? [{ label: q.paused ? '▶ RESUME' : '❚❚ PAUSE', run: () => { q.paused = !q.paused; this.forceUpdate(); } }, { label: q.speed === 1 ? 'SPEED 1×' : 'SPEED 2×', run: () => { q.speed = q.speed === 1 ? 2 : 1; this.forceUpdate(); } }, { label: '⏭ NEXT', run: () => { if (q.phase === 'turn' && q.cur.sub === 'talk') q.t = 999; } }, { label: '✕ END', run: () => this.endQuest() }] : [];
+    const chips = [
+      { label: 'START A QUEST', run: () => { const t = D && (D.templates.find(x => x.id === this.rosterTpl) || D.templates[0]); t && this.open({ kind: 'guild', ref: t }); } },
+      { label: 'WATCH A QUEST', run: () => this.startReplay(this.home) },
+      { label: 'LAST ANSWER', run: () => D && D.done[0] && this.open({ kind: 'trophy', ref: D.done[0] }) },
+      { label: 'THE FORGE', run: () => this.runCmd('forge') },
+      { label: 'FREE GPU MEMORY', run: () => D && this.purge(D.machines[0]) },
+    ];
+    const orbEl = React.createElement('div', { style: { position: 'relative', width: 50, height: 50 } },
+      React.createElement('div', { style: { position: 'absolute', inset: -6, borderRadius: '50%', border: '1px solid rgba(212,168,67,.6)', borderTopColor: 'transparent', animation: 'ringSpin 6s linear infinite' } }),
+      React.createElement('div', { style: { position: 'absolute', inset: 0, borderRadius: '50%', background: 'radial-gradient(circle at 34% 30%, #f0feff 0%, #22d3ee 34%, #0e7490 68%, #082f3a 100%)', boxShadow: '0 0 22px rgba(34,211,238,.55), 0 0 60px rgba(34,211,238,.2)', animation: S.speaking ? 'orbTalk .55s ease-in-out infinite' : 'orbIdle 3.4s ease-in-out infinite' } }));
+    const vb = (id, v, label) => { const on = this.view === v; return { id, label, run: () => { this.ensureAudio(); this.setView(v); }, bg: on ? 'rgba(var(--rgb-go), .14)' : 'transparent', ring: on ? 'rgba(var(--rgb-go), .45)' : 'transparent', ink: on ? 'var(--tx)' : 'var(--tx3)' }; };
+    return {
+      stageRef: this.stageRef, labelsRef: this.labelsRef, dlgRef: this.dlgRef, dlgNameRef: this.dlgNameRef, dlgTextRef: this.dlgTextRef,
+      cursor: S.hover ? 'pointer' : 'grab', viewBtns: [vb('1A', 'tower', 'TOWER CLOSE-UP'), vb('1B', 'realm', 'WIDER REALM')],
+      stats, clock: S.clock, tierLabel: (this.props.quality && this.props.quality !== 'auto' ? '' : 'AUTO · ') + TIERS[S.tier].n,
+      legendVariant: S.legend ? 'secondary' : 'ghost', toggleLegend: () => this.toggleLegend(),
+      soundLabel: S.sound ? '♪ SOUND ON' : '♪ SOUND OFF', toggleSound: () => { this.ensureAudio(); this.setState(s => ({ sound: !s.sound }), () => { if (this.master) this.master.gain.setTargetAtTime(this.state.sound ? 0.55 : 0, this.ac.currentTime, 0.1); this.persist(); }); },
+      hasRoster: S.roster.length > 0, roster: S.roster, partyName: S.party,
+      hasNeeds: !!S.needs, needs: S.needs || {}, openAnswer: () => this.setState({ panel: { kind: 'answer' } }),
+      hasQuest: !!S.quest, quest: S.quest || {}, questCtl,
+      loading: !S.ready && !S.err, progPct: Math.round(S.prog * 100) + '%', progText: S.progText + ' · ' + Math.round(S.prog * 100) + '%', hasErr: !!S.err, err: S.err || '',
+      hasVerdict: !!S.verdict, verdict: S.verdict || {}, hasHover: !!S.hover && !S.panel, hover,
+      orbEl, orbClick: () => { this.ensureAudio(); this.narrate(D ? this.statusSentence(D) + (S.needs ? ` ${S.needs.who} needs your answer.` : ' Nobody needs you right now.') : 'Raising the realm…'); },
+      narr: S.narr, cmd: S.cmd, onCmd: e => this.setState({ cmd: e.target.value }), onCmdKey: e => { if (e.key === 'Enter') { this.ensureAudio(); this.runCmd(S.cmd); } }, chips,
+      panelOpen: !!S.panel, pn: this.panelVM(), closePanel: () => this.setState({ panel: null }),
+      qText: S.qText, onQText: e => this.setState({ qText: e.target.value }), dryRun: S.dryRun, toggleDry: () => this.setState(s => ({ dryRun: !s.dryRun })),
+      ansText: S.ansText, onAnsText: e => this.setState({ ansText: e.target.value }),
+      hasConfirm: !!S.confirm, confirm: S.confirm || {}, cancelConfirm: () => this.setState({ confirm: null }), doConfirm: () => { const c = S.confirm; this.setState({ confirm: null }); c && c.run && c.run(); },
+    };
+  }
+}
+</script>
+</body>
+</html>

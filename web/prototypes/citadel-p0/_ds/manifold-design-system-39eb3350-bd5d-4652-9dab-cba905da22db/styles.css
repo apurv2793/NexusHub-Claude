@@ -1,0 +1,13 @@
+/* MANIFOLD Design System — global entry point.
+ * Consumers link THIS one file. It is a manifest of @imports only; every
+ * token, font-face and base rule reaches the consumer through this closure.
+ *
+ * One dark substrate, two product accents:
+ *   Gold → YUGA·SOL (finance intelligence)   Purple → MANIFOLD / Forge (agentic OS)
+ */
+@import url("./tokens/fonts.css");
+@import url("./tokens/colors.css");
+@import url("./tokens/typography.css");
+@import url("./tokens/spacing.css");
+@import url("./tokens/effects.css");
+@import url("./tokens/base.css");

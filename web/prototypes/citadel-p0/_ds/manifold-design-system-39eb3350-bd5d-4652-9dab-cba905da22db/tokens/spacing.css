@@ -1,0 +1,22 @@
+/* MANIFOLD Design System — Spacing, Radii & Sizing Tokens */
+:root {
+  /* Spacing scale */
+  --sp-1: 0.25rem;  /* 4  */
+  --sp-2: 0.5rem;   /* 8  */
+  --sp-3: 0.75rem;  /* 12 */
+  --sp-4: 1rem;     /* 16 */
+  --sp-5: 1.5rem;   /* 24 */
+  --sp-6: 2rem;     /* 32 */
+  --sp-7: 3rem;     /* 48 */
+  --sp-8: 4rem;     /* 64 */
+
+  /* Corner radii — restrained; cards sit at 6–12px */
+  --r-sm: 0.25rem;  /* 4  — chips, badges, inputs */
+  --r-md: 0.5rem;   /* 8  — cards, buttons */
+  --r-lg: 0.75rem;  /* 12 — panels, modals */
+  --r-full: 9999px; /* pills, avatars, dots */
+
+  /* Layout */
+  --sidebar-w: 13rem;  /* 208px — product left nav. @kind spacing */
+  --spine-h:   32px;   /* global top spine. @kind spacing */
+}
