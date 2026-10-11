@@ -1,0 +1,55 @@
+/* MANIFOLD Design System — Effects: motion, shadows, Forge surface
+ * Motion is quick and functional (120–320ms, standard ease). No bounce.
+ * Shadows are sparse — depth comes from surface steps + 1px borders, not blur.
+ * The Forge surface adds an ambient purple grid + scan-line for the
+ * governance-console (command-center) feel.
+ */
+:root {
+  /* Motion */
+  --dur-fast: 0.12s;  /* @kind other */
+  --dur-mid:  0.2s;   /* @kind other */
+  --dur-slow: 0.32s;  /* @kind other */
+  --ease-standard:   cubic-bezier(0.4, 0, 0.2, 1);  /* @kind other */
+  --ease-emphasised: cubic-bezier(0.4, 0, 0, 1);     /* @kind other */
+
+  /* Shadows — used rarely */
+  --shadow-panel: 0 4px 16px 0 rgba(0, 0, 0, 0.5);
+  --shadow-lg:    0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -4px rgba(0, 0, 0, 0.4);
+  --shadow-gold:  0 0 20px 0 rgba(var(--rgb-go), 0.15);   /* selection glow (YUGA·SOL) */
+  --shadow-glow:  0 0 24px 0 rgba(var(--rgb-ot), 0.18);   /* selection glow (Forge) */
+
+  /* Forge surface overlays */
+  --forge-canvas:      #07070e;
+  --forge-canvas-deep: #050509;
+  --forge-glow:     rgba(var(--rgb-ot), 0.25);
+  --forge-scanline: rgba(var(--rgb-mn), 0.025);
+  --forge-grid:     rgba(var(--rgb-mn), 0.035);
+  --forge-edge:     rgba(var(--rgb-ot), 0.16);
+}
+
+/* ── Forge root: grid + ambient glow + scan-line ───────────────────────
+ * Apply class="forge-root" to a full-height container for the MANIFOLD /
+ * Forge governance-console aesthetic. YUGA·SOL surfaces stay flat (no grid).
+ */
+.forge-root {
+  position: relative;
+  background-color: var(--forge-canvas);
+  background-image:
+    linear-gradient(var(--forge-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--forge-grid) 1px, transparent 1px),
+    radial-gradient(ellipse 80% 60% at 50% -10%, var(--forge-glow), transparent 70%);
+  background-size: 34px 34px, 34px 34px, 100% 100%;
+}
+.forge-scanline {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(var(--forge-scanline) 1px, transparent 1px);
+  background-size: 100% 3px;
+  opacity: 0.6;
+  mix-blend-mode: screen;
+}
+
+@keyframes ds-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+@keyframes ds-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ds-spin { to { transform: rotate(360deg); } }

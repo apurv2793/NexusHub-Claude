@@ -1,0 +1,8 @@
+/* MANIFOLD Design System — Webfonts
+ * Inter (heading + body) and JetBrains Mono (mono / data) are the platform's
+ * two real typefaces, loaded from Google Fonts exactly as the source product
+ * does (storybook + product apps both import these families).
+ * JetBrains Mono carries almost all technical chrome: labels, IDs, numbers,
+ * chips, statuses. Inter carries running prose and large display.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap');

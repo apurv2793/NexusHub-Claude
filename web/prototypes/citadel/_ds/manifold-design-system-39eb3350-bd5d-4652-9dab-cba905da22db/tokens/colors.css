@@ -1,0 +1,102 @@
+/* MANIFOLD Design System v2.1 — Colour Tokens
+ * Single source of truth, mirrored from the product's tokens/colors.ts +
+ * compiled :root. Doctrine I-1: tokens-only colour, never inline #hex.
+ *
+ * Two product accents share one dark substrate:
+ *   • Gold   (--go #d4a843)  → YUGA·SOL primary (finance intelligence layer)
+ *   • Purple (--mn #a855f7 / --ot #c084fc) → MANIFOLD / Forge primary (agentic OS)
+ */
+:root {
+  /* ── Base substrate — near-black, cool ───────────────────────────── */
+  --bg:  #08080f;   /* app canvas */
+  --s1:  #0f0f1a;   /* surface / card */
+  --s2:  #161624;   /* overlay / elevated */
+  --s3:  #1e1e30;   /* deep inset */
+  --b1:  #1e1e30;   /* hairline border */
+  --b2:  #2a2a44;   /* border emphasis */
+  --b3:  #3a3a5a;   /* border strong */
+
+  /* ── Text hierarchy ──────────────────────────────────────────────── */
+  --tx:  #f0f0f5;   /* primary */
+  --tx2: #9090a8;   /* secondary */
+  --tx3: #5a5a72;   /* muted */
+  --hd:  #ffffff;   /* pure white headline */
+
+  /* ── Brand accents ───────────────────────────────────────────────── */
+  --go:  #d4a843;   /* YUGA·SOL gold */
+  --mn:  #a855f7;   /* MANIFOLD purple 500 */
+  --ot:  #c084fc;   /* MANIFOLD purple 400 (light) */
+
+  /* ── Status / semantic ───────────────────────────────────────────── */
+  --gn:   #4ade80;  /* ok / buy / bull */
+  --am:   #fbbf24;  /* warn / hold */
+  --fail: #f87171;  /* fail / sell / bear */
+  --cy:   #06b6d4;  /* info / data */
+  --ys:   #16a34a;  /* deep green */
+  --neutral:  #94a3b8;  /* neutral / sideways */
+  --opr-blue: #60a5fa;  /* operator / locked state */
+  --danger:   #e04848;  /* destructive */
+
+  /* ── Gold scale ──────────────────────────────────────────────────── */
+  --gold-50:  #fdf9ed;
+  --gold-100: #f9edca;
+  --gold-200: #f2d990;
+  --gold-300: #eabf4e;   /* gold-light */
+  --gold-400: var(--go);
+  --gold-500: #b8902f;
+  --gold-600: #9a7424;   /* gold-dim */
+
+  /* ── Purple scale ────────────────────────────────────────────────── */
+  --purple-50:  #faf5ff;
+  --purple-100: #f3e8ff;
+  --purple-200: #e9d5ff;
+  --purple-300: #d8b4fe;
+  --purple-400: var(--ot);
+  --purple-500: var(--mn);
+  --purple-600: #9333ea;
+
+  /* ── RGB triplets (for rgba(var(--rgb-x), a) tinting) ────────────── */
+  --rgb-go:   212, 168, 67;   /* @kind color */
+  --rgb-mn:   168, 85, 247;   /* @kind color */
+  --rgb-ot:   192, 132, 252;  /* @kind color */
+  --rgb-gn:   74, 222, 128;   /* @kind color */
+  --rgb-am:   251, 191, 36;   /* @kind color */
+  --rgb-fail: 248, 113, 113;  /* @kind color */
+  --rgb-cy:   6, 182, 212;    /* @kind color */
+  --rgb-neutral:  148, 163, 184;  /* @kind color */
+  --rgb-opr-blue: 96, 165, 250;   /* @kind color */
+  --rgb-tx:   240, 240, 245;  /* @kind color */
+  --rgb-tx2:  144, 144, 168;  /* @kind color */
+  --rgb-b1:   30, 30, 48;     /* @kind color */
+  --rgb-s1:   15, 15, 26;     /* @kind color */
+  --rgb-s2:   22, 22, 36;     /* @kind color */
+
+  /* ── Semantic aliases (use these in components) ──────────────────── */
+  --color-canvas:  var(--bg);
+  --color-surface: var(--s1);
+  --color-overlay: var(--s2);
+  --color-border:  var(--b1);
+
+  --color-text-primary:   var(--tx);
+  --color-text-secondary: var(--tx2);
+  --color-text-muted:     var(--tx3);
+  --color-text-inverse:   var(--bg);
+
+  --color-gold:    var(--go);
+  --color-purple:  var(--mn);
+
+  --color-ok:      var(--gn);
+  --color-warn:    var(--am);
+  --color-fail:    var(--fail);
+  --color-info:    var(--cy);
+  --color-planned: var(--ot);
+  --color-neutral: var(--neutral);
+
+  /* Signal direction */
+  --color-buy:  var(--gn);
+  --color-sell: var(--fail);
+  --color-hold: var(--am);
+  --color-bull: var(--gn);
+  --color-bear: var(--fail);
+  --color-sideways: var(--neutral);
+}

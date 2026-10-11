@@ -2,6 +2,8 @@
 
 **Status:** approved by the owner (2026-10-10). Backend ready for every screen (phase B, done). Next: the owner explores several design directions in Claude Design before one is chosen (owner, 2026-10-10: "more design ideas before finalizing").
 
+**Update 2026-10-11 (owner):** the main front end is now **The Citadel**: every screen is a building in one 3D world, Pixel on mobile. See `docs/CITADEL-PLAN.md`. This document's screen inventory (§1, §1a) stays the checklist of what must exist. Studio and the Control Room stay live as fallback and verification point.
+
 **Owner ask:** "merge control room and studio to become a one stop shop for all the screens", with the new UI generated in Claude Design on the same base.
 
 **Base:** Studio stays the foundation. That means its code (`web/src/studio`), its plain-language words (`studio/lib/words.ts`) and its rules: every score shows its source, unmeasured values show "—", and risky actions ask first. Control Room screens move into it. Nothing is lost.
