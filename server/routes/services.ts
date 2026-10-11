@@ -309,6 +309,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
         output: text, latencyMs: Date.now() - started,
       });
     }
+    logTiming({ service: id, model: r.model, provider: r.provider, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: badJson ? 'bad_json' : inconsistent ? 'inconsistent' : 'ok', latencyMs: Date.now() - started, deadlineSeconds });
     res.json({
       service: id, requestId,
       status: badJson || inconsistent ? 'failed' : 'ok',
@@ -320,6 +321,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     });
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    logTiming({ service: id, model: r?.model ?? null, provider: r?.provider ?? null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: timedOut ? 'timeout' : 'error', latencyMs: Date.now() - started, deadlineSeconds });
     res.status(timedOut ? 504 : 502).json({
       service: id, requestId, status: 'failed', result: null, confidence: null, provenance: provenance(),
       error: timedOut ? `No answer within the service time limit (${deadlineSeconds} s).` : e instanceof Error ? e.message : String(e),
@@ -368,6 +370,21 @@ export function calendarSnapshot() {
       { what: '419c weekly reboot', provider: 'ollama-419c', when: 'Sunday 07:00', approxHours: 0.2, effect: 'unavailable' },
     ],
   };
+}
+
+/**
+ * Timing log for model services: one line per call, ok or not (owner 2026-10-11: "observe the average time
+ * taken by Ornith to make its own benchmark"). Successful-only records would hide timeouts, so this logs every
+ * outcome. No call text, only service, model, caller, outcome and time. File: <db dir>/service-timings.jsonl;
+ * report: scripts/model-latency.py → docs/benchmarks/strategy-latency.md.
+ */
+export const TIMINGS_FILE = () => path.join(path.dirname(config.dbPath), 'service-timings.jsonl');
+function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean; outcome: 'ok' | 'bad_json' | 'inconsistent' | 'timeout' | 'error'; latencyMs: number; deadlineSeconds: number }) {
+  try {
+    fs.appendFileSync(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n');
+  } catch (err) {
+    console.warn('[services] timing log write failed:', err);
+  }
 }
 
 export function registerServiceRoutes(app: Express) {
