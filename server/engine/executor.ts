@@ -208,7 +208,7 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
           options: { temperature: agent.temperature, num_predict: OLLAMA_TURN_MAX_TOKENS },
         }),
       }, timeoutMs, maxRetries, opts.signal);
-      if (!res.ok) throw new Error(`Ollama returned status ${res.status}`);
+      if (!res.ok) throw new Error(`Ollama returned status ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
       const data = await res.json();
       responseText = data?.message?.content || '';
       if (!responseText && data?.message?.thinking) {

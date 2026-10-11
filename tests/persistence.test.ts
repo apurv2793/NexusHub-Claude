@@ -39,6 +39,9 @@ test('D2 + C8 + S3: restart keeps user data, survives a corrupt row, zeroes coun
   db.prepare("UPDATE meta SET value = '0' WHERE key = 'seed_version'").run();
   // … a corrupt row …
   db.prepare("INSERT INTO workflows (id, data, updated_at) VALUES ('corrupt-row', '{oops', 'x')").run();
+  // … a debate that was mid-run when the server stopped …
+  const wrow = db.prepare('SELECT data FROM workflows WHERE id = ?').get(wf.id) as { data: string };
+  db.prepare('UPDATE workflows SET data = ? WHERE id = ?').run(JSON.stringify({ ...JSON.parse(wrow.data), status: 'running' }), wf.id);
   // … a counter left non-zero by a crash mid-run, and a pre-migration plaintext key.
   const row = db.prepare('SELECT data FROM published_apis WHERE id = ?').get(api.id) as { data: string };
   const legacy = { ...JSON.parse(row.data), activeExecutions: 3, apiKey: 'nx_live_legacy_plaintext_key_0001' };
@@ -52,6 +55,7 @@ test('D2 + C8 + S3: restart keeps user data, survives a corrupt row, zeroes coun
 
   const workflows = (await call(BASE, 'GET', '/api/v1/workflows')).body.workflows;
   assert.ok(workflows.some((w: any) => w.id === wf.id && w.title === 'keep-me'), 'user workflow lost across a seed-version change');
+  assert.equal(workflows.find((w: any) => w.id === wf.id).status, 'failed', 'a debate interrupted by a restart still shows running');
 
   const apis = (await call(BASE, 'GET', '/api/v1/published-apis')).body.apis;
   assert.ok(apis.every((a: any) => a.activeExecutions === 0), 'activeExecutions not reset at boot');
