@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { BUILDINGS, artSlots } from '../shared/buildings.ts';
+import { BUILDINGS, DISTRICTS, artSlots } from '../shared/buildings.ts';
 import {
   assignClasses, dialogueText, heroScores, pendingClarification, planEffects, roundLine, roundNarration,
   speakerLine, statusSentence, teamBarAfterRound, teamBarAtVerdict, teamBarVM, verdictVM,
@@ -27,30 +27,16 @@ const CLS = {
 };
 const GCOL = ['blue', 'red', 'green', 'yellow'];
 const hd = (q, r) => (Math.abs(q) + Math.abs(r) + Math.abs(q + r)) / 2;
-// Layout: shared/buildings.ts places buildings two hexes apart (an empty tile between neighbours). Everything
-// below follows that ×2 grid; building positions themselves always come from BUILDINGS (hexOf).
+// Layout (owner 2026-10-11): neighbourhoods by use. Building hexes come from shared/buildings.ts (≥3 tiles
+// apart, grouped by `district`); the engine lays a hub-and-spoke road net around them: a plaza ring around the
+// castle, one spoke per quarter, short branches to each building's door. Every hex on a road is kept clear.
+const key = (q, r) => q + ',' + r;
+const isWater = (q, r) => hd(q, r) >= 11 && r >= 5 && q >= -1;
 const bhex = (id) => BUILDINGS.find((b) => b.id === id)?.hex || [[0, 0]];
-const MILL = [4, 2];
-const HOMES = [[6, 0, 'home_A'], [-2, -4, 'home_B'], [-6, 0, 'tavern'], [2, -2, 'well']];
-/** Street row: one row in front of the guild halls (heroes live in the halls' front yards). */
-const STREET_R = Math.max(...bhex('b05').map((c) => c[1])) + 2;
-const HALL_Q = bhex('b05').map((c) => c[0]);
-/** Hero route waypoints: from the gate (b20) on the street, up past the castle, to the arena entrance. */
-const ROUTE = (() => {
-  const g = bhex('b20')[0], a = bhex('b02')[0];
-  return [[g[0], STREET_R], [0, 4], [2, 2], [4, 0], [a[0] - 2, a[1] + 2], [a[0] - 1, a[1] + 1]];
-})();
-/** Dirt-road ribbons (pairs of hex centres). Every hex along each one is kept clear (see pathCells). */
-const ROADS = [
-  [[Math.min(...HALL_Q), STREET_R], [bhex('b20')[0][0], STREET_R]], // street
-  ...ROUTE.slice(0, -1).map((c, i) => [c, ROUTE[i + 1]]), // gate → arena
-  [[0, 4], [0, 2]], // to the castle
-  [[2, -2], [2, -4]], // well → bellows house
-  [[0, 4], [-6, 4]], // plaza → trophy hall → embassy
-  [[-6, 4], [-8, 2]], // embassy → courier station
-  [[-4, 4], [-4, 0]], // trophy hall → recruiting hall
-  ...HALL_Q.map((q) => [[q, STREET_R - 1], [q, STREET_R]]), // hall front yards → street
-];
+const HEX_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]];
+/** Decoration only (not screens): windmill, homes, tavern, well. */
+const MILL = [-9, 7];
+const HOMES = [[5, -4, 'home_A'], [-4, 5, 'home_B'], [6, -2, 'tavern'], [2, 3, 'well']];
 /** Axial hex line (cube lerp + round): every hex a straight segment passes through. */
 function hexLine(a, b) {
   const n = hd(b[0] - a[0], b[1] - a[1]), out = [];
@@ -63,9 +49,67 @@ function hexLine(a, b) {
   }
   return out;
 }
-/** Hexes the heroes walk (street + route), and all road hexes. */
-const ROUTE_CELLS = [ROADS[0], ...ROUTE.slice(0, -1).map((c, i) => [c, ROUTE[i + 1]])].flatMap(([a, b]) => hexLine(a, b));
-const PATHC = ROADS.flatMap(([a, b]) => hexLine(a, b));
+/** Pointy-top hex centre in hex-radius units (layout maths only; the scene uses World.ax). */
+const hxy = (c) => [Math.sqrt(3) * (c[0] + c[1] / 2), 1.5 * c[1]];
+const LAYOUT = (() => {
+  const A = bhex('b02')[0], halls = bhex('b05'), smiths = bhex('b17'), mine = bhex('b15')[0], harb = bhex('b12')[0];
+  const corners = [[2, 0], [0, 2], [-2, 2], [-2, 0], [0, -2], [2, -2]];
+  const ring = corners.map((c, i) => [c, corners[(i + 1) % 6]]);
+  /** One road out to each quarter, starting on the plaza ring. */
+  const spokes = {
+    debate: [[2, 0], [A[0] - 1, A[1]]], // east road to the arena entrance
+    builders: [[-2, 0], [Math.min(...halls.map((h) => h[0])) - 1, 0]], // west road = the guild street
+    forge: [[1, -2], [mine[0] - 1, mine[1] + 2]], // north road to the mine
+    trade: [[1, 1], [harb[0], harb[1] - 1]], // south-east road down to the harbour
+    civic: [[-1, 2], bhex('b20')[0]], // south road to the gate
+  };
+  const smR = smiths[0][1] + 1, laneStart = hexLine(...spokes.forge).find((c) => c[1] === smR) || [0, smR];
+  const extra = [
+    [laneStart, [Math.min(...smiths.map((c) => c[0])), smR]], // forge lane in front of the smithies
+    [spokes.trade[1], [bhex('b10')[0][0] - 1, bhex('b10')[0][1]]], // shore road east
+    [spokes.trade[1], [bhex('b09')[0][0] + 1, bhex('b09')[0][1] - 1]], // shore road west
+  ];
+  const main = [...ring, ...Object.values(spokes), ...extra];
+  const mainCells = main.flatMap(([a, b]) => hexLine(a, b));
+  const mainSet = new Set(mainCells.map((c) => key(...c)));
+  const uniq = [...mainSet].map((k) => k.split(',').map(Number));
+  const bset = new Set(BUILDINGS.flatMap((b) => b.hex.map((c) => key(...c))));
+  /** Door of each building hex: the nearest main-road cell (hex steps, then straight-line distance). */
+  const doors = {}, branches = [];
+  for (const b of BUILDINGS) {
+    doors[b.id] = b.hex.map((c) => {
+      if (b.id === 'b02') return [A[0] - 1, A[1]];
+      let best = uniq[0], bd = [1e9, 1e9];
+      for (const r of uniq) {
+        if (r[0] === c[0] && r[1] === c[1]) continue;
+        const [x1, z1] = hxy(c), [x2, z2] = hxy(r), d = [hd(c[0] - r[0], c[1] - r[1]), Math.hypot(x1 - x2, z1 - z2)];
+        if (d[0] < bd[0] || (d[0] === bd[0] && d[1] < bd[1])) { bd = d; best = r; }
+      }
+      if (b.id !== 'b01' && b.id !== 'b20' && bd[0] > 1) branches.push([c, best]);
+      return best;
+    });
+  }
+  const roads = [...main, ...branches];
+  /** Walkable cells: every road and branch hex except building hexes (the gate is walked through). */
+  const walk = new Set(roads.flatMap(([a, b]) => hexLine(a, b)).map((c) => key(...c)).filter((k) => !bset.has(k) || k === key(...bhex('b20')[0])));
+  /** Quarter signposts: on each spoke, a few hexes out from the plaza (the Keep itself is the plaza: no sign). */
+  const SIGN_AT = { debate: 4, builders: 4, forge: 4, trade: 6, civic: 3 }; // staggered so neighbouring plates don't overlap
+  const signs = Object.fromEntries(Object.entries(spokes).map(([d, sp]) => { const l = hexLine(...sp); return [d, { at: l[Math.min(SIGN_AT[d] ?? 4, l.length - 1)], toward: sp[0] }]; }));
+  return { A, ring, spokes, main, mainSet, roads, walk, doors, signs, pathCells: roads.flatMap(([a, b]) => hexLine(a, b)) };
+})();
+/** Shortest walk along the roads between two hexes (BFS over road cells); [] when unreachable. */
+function roadPath(from, to) {
+  const goal = key(...to), prev = new Map([[key(...from), null]]), q = [from];
+  const ok = (c) => LAYOUT.walk.has(key(...c)) || key(...c) === goal;
+  while (q.length) {
+    const c = q.shift(); if (key(...c) === goal) break;
+    for (const [dq, dr] of HEX_DIRS) { const n = [c[0] + dq, c[1] + dr], k = key(...n); if (!prev.has(k) && ok(n)) { prev.set(k, c); q.push(n); } }
+  }
+  if (!prev.has(goal)) return [];
+  const out = []; for (let c = to; c; c = prev.get(key(...c))) out.unshift(c);
+  // keep turning points only (straight runs become one leg)
+  return out.filter((c, i) => i === 0 || i === out.length - 1 || (c[0] - out[i - 1][0] !== out[i + 1][0] - c[0]) || (c[1] - out[i - 1][1] !== out[i + 1][1] - c[1]));
+}
 /** Arena: fence radius ×1.3 the prototype's; buildings keep this many hex steps clear of its centre. */
 const ARENA_SCALE = 1.3, ARENA_CLEAR = 2;
 /** Buildings the prototype already had as KayKit models (kept where they were). */
@@ -103,13 +147,11 @@ const SKY = [
 const MAX_TROPHIES = 12;
 
 function rng(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
-const key = (q, r) => q + ',' + r;
 const angLerp = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
 const angDiff = (a, b) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI; if (d < -Math.PI) d += Math.PI * 2; return d; };
 /** GB held by a machine's loaded models; null when the machine (or any model) did not report a size. */
 const sumGb = (m) => (Array.isArray(m?.loaded) && m.loaded.every((l) => typeof l.gb === 'number') ? m.loaded.reduce((s, l) => s + l.gb, 0) : null);
 const fmtGb = (x) => (x == null ? '—' : (Math.round(x * 10) / 10).toString());
-const isWater = (q, r) => hd(q, r) >= 7 && q >= 2 && r >= 3;
 
 class World {
   constructor(stage, labels, cb, opts) {
@@ -178,12 +220,12 @@ class World {
   /** Every building hex must be land, off the hero route, off the arena ring and unique. Logs and lists any collision. */
   validateHexes() {
     const arena = this.hexOf('b02')[0], seen = new Map(), bad = [];
-    const route = new Set(ROUTE_CELLS.map((c) => key(c[0], c[1])));
+    const route = LAYOUT.mainSet;
     for (const b of BUILDINGS) {
       for (const [q, r] of this.hexOf(b.id)) {
         const k = key(q, r), why = [];
         if (isWater(q, r)) why.push('water');
-        if (route.has(k) && !KEPT.has(b.id)) why.push('hero route');
+        if (route.has(k) && b.id !== 'b20') why.push('road');
         if (b.id !== 'b02' && (hd(q - arena[0], r - arena[1]) <= ARENA_CLEAR || Math.hypot(q - arena[0] + (r - arena[1]) / 2, (r - arena[1]) * 0.866) < 2.6)) why.push('arena ring');
         if (seen.has(k)) why.push('shared with ' + seen.get(k));
         if ([MILL, ...HOMES].some((c) => c[0] === q && c[1] === r)) why.push('decoration');
@@ -304,10 +346,12 @@ class World {
     const bx = tile.box.max.x - tile.box.min.x, bz = tile.box.max.z - tile.box.min.z;
     this.top = tile.box.max.y; this.flat = bx > bz * 1.05; this.S = (this.flat ? bx : bz) / 2;
     const S = this.S; this.HH = S * 0.92;
-    const R = 16, cells = []; for (let q = -R; q <= R; q++) for (let r = -R; r <= R; r++) if (hd(q, r) <= R) cells.push([q, r]);
+    const R = 24, cells = []; for (let q = -R; q <= R; q++) for (let r = -R; r <= R; r++) if (hd(q, r) <= R) cells.push([q, r]);
     const used = new Set(); const mark = (q, r) => used.add(key(q, r));
     BUILDINGS.forEach((b) => this.hexOf(b.id).forEach((c) => mark(c[0], c[1])));
-    [MILL, ...HOMES, ...PATHC].forEach((c) => mark(c[0], c[1]));
+    [MILL, ...HOMES, ...LAYOUT.pathCells].forEach((c) => mark(c[0], c[1]));
+    // keep every building's yard clear (no trees right against a door)
+    BUILDINGS.forEach((b) => this.hexOf(b.id).forEach(([q, r]) => HEX_DIRS.forEach(([a, c]) => mark(q + a, r + c))));
     const AH = this.hexOf('b02')[0];
     for (const [q, r] of cells) if (hd(q - AH[0], r - AH[1]) <= ARENA_CLEAR) mark(q, r);
     const water = isWater;
@@ -318,15 +362,15 @@ class World {
       const p = this.ax(q, r), d = hd(q, r), w = water(q, r);
       add(this.U.HX + 'tiles/base/' + (w ? 'hex_water' : 'hex_grass') + '.gltf', { x: p.x, z: p.z, y: 0, rot: 0 });
       if (w || used.has(key(q, r))) continue; const u = rr();
-      if (d >= 15) add(N(r < 0 ? ['mountain_A_grass_trees', 'mountain_B_grass_trees', 'mountain_C_grass', 'mountain_A', 'mountain_B_grass'][Math.floor(rr() * 5)] : ['hills_A_trees', 'hills_B_trees', 'hills_C_trees', 'trees_A_large', 'trees_B_large'][Math.floor(rr() * 5)]), { x: p.x, z: p.z, rot: rot6() });
-      else if (d >= 13) { if (u < 0.6) add(N(['trees_A_large', 'trees_B_large', 'trees_A_medium', 'trees_B_medium', 'hills_A_trees', 'hills_B_trees'][Math.floor(rr() * 6)]), { x: p.x, z: p.z, rot: rot6() }); else if (u < 0.75) add(N(['rock_single_A', 'rock_single_B', 'rock_single_C', 'hill_single_A', 'hill_single_B'][Math.floor(rr() * 5)]), { x: p.x + (rr() - 0.5) * S, z: p.z + (rr() - 0.5) * S, rot: rot6() }); }
-      else if (d >= 12) { if (u < 0.45) add(N(['trees_A_medium', 'trees_B_medium', 'trees_A_small', 'trees_B_small'][Math.floor(rr() * 4)]), { x: p.x, z: p.z, rot: rot6() }); else if (u < 0.6) add(N(['tree_single_A', 'tree_single_B'][Math.floor(rr() * 2)]), { x: p.x + (rr() - 0.5) * S, z: p.z + (rr() - 0.5) * S, rot: rot6() }); }
-      else if (u < 0.42) add(N(['tree_single_A', 'tree_single_B', 'rock_single_D', 'rock_single_E', 'trees_A_small', 'trees_B_small', 'tree_single_A'][Math.floor(rr() * 7)]), { x: p.x + (rr() - 0.5) * S * 0.6, z: p.z + (rr() - 0.5) * S * 0.6, rot: rot6() });
+      if (d >= 22) add(N(r < 0 ? ['mountain_A_grass_trees', 'mountain_B_grass_trees', 'mountain_C_grass', 'mountain_A', 'mountain_B_grass'][Math.floor(rr() * 5)] : ['hills_A_trees', 'hills_B_trees', 'hills_C_trees', 'trees_A_large', 'trees_B_large'][Math.floor(rr() * 5)]), { x: p.x, z: p.z, rot: rot6() });
+      else if (d >= 19) { if (u < 0.6) add(N(['trees_A_large', 'trees_B_large', 'trees_A_medium', 'trees_B_medium', 'hills_A_trees', 'hills_B_trees'][Math.floor(rr() * 6)]), { x: p.x, z: p.z, rot: rot6() }); else if (u < 0.75) add(N(['rock_single_A', 'rock_single_B', 'rock_single_C', 'hill_single_A', 'hill_single_B'][Math.floor(rr() * 5)]), { x: p.x + (rr() - 0.5) * S, z: p.z + (rr() - 0.5) * S, rot: rot6() }); }
+      else if (d >= 18) { if (u < 0.45) add(N(['trees_A_medium', 'trees_B_medium', 'trees_A_small', 'trees_B_small'][Math.floor(rr() * 4)]), { x: p.x, z: p.z, rot: rot6() }); else if (u < 0.6) add(N(['tree_single_A', 'tree_single_B'][Math.floor(rr() * 2)]), { x: p.x + (rr() - 0.5) * S, z: p.z + (rr() - 0.5) * S, rot: rot6() }); }
+      else if (u < 0.3) add(N(['tree_single_A', 'tree_single_B', 'rock_single_D', 'rock_single_E', 'trees_A_small', 'trees_B_small', 'tree_single_A'][Math.floor(rr() * 7)]), { x: p.x + (rr() - 0.5) * S * 0.6, z: p.z + (rr() - 0.5) * S * 0.6, rot: rot6() });
     }
-    for (const [q, r] of cells) if (water(q, r) && hd(q, r) <= 13 && rr() < 0.22 && !this.hexOf('b12').some((c) => hd(c[0] - q, c[1] - r) <= 1)) { const p = this.ax(q, r); add(N(['waterlily_A', 'waterlily_B', 'waterplant_A', 'waterplant_B'][Math.floor(rr() * 4)]), { x: p.x + (rr() - 0.5) * S * 0.8, z: p.z + (rr() - 0.5) * S * 0.8, rot: rot6() }); }
+    for (const [q, r] of cells) if (water(q, r) && hd(q, r) <= 18 && rr() < 0.16 && !this.hexOf('b12').some((c) => hd(c[0] - q, c[1] - r) <= 1)) { const p = this.ax(q, r); add(N(['waterlily_A', 'waterlily_B', 'waterplant_A', 'waterplant_B'][Math.floor(rr() * 4)]), { x: p.x + (rr() - 0.5) * S * 0.8, z: p.z + (rr() - 0.5) * S * 0.8, rot: rot6() }); }
     await Promise.all(Object.entries(lists).map(([u, l]) => this.instance(u, l, !/hex_/.test(u))));
     if (!this.alive) return;
-    const skirt = new THREE.Mesh(new THREE.CircleGeometry(S * 160, 64), new THREE.MeshStandardMaterial({ color: 0x3f5a2e, roughness: 1 }));
+    const skirt = new THREE.Mesh(new THREE.CircleGeometry(S * 260, 64), new THREE.MeshStandardMaterial({ color: 0x3f5a2e, roughness: 1 }));
     skirt.rotation.x = -Math.PI / 2; skirt.position.y = this.top - S * 0.35; skirt.receiveShadow = true; this.scene.add(skirt);
     // paths
     const tex = (() => {
@@ -342,10 +386,10 @@ class World {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(L + w * 0.6, w), new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
       m.rotation.x = -Math.PI / 2; m.rotation.z = -Math.atan2(Bp.z - A.z, Bp.x - A.x); m.position.set((A.x + Bp.x) / 2, this.top + 0.012, (A.z + Bp.z) / 2); m.receiveShadow = true; this.scene.add(m);
     };
-    ROADS.forEach(([a, b]) => seg(a, b, S * 0.62));
+    LAYOUT.roads.forEach(([a, b]) => seg(a, b, S * 0.62));
     // grass tufts (instanced, wind in the vertex shader)
     const tufts = [];
-    for (const [q, r] of cells) { if (water(q, r) || hd(q, r) > 12) continue; const p = this.ax(q, r), busy = used.has(key(q, r)); const n = busy ? 1 : 3; for (let i = 0; i < n; i++) { const a = rr() * 6.283, d = Math.sqrt(rr()) * S * 0.85; tufts.push([p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, rr()]); } }
+    for (const [q, r] of cells) { if (water(q, r) || hd(q, r) > 17) continue; const p = this.ax(q, r), busy = used.has(key(q, r)); const n = busy ? 1 : 2; for (let i = 0; i < n; i++) { const a = rr() * 6.283, d = Math.sqrt(rr()) * S * 0.85; tufts.push([p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, rr()]); } }
     const tg = new THREE.ConeGeometry(S * 0.022, S * 0.1, 3, 1); tg.translate(0, S * 0.05, 0);
     this.windU = { value: 0 }; const tm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
     tm.onBeforeCompile = (sh) => {
@@ -402,40 +446,42 @@ class World {
     const S = this.S, jobs = [];
     const B = (n) => this.B(n), PR = (n) => this.PR(n);
     const H = (id) => this.hexOf(id);
-    const plaza = [0, 2];
-    const toPlaza = (c) => this.faceRot(c[0], c[1], plaza[0], plaza[1]);
-    const at = (c) => this.ax(c[0], c[1]);
+    const door = (id, i = 0) => LAYOUT.doors[id][i];
+    const faceDoor = (id, i = 0) => { const c = H(id)[i], d = door(id, i); return this.faceRot(c[0], c[1], d[0], d[1]); };
+        const at = (c) => this.ax(c[0], c[1]);
     // b01 Oracle Keep (castle) + orb
     { const c = H('b01')[0], p = at(c), g = this.bgroup('b01').group; jobs.push(this.place(B('blue/building_castle_blue'), p.x, p.z, this.faceRot(c[0], c[1], 0, 2), 1, g)); this.addPick({ kind: 'building', id: 'b01' }, c[0], c[1], 0.95, 3.2); }
     // b05 Guild halls (one per hex; template i = D.halls[i])
     this.halls = H('b05').map((c, i) => {
-      const p = at(c); jobs.push(this.place(B(GCOL[i % 4] + '/building_barracks_' + GCOL[i % 4]), p.x, p.z, this.faceRot(c[0], c[1], c[0], c[1] + 1), 1, this.bgroup('b05').group));
+      const p = at(c); jobs.push(this.place(B(GCOL[i % 4] + '/building_barracks_' + GCOL[i % 4]), p.x, p.z, faceDoor('b05', i), 1, this.bgroup('b05').group));
       this.addPick({ kind: 'guild', i }, c[0], c[1], 0.9, 2.4);
-      const f = this.ax(c[0], c[1] + 1); return { i, q: c[0], r: c[1], x: p.x, z: p.z, fx: f.x * 0.75 + p.x * 0.25, fz: f.z * 0.75 + p.z * 0.25, tpl: null };
+      // Front yard: just outside the hall toward its door; the heroes live here.
+      const d = door('b05', i), f = this.ax(d[0], d[1]), L = Math.hypot(f.x - p.x, f.z - p.z) || 1, k = Math.min(0.62, (S * 1.25) / L);
+      return { i, q: c[0], r: c[1], door: d, x: p.x, z: p.z, fx: p.x + (f.x - p.x) * k, fz: p.z + (f.z - p.z) * k, dx: (f.x - p.x) / L, dz: (f.z - p.z) / L, tpl: null };
     });
     // b17 Smithies (one forge per hex; machine i = D.machines[i]; fire = real memory load)
     this.forges = H('b17').map((c, i) => {
-      const p = at(c); jobs.push(this.place(B('blue/building_blacksmith_blue'), p.x, p.z, this.faceRot(c[0], c[1], 1, -1), 1, this.bgroup('b17').group));
+      const p = at(c); jobs.push(this.place(B('blue/building_blacksmith_blue'), p.x, p.z, faceDoor('b17', i), 1, this.bgroup('b17').group));
       this.addPick({ kind: 'machine', i }, c[0], c[1], 0.9, 2.2);
       const L = new THREE.PointLight(0xff7a2a, 0, S * 4, 1.6); L.position.set(p.x, this.top + S * 0.7, p.z); this.scene.add(L);
       return { i, x: p.x, z: p.z, heat: 0, lit: false, L, m: null };
     });
     // b15 Mine
-    { const c = H('b15')[0], p = at(c); jobs.push(this.place(B('blue/building_mine_blue'), p.x, p.z, this.faceRot(c[0], c[1], 1, -3), 1, this.bgroup('b15').group)); this.addPick({ kind: 'building', id: 'b15' }, c[0], c[1], 0.9, 2); }
+    { const c = H('b15')[0], p = at(c); jobs.push(this.place(B('blue/building_mine_blue'), p.x, p.z, faceDoor('b15'), 1, this.bgroup('b15').group)); this.addPick({ kind: 'building', id: 'b15' }, c[0], c[1], 0.9, 2); }
     // b06 Recruiting Hall (lumbermill) · b07 War Table (scaffolding)
-    { const c = H('b06')[0], p = at(c); jobs.push(this.place(B('blue/building_lumbermill_blue'), p.x, p.z, this.faceRot(c[0], c[1], 0, 1), 1, this.bgroup('b06').group)); this.addPick({ kind: 'building', id: 'b06' }, c[0], c[1], 0.9, 2.2); }
-    { const c = H('b07')[0], p = at(c); jobs.push(this.place(B('neutral/building_scaffolding'), p.x, p.z, 0, 1, this.bgroup('b07').group)); this.addPick({ kind: 'building', id: 'b07' }, c[0], c[1], 0.9, 2.2); }
+    { const c = H('b06')[0], p = at(c); jobs.push(this.place(B('blue/building_lumbermill_blue'), p.x, p.z, faceDoor('b06'), 1, this.bgroup('b06').group)); this.addPick({ kind: 'building', id: 'b06' }, c[0], c[1], 0.9, 2.2); }
+    { const c = H('b07')[0], p = at(c); jobs.push(this.place(B('neutral/building_scaffolding'), p.x, p.z, faceDoor('b07'), 1, this.bgroup('b07').group)); this.addPick({ kind: 'building', id: 'b07' }, c[0], c[1], 0.9, 2.2); }
     // b09 Courier Station (messenger tower) · b10 Caravan Yard (market)
-    { const c = H('b09')[0], p = at(c); jobs.push(this.place(B('blue/building_tower_A_blue'), p.x, p.z, 0, 1, this.bgroup('b09').group)); this.addPick({ kind: 'building', id: 'b09' }, c[0], c[1], 0.9, 3.2); }
-    { const c = H('b10')[0], p = at(c); jobs.push(this.place(B('blue/building_market_blue'), p.x, p.z, this.faceRot(c[0], c[1], -4, 2), 1, this.bgroup('b10').group)); this.addPick({ kind: 'building', id: 'b10' }, c[0], c[1], 0.9, 2.2); }
+    { const c = H('b09')[0], p = at(c); jobs.push(this.place(B('blue/building_tower_A_blue'), p.x, p.z, faceDoor('b09'), 1, this.bgroup('b09').group)); this.addPick({ kind: 'building', id: 'b09' }, c[0], c[1], 0.9, 3.2); }
+    { const c = H('b10')[0], p = at(c); jobs.push(this.place(B('blue/building_market_blue'), p.x, p.z, faceDoor('b10'), 1, this.bgroup('b10').group)); this.addPick({ kind: 'building', id: 'b10' }, c[0], c[1], 0.9, 2.2); }
     // b20 Gatehouse
-    { const c = H('b20')[0], p = at(c); jobs.push(this.place(B('neutral/wall_straight_gate'), p.x, p.z, this.flat ? 0 : Math.PI / 6, 1, this.bgroup('b20').group)); this.addPick({ kind: 'building', id: 'b20' }, c[0], c[1], 0.9, 2); }
+    { const c = H('b20')[0], p = at(c); const toward = this.ax(...LAYOUT.spokes.civic[0]), gr = Math.atan2(toward.x - p.x, toward.z - p.z) + Math.PI; jobs.push(this.place(B('neutral/wall_straight_gate'), p.x, p.z, Math.round(gr / (Math.PI / 3)) * (Math.PI / 3), 1, this.bgroup('b20').group)); this.addPick({ kind: 'building', id: 'b20' }, c[0], c[1], 0.9, 2); }
     // decoration (not buildings): windmill + homes
-    { const p = at(MILL); jobs.push(this.place(B('blue/building_windmill_blue'), p.x, p.z, this.faceRot(MILL[0], MILL[1], 0, 2)).then((o) => { if (o) o.traverse((n) => { if (/blade|wing|sail|rotor|fan|propel|top/i.test(n.name) && !this.millBlade && n !== o) this.millBlade = n; }); return o; })); }
-    HOMES.forEach(([q, r, n]) => { const p = at([q, r]); jobs.push(this.place(B('blue/building_' + n + '_blue'), p.x, p.z, this.faceRot(q, r, 0, 2))); });
+    { const p = at(MILL); jobs.push(this.place(B('blue/building_windmill_blue'), p.x, p.z, 0).then((o) => { if (o) o.traverse((n) => { if (/blade|wing|sail|rotor|fan|propel|top/i.test(n.name) && !this.millBlade && n !== o) this.millBlade = n; }); return o; })); }
+    HOMES.forEach(([q, r, n]) => { const p = at([q, r]); jobs.push(this.place(B('blue/building_' + n + '_blue'), p.x, p.z, this.faceRot(q, r, 0, 0))); });
     // stand-ins for the other buildings
     for (const [id, st] of Object.entries(STANDIN)) {
-      const c = H(id)[0], p = at(c), rot = toPlaza(c), grp = this.bgroup(id).group;
+      const c = H(id)[0], p = at(c), rot = faceDoor(id), grp = this.bgroup(id).group;
       if (st.model) jobs.push(this.place(B(st.model), p.x, p.z, rot, 1, grp).then((o) => { if (o && st.clock) this.addClock(o, p, rot, grp); return o; }));
       (st.props || []).forEach(([u, a, d, s]) => { const ang = rot + a; jobs.push(this.place(PR(u), p.x + Math.sin(ang) * S * d, p.z + Math.cos(ang) * S * d, ang, s, grp)); });
       if (st.board) this.buildBoard(p, rot, grp);
@@ -455,7 +501,7 @@ class World {
     disk.rotation.x = -Math.PI / 2; disk.position.set(A.x, this.top + 0.015, A.z); disk.receiveShadow = true; ag.add(disk);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(AR, S * 0.06, 6, 64), new THREE.MeshStandardMaterial({ color: 0x8a6a44, roughness: 1 }));
     rim.rotation.x = -Math.PI / 2; rim.position.set(A.x, this.top + 0.03, A.z); rim.castShadow = true; ag.add(rim);
-    const ent = this.ax(...ROUTE[ROUTE.length - 2]); const entA = Math.atan2(ent.z - A.z, ent.x - A.x);
+    const ent = this.ax(LAYOUT.A[0] - 2, LAYOUT.A[1]); const entA = Math.atan2(ent.z - A.z, ent.x - A.x);
     const fence = [];
     const NF = Math.round(14 * ARENA_SCALE); for (let i = 0; i < NF; i++) { const a = i / NF * Math.PI * 2; const da = Math.abs(((a - entA + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (da < 0.35) continue; fence.push({ x: A.x + Math.cos(a) * AR * 1.08, z: A.z + Math.sin(a) * AR * 1.08, rot: -a, s: 0.62 }); }
     jobs.push(this.instance(B('neutral/fence_wood_straight'), fence, true, ag));
@@ -474,7 +520,8 @@ class World {
       .forEach(([u, a, d, s]) => { const p = oa(a, d); jobs.push(this.place(PR(u), p.x, p.z, -(entA + a) + Math.PI / 2, s, ag)); });
     this.addPick({ kind: 'building', id: 'b02' }, AH[0], AH[1], 2.3, 1.2);
     // b04 trophy hall anchor for chests that are not in front of a guild hall
-    const th = at(H('b04')[0]); this.trophyHall = { x: th.x, z: th.z, rot: toPlaza(H('b04')[0]) };
+    const th = at(H('b04')[0]); this.trophyHall = { x: th.x, z: th.z, rot: faceDoor('b04') };
+    this.buildDistricts();
     // orb over the keep
     const C = at(H('b01')[0]);
     const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(S * 0.22, 3), new THREE.MeshStandardMaterial({ color: 0x0b2a33, emissive: 0x22d3ee, emissiveIntensity: 2.2, roughness: 0.2 }));
@@ -482,12 +529,36 @@ class World {
     this.orbL = new THREE.PointLight(0x22d3ee, 2, S * 6, 1.5); this.orbL.position.copy(orb.position); this.scene.add(this.orbL);
     // clouds
     this.clouds = [];
-    for (let i = 0; i < 7; i++) { const u = rng(100 + i); jobs.push(this.place(this.N(i % 2 ? 'cloud_big' : 'cloud_small'), (u() - 0.5) * S * 60, (u() - 0.5) * S * 54, u() * 6, 1 + u()).then((o) => { if (o) { o.position.y = this.top + S * (4.5 + u() * 2); o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } }); this.clouds.push(o); } })); }
+    for (let i = 0; i < 7; i++) { const u = rng(100 + i); jobs.push(this.place(this.N(i % 2 ? 'cloud_big' : 'cloud_small'), (u() - 0.5) * S * 90, (u() - 0.5) * S * 80, u() * 6, 1 + u()).then((o) => { if (o) { o.position.y = this.top + S * (4.5 + u() * 2); o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } }); this.clouds.push(o); } })); }
     // name plates for all 20 buildings
     BUILDINGS.forEach((b) => this.addPlate(b));
     // chest model warm-up
     jobs.push(this.gltf(this.U.DG + 'chest_gold.glb'));
     await Promise.all(jobs);
+  }
+
+  /** Quarter signposts: a tall post with a banner at each quarter's entrance, plus a "Name · plain" plate (legend). */
+  buildDistricts() {
+    const S = this.S, COL = { heart: 0x22d3ee, debate: 0xc0392b, builders: 0x3b6fd1, trade: 0x2a9d8f, forge: 0xe07a1f, civic: 0xc9a227 };
+    const pole = new THREE.CylinderGeometry(S * 0.035, S * 0.045, S * 1.4, 6), cloth = new THREE.PlaneGeometry(S * 0.32, S * 0.55), wood = new THREE.MeshStandardMaterial({ color: 0x5a3e26, roughness: 1 });
+    const grp = new THREE.Group(); grp.name = 'districts'; this.scene.add(grp);
+    for (const [d, sg] of Object.entries(LAYOUT.signs)) {
+      const c = this.ax(...sg.at), t = this.ax(...sg.toward), along = Math.atan2(c.x - t.x, c.z - t.z);
+      // stand beside the road, not on it
+      const x = c.x + Math.cos(along) * S * 0.62, z = c.z - Math.sin(along) * S * 0.62;
+      const g = new THREE.Group(); g.position.set(x, this.top, z); g.rotation.y = along + Math.PI / 2;
+      const m = new THREE.Mesh(pole, wood); m.position.y = S * 0.7; m.castShadow = true; g.add(m);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(S * 0.42, S * 0.04, S * 0.04), wood); bar.position.set(S * 0.17, S * 1.35, 0); g.add(bar);
+      const f = new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({ color: COL[d] || 0xc9a227, roughness: 0.9, side: THREE.DoubleSide })); f.position.set(S * 0.2, S * 1.06, 0); f.castShadow = true; g.add(f);
+      grp.add(g);
+      const info = DISTRICTS[d]; if (!info) continue;
+      const el = document.createElement('div');
+      el.style.cssText = 'position:absolute;left:0;top:0;transform:translate(-50%,-100%);display:none;align-items:baseline;gap:6px;padding:4px 11px;border-radius:999px;background:rgba(15,15,26,.78);border:1px solid rgba(255,255,255,.22);white-space:nowrap;pointer-events:none;';
+      const n = document.createElement('span'); n.style.cssText = 'font-family:Cinzel,serif;font-size:13px;font-weight:700;letter-spacing:.04em;color:#fff'; n.textContent = info.name;
+      const pl = document.createElement('span'); pl.style.cssText = 'font-family:var(--font-mono,ui-monospace,monospace);font-size:9.5px;letter-spacing:.06em;color:var(--tx2,#b8b3c9)'; pl.textContent = '· ' + info.plain;
+      el.append(n, pl); this.labelsEl.appendChild(el); this.domEls.push(el);
+      this.plates.push({ el, x, y: this.top + S * 1.75, z, district: true });
+    }
   }
 
   /** b03 Quest Board: a notice board; pinned notices are real (red = needs you, blue = running). */
@@ -653,21 +724,16 @@ class World {
     const sig = want.map((d) => d.id).join('|'); if (sig === this.trophySig) return; this.trophySig = sig;
     const glow = {}; this.trophies.forEach((t) => { glow[t.id] = t.glow; this.scene.remove(t.o); this.scene.remove(t.pickM); this.picks = this.picks.filter((p) => p !== t.pickM); });
     this.trophies = [];
-    const perHall = {}; let extra = 0;
-    want.forEach((d) => {
-      const hi = this.halls.findIndex((h) => h.tpl && h.tpl.id === d.templateId);
-      let x, z;
-      if (hi >= 0 && (perHall[hi] || 0) < 3) {
-        const n = perHall[hi] = (perHall[hi] || 0) + 1; const hall = this.halls[hi];
-        x = hall.fx + (n - 2) * S * 0.36; z = hall.fz + S * 0.38;
-      } else {
-        const th = this.trophyHall, a = th.rot - 1.3 + extra * 0.5, r = S * (0.78 + (extra >= 6 ? 0.28 : 0)); extra++;
-        x = th.x + Math.sin(a) * r; z = th.z + Math.cos(a) * r;
-      }
-      const t = { id: d.id, d, x, z, o: null, glow: glow[d.id] || 0, hall: hi };
+    // Chests stand around the Trophy Hall (b04), on the side away from its door: an inner arc of 7, an outer arc of 5.
+    const th = this.trophyHall;
+    want.forEach((d, n) => {
+      const outer = n >= 7, k = outer ? n - 7 : n, cnt = outer ? 5 : 7, spread = outer ? 1.9 : 2.3;
+      const a = th.rot + Math.PI + (cnt > 1 ? (k / (cnt - 1) - 0.5) * 2 * spread : 0), r = S * (outer ? 2.15 : 1.5);
+      const x = th.x + Math.sin(a) * r, z = th.z + Math.cos(a) * r, hi = -1;
+      const t = { id: d.id, d, x, z, o: null, glow: glow[d.id] || 0, hall: hi, rot: a + Math.PI };
       this.gltf(this.U.DG + 'chest_gold.glb').then((g) => {
         if (!g || !this.alive || !this.trophies.includes(t)) return;
-        const o = g.scene.clone(true); o.position.set(x, this.baseY(g), z); o.scale.setScalar(S * 0.28); o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        const o = g.scene.clone(true); o.position.set(x, this.baseY(g), z); o.rotation.y = t.rot; o.scale.setScalar(S * 0.28); o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
         this.scene.add(o); t.o = o;
         // Fit the pick box to the chest as drawn (the model's origin is off-centre).
         const bb = new THREE.Box3().setFromObject(o); bb.getCenter(m.position); bb.getSize(m.scale).multiplyScalar(1.15);
@@ -735,7 +801,7 @@ class World {
     const next = [];
     made.forEach((h, i) => {
       if (!h) return; const a = list[i]; h.agent = a; h.id = a.id; h.name = a.name; h.hall = hall; h.score = null;
-      h.home = { x: hall.fx + (i - (list.length - 1) / 2) * this.S * 0.42 + this.S * 0.05, z: hall.fz - this.S * 0.05 };
+      const off = (i - (list.length - 1) / 2) * this.S * 0.42; h.home = { x: hall.fx - hall.dz * off, z: hall.fz + hall.dx * off };
       if (!h.placed) { h.x = h.home.x; h.z = h.home.z; h.yaw = h.face = 0; h.placed = true; }
       next.push(h);
     });
@@ -801,10 +867,14 @@ class World {
   }
   outPath(h, slot) {
     const P = (c) => this.ax(c[0], c[1]); const j = (p) => ({ x: p.x + (Math.random() - 0.5) * this.S * 0.25, z: p.z + (Math.random() - 0.5) * this.S * 0.25 });
-    const hq = h.hall ? h.hall.q : HALL_Q[0];
-    return [j(P([hq, STREET_R])), ...ROUTE.map((c) => j(P(c))), slot];
+    return [...this.routeCells(h).map((c) => j(P(c))), slot];
   }
-  homePath(h) { const P = (c) => this.ax(c[0], c[1]); const hq = h.hall ? h.hall.q : HALL_Q[0]; return [...ROUTE.slice().reverse().map(P), P([hq, STREET_R]), h.home]; }
+  /** Hall door → plaza → east road → arena entrance, as turning points along the roads. */
+  routeCells(h) {
+    const from = h.hall ? h.hall.door : LAYOUT.doors.b05[0], to = [LAYOUT.A[0] - 1, LAYOUT.A[1]];
+    const p = roadPath(from, to); return p.length ? p : [from, to];
+  }
+  homePath(h) { const P = (c) => this.ax(c[0], c[1]); return [...this.routeCells(h).slice().reverse().map(P), h.home]; }
   /** Walk home along the roads from wherever the hero is: join the route at the nearest waypoint. */
   pathHomeFrom(h) {
     const P = this.homePath(h); let bi = 0, bd = Infinity;
@@ -957,13 +1027,20 @@ class World {
   // ── camera & input ──
   presets() {
     const S = this.S, C = this.ax(...this.hexOf('b01')[0]);
-    if (this.view === 'realm') return { tx: C.x + S * 1.0, tz: C.z + S * 1.7, yaw: 0.72, pitch: 1.0, dist: S * 46 };
-    // Tower: frame the castle, the arena (with its fence) and the guild row with their front yards.
-    const pts = [C, { x: this.A.x + this.AR, z: this.A.z }, { x: this.A.x, z: this.A.z - this.AR }, ...bhex('b05').map(([q, r]) => this.ax(q, r + 1))];
-    const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z), w = Math.max(...xs) - Math.min(...xs);
-    return { tx: (Math.max(...xs) + Math.min(...xs)) / 2 - S * 2, tz: (Math.max(...zs) + Math.min(...zs)) / 2 + S * 1.5, yaw: 0.12, pitch: 0.7, dist: Math.max(S * 24, w * 1.22) };
+    const fit = (pts, yaw, pitch, minD) => {
+      const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z), w = Math.max(...xs) - Math.min(...xs), dz = Math.max(...zs) - Math.min(...zs);
+      const asp = Math.max(1, this.camera.aspect || 1.6), t = Math.tan((this.camera.fov / 2) * Math.PI / 180);
+      // width must fit the horizontal field of view; depth (seen at `pitch`) the vertical one
+      return { tx: (Math.max(...xs) + Math.min(...xs)) / 2, tz: (Math.max(...zs) + Math.min(...zs)) / 2 + S * 1.5, yaw, pitch, dist: Math.max(minD, (w / 2) / (t * asp) * 1.15, (dz * Math.sin(pitch)) / (2 * t) * 1.15) };
+    };
+    const at = (id) => this.hexOf(id).map(([q, r]) => this.ax(q, r));
+    // Realm: the whole town. Tower: the daily quarters (keep, arena quarter, guild quarter).
+    if (this.view === 'realm') { const f = fit(BUILDINGS.flatMap((b) => at(b.id)), 0.2, 1.02, S * 40); f.dist *= 1.08; f.tz += S * 3; return f; }
+    const daily = BUILDINGS.filter((b) => ['heart', 'debate', 'builders'].includes(b.district)).flatMap((b) => at(b.id));
+    const f = fit([...daily, { x: this.A.x + this.AR, z: this.A.z }, { x: this.A.x, z: this.A.z - this.AR }], 0.06, 0.92, S * 24);
+    f.dist *= 0.92; f.tz -= S * 1.2; return f;
   }
-  setFog() { const S = this.S; this.scene.fog.near = this.view === 'realm' ? S * 60 : S * 32; this.scene.fog.far = this.view === 'realm' ? S * 160 : S * 104; }
+  setFog() { const S = this.S; const d = this.presets().dist; this.scene.fog.near = Math.max(S * 32, d * 1.25); this.scene.fog.far = Math.max(S * 104, d * 3.6); }
   applyView(snap) {
     if (!this.S || !this.A) return; const p = this.presets(); Object.assign(this.goal, p);
     if (snap) Object.assign(this.cam, { ...p, dist: p.dist * 1.5, pitch: p.pitch + 0.15 });
@@ -1005,7 +1082,7 @@ class World {
     this.on(el, 'pointerup', () => { const d = this.drag; this.drag = null; if (d && d.moved < 5 && d.b === 0) this.click(this.pickAt()); });
     this.on(el, 'pointercancel', () => { this.drag = null; });
     this.on(el, 'pointerleave', () => { this.mouse = null; this.hoverDirty = true; });
-    this.on(el, 'wheel', (e) => { e.preventDefault(); const S = this.S || 1; this.goal.dist = Math.max(S * 3.2, Math.min(S * 70, this.goal.dist * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: false });
+    this.on(el, 'wheel', (e) => { e.preventDefault(); const S = this.S || 1; this.goal.dist = Math.max(S * 3.2, Math.min(S * 120, this.goal.dist * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: false });
     const typing = (e) => { const t = e.target; return t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable); };
     this.on(window, 'keydown', (e) => { if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; this.keys[e.key.toLowerCase()] = true; });
     this.on(window, 'keyup', (e) => { this.keys[e.key.toLowerCase()] = false; });
@@ -1040,8 +1117,8 @@ class World {
     const g = this.goal, c = this.cam, S = this.S || 1; const K = this.keys || {}; const pan = g.dist * 0.9 * dt; const cy = Math.cos(g.yaw), sy = Math.sin(g.yaw);
     const mx = (K.d || K.arrowright ? 1 : 0) - (K.a || K.arrowleft ? 1 : 0), mz = (K.s || K.arrowdown ? 1 : 0) - (K.w || K.arrowup ? 1 : 0);
     if (mx || mz) { g.tx += (mx * cy + mz * sy) * pan; g.tz += (-mx * sy + mz * cy) * pan; this.follow = false; }
-    if (K.q) g.yaw += dt * 1.4; if (K.e) g.yaw -= dt * 1.4; if (K.r) g.dist = Math.max(S * 3.2, g.dist * (1 - dt)); if (K.f) g.dist = Math.min(S * 70, g.dist * (1 + dt));
-    const lim = S * 30; const L = Math.hypot(g.tx, g.tz); if (L > lim) { g.tx *= lim / L; g.tz *= lim / L; }
+    if (K.q) g.yaw += dt * 1.4; if (K.e) g.yaw -= dt * 1.4; if (K.r) g.dist = Math.max(S * 3.2, g.dist * (1 - dt)); if (K.f) g.dist = Math.min(S * 120, g.dist * (1 + dt));
+    const lim = S * 46; const L = Math.hypot(g.tx, g.tz); if (L > lim) { g.tx *= lim / L; g.tz *= lim / L; }
     const k = 1 - Math.exp(-dt * 4.2); c.tx += (g.tx - c.tx) * k; c.tz += (g.tz - c.tz) * k; c.dist += (g.dist - c.dist) * k; c.pitch += (g.pitch - c.pitch) * k; c.yaw = angLerp(c.yaw, g.yaw, k);
     const br = Math.sin(this.sim * 0.25) * 0.012; const sh = this.shake > 0 ? this.shake * S * 0.12 : 0; this.shake = Math.max(0, this.shake - dt * 2.2);
     const ty = (this.top || 0) + S * 0.3; const cp = Math.cos(c.pitch + br), sp = Math.sin(c.pitch + br);
@@ -1057,11 +1134,11 @@ class World {
     const el = Math.sin((h - 6) / 12 * Math.PI); const night = Math.max(0, Math.min(1, -el * 3 + 0.3)); this.night = night; this.audio.setNight(night);
     const az = (h / 24) * Math.PI * 2 + 0.6; const se = el > 0.05 ? el : Math.max(0.35, -el * 0.8);
     const dir = new THREE.Vector3(Math.cos(az) * Math.cos(Math.asin(Math.min(0.98, se))), Math.max(0.12, se), Math.sin(az) * Math.cos(Math.asin(Math.min(0.98, se)))).normalize(); if (el <= 0.05) dir.x *= -1;
-    const S = this.S || 1, cx = this.cam.tx, cz = this.cam.tz; this.sun.position.set(cx + dir.x * S * 60, dir.y * S * 60, cz + dir.z * S * 60); this.sun.target.position.set(cx, 0, cz);
+    const S = this.S || 1, cx = this.cam.tx, cz = this.cam.tz; this.sun.position.set(cx + dir.x * S * 110, dir.y * S * 110, cz + dir.z * S * 110); this.sun.target.position.set(cx, 0, cz);
     const ext = Math.max(S * 9, this.cam.dist * 0.8); const sc = this.sun.shadow.camera;
-    if (sc.right !== ext) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = S; sc.far = S * 150; sc.updateProjectionMatrix(); this.sun.shadow.bias = -0.0012; this.sun.shadow.normalBias = 0.06 * S; }
+    if (sc.right !== ext) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = S; sc.far = S * 280; sc.updateProjectionMatrix(); this.sun.shadow.bias = -0.0012; this.sun.shadow.normalBias = 0.06 * S; }
     this.sun.color.copy(mix(a[1], b[1])); this.sun.intensity = num(a[2], b[2]); this.hemi.color.copy(mix(a[3], b[3])); this.hemi.groundColor.copy(mix(a[4], b[4])); this.hemi.intensity = num(a[5], b[5]);
-    this.fill.position.set(cx - dir.x * S * 40, S * 20, cz - dir.z * S * 40); this.fill.intensity = 0.25 + night * 0.15;
+    this.fill.position.set(cx - dir.x * S * 60, S * 30, cz - dir.z * S * 60); this.fill.intensity = 0.25 + night * 0.15;
     this.skyU.top.value.copy(mix(a[6], b[6])); this.skyU.hor.value.copy(mix(a[7], b[7])); this.skyU.sunDir.value.copy(el > 0 ? dir : new THREE.Vector3(0, -1, 0)); this.skyU.sunCol.value.copy(this.sun.color); this.scene.fog.color.copy(this.skyU.hor.value);
     this.stars.material.opacity = night * 0.9; this.renderer.toneMappingExposure = 1.0 + night * 0.25;
     // Moon: at night the key light is moonlight; show the disc where it comes from.
@@ -1094,7 +1171,7 @@ class World {
         if (Math.random() < dt * 14) this.emit(this.fxA, { x: this.orb.position.x + (Math.random() - 0.5) * S * 0.3, y: this.orb.position.y, z: this.orb.position.z + (Math.random() - 0.5) * S * 0.3, vx: 0, vy: -S * 0.4, vz: 0, life: 1.2, r: 0.2, gg: 0.85, b: 0.95, s: S * 0.06, s1: 0 });
       }
       if (this.millBlade) this.millBlade.rotation.z += dt * 0.8;
-      (this.clouds || []).forEach((o, i) => { o.position.x += dt * S * 0.15 * (1 + i % 3 * 0.3); if (o.position.x > S * 36) o.position.x = -S * 36; o.visible = this.view === 'realm'; });
+      (this.clouds || []).forEach((o, i) => { o.position.x += dt * S * 0.15 * (1 + i % 3 * 0.3); if (o.position.x > S * 52) o.position.x = -S * 52; o.visible = this.view === 'realm'; });
       // Forges: fire = real memory load; offline = dark.
       this.forges.forEach((f, i) => {
         if (!f.lit) { f.L.intensity = 0; return; }
@@ -1189,7 +1266,13 @@ class World {
       // Hero bar = the agent's own sign-off score this replay; hidden when there is none.
       if (h.score == null) h.bar.style.display = 'none'; else { h.bar.style.display = 'block'; h.fill.style.width = Math.max(0, Math.min(100, h.score)) + '%'; }
     });
-    this.plates.forEach((t) => { const p = this.legend && proj(t.x, t.y, t.z); if (!p) { t.el.style.display = 'none'; return; } t.el.style.display = 'flex'; t.el.style.left = p[0] + 'px'; t.el.style.top = p[1] + 'px'; });
+    // Zoomed out, building plates shrink a little (quarter plates stay full size) so the realm view stays readable.
+    const k = Math.max(0.68, Math.min(1, (this.S * 30) / Math.max(1e-3, this.cam.dist)));
+    this.plates.forEach((t) => {
+      const p = this.legend && proj(t.x, t.y, t.z); if (!p) { t.el.style.display = 'none'; return; }
+      t.el.style.display = 'flex'; t.el.style.left = p[0] + 'px'; t.el.style.top = p[1] + 'px';
+      const tf = t.district ? 'translate(-50%,-100%)' : `translate(-50%,-100%) scale(${k.toFixed(2)})`; if (t.el.style.transform !== tf) t.el.style.transform = tf;
+    });
   }
 
   // ── public API ──

@@ -2,7 +2,7 @@
 // (home, guild, trophy, smithy, hero, arena list) plus a placard for every other building that says which
 // phase opens it and links to its Studio twin (owner decision D6). Every number shown comes from the data.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BUILDINGS, buildingById, type Building } from '../shared/buildings.ts';
+import { BUILDINGS, buildingById, DISTRICTS, type Building, type District } from '../shared/buildings.ts';
 import { finalAgreement, roundAgreement, statusSentence, verdictVM, voteChips } from '../shared/director.ts';
 import type { RosterRow } from '../shared/engine.ts';
 import type { CitadelData, CClarification, CWorkflow } from '../shared/types.ts';
@@ -198,7 +198,7 @@ export function Panel({ s, D, roster, a }: { s: PanelState; D: CitadelData; rost
     const b = buildingById(s.id);
     if (!b) return null;
     return (
-      <Frame kicker={`${b.id.toUpperCase()} · ${b.ready ? 'open' : 'coming'}`} title={b.fantasy} sub={b.plain} onClose={a.close} footer={<BuildingFooter b={b} />}>
+      <Frame kicker={`${DISTRICTS[b.district].name} · ${b.ready ? 'open' : 'coming'}`} title={b.fantasy} sub={b.plain} onClose={a.close} footer={<BuildingFooter b={b} />}>
         <BuildingBody b={b} D={D} a={a} />
       </Frame>
     );
@@ -328,15 +328,20 @@ export function ListView({ onPick, onClose }: { onPick(id: string): void; onClos
     <div className="cz-scrim" role="dialog" aria-modal="true" aria-label="Every building" onClick={onClose}>
       <div className="cz-modal wide" onClick={(e) => e.stopPropagation()}>
         <span className="cz-qhead"><h3 className="cz-cinzel">Every building</h3><button ref={ref} type="button" className="cz-x" onClick={onClose} aria-label="Close">✕</button></span>
-        <p>Every screen in the Citadel as a plain list: works without the 3D scene and with a keyboard.</p>
-        <div className="cz-lv">
-          {BUILDINGS.map((b) => (
-            <button key={b.id} type="button" onClick={() => onPick(b.id)}>
-              <strong>{b.plain}</strong><span>{b.fantasy}</span>
-              <small>{b.ready ? 'OPEN NOW' : `OPENS IN ${b.phase}`} · {b.id.toUpperCase()}</small>
-            </button>
-          ))}
-        </div>
+        <p>Every screen in the Citadel as a plain list, grouped by quarter like the map: works without the 3D scene and with a keyboard.</p>
+        {(Object.keys(DISTRICTS) as District[]).map((d) => (
+          <section key={d} className="cz-sec">
+            <h4>{DISTRICTS[d].name} · {DISTRICTS[d].plain} <span style={{ color: 'var(--tx3)' }}>({DISTRICTS[d].use})</span></h4>
+            <div className="cz-lv">
+              {BUILDINGS.filter((b) => b.district === d).map((b) => (
+                <button key={b.id} type="button" onClick={() => onPick(b.id)}>
+                  <strong>{b.plain}</strong><span>{b.fantasy}</span>
+                  <small>{b.ready ? 'OPEN NOW' : `OPENS IN ${b.phase}`} · {b.id.toUpperCase()}</small>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
     </div>
   );

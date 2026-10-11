@@ -109,7 +109,12 @@ test('model service: Ornith missing → the listed fallback serves, named with i
   assert.equal(bodies.at(-1).raw, true, 'Qwen goes through Ollama raw mode (its tool-call reader crashes)');
   assert.ok(r.body.provenance.reason);
 
-  models = ['gemma4:31b']; // neither Ornith nor its fallback: loud 503, never an unlisted model
+  models = ['gemma4:31b']; // second fallback (owner 2026-10-11: the strategy factory pins Gemma too)
+  await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
+  const g = await svc(ask, key);
+  assert.equal(g.body.provenance?.model, 'gemma4:31b', JSON.stringify(g.body));
+
+  models = ['mistral:latest']; // none of the listed models: loud 503, never an unlisted model
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
   assert.equal((await svc(ask, key)).status, 503);
 });
