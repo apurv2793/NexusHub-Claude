@@ -1,6 +1,6 @@
 # The Citadel: every NexusHub screen as a building in one world
 
-**Status:** detailed plan, 2026-10-11, waiting for the owner's approval. It replaces the "merge into Studio" direction of `docs/UI-MERGE-PLAN.md` for the main front end. Studio and the Control Room stay running as the fallback (§3).
+**Status:** detailed plan, 2026-10-11. The owner confirmed how buildings open (D5 interiors) and approved the three new libraries (three.js, @react-three/fiber, drei). Per-module specs, walkthroughs (panels, roles, services), backend additions and the creative layer: `docs/CITADEL-MODULES.md`. It replaces the "merge into Studio" direction of `docs/UI-MERGE-PLAN.md` for the main front end. Studio and the Control Room stay running as the fallback (§3).
 
 **Source design:** Claude Design handoff "NexusHub — The Citadel (3D + Pixel)", running live at `http://localhost:3200/proto/citadel/` (files in `web/prototypes/citadel/`, handoff spec in `web/prototypes/citadel/HANDOFF.md`).
 
@@ -14,8 +14,10 @@
 | D4 | **No invented numbers.** Per-turn damage numbers are removed. Every number in the world is measured, or shows "—" (§5). |
 | D5 | **Each screen is its own building, and its look shows what it does** (a harbour for APIs, a clock tower for the calendar…). |
 | D6 | **The current screens stay active** as fallback and verification point: Studio `/studio`, Control Room `/`, and the same backend. |
+| D7 | **Building art = a reference image per building**: a painted cut-out in 3D, the room backdrop in Pixel, replaceable at any time by dropping in a new file (`CITADEL-MODULES.md` Part D). |
+| D8 | New libraries approved: three.js, @react-three/fiber, drei (Citadel pages only). |
 
-**Interpretation to confirm (D5):** clicking a building flies the camera to it, and the building "opens" into an **interior panel** with the full working controls (tables, forms, buttons) in the Citadel look. The building itself shows live state from outside, for example ships in the harbour, one per published API. If D5 instead means *no panels, everything as world objects*, §4 and §6 change. Say so before phase P1.
+**D5, confirmed by the owner 2026-10-11:** clicking a building flies the camera to it, and the building "opens" into an **interior panel** with the full working controls (tables, forms, buttons) in the Citadel look. The building itself shows live state from outside, for example ships in the harbour, one per published API.
 
 ## 2. What the owner gets
 
@@ -105,23 +107,84 @@ The top bar (machines, servers, GPU memory, trophies, clock) and the orb are on 
 | 3D assets | `web/public/citadel/models/` | KayKit CC0 packs, fetched by `scripts/fetch-citadel-assets.sh` (pinned versions + sha256, licence file kept). Not loaded from a CDN at run time. |
 | Sprites, audio | `web/public/citadel/sprites/`, `/audio/` | Placeholders now; real art in P5 |
 
-## 8. Phases
+## 8. Phases (each task has an ID, a check, and what the owner verifies)
 
-Each phase: its own branch and PR; lint, build and all tests green; owner verifies each new action in the Citadel against its Studio twin before the next phase starts.
+Rules for every phase:
+- its own branch and PR;
+- lint, build and all tests green;
+- the owner runs the phase's **verification script** (the last row of each table) in the Citadel and checks each result in Studio.
 
-| Phase | Delivers | Done when |
+The next phase starts only after the owner's OK. Estimates are working days for Claude Code, rough. Art comes from the owner's reference images in parallel and never blocks a phase.
+
+### P0 · Foundations (≈4 days)
+| ID | Task | Check |
 |---|---|---|
-| **P0 · Foundations** | `/citadel` route; data hooks; director under §5 with tests; HUD; 3D world from the prototype with the existing buildings; Pixel auto on phones; list view; asset fetch script | Matches the prototype on live data with no invented numbers; API-route guard test passes |
-| **P1 · Debates** | B1 Oracle Keep, B2 Arena **live** (stream) with start/pause/stop and answers, B3 Quest Board, B4 Trophy Hall (analytics, export, rate, publish) | A real debate can be started, watched live, answered, stopped and rated entirely in the Citadel, each result visible in Studio |
-| **P2 · Building panels** | B5 Guild Halls, B6 Recruiting Hall, B7 War Table, B8 Seer's Tower | A panel can be created, edited, run from the war table, and improved by the advisor |
-| **P3 · Outside world** | B9 Courier Station, B10 Caravan Yard, B11 Embassy, B12 Harbour | Keys (create/rotate/revoke) work with shown-once; batches run; queue visible |
-| **P4 · Models & machines** | B13 Armoury, B14 Proving Grounds, B15 Mine, B16 Alchemist's Lab, B17 Smithies, B18 Bellows House, B19 Clock Tower, B20 Gatehouse | Exams run, shadow results read, promote/rollback with confirm, machines managed, calendar shown |
-| **P5 · Finish** | Real building models where KayKit has none, real pixel sprite sheets, real audio, performance pass, phone pass, accessibility pass | Every §4 row ✅ in both worlds; owner decides whether to retire anything |
+| P0.1 | `/citadel` route (lazy), Citadel scope `.citadel` with the MANIFOLD tokens; Studio/Control Room untouched | Studio + CR pages unchanged (existing tests) |
+| P0.2 | Data hooks on the typed client: health, monitor, providers, workflows, templates, fleet load, auth; polling + `stream` | Unit tests with sample fixtures |
+| P0.3 | **Director** (pure TS): debate record or stream events → steps, under the honesty rules §5 (no invented numbers, HP only from measured rounds, hero bar = sign-off score) | Unit tests: same input → same steps; unmeasured round → HP unchanged; no number in output that is not in the record |
+| P0.4 | HUD: top bar, party roster, quest card, orb dock (narration + chips), tooltip, confirm dialog, verdict banner, **list view** | Keyboard reaches every building via list view |
+| P0.5 | 3D world ported from the prototype (terrain, camera rig, time of day, auto quality, existing buildings), the 20 building **slots** placed with placards | Runs ≥ 30 fps at HIGH on the Mac; drops tiers on slower machines |
+| P0.6 | Pixel world ported; auto on phones / narrow screens; manual switch | Phone width: Pixel loads, list view works |
+| P0.7 | Art slots + asset fetch script (KayKit pinned, sha256, licence); image cut-out renderer (`<id>.webp` / `.glb` priority) | Dropping a test image into a slot shows it without code change |
+| P0.8 | Guard test: every API call in the Citadel exists on the server | Fails if a route is missing |
+| **Verify** | Open `/citadel`: your real machines, servers, GPU, trophies; replay a finished debate with no floating numbers; open Studio and compare the counts | Owner OK |
 
-**Art per building:**
-- The 3D look of each building is mocked in Claude Design (by the owner) during or before its phase.
-- Claude Code builds from KayKit parts until real art exists.
-- Buildings KayKit cannot depict get a composed stand-in and a note: Harbour, Alchemist's Lab, Clock Tower, Bellows House, Proving Grounds.
+### P1 · Debates (≈5 days)
+| ID | Task | Check |
+|---|---|---|
+| P1.1 | B1 Oracle Keep interior (status, setup, ask the panel, needs you, running, last answers) | Same counts as Studio Home |
+| P1.2 | B2 Arena **live**: stream → director; start / pause / stop ⚠; answer the agents; transcript drawer | A live debate plays as it happens |
+| P1.3 | B3 Quest Board: tabs, search, open, delete ⚠ | Same lists as Studio Debates |
+| P1.4 | B4 Trophy Hall: answer, analytics (measured only), rate + note, export .md/.json, copy, publish as API, save as panel | Rating shows in Studio |
+| P1.5 | Creative: E1 weather = health, E5 judge stand (shadow flags), E13 owner's seal | Driven only by real fields (tests on the mapping) |
+| **Verify** | Ask a question → watch it live → answer the agents' question → rate the answer → export it; check each in Studio | Owner OK |
+
+### P2 · Building panels (≈7 days)
+| ID | Task | Check |
+|---|---|---|
+| P2.1 | Backend **A1**: template create/edit validation (same rules as debates) + tests | Bad panel refused with a plain message |
+| P2.2 | B5 Guild Halls: one hall per panel, details, track record, versions, start a debate | Same panels as Studio |
+| P2.3 | B6 Recruiting Hall: Settings / Agents / Example / Contract tabs; agent card with stance meanings, seat-or-fixed model, role-lock greying, creativity slider; create from scratch / quick draft / advisor; edit; copy built-in; delete ⚠; evolve with diff → new version | Walkthrough A1 + A2 end to end |
+| P2.4 | B7 War Table: pieces, lanes per protocol, numbered speaking order (real), arrows (typed, documented as intent), add/remove, auto-arrange, zoom; run as guild or one-off; save | Speaking order on the table = order in the debate |
+| P2.5 | B8 Seer's Tower: design, improve debate/panel, tests, publish review; sessions; accept / reject / open in editor | Same sessions as Control Room Advisor |
+| P2.6 | Creative: E3 hero careers, E4 bonds and rivalries, E12 ask the hall, E16 typed commands (risky ones go through confirm) | Numbers in tooltips match records |
+| **Verify** | Create a panel from a sentence → edit an agent's role and seat → reorder on the War Table → run it → ask the seer to improve it → accept as v2; check in Studio Panels and the Control Room | Owner OK |
+
+### P3 · Outside world (≈6 days)
+| ID | Task | Check |
+|---|---|---|
+| P3.1 | Backend **A5** (record failed service calls + last-20 list) and **A8** (one retry on wrong-format JSON) + tests | Failed call visible; retry covered by a test |
+| P3.2 | B11 Embassy: services, served-by, rules, use, recent calls, how to call, caller keys (new shown once, revoke ⚠), training download, "change who serves" link | Walkthrough A3 |
+| P3.3 | B12 Harbour: publish, sails on/off, limits, rotate ⚠, delete ⚠, contract tests, how to call (curl/Python/JS) | Same state as Studio APIs |
+| P3.4 | B9 Courier Station (queue, dispatch, cancel ⚠) and B10 Caravan Yard (batches: create, start, pause, reset ⚠, delete ⚠) | Each task's debate appears in Studio |
+| P3.5 | Creative: E2 ravens from the products; E7 bounty board (if A9 approved) | Ravens = real calls |
+| P3.6 | Backend **A3** (service cards) only if the owner approves it | — |
+| **Verify** | Issue a new caller key → revoke it → pause an API → run its contract tests → start a small batch; check in Studio Services / APIs | Owner OK |
+
+### P4 · Models and machines (≈7 days)
+| ID | Task | Check |
+|---|---|---|
+| P4.1 | B13 Armoury: model register, seat board, role locks (read), trained layers | Same as Studio Models |
+| P4.2 | B14 Proving Grounds: exam cards, run an exam with target choice, live progress | Run appears in Studio exam board |
+| P4.3 | B15 Mine: catalog with fit per machine, copy command, "as of" dates | Same as Control Room Models |
+| P4.4 | B16 Alchemist's Lab: trained versions, shadow results, deployments, promote ⚠ / roll back ⚠ with affected panels and services listed | Promote then roll back restores the registry exactly |
+| P4.5 | B17 Smithies (machines, load, ping, benchmark, add/remove ⚠, free GPU ⚠, unload ⚠ with the live-work warning) and B18 Bellows House (providers add/edit/test/remove ⚠/check all) | Same as Studio Fleet |
+| P4.6 | B19 Clock Tower (calendar) and B20 Gatehouse (sign in/out, version, sound, 3D↔Pixel, list view, links to Studio/CR) | Same as `/v1/calendar` and Studio Settings |
+| P4.7 | Creative: E6 road to the crown, E8 night shift, E11 tournament day; E13 count in the lab | Gates reflect real lifecycle data |
+| P4.8 | Backend **A2 / A4** only if approved | — |
+| **Verify** | Run an exam → read the shadow results → promote a seat and roll it back → free GPU memory (confirm shows the warning) → check the calendar; check each in Studio | Owner OK |
+
+### P5 · Finish (≈5 days + art time)
+| ID | Task | Check |
+|---|---|---|
+| P5.1 | Owner's reference images in all 20 slots (or KayKit stand-ins kept where preferred); pixel versions | Every building recognisable by look alone (owner check) |
+| P5.2 | Real pixel sprite sheets for the hero classes; real audio set | Replaces placeholders, same file slots |
+| P5.3 | Performance pass (3D tiers, Pixel on low-end), phone pass (every interior usable at 375 px), accessibility pass (list view, focus, reduced motion, contrast) | Checks in the Browser pane at desktop and phone sizes |
+| P5.4 | Creative (owner's picks): E9 chronicle, E10 time-lapse, E14 watchtower mode, E15 first-visit tour | — |
+| P5.5 | Coverage review: every row of `FRONTEND-API.md` §3 and `UI-MERGE-PLAN.md` §1/§1a ✅ in the Citadel | Table signed off |
+| **Verify** | A full day's work done only in the Citadel, Studio used only to cross-check; owner decides on retiring anything (D6) | Owner OK |
+
+**Total:** ≈ 34 working days of build, plus art in parallel.
 
 ## 9. Risks and how they are handled
 
@@ -136,6 +199,6 @@ Each phase: its own branch and PR; lint, build and all tests green; owner verifi
 
 ## 10. Not in scope
 
-- New backend features. Every building uses endpoints that exist today.
+- Backend features beyond the additions in `CITADEL-MODULES.md` Part C (A1, A5 and A8 recommended; A2, A3, A4, A6 and A9 on owner approval; A7 not planned).
 - Changes to Manifold or Greyspace.
 - Retiring Studio or the Control Room (D6).
