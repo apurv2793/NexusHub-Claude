@@ -157,7 +157,7 @@
     "seat.ornith": {
       "primary": {
         "provider": "ollama-419c",
-        "model": "gemma4:31b"
+        "model": "ornith-1.5:35b"
       },
       "fallbacks": [
         {
@@ -170,7 +170,7 @@
         }
       ],
       "stage": "live",
-      "notes": "TEMPORARY (owner 2026-10-12): Gemma 4 sits in for Ornith in debates while Ornith crashes 419c's GPU on long turns (CUDA illegal memory access). Restore primary ollama-419c/ornith-1.5:35b once fixed. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
+      "notes": "Ornith restored 2026-10-12 after OLLAMA_FLASH_ATTENTION=0 on 419c (Ollama GB10 CUDA fault, ollama#17596); cold-start probes at 1.1k-2k and 6k prompt tokens pass. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "seat.qwen": {
       "primary": {
