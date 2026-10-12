@@ -163,10 +163,14 @@
         {
           "provider": "ollama-419c",
           "model": "qwen3.8:27b"
+        },
+        {
+          "provider": "lmstudio-macbook",
+          "model": "poolside/laguna-s-2.1"
         }
       ],
       "stage": "live",
-      "notes": "TEMPORARY (owner 2026-10-12): Gemma 4 sits in for Ornith in debates while Ornith crashes 419c's GPU on long turns (CUDA illegal memory access). Restore primary ollama-419c/ornith-1.5:35b once fixed."
+      "notes": "TEMPORARY (owner 2026-10-12): Gemma 4 sits in for Ornith in debates while Ornith crashes 419c's GPU on long turns (CUDA illegal memory access). Restore primary ollama-419c/ornith-1.5:35b once fixed. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "seat.qwen": {
       "primary": {
@@ -177,9 +181,14 @@
         {
           "provider": "ollama-419c",
           "model": "gemma4:31b"
+        },
+        {
+          "provider": "lmstudio-macbook",
+          "model": "poolside/laguna-s-2.1"
         }
       ],
-      "stage": "live"
+      "stage": "live",
+      "notes": "Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "seat.qwen-base": {
       "primary": {
@@ -190,10 +199,14 @@
         {
           "provider": "ollama-419c",
           "model": "gemma4:31b"
+        },
+        {
+          "provider": "lmstudio-macbook",
+          "model": "poolside/laguna-s-2.1"
         }
       ],
       "stage": "live",
-      "notes": "Same model as seat.qwen since 2026-10-08 (one Qwen3.8 name); kept so existing panels resolve."
+      "notes": "Same model as seat.qwen since 2026-10-08 (one Qwen3.8 name); kept so existing panels resolve. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "seat.gemma": {
       "primary": {
@@ -204,9 +217,14 @@
         {
           "provider": "ollama-419c",
           "model": "qwen3.8:27b"
+        },
+        {
+          "provider": "lmstudio-macbook",
+          "model": "poolside/laguna-s-2.1"
         }
       ],
-      "stage": "live"
+      "stage": "live",
+      "notes": "Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "seat.qwen3-mac": {
       "primary": {
@@ -217,10 +235,14 @@
         {
           "provider": "ollama-419c",
           "model": "qwen3.8:27b"
+        },
+        {
+          "provider": "lmstudio-macbook",
+          "model": "poolside/laguna-s-2.1"
         }
       ],
       "stage": "live",
-      "notes": "Seat name kept for existing panels. qwen3:30b retired from NexusHub (owner, 2026-10-07); served by Ornith."
+      "notes": "Seat name kept for existing panels. qwen3:30b retired from NexusHub (owner, 2026-10-07); served by Ornith. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "seat.coordinator": {
       "primary": {
@@ -235,10 +257,14 @@
         {
           "provider": "ollama-419c",
           "model": "qwen3.8:27b"
+        },
+        {
+          "provider": "lmstudio-macbook",
+          "model": "poolside/laguna-s-2.1"
         }
       ],
       "stage": "live",
-      "notes": "Panel seat labelled 'Kimi'. While Kimi is off, Gemma 4 sits here (Nemotron removed 2026-10-08; owner: four different models, not Qwen twice); Qwen3.8 only if Gemma is unavailable. Converge's coordinator (draft writer) is separate: the local brain."
+      "notes": "Panel seat labelled 'Kimi'. While Kimi is off, Gemma 4 sits here (Nemotron removed 2026-10-08; owner: four different models, not Qwen twice); Qwen3.8 only if Gemma is unavailable. Converge's coordinator (draft writer) is separate: the local brain. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "manifold.supervisor": {
       "useCase": "manifold.supervisor",

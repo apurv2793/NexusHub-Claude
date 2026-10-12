@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""
+Nightly backup (owner 2026-10-12: "keep backups in the ssd").
+
+Copies the live database (a consistent online copy via SQLite's backup API, safe while the server writes),
+the timing log and the service-key records to <SSD>/NexusHub-backups/<date>/, and keeps the newest KEEP days.
+If the SSD is not plugged in, it says so and exits non-zero (the launchd log shows it); nothing is deleted.
+
+  python3 scripts/backup-db.py [--dest "/Volumes/Extreme SSD/NexusHub-backups"]
+Runs daily at 04:00 UAE (launchd com.nexushub.backup).
+"""
+import argparse, datetime as dt, os, shutil, sqlite3, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "data")
+KEEP = 14
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dest", default="/Volumes/Extreme SSD/NexusHub-backups")
+    a = ap.parse_args()
+    if not os.path.isdir(os.path.dirname(a.dest)):
+        sys.exit(f"{dt.datetime.now():%F %T} backup skipped: {os.path.dirname(a.dest)} is not mounted")
+    out = os.path.join(a.dest, dt.date.today().isoformat())
+    os.makedirs(out, exist_ok=True)
+    src = sqlite3.connect(f"file:{os.path.join(DATA, 'nexushub.db')}?mode=ro", uri=True)
+    dst = sqlite3.connect(os.path.join(out, "nexushub.db"))
+    src.backup(dst)
+    ok = dst.execute("pragma integrity_check").fetchone()[0]
+    dst.close(); src.close()
+    if ok != "ok":
+        sys.exit(f"backup copy failed its integrity check: {ok}")
+    if os.path.exists(os.path.join(DATA, "service-timings.jsonl")):
+        shutil.copy2(os.path.join(DATA, "service-timings.jsonl"), out)
+    if os.path.isdir(os.path.join(DATA, "service-keys")):
+        shutil.copytree(os.path.join(DATA, "service-keys"), os.path.join(out, "service-keys"), dirs_exist_ok=True)
+    days = sorted(d for d in os.listdir(a.dest) if len(d) == 10 and d[4] == "-")
+    for old in days[:-KEEP]:
+        shutil.rmtree(os.path.join(a.dest, old))
+    size = os.path.getsize(os.path.join(out, "nexushub.db")) / 1e6
+    print(f"{dt.datetime.now():%F %T} backed up to {out} ({size:.1f} MB, integrity ok); kept {min(len(days), KEEP)} days")
+
+
+if __name__ == "__main__":
+    main()

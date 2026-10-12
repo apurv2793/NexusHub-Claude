@@ -18,7 +18,7 @@ test('registry: MANAS T1 is allowed its own job; unlisted models are unrestricte
   assert.doesNotThrow(() => assertModelAllowed(undefined, 'nexushub.debate'));
 });
 
-import { assignSeatDeployments, resolveDeployment } from '../server/modelRegistry.ts';
+import { assignSeatDeployments, deployments, resolveDeployment } from '../server/modelRegistry.ts';
 
 const online = (id: string, models: string[]) => ({ id, status: 'online', enabled: true, availableModels: models });
 
@@ -35,6 +35,15 @@ test('deployments: fallback is used only when the primary cannot serve, and says
   assert.equal(r.usedFallback, true);
   assert.equal(r.model, 'gemma4:31b');
   assert.match(r.reason!, /offline/);
+});
+
+test('deployments: every debate seat survives 419c going offline (a backup on another machine)', () => {
+  const r = resolveDeployment('seat.qwen', [{ id: 'ollama-419c', status: 'offline', availableModels: [] }, online('lmstudio-macbook', ['poolside/laguna-s-2.1'])]);
+  assert.deepEqual([r.provider, r.usedFallback], ['lmstudio-macbook', true]);
+  for (const [k, d] of Object.entries(deployments()).filter(([k]) => k.startsWith('seat.'))) {
+    const hosts = new Set([d.primary?.provider, ...(d.fallbacks ?? []).map((f) => f.provider)]);
+    assert.ok(hosts.size > 1, `${k} has backups only on ${[...hosts]}`);
+  }
 });
 
 test('deployments: nothing usable is a loud error, never an arbitrary model', () => {

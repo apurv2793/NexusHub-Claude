@@ -50,24 +50,36 @@ export function trainedVersions() {
 
 /** Shadow candidates' answers on real debate turns, against the live referee's (Laya, p >= REFEREE_CONFIRMS). */
 export function shadowSummary() {
-  const per = new Map<string, { name: string; version?: string; turns: number; endorses: number; errors: number; agreesWithLive: number; comparable: number }>();
+  type ByVote = Record<string, { turns: number; yes: number }>;
+  const per = new Map<string, { name: string; version?: string; turns: number; endorses: number; errors: number; agreesWithLive: number; comparable: number; byVote: ByVote }>();
+  // The live referee's answers split the same way, so the two can be compared per vote. A vote word is not the truth:
+  // AMEND can be a minor tweak (still endorses) or a precondition (does not) — the owner labels the disagreements.
+  const live: { byVote: ByVote } = { byVote: {} };
+  const bump = (b: ByVote, vote: string, yes: boolean) => {
+    b[vote] ??= { turns: 0, yes: 0 };
+    b[vote].turns++;
+    if (yes) b[vote].yes++;
+  };
   let turns = 0;
   for (const wf of state.workflows) {
     for (const round of wf.rounds ?? []) {
       const rat = round.ratification;
       for (const t of rat?.refereeShadow ?? []) {
         turns++;
-        const live = rat?.referee?.find((r) => r.agentId === t.agentId);
+        const liveP = rat?.referee?.find((r) => r.agentId === t.agentId);
+        const vote = rat?.votes?.find((v) => v.agentId === t.agentId)?.vote ?? 'none';
+        if (liveP && t.shadow?.length) bump(live.byVote, vote, liveP.p >= REFEREE_CONFIRMS);
         for (const s of t.shadow ?? []) {
-          const row = per.get(s.name) ?? { name: s.name, version: s.version, turns: 0, endorses: 0, errors: 0, agreesWithLive: 0, comparable: 0 };
+          const row = per.get(s.name) ?? { name: s.name, version: s.version, turns: 0, endorses: 0, errors: 0, agreesWithLive: 0, comparable: 0, byVote: {} };
           row.turns++;
           if (s.error || typeof s.p !== 'number') row.errors++;
           else {
             const endorses = s.p >= (s.threshold ?? 0.5);
             if (endorses) row.endorses++;
-            if (live) {
+            bump(row.byVote, vote, endorses);
+            if (liveP) {
               row.comparable++;
-              if (endorses === live.p >= REFEREE_CONFIRMS) row.agreesWithLive++;
+              if (endorses === liveP.p >= REFEREE_CONFIRMS) row.agreesWithLive++;
             }
           }
           per.set(s.name, row);
@@ -75,7 +87,7 @@ export function shadowSummary() {
       }
     }
   }
-  return { turns, candidates: [...per.values()], config: readJson(path.join(TRAINER, 'shadow.json')) };
+  return { turns, live, candidates: [...per.values()], config: readJson(path.join(TRAINER, 'shadow.json')) };
 }
 
 export function registerTrainingRoutes(app: Express) {
