@@ -9,8 +9,12 @@ import { uid } from '../util.ts';
 import { assertModelAllowed, resolveDeployment } from '../modelRegistry.ts';
 
 const DEFAULT_TIMEOUT_MS = 120000;
-/** N12: cap one debate turn, so a runaway model cannot generate for minutes. LM Studio keeps its 2048. */
-const OLLAMA_TURN_MAX_TOKENS = 4096;
+/**
+ * N12: cap one debate turn, so a runaway model cannot generate for ever. LM Studio keeps its 2048.
+ * The cap counts reasoning tokens too: Ornith's past debate turns needed up to 7,740 (median 2,107), and
+ * 4,096 left it with no answer at all (4 debates failed, 2026-10-10). 16,384 = twice its longest turn.
+ */
+export const OLLAMA_TURN_MAX_TOKENS = 16384;
 
 async function fetchWithRetry(url: string, init: RequestInit, timeoutMs: number, maxRetries: number, outerSignal?: AbortSignal): Promise<globalThis.Response> {
   let lastErr: any;
@@ -204,9 +208,12 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
           options: { temperature: agent.temperature, num_predict: OLLAMA_TURN_MAX_TOKENS },
         }),
       }, timeoutMs, maxRetries, opts.signal);
-      if (!res.ok) throw new Error(`Ollama returned status ${res.status}`);
+      if (!res.ok) throw new Error(`Ollama returned status ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
       const data = await res.json();
       responseText = data?.message?.content || '';
+      if (!responseText && data?.message?.thinking) {
+        throw new Error(`used its whole answer budget (${OLLAMA_TURN_MAX_TOKENS} tokens) reasoning and gave no answer`);
+      }
       tokenCount = data?.eval_count || Math.round(responseText.length / 4);
       // Time Ollama spent loading the model first; over ~1 s means it had to swap a model in.
       if (typeof data?.load_duration === 'number') loadMs = Math.round(data.load_duration / 1e6);

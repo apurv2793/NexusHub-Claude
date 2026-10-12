@@ -157,7 +157,7 @@
     "seat.ornith": {
       "primary": {
         "provider": "ollama-419c",
-        "model": "ornith-1.5:35b"
+        "model": "gemma4:31b"
       },
       "fallbacks": [
         {
@@ -165,7 +165,8 @@
           "model": "qwen3.8:27b"
         }
       ],
-      "stage": "live"
+      "stage": "live",
+      "notes": "TEMPORARY (owner 2026-10-12): Gemma 4 sits in for Ornith in debates while Ornith crashes 419c's GPU on long turns (CUDA illegal memory access). Restore primary ollama-419c/ornith-1.5:35b once fixed."
     },
     "seat.qwen": {
       "primary": {
@@ -293,10 +294,14 @@
         {
           "provider": "ollama-419c",
           "model": "qwen3.8:27b"
+        },
+        {
+          "provider": "ollama-419c",
+          "model": "gemma4:31b"
         }
       ],
       "stage": "live",
-      "notes": "Owner 2026-10-07: Ornith via NexusHub, replacing Manifold's koinon default. Becomes live when Manifold calls NexusHub."
+      "notes": "Owner 2026-10-07: Ornith via NexusHub, replacing Manifold's koinon default. Becomes live when Manifold calls NexusHub. Owner 2026-10-11 (via manifold-claude): the strategy factory pins ornith-1.5:35b, gemma4:31b and qwen3.8:27b, ~10 ideas each per night at 01:40 UTC; gemma4 added as second fallback so it can be pinned."
     },
     "yuga.manas.signal": {
       "useCase": "yuga.manas.signal",
@@ -415,10 +420,10 @@
       "kind": "model",
       "deployment": "manifold.strategy_generation",
       "stage": "live",
-      "deadlineSeconds": 300,
+      "deadlineSeconds": 600,
       "concurrency": 2,
       "dataRule": "Local models only. Call text kept 30 days; only calls Manifold marks VERIFIED/BACKTESTED are kept longer and may be used for training. In-sample backtest numbers are never stored.",
-      "notes": "Replaces Manifold's koinon default (owner decision: Ornith). Callers: manifold-claude generateStrategy, auditOrgan, stressTest, deduceStrategyWithChart, testBenchmark.",
+      "notes": "Replaces Manifold's koinon default (owner decision: Ornith). Callers: manifold-claude generateStrategy, auditOrgan, stressTest, deduceStrategyWithChart, testBenchmark. Owner 2026-10-11: deadline 300 → 600 s (Ornith with a forced schema takes 2–5+ min; the factory's first trial hit 504 at 300 s). Ornith's own time benchmark: docs/benchmarks/strategy-latency.md.",
       "retainDays": 30,
       "verificationSpec": "manifold-claude docs/contracts/nexushub_verified_strategy_call.v1.json (owner-approved 2026-10-07 with rule: VERIFIED = format training only; BACKTESTED = quality, out-of-sample results only)",
       "outputSchema": "config/schemas/manifold.strategy_generation.json"

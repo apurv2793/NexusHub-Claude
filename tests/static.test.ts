@@ -87,3 +87,8 @@ test('Studio: Services page is routed and in the menu', () => {
   assert.match(app, /path="services" element={<Services \/>}/);
   assert.match(app, /to: '\/studio\/services'/);
 });
+
+test('N12 cap: debate turns leave room for reasoning models (Ornith needed up to 7,740 tokens)', async () => {
+  const { OLLAMA_TURN_MAX_TOKENS } = await import('../server/engine/executor.ts');
+  assert.ok(OLLAMA_TURN_MAX_TOKENS >= 2 * 7740, `cap ${OLLAMA_TURN_MAX_TOKENS} would cut Ornith's reasoning off before it answers`);
+});

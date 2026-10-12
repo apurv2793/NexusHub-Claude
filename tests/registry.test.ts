@@ -23,8 +23,8 @@ import { assignSeatDeployments, resolveDeployment } from '../server/modelRegistr
 const online = (id: string, models: string[]) => ({ id, status: 'online', enabled: true, availableModels: models });
 
 test('deployments: primary serves when its host is up', () => {
-  const r = resolveDeployment('seat.ornith', [online('ollama-419c', ['ornith-1.5:35b', 'qwen3.8:27b'])]);
-  assert.deepEqual([r.provider, r.model, r.usedFallback], ['ollama-419c', 'ornith-1.5:35b', false]);
+  const r = resolveDeployment('seat.qwen', [online('ollama-419c', ['qwen3.8:27b', 'gemma4:31b'])]);
+  assert.deepEqual([r.provider, r.model, r.usedFallback], ['ollama-419c', 'qwen3.8:27b', false]);
 });
 
 test('deployments: fallback is used only when the primary cannot serve, and says why', () => {
