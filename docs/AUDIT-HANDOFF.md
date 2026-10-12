@@ -177,5 +177,8 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 | G2 | Debate seats on 419c had backups only on 419c; one 419c blip killed a debate | Closed: every `seat.*` has Laguna (Mac) as last resort; test enforces a second machine |
 | G3 | No database backup (Time Machine destination failing) | Closed: `scripts/backup-db.py`, launchd `com.nexushub.backup` 04:00 to the Extreme SSD, 14 days kept |
 | G4 | Live Laya referee runs from an old Kimi task folder (`~/Documents/kimi/tasks/2026-09-28/…`) | Open: move to a permanent location |
-| G5 | Stale provider "419c vLLM — Kolibri-1 (evaluation)" always offline | Open: remove when convenient |
+| G5 | Stale provider "419c vLLM — Kolibri-1 (evaluation)" always offline | Closed 2026-10-12: provider removed (was http://100.96.87.0:8100, model kolibri-1; nothing referenced it) |
 | G6 | Ornith (qwen35moe) on 419c hits Ollama's GB10 CUDA fault (ollama#17596/#17434) on long turns | Closed 2026-10-12: `OLLAMA_FLASH_ATTENTION=0` set on 419c (systemd drop-in); 7 probes incl. 4 cold loads in the faulty band pass; Ornith back in its seat |
+| G7 | Merging to main did not update the running app; nothing proved live = main | Closed: `scripts/deploy.sh` (pull from `claude`, lint, test, build, restart, check `/system/health.commit` equals main) |
+| G8 | No dependency/security update checks | Closed: `.github/dependabot.yml` (weekly npm root + web, monthly Actions); `npm audit fix` — shipped dependencies 0 findings; build-only tools have advisories with no upstream fix yet |
+| G9 | Strategy key leaked into session output on 2026-10-09 | Open: owner rotates (issue a new key into the key file, Manifold re-reads it per call, then revoke `skey-cd5435ab…`) — the session's permissions block key writes |
