@@ -178,4 +178,4 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 | G3 | No database backup (Time Machine destination failing) | Closed: `scripts/backup-db.py`, launchd `com.nexushub.backup` 04:00 to the Extreme SSD, 14 days kept |
 | G4 | Live Laya referee runs from an old Kimi task folder (`~/Documents/kimi/tasks/2026-09-28/…`) | Open: move to a permanent location |
 | G5 | Stale provider "419c vLLM — Kolibri-1 (evaluation)" always offline | Open: remove when convenient |
-| G6 | Ornith (qwen35moe) on 419c hits Ollama's GB10 CUDA fault (ollama#17596/#17434) on long turns | Open: set `OLLAMA_FLASH_ATTENTION=0` on 419c; Gemma sits in Ornith's debate seat meanwhile |
+| G6 | Ornith (qwen35moe) on 419c hits Ollama's GB10 CUDA fault (ollama#17596/#17434) on long turns | Closed 2026-10-12: `OLLAMA_FLASH_ATTENTION=0` set on 419c (systemd drop-in); 7 probes incl. 4 cold loads in the faulty band pass; Ornith back in its seat |
