@@ -55,7 +55,10 @@ test('C7: malformed priority is a 400 and never leaks a concurrency slot', async
   assert.equal(ok.status, 200);
   const listed = (await call(BASE, 'GET', '/api/v1/published-apis')).body.apis.find((a: any) => a.id === api.id);
   assert.equal(listed.activeExecutions, 0);
-  assert.equal((await fetch(BASE + '/api/v1/system/health')).status, 200);
+  const health = await fetch(BASE + '/api/v1/system/health');
+  assert.equal(health.status, 200);
+  // The running code's commit, so a deploy can prove the live app matches main.
+  assert.match((await health.json()).commit, /^[0-9a-f]{7,}$/);
 });
 
 test('C7: unauthenticated-era dispatch route survives junk input', async () => {

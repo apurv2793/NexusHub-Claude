@@ -1,4 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { config, ROOT_DIR } from './config.ts';
@@ -65,11 +66,21 @@ app.use('/v1', (req, res, next) => {
 
 // Public: liveness + persistence health (no secrets). Registered before the
 // admin gate so scripts and monitors can reach it without a token.
+/** The code this process runs (scripts/deploy.sh compares it with main); null outside a git checkout. */
+const RUNNING_COMMIT = (() => {
+  try {
+    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT_DIR, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+  } catch {
+    return null;
+  }
+})();
+
 app.get('/api/v1/system/health', (_req: Request, res: Response) => {
   const persistence = getPersistenceHealth();
   res.status(persistence.lastPersistError ? 503 : 200).json({
     status: persistence.lastPersistError ? 'degraded' : 'ok',
     version: '2.0.0',
+    commit: RUNNING_COMMIT,
     persistence,
     localOnly: config.localOnly,
     brain: brainLabel(),
