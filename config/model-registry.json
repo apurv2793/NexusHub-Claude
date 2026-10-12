@@ -504,14 +504,14 @@
       "label": "Greyspace code review (checker)",
       "kind": "model",
       "deployment": "greyspace.code_review",
-      "deadlineSeconds": 300,
+      "deadlineSeconds": 600,
       "stage": "live",
       "concurrency": 1,
       "retainDays": 90,
       "dataRule": "Local models only. Every round kept 90 days in full (brief, code, review) as training material for a Greyspace coding adapter; never sent to cloud models. Owner, 2026-10-09: calls the caller marks NOT_VERIFIED are also kept, as negative training examples (checker services).",
       "outputSchema": "config/schemas/greyspace.code_review.json",
       "approveRequiresPassingChecks": true,
-      "notes": "checks[] (rule, observed, limit, pass) first, then APPROVE/CHALLENGE; an APPROVE with a failing check is refused.",
+      "notes": "checks[] (rule, observed, limit, pass) first, then APPROVE/CHALLENGE; an APPROVE with a failing check is refused. Deadline 300 -> 600 s (owner 2026-10-12: Ornith must not be cut short; its slowest real answers run ~4.5 min).",
       "keepNegatives": true
     },
     "manifold.laya": {
