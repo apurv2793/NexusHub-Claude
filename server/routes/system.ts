@@ -1,4 +1,4 @@
-import type { Express, Request, Response } from 'express';
+import type { Express, Request, Response } from '../http.ts';
 import { state } from '../state.ts';
 import { redactProvider } from '../services/providerService.ts';
 

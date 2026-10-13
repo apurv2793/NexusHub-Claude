@@ -1,4 +1,4 @@
-import type { Express, Request, Response } from 'express';
+import type { Express, Request, Response } from '../http.ts';
 import { state } from '../state.ts';
 import type { BatchJob } from '../../shared/types.ts';
 import { executeBatchJob, isBatchExecuting } from '../engine/batches.ts';

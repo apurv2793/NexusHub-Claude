@@ -1,4 +1,4 @@
-import type { Express, Request, Response } from 'express';
+import type { Express, Request, Response } from '../http.ts';
 import { state } from '../state.ts';
 import { deployments, modelRegistry } from '../modelRegistry.ts';
 import { enqueueExam, examCases, leaderboard, loadExams, type ExamTarget } from '../exams/runner.ts';

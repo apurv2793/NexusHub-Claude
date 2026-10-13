@@ -1,4 +1,4 @@
-import type { Request } from 'express';
+import type { Request } from '../http.ts';
 import type { OrchestratorRequest, PublishedApi, Workflow } from '../../shared/types.ts';
 import { state } from '../state.ts';
 import { executeOrchestratedWorkflowRequest } from '../engine/requests.ts';
