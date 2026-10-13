@@ -181,6 +181,6 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 | G6 | Ornith (qwen35moe) on 419c hits Ollama's GB10 CUDA fault (ollama#17596/#17434) on long turns | Closed 2026-10-12: `OLLAMA_FLASH_ATTENTION=0` set on 419c (systemd drop-in); 7 probes incl. 4 cold loads in the faulty band pass; Ornith back in its seat |
 | G7 | Merging to main did not update the running app; nothing proved live = main | Closed: `scripts/deploy.sh` (pull from `claude`, lint, test, build, restart, check `/system/health.commit` equals main) |
 | G8 | No dependency/security update checks | Closed: `.github/dependabot.yml` (weekly npm root + web, monthly Actions); `npm audit fix` — shipped dependencies 0 findings; build-only tools have advisories with no upstream fix yet |
-| G9 | Strategy key leaked into session output on 2026-10-09 | Open: owner rotates (issue a new key into the key file, Manifold re-reads it per call, then revoke `skey-cd5435ab…`) — the session's permissions block key writes |
+| G9 | Strategy key leaked into session output on 2026-10-09 | Closed 2026-10-13: owner ran `scripts/rotate-service-key.py`; new key `skey-6e2006c1…` in the key file (0600), leaked key `skey-cd5435ab…` revoked |
 | G10 | Major dependency updates (Dependabot) | Closed 2026-10-13: Express 4 → 5 with migration (#32), better-sqlite3 13 + dotenv 18, unused `motion` removed (#33); small updates merged (#17, #18, #20) |
 | G11 | Daily latency report was a tracked file, leaving main dirty every morning | Closed: local-only (#31) |
