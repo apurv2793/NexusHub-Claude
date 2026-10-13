@@ -41,6 +41,9 @@ L2 is scored per reviewer and point; a point counts as supported only when every
 **While 419c is lent to Kolibri (09:00–11:30):** Manifold's 15-minute health checks run on Laguna (Mac), their fallback;
 Greyspace code review falls back to Laguna; no debates are started; the strategy factory is not affected (it runs ~05:40).
 419c is free well before its Sunday 07:00 reboot.
+Manifold's heartbeat council needs two different models, so for ~2.5 h (~10 module reviews) it fails with
+`G4_SUBSTITUTION: one model … answered both seats` and blocks the proposed action — the safe direction, accepted by the
+Manifold session (13 Oct); no pause, no new label; Manifold notes the window in its timed-activities list.
 
 ## Owner's part
 
