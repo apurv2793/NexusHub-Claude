@@ -21,7 +21,8 @@ import { registerAdvisorRoutes } from './routes/advisor.ts';
 import { registerGatewayRoutes } from './routes/gateway.ts';
 import { registerCatalogRoutes } from './routes/catalog.ts';
 import { registerModelPlatformRoutes } from './routes/modelPlatform.ts';
-import { registerServiceRoutes } from './routes/services.ts';
+import { registerServiceRoutes, serviceCallsInFlight } from './routes/services.ts';
+import { debatesInFlight } from './engine/orchestrator.ts';
 import { registerExamRoutes } from './routes/exams.ts';
 import { registerTrainingRoutes } from './routes/training.ts';
 
@@ -87,6 +88,7 @@ app.get('/api/v1/system/health', (_req: Request, res: Response) => {
     status: persistence.lastPersistError ? 'degraded' : 'ok',
     version: '2.0.0',
     commit: RUNNING_COMMIT,
+    busy: { serviceCalls: serviceCallsInFlight(), debates: debatesInFlight() },
     persistence,
     localOnly: config.localOnly,
     brain: brainLabel(),
