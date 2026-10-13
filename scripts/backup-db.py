@@ -7,7 +7,8 @@ the timing log and the service-key records to <SSD>/NexusHub-backups/<date>/, an
 If the SSD is not plugged in, it says so and exits non-zero (the launchd log shows it); nothing is deleted.
 
   python3 scripts/backup-db.py [--dest "/Volumes/Extreme SSD/NexusHub-backups"]
-Runs daily at 04:00 UAE (launchd com.nexushub.backup).
+Runs daily at 04:00 UAE and whenever a drive is mounted (launchd com.nexushub.backup, StartOnMount): the Mac may sleep
+through 04:00 or the SSD may be unplugged then; a later run the same day just refreshes that day's copy.
 """
 import argparse, datetime as dt, os, shutil, sqlite3, sys
 
