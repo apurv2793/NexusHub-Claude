@@ -46,6 +46,9 @@ def generator(row):
 
 
 def reply_text(row):
+    # Referee rows carry one reply; point-support rows (L2) carry every reviewer's verdict on one point.
+    if "Reviewer verdicts on this point:" in row["state"]:
+        return row["state"].split("Reviewer verdicts on this point:", 1)[-1]
     return row["state"].split("Reviewer reply:", 1)[-1]
 
 
@@ -77,7 +80,10 @@ def mechanical(rows, card, tok, against=()):
         key = hashlib.sha256(content(text).lower().encode()).hexdigest()
         sh = shingles(text)
         reason = None
-        if not re.search(r"^\s*\**\s*VOTE\s*\**\s*:\s*\**\s*(ENDORSE|AMEND|OBJECT)\b", text, re.M):
+        point = card.get("kind") == "point"
+        if point and not re.search(r"^\s*[^:\n]+:\s*\**\s*P\d+\b", text, re.M):
+            reason = "format: no point verdict line"
+        elif not point and not re.search(r"^\s*\**\s*VOTE\s*\**\s*:\s*\**\s*(ENDORSE|AMEND|OBJECT)\b", text, re.M):
             reason = "format: no VOTE line"
         elif TEMPLATE_LEAKS.search(text):
             reason = "format: copied template text"

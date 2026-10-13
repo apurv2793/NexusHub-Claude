@@ -1,0 +1,37 @@
+{
+  "use_case": "nexushub.referee.point_support",
+  "kind": "point",
+  "target": { "family": "laya", "kind": "head", "base": "convaiinnovations/laya@7b928d82" },
+  "question": "Do all reviewers accept this point without objection?",
+  "label_definition": {
+    "true": "Every reviewer AGREES with the point exactly as written. Reasons or remarks next to an AGREE are fine.",
+    "false": "At least one reviewer asks for any change to the point (AMEND, even a small rewording), objects to it (OBJECT), or makes accepting it conditional — the owner's strict rule from the referee (2026-10-09), applied per point. Rows where a reviewer gave no verdict on the point are left out."
+  },
+  "examples": {
+    "true": ["Laguna: P2: AGREE — fair / Ornith: P2: AGREE / Qwen: P2: AGREE — right cap / Kimi: P2: AGREE"],
+    "false": ["… Qwen: P2: AMEND: say 'weekly' instead of 'regularly' …", "… Ornith: P3: OBJECT: the cap is too low …"]
+  },
+  "token_budget": 420,
+  "strata": {
+    "real": { "min": 60 },
+    "intent:all_agree": { "min": 60 },
+    "intent:one_amend": { "min": 40 },
+    "intent:one_object": { "min": 40 },
+    "intent:mixed_dissent": { "min": 20 }
+  },
+  "sources": {
+    "real": "NexusHub Converge review rounds (scripts/laya-export.ts): each round's pointSupport text + every reviewer's verdict line",
+    "synthetic_generators": ["gemma4:31b (419c) writes verdict lines on real draft points; rows are assembled with the label fixed by construction"],
+    "never": ["qwen3-koinon-t1 (role-locked to MANAS)", "the target model itself"]
+  },
+  "judges": {
+    "rule": "a judge never labels rows written by its own model family",
+    "real": "poolside/laguna-s-2.1",
+    "gemma": "poolside/laguna-s-2.1"
+  },
+  "near_duplicate_jaccard": 0.9,
+  "spot_check": { "per_stratum": 10, "pass_rate": 0.95 },
+  "heldout_policy": "held-out = real rows only, from debates never used for train/val",
+  "approved_by_owner": false,
+  "min_content_words": 3
+}
