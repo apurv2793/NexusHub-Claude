@@ -1,4 +1,4 @@
-import type { Express, Request, Response } from 'express';
+import type { Express, Request, Response } from '../http.ts';
 import fs from 'fs';
 import path from 'path';
 import { ROOT_DIR } from '../config.ts';

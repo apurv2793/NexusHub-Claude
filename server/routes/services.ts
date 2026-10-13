@@ -1,7 +1,7 @@
 import { ROOT_DIR } from '../config.ts';
 import fs from 'fs';
 import path from 'path';
-import type { Express, Request, Response } from 'express';
+import type { Express, Request, Response } from '../http.ts';
 import { config } from '../config.ts';
 import { state } from '../state.ts';
 import {

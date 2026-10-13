@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import type { Express, Request, Response } from 'express';
+import type { Express, Request, Response } from '../http.ts';
 import { ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
 import { activeWindow, deployments, modelRegistry, resolveDeployment } from '../modelRegistry.ts';

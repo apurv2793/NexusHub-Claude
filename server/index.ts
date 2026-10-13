@@ -50,6 +50,12 @@ process.on('unhandledRejection', (err) => {
 const app = express();
 
 app.use(express.json({ limit: '1mb' }));
+// Express 5 leaves req.body undefined when a request has no JSON body (4 gave {}); keep {} so handlers that
+// destructure it answer 400 with a reason, not 500.
+app.use((req: Request, _res: Response, next: NextFunction) => {
+  req.body ??= {};
+  next();
+});
 
 // CORS is for the PUBLISHED surface only (/v1/*: external callers with an API
 // key). The management API (/api/*) is same-origin — no cross-site access.
@@ -178,7 +184,7 @@ async function setupServer() {
   // The built app (npm run build → web/dist). The old prototype UI (root src/) is archived in archive/legacy-prototype/.
   const distPath = path.resolve(ROOT_DIR, 'web', 'dist');
   app.use(express.static(distPath));
-  app.get('*', (req: Request, res: Response) => {
+  app.get('/{*splat}', (_req: Request, res: Response) => { // Express 5: wildcards are named
     res.sendFile(path.resolve(distPath, 'index.html'));
   });
 
