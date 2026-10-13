@@ -27,3 +27,6 @@ web/prototypes/_fixtures/
 
 # graphify knowledge graph (local)
 graphify-out/
+
+# Regenerated daily by scripts/model-latency.py (launchd 07:30); local only so it never blocks scripts/deploy.sh
+docs/benchmarks/strategy-latency.md
