@@ -68,3 +68,18 @@ Picked up once SG-2 and L2 are in shadow. First step then: decide with the Manif
 actually check live (the auditor if C-suite sessions start, or the heartbeat PASS/BLOCK if it moves from code to a model),
 re-cut the 40-case exam to that, and test a "Facts (computed by Manifold)" line before any training — the change that
 took Manifold's own checker from 9/18 to 18/18.
+
+## Built (prep status, 14 Oct)
+
+| # | Done | Where |
+|---|---|---|
+| P1 | Kolibri connection back in NexusHub, switched off until the window | provider `419c vLLM — Kolibri-1 (evaluation)` |
+| P2 | Window waits for NexusHub `busy` = 0, no strategy/learning call in 20 min, outside 05:30–06:45 | `scripts/kolibri-window.sh` |
+| P3 | SG-2 new rows: hidden-objection and blocking-amend replies (gemma, 419c) + 16 real replies from this week, labelled by the owner's strict word rule; quality-checked by `curate.py` (Laguna as second opinion) | `trainer/data/endorse/topup-v5` → `new-v5` |
+| P4 | L2: real point rows from 26 debates (strict rule: accepted only if every reviewer says AGREE) + gemma practice rows on 109 real points (label by construction); exam = 48 real rows from debates never trained on; quality-checked by `curate.py` | `trainer/foundry_points.py`, `cards/nexushub.referee.point_support.json`, `trainer/data/point_support/curated` |
+| P5 | One click: preflight → Kolibri window (SG-2 new rows, strict reading) → merge (`consensus.py`) → 5 trainings on 419c → scoring on the Mac (`score_candidates.py`, reproduces the 9 Oct result 39/44 exactly) → report | `scripts/overnight/saturday-training.sh` (`--dry` changes nothing) |
+
+Changes against the plan above: **Kolibri re-reads only the new SG-2 rows** (L2 labels follow the strict rule and are
+cross-checked by Laguna, so Saturday's window is shorter). **The owner's Friday part is two spot-check sheets** (SG-2 new
+rows, L2 rows) instead of judging ~25 AMEND replies one by one — the strict rule already decides AMEND.
+Mac kept awake 08:45–14:30 (one-off launchd job) and for as long as the script runs.
