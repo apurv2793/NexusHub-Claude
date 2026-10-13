@@ -17,7 +17,8 @@ on the day (exam → shadow ≥ 1 week → owner promotes, U5).
 |---|---|---|
 | P1 | **Kolibri connection back** (disabled provider, `419c vLLM — Kolibri-1`, `:8100`) and `kolibri-window.sh` finds it by name, not by a fixed id | The old entry was removed on 12 Oct; the script pointed at its id |
 | P2 | **Window guard updated**: wait for NexusHub `busy` = 0 and no Manifold call in the last 20 min (timing log), instead of the old direct-v1.3 check; stay out of 05:30–06:45 (Manifold's nightly run) | Manifold now reaches 419c only through NexusHub |
-| P3 | **Validator data**: Manifold's validator history (asked 13 Oct, due Fri) + ~300 synthetic proposals written by Gemma/Qwen in normal hours (light load), unlabelled; the 30 exam cases kept out (checked by hash) | Kolibri labels them on Saturday |
+| P3 | **Validator data — synthetic route.** Manifold has only ~5 recorded validator decisions (Manifold session, 13 Oct), so no history export. ~300 synthetic proposals written by Gemma/Qwen in normal hours, built from the patterns of the 30 exam cases (never their text), unlabelled; the 30 exam cases kept out (checked by hash) | Kolibri labels them on Saturday |
+| P3b | **Validator instructions review (M2)** with the Manifold session: why every model "challenges everything". Re-run the 30-case exam with the revised instructions on Friday | Cheaper than training; may close part of the gap before Saturday |
 | P4 | **Referee data**: v4 set + the 16 real shadow turns + the owner's Friday verdicts on the referee disagreements + new hard "hidden blocker" examples (`foundry_endorse.py`, `amend_blocking`) | More of the case SG-2 misses |
 | P5 | **One chained script** (`scripts/overnight/saturday-sg.sh`): window → teacher labels → restore 419c → train → exams → report. Dry-run Thursday with Kolibri skipped (restore path tested) | Saturday needs one click |
 
@@ -48,6 +49,6 @@ Greyspace code review falls back to Laguna; no debates are started; the strategy
 | Problem | What happens |
 |---|---|
 | Kolibri runs out of memory or hits 2.5 h | Guard stops it; everything restored; labels done so far are kept; training runs on what exists |
-| Manifold's validator history is missing or < 100 rows | SG-1 trains on synthetic only and is reported as weaker; or moved to the next Saturday |
+| SG-1 trained on synthetic data only (expected) | Reported as such; it must still reach ≥ 0.80 on the 30 real cases to enter shadow. If it doesn't, the instruction fix (P3b) is the result for SG-1 this round |
 | A candidate misses its target | Not put in shadow; the report says which cases it got wrong |
 | Exam rotation runs long | The window waits (up to 3 h) |
