@@ -184,3 +184,12 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 | G9 | Strategy key leaked into session output on 2026-10-09 | Closed 2026-10-13: owner ran `scripts/rotate-service-key.py`; new key `skey-6e2006c1…` in the key file (0600), leaked key `skey-cd5435ab…` revoked |
 | G10 | Major dependency updates (Dependabot) | Closed 2026-10-13: Express 4 → 5 with migration (#32), better-sqlite3 13 + dotenv 18, unused `motion` removed (#33); small updates merged (#17, #18, #20) |
 | G11 | Daily latency report was a tracked file, leaving main dirty every morning | Closed: local-only (#31) |
+
+## 2026-10-14 external audit ("Antigravity", routed by the Manifold session; checked against this code)
+
+| # | Finding | Verdict | Status |
+|---|---|---|---|
+| X1 | `server/db.ts` `replaceCollection` rewrites a whole table when its hash changes (3 s loop) | True, deliberate (ponytail note in `store.ts`): DB ~10 MB, service_calls ~1.1k rows | Open (watch): row-level upserts when the DB passes tens of MB |
+| X2 | `refereeCheck`: a Laya timeout scored p = 0 and could veto a unanimous round | **True — bug** | Closed 2026-10-14: unanswered replies are asked once more, then left out (`refereeUnchecked`), never counted as "no"; test `tests/referee-check.test.ts` fails on the old code |
+| X3 | `trainer/head_server.py` serves one request at a time (global lock) | True, deliberate (ponytail note): referee traffic is a few calls per round | Open (watch): revisit if L2 point support goes live (one call per point) |
+| X4 | 419c on Wi-Fi; Kolibri loads evict serving models | Wiring is the owner's; eviction is handled by the Kolibri window (419c connection off, live callers fall back) | Wiring: owner. Scheduling: OP-1 (open) |

@@ -209,6 +209,8 @@ export interface Ratification {
   referee?: Array<{ agentId: string; p: number }>;
   /** Agents whose endorsement the referee confirmed (p >= 0.5). */
   refereeConfirmed?: number;
+  /** Agents the referee gave no answer for (asked twice): left out of the check, never counted as a "no". */
+  refereeUnchecked?: number;
   /** Shadow: the trained endorse head's answer for the same replies (+ each shadow candidate from
    *  trainer/shadow.json). Recorded only — never decides. */
   refereeShadow?: Array<{ agentId: string; p: number | null; version: string | null; shadow?: HeadShadow[] }>;

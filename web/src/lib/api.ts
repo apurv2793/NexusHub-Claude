@@ -115,6 +115,7 @@ export interface Ratification {
   ratified: boolean;
   referee?: Array<{ agentId: string; p: number }>;
   refereeConfirmed?: number;
+  refereeUnchecked?: number;
 }
 
 export interface ConsensusReport {

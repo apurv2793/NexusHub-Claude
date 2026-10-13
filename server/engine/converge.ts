@@ -34,7 +34,9 @@ function pointVerdict(text: string, id: string): string | null {
  * Laya's independent checks on a review round (docs/CONVERGE-PROTOCOL.md):
  *  1. per agent — does this reply really endorse the draft? (blocks ratification if not)
  *  2. per point — do the reviewers accept it? (low-support points go back to the coordinator)
- * Laya unreachable → nothing is recorded and ratification falls back to the votes alone.
+ * Laya unreachable → nothing is recorded and ratification falls back to the votes alone. A reply Laya can't answer
+ * (timeout) is asked once more; if it still has no answer it is left out of the check — counted as "not checked",
+ * never as "doesn't endorse" (external audit, 2026-10-14: a timeout used to score 0 and could veto a unanimous round).
  */
 export async function refereeCheck(workflow: Workflow, round: DebateRound, rat: Ratification): Promise<void> {
   const draft = workflow.draft;
@@ -45,6 +47,10 @@ export async function refereeCheck(workflow: Workflow, round: DebateRound, rat: 
     Promise.all(states.map((s) => layaYesNo(s, ENDORSE_Q))),
     Promise.all(states.map((s) => layaHead('nexushub.referee.endorse', s))),
   ]);
+  if (checks.some((c) => c !== null)) {
+    // Laya is up: one more try for the replies it didn't answer.
+    await Promise.all(checks.map(async (c, i) => { if (c === null) checks[i] = await layaYesNo(states[i], ENDORSE_Q); }));
+  }
   // Shadow: recorded for comparison only — it never touches `ratified`.
   if (shadow.some((s) => s !== null)) {
     rat.refereeShadow = round.turns.map((t, i) => ({
@@ -55,10 +61,11 @@ export async function refereeCheck(workflow: Workflow, round: DebateRound, rat: 
     }));
   }
   if (checks.some((c) => c !== null)) {
-    rat.referee = round.turns.map((t, i) => ({ agentId: t.agentId, p: checks[i]?.p ?? 0 }));
+    rat.referee = round.turns.flatMap((t, i) => (checks[i] ? [{ agentId: t.agentId, p: checks[i]!.p }] : []));
     rat.refereeConfirmed = rat.referee.filter((r) => r.p >= REFEREE_CONFIRMS).length;
-    // An agent can't simply claim agreement: the referee must confirm every sign-off.
-    if (rat.refereeConfirmed < rat.of) rat.ratified = false;
+    rat.refereeUnchecked = round.turns.length - rat.referee.length;
+    // An agent can't simply claim agreement: the referee must confirm every sign-off it could check.
+    if (rat.refereeConfirmed < rat.referee.length) rat.ratified = false;
   }
   const support = await Promise.all(
     draft.points.map((pt) => {
@@ -324,7 +331,8 @@ export function stopDecision(workflow: Workflow): { stop: boolean; consensus: bo
   const reviews = workflow.rounds.filter((r) => r.ratification);
   const last = reviews[reviews.length - 1]?.ratification;
   if (last?.ratified) {
-    const ref = last.refereeConfirmed !== undefined ? ` The Laya referee independently confirmed all ${last.refereeConfirmed} endorsements.` : ' (The Laya referee was unreachable, so this rests on the agents\' own votes.)';
+    const unchecked = last.refereeUnchecked ? ` (${last.refereeUnchecked} not checked — the referee gave no answer, so those rest on the agents' own votes)` : '';
+    const ref = last.refereeConfirmed !== undefined ? ` The Laya referee independently confirmed all ${last.refereeConfirmed} endorsements it checked.${unchecked}` : ' (The Laya referee was unreachable, so this rests on the agents\' own votes.)';
     return { stop: true, consensus: true, reason: `Every agent signed off on the draft (average ${last.mean}, lowest ${last.min}).${ref}` };
   }
   if (reviews.length >= 1 && workflow.draft && !workflow.draft.changed) {

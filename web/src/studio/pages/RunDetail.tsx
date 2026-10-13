@@ -281,10 +281,11 @@ function SignOff({ ratification: r }: { ratification: Ratification }) {
       </div>
       {r.referee && (
         <div className="mt-1">
-          {r.refereeConfirmed === r.of
-            ? `The Laya referee independently confirmed all ${r.of} sign-offs`
-            : `The Laya referee confirmed only ${r.refereeConfirmed} of ${r.of} sign-offs`}
-          <span className="text-muted-foreground"> (lowest {Math.round(Math.min(...r.referee.map((x) => x.p)) * 100)}% sure).</span>
+          {r.refereeConfirmed === r.referee.length
+            ? `The Laya referee independently confirmed all ${r.referee.length} sign-offs it checked`
+            : `The Laya referee confirmed only ${r.refereeConfirmed} of ${r.referee.length} sign-offs it checked`}
+          {r.referee.length > 0 && <span className="text-muted-foreground"> (lowest {Math.round(Math.min(...r.referee.map((x) => x.p)) * 100)}% sure)</span>}
+          {r.refereeUnchecked ? <span className="text-muted-foreground"> · {r.refereeUnchecked} not checked (no answer from the referee)</span> : null}.
         </div>
       )}
       <div className="mt-1 text-xs text-muted-foreground">
