@@ -24,6 +24,8 @@ import { assertWebhookTarget } from '../net.ts';
 // One execution loop per workflow, ever. Double-starts are dropped here;
 // abort controllers make cancel immediate (in-flight model call included).
 const inFlight = new Set<string>();
+/** Debates running right now (scripts/deploy.sh waits for 0 before restarting). */
+export const debatesInFlight = () => inFlight.size;
 const abortControllers = new Map<string, AbortController>();
 
 export function abortWorkflowExecution(workflowId: string): boolean {

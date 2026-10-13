@@ -223,6 +223,8 @@ async function runWorkflow(req: Request, res: Response, id: string, c: ServiceCa
 const keepsNegatives = (service: string) => modelRegistry().services?.[service]?.keepNegatives === true;
 
 const inFlight = new Map<string, number>();
+/** Model-service calls running right now (scripts/deploy.sh waits for 0 before restarting). */
+export const serviceCallsInFlight = () => [...inFlight.values()].reduce((a, b) => a + b, 0);
 
 /** Live service calls running right now (exams yield to them: live first, docs/OPERATING-MODEL.md). */
 export function liveCallsInFlight(): number {
