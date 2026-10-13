@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, type PublishedApi, type Workflow } from '../lib/api';
-import { Empty, fmtMs, Panel, Stat, StatusBadge } from '../components/ui-bits';
+import { Empty, Panel, Stat, StatusBadge } from '../components/ui-bits';
+import { fmtMs } from '../lib/format';
 
 export function Publish({ apis, workflows, onRefresh }: {
   apis: PublishedApi[];

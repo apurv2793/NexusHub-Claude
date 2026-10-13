@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, type AdvisorSession, type PublishedApi, type Workflow } from '../lib/api';
-import { Empty, fmtTime, StatusBadge } from '../components/ui-bits';
+import { Empty, StatusBadge } from '../components/ui-bits';
+import { fmtTime } from '../lib/format';
 
 const kindLabel: Record<string, string> = {
   design: 'Design',

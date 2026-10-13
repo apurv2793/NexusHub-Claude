@@ -16,6 +16,8 @@ jobs:
       - run: npm ci --legacy-peer-deps --prefix web
       # Type-check backend, shared types, scripts and tests (strict).
       - run: npm run lint
+      # Style and React rules for the screens (web/eslint.config.js); must stay at zero findings.
+      - run: npm run lint --prefix web
       # Type-check + build the Control Room.
       - run: npm run build
       # Boots the real server on a temp database; fully offline.

@@ -230,14 +230,12 @@ function Machines() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const load = async () => {
-    try {
-      setNodes((await api.nodes()).nodes);
-      setError(null);
-    } catch (e) {
-      setError(errorText(e));
-    }
-  };
+  // State is set in the promise callbacks, never synchronously, so calling load() from an effect is safe.
+  const load = () =>
+    api.nodes().then(
+      (r) => { setNodes(r.nodes); setError(null); },
+      (e) => setError(errorText(e)),
+    );
   useEffect(() => { void load(); }, []);
 
   return (
@@ -308,14 +306,11 @@ function Machines() {
 function MemoryAndLoad() {
   const [data, setData] = useState<FleetLoad | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = async () => {
-    try {
-      setData(await api.fleetLoad());
-      setError(null);
-    } catch (e) {
-      setError(errorText(e, 'Could not read machine load'));
-    }
-  };
+  const load = () =>
+    api.fleetLoad().then(
+      (d) => { setData(d); setError(null); },
+      (e) => setError(errorText(e, 'Could not read machine load')),
+    );
   useEffect(() => {
     void load();
     const t = setInterval(() => void load(), 15000);

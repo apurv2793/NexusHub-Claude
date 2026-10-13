@@ -45,30 +45,29 @@ export default function App() {
     }
     refreshing.current = true;
     try {
-      // allSettled: each slice updates independently, so one failing endpoint
-      // no longer freezes the whole screen as "backend unreachable".
-      const [m, w, t, a, s, p] = await Promise.allSettled([
-        api.monitor(),
-        api.workflows(),
-        api.templates(),
-        api.publishedApis(),
-        api.advisorSessions(),
-        api.providers(),
-      ]);
-      if (m.status === 'fulfilled') setMonitor(m.value);
-      if (w.status === 'fulfilled') setWorkflows(w.value.workflows);
-      if (t.status === 'fulfilled') setTemplates(t.value.templates);
-      if (a.status === 'fulfilled') setApis(a.value.apis);
-      if (s.status === 'fulfilled') setSessions(s.value.sessions);
-      if (p.status === 'fulfilled') setProviders(p.value.providers);
-      // "Down" only when nothing answered at all.
-      setBackendDown([m, w, t, a, s, p].every((r) => r.status === 'rejected'));
+      do {
+        refreshQueued.current = false;
+        // allSettled: each slice updates independently, so one failing endpoint
+        // no longer freezes the whole screen as "backend unreachable".
+        const [m, w, t, a, s, p] = await Promise.allSettled([
+          api.monitor(),
+          api.workflows(),
+          api.templates(),
+          api.publishedApis(),
+          api.advisorSessions(),
+          api.providers(),
+        ]);
+        if (m.status === 'fulfilled') setMonitor(m.value);
+        if (w.status === 'fulfilled') setWorkflows(w.value.workflows);
+        if (t.status === 'fulfilled') setTemplates(t.value.templates);
+        if (a.status === 'fulfilled') setApis(a.value.apis);
+        if (s.status === 'fulfilled') setSessions(s.value.sessions);
+        if (p.status === 'fulfilled') setProviders(p.value.providers);
+        // "Down" only when nothing answered at all.
+        setBackendDown([m, w, t, a, s, p].every((r) => r.status === 'rejected'));
+      } while (refreshQueued.current);
     } finally {
       refreshing.current = false;
-      if (refreshQueued.current) {
-        refreshQueued.current = false;
-        void refresh();
-      }
     }
   }, []);
 

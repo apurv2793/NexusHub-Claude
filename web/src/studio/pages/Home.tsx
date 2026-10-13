@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ArrowRight, CircleCheck, Hand, Radio, Sparkles } from 'lucide-react';
@@ -159,15 +159,14 @@ function AskCard() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [question, setQuestion] = useState('');
-  const [templateId, setTemplateId] = useState<string>(params.get('panel') ?? '');
+  const [picked, setTemplateId] = useState<string>(params.get('panel') ?? '');
   const [practice, setPractice] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const sorted = useMemo(() => [...templates].sort((a, b) => (b.stats?.usageCount ?? 0) - (a.stats?.usageCount ?? 0)), [templates]);
-  useEffect(() => {
-    if (!templateId && sorted.length > 0) setTemplateId(sorted[0].id);
-  }, [sorted, templateId]);
+  // Nothing picked yet → the most-used panel (derived, so it follows the list as it loads).
+  const templateId = picked || sorted[0]?.id || '';
   const chosen = templates.find((t) => t.id === templateId);
 
   const start = async () => {

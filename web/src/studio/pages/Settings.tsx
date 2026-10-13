@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
 import { Monitor, Moon, Sun } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, signIn } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { errorText, useStudio } from '../lib/data';
 import { ago } from '../lib/words';
-import { InlineError, signInWith } from '../components/dialogs';
+import { InlineError } from '../components/dialogs';
 import { PageHeader } from '../components/bits';
 
 export function Settings() {
@@ -20,9 +20,7 @@ export function Settings() {
   const [token, setToken] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const loadAuth = async () => {
-    try { setAuth(await api.authStatus()); } catch (e) { setError(errorText(e)); }
-  };
+  const loadAuth = () => api.authStatus().then(setAuth, (e) => setError(errorText(e)));
   useEffect(() => { void loadAuth(); }, []);
 
   return (
@@ -63,7 +61,7 @@ export function Settings() {
               <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => {
                 e.preventDefault();
                 setError(null);
-                if (await signInWith(token)) {
+                if (await signIn(token)) {
                   setToken('');
                   toast.success('Signed in');
                   await loadAuth();

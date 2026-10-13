@@ -19,5 +19,15 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      // `const { x, y, ...rest } = a` drops fields on purpose; the dropped names are not "unused" mistakes.
+      '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
+    },
+  },
+  {
+    // The shadcn kit (used as supplied) exports style helpers (buttonVariants, useFormField, …) next to its
+    // components by design. The rule only affects hot reload while developing, never the built app.
+    files: ['src/components/ui/**'],
+    rules: { 'react-refresh/only-export-components': 'off' },
   },
 ])

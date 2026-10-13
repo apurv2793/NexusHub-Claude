@@ -126,7 +126,7 @@ export function ExamBoardSection() {
                   {[...e.results].sort((a, b) => (b.headline.value ?? -1) - (a.headline.value ?? -1)).map((r) => (
                     <TableRow key={r.runId}>
                       <TableCell className="whitespace-normal font-mono text-xs">{r.label}{r.status === 'stopped' && <span className="ml-1 font-sans text-amber-700 dark:text-amber-300">(stopped early)</span>}</TableCell>
-                      <TableCell className="text-right font-medium">{pct(r.headline.value) ?? '—'}{r.summary?.errors ? <div className="text-xs font-normal text-amber-700 dark:text-amber-300">{r.summary.errors} not answered (server errors)</div> : null}</TableCell>
+                      <TableCell className="text-right font-medium">{pct(r.headline.value) ?? '—'}{typeof r.summary?.errors === 'number' && r.summary.errors > 0 ? <div className="text-xs font-normal text-amber-700 dark:text-amber-300">{r.summary.errors} not answered (server errors)</div> : null}</TableCell>
                       <TableCell className="hidden md:table-cell whitespace-normal text-xs text-muted-foreground">{details(e.kind, r.summary)}</TableCell>
                       <TableCell className="hidden sm:table-cell text-xs">{ago(r.finishedAt)}</TableCell>
                     </TableRow>
@@ -141,15 +141,17 @@ export function ExamBoardSection() {
   );
 }
 
-function details(kind: string, s: Record<string, any> | null): string {
+function details(kind: string, s: Record<string, unknown> | null): string {
   if (!s) return '';
+  const n = (k: string) => (typeof s[k] === 'number' ? (s[k] as number) : null); // summaries hold measurements; anything else reads as "—"
+  const ms = n('medianLatencyMs');
   if (kind === 'strategy-format')
-    return `JSON ${pct(s.V2_JSON_OBJECT)} · name ${pct(s.V3_NAME)} · thesis ${pct(s.V4_THESIS)} · schema ${pct(s.V5_SCHEMA)} · typical ${s.medianLatencyMs != null ? Math.round(s.medianLatencyMs / 1000) + ' s' : '—'}${s.errors ? ` · ${s.errors} errors` : ''}`;
-  if (kind === 'yes-no') return `wrong "yes" ${pct(s.falseYesRate) ?? '—'}${s.unanswered ? ` · ${s.unanswered} unanswered` : ''} · ${s.cases} cases`;
-  if (kind === 'manifold-supervisor') return `tool calls ${pct(s.toolCalls)} · heartbeat ${pct(s.heartbeat)} · audit ${pct(s.audit)}${s.errors ? ` · ${s.errors} errors` : ''}`;
-  if (kind === 'label') return `plain accuracy ${pct(s.accuracy)} · per verdict ${Object.entries(s.recallByVerdict ?? {}).map(([k, v]) => `${k} ${pct(v as number)}`).join(' · ')}${s.unanswered ? ` · ${s.unanswered} unanswered` : ''}`;
-  if (kind === 'code-static') return `house rules ${pct(s.rulesClean)} · brief complete ${pct(s.specComplete)} · compile/play not yet checked`;
-  return `rounds ${s.medianRounds ?? '—'} · ${s.medianMinutes ?? '—'} min each`;
+    return `JSON ${pct(n('V2_JSON_OBJECT'))} · name ${pct(n('V3_NAME'))} · thesis ${pct(n('V4_THESIS'))} · schema ${pct(n('V5_SCHEMA'))} · typical ${ms != null ? Math.round(ms / 1000) + ' s' : '—'}${n('errors') ? ` · ${n('errors')} errors` : ''}`;
+  if (kind === 'yes-no') return `wrong "yes" ${pct(n('falseYesRate')) ?? '—'}${n('unanswered') ? ` · ${n('unanswered')} unanswered` : ''} · ${n('cases') ?? '—'} cases`;
+  if (kind === 'manifold-supervisor') return `tool calls ${pct(n('toolCalls'))} · heartbeat ${pct(n('heartbeat'))} · audit ${pct(n('audit'))}${n('errors') ? ` · ${n('errors')} errors` : ''}`;
+  if (kind === 'label') return `plain accuracy ${pct(n('accuracy'))} · per verdict ${Object.entries((s.recallByVerdict ?? {}) as Record<string, number>).map(([k, v]) => `${k} ${pct(v)}`).join(' · ')}${n('unanswered') ? ` · ${n('unanswered')} unanswered` : ''}`;
+  if (kind === 'code-static') return `house rules ${pct(n('rulesClean'))} · brief complete ${pct(n('specComplete'))} · compile/play not yet checked`;
+  return `rounds ${n('medianRounds') ?? '—'} · ${n('medianMinutes') ?? '—'} min each`;
 }
 
 function RunExam({ exam, models, onQueued }: { exam: ExamBoard['exams'][number]; models: RegisterModel[]; onQueued: () => void }) {

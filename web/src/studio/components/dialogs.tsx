@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { setTokenAsker, signIn } from '@/lib/api';
+import { setTokenAsker } from '@/lib/api';
 import { CopyButton } from './bits';
 
 /** "Are you sure?" for anything destructive (design principle 5). */
@@ -115,11 +115,6 @@ export function SignInDialog() {
       </DialogContent>
     </Dialog>
   );
-}
-
-/** Settings page uses this to sign in on demand. */
-export async function signInWith(token: string): Promise<boolean> {
-  return signIn(token);
 }
 
 export function InlineError({ children }: { children: ReactNode }) {

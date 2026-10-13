@@ -39,6 +39,7 @@ if git diff --quiet "$before" "$after" -- package-lock.json web/package-lock.jso
 fi
 
 npm run -s lint
+npm --prefix web run -s lint
 npm test 2>&1 | grep -E "^# (pass|fail)" | tee /dev/stderr | grep -q "^# fail 0" || { echo "tests failed — not deployed"; exit 1; }
 npm run -s build >/dev/null
 
