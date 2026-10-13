@@ -7,7 +7,7 @@ import { after, before, test } from 'node:test';
 import { call, testServer, TOKEN } from './helpers.ts';
 
 // scripts/rotate-service-key.py: swap a caller key with no downtime; the old key dies only after the new one works.
-const srv = testServer(3996);
+const srv = testServer(3989);
 before(() => srv.start());
 after(() => srv.stop());
 
