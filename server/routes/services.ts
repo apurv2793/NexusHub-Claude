@@ -22,7 +22,7 @@ import { compileGreyspace } from '../greyspace/compile.ts';
 import { unityRulesBroken } from '../exams/scoring.ts';
 import type { OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
 import { uid } from '../util.ts';
-import { expired, feedbackProblem, trainingRows, type ServiceCall } from '../services/retention.ts';
+import { expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
 
 // -------------------------------------------------------------
 // Use-case services (docs/SERVICES.md): one card per use case in
@@ -438,17 +438,25 @@ export function registerServiceRoutes(app: Express) {
     try {
       cardOf(req.params.id);
       const caller = authorise(req, req.params.id);
-      const problem = feedbackProblem(req.body);
-      if (problem) throw new GatewayError(400, problem);
+      const shape = feedbackProblem(req.body);
+      if (shape) throw new GatewayError(400, shape);
       const call = state.serviceCalls.find((x) => x.id === req.body.requestId && x.service === req.params.id);
       if (!call) throw new GatewayError(404, 'No kept call with that requestId (unknown, failed, or already past its retention date).', 'not_found_error');
       if (call.caller !== caller) throw new GatewayError(403, 'Only the caller that made this call can verify it.', 'permission_error');
+      const order = feedbackProblem(req.body, call.feedback?.level);
+      if (order) throw new GatewayError(409, order, 'conflict_error');
+      const prev = call.feedback;
+      const paper = req.body.paper;
       call.feedback = {
         level: req.body.level,
         failedCheck: req.body.failedCheck ?? null,
         runId: req.body.runId ?? null,
         // Owner rule: only out-of-sample results are kept; in-sample numbers are dropped at the door.
-        outOfSample: req.body.level === 'BACKTESTED' ? req.body.results?.outOfSample ?? null : null,
+        // An upgrade (PAPER_HELD, GRADUATED) keeps the out-of-sample results it was given before.
+        outOfSample: req.body.level === 'BACKTESTED' ? req.body.results?.outOfSample ?? null : prev?.outOfSample ?? null,
+        paper: paper && (req.body.level === 'PAPER_HELD' || req.body.level === 'GRADUATED')
+          ? { paperFrom: paper.paperFrom, paperTo: paper.paperTo, perYearPct: paper.perYearPct, maxDrawdownPct: paper.maxDrawdownPct }
+          : null,
         at: new Date().toISOString(),
       };
       res.json({ requestId: call.id, recorded: call.feedback.level,
@@ -474,7 +482,7 @@ export function registerServiceRoutes(app: Express) {
         const level = (l: string) => calls.filter((x) => (x.feedback?.level ?? 'NONE') === l).length;
         const week = calls.filter((x) => x.feedback && Date.parse(x.at) >= Date.now() - 7 * 86_400_000);
         usage = {
-          keptCalls: calls.length, verified: level('VERIFIED'), backtested: level('BACKTESTED'), notVerified: level('NOT_VERIFIED'), awaitingFeedback: level('NONE'),
+          keptCalls: calls.length, verified: level('VERIFIED'), backtested: level('BACKTESTED'), paperHeld: level('PAPER_HELD'), graduated: level('GRADUATED'), notVerified: level('NOT_VERIFIED'), awaitingFeedback: level('NONE'),
           verifiedRate7d: week.length ? Math.round((week.filter((x) => x.feedback!.level !== 'NOT_VERIFIED').length / week.length) * 100) / 100 : null,
           medianLatencyMs: calls.length ? calls.map((x) => x.latencyMs).sort((a, b) => a - b)[Math.floor(calls.length / 2)] : null,
         };
@@ -508,15 +516,16 @@ export function registerServiceRoutes(app: Express) {
     const weekVerified = week.filter((c) => c.feedback!.level !== 'NOT_VERIFIED').length;
     res.json({
       service: req.params.id, kept: calls.length,
-      levels: { VERIFIED: by('VERIFIED'), BACKTESTED: by('BACKTESTED'), NOT_VERIFIED: by('NOT_VERIFIED'), NO_FEEDBACK_YET: by('NO_FEEDBACK_YET') },
+      levels: { VERIFIED: by('VERIFIED'), BACKTESTED: by('BACKTESTED'), PAPER_HELD: by('PAPER_HELD'), GRADUATED: by('GRADUATED'), NOT_VERIFIED: by('NOT_VERIFIED'), NO_FEEDBACK_YET: by('NO_FEEDBACK_YET') },
       verifiedRate7d: week.length ? Math.round((weekVerified / week.length) * 100) / 100 : null,
       oldestExpiry: calls.filter((c) => !c.feedback || c.feedback.level === 'NOT_VERIFIED').map((c) => c.expiresAt).sort()[0] ?? null,
     });
   });
 
   app.get('/api/v1/services/:id/training-export', (req: Request, res: Response) => {
-    const level = req.query.level === 'BACKTESTED' ? 'BACKTESTED' : req.query.level === 'VERIFIED' ? 'VERIFIED' : req.query.level === 'NOT_VERIFIED' && keepsNegatives(req.params.id) ? 'NOT_VERIFIED' : null;
-    if (!level) return void res.status(400).json({ error: 'level=VERIFIED (format training), level=BACKTESTED (quality, out-of-sample only), or level=NOT_VERIFIED (negatives; checker services only)' });
+    const q = String(req.query.level ?? '');
+    const level = (LADDER as readonly string[]).includes(q) ? (q as FeedbackLevel) : q === 'NOT_VERIFIED' && keepsNegatives(req.params.id) ? 'NOT_VERIFIED' : null;
+    if (!level) return void res.status(400).json({ error: 'level=VERIFIED (format training), BACKTESTED / PAPER_HELD / GRADUATED (quality: that level or above; out-of-sample and paper results only), or NOT_VERIFIED (negatives; checker services only)' });
     const rows = trainingRows(state.serviceCalls.filter((c) => c.service === req.params.id), level);
     res.type('application/x-ndjson').send(rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''));
   });

@@ -2,10 +2,18 @@
 //  - call text is kept `retainDays` (30); only calls the caller marks verified are kept past that;
 //  - verification levels follow the caller's spec (Manifold: nexushub_verified_strategy_call.v1);
 //  - training export: VERIFIED → format training; BACKTESTED → quality, OUT-OF-SAMPLE results only
-//    (owner rule: never train on in-sample backtest numbers).
+//    (owner rule: never train on in-sample backtest numbers);
+//  - owner, 2026-10-13: PAPER_HELD (the idea's paper book still active after 28 days) and GRADUATED (owner confirmed
+//    it under the 182-day rule) follow BACKTESTED. A call's level only moves up; each upgrade keeps the earlier results.
 // Pure functions only — no state import, so tests can load this file directly.
 
-export type FeedbackLevel = 'VERIFIED' | 'BACKTESTED' | 'NOT_VERIFIED';
+export type FeedbackLevel = 'VERIFIED' | 'BACKTESTED' | 'PAPER_HELD' | 'GRADUATED' | 'NOT_VERIFIED';
+
+/** Positive levels in order of strength; NOT_VERIFIED sits outside the ladder. */
+export const LADDER = ['VERIFIED', 'BACKTESTED', 'PAPER_HELD', 'GRADUATED'] as const;
+const rank = (l: string | undefined) => LADDER.indexOf(l as (typeof LADDER)[number]);
+
+export interface PaperResult { paperFrom: string; paperTo: string; perYearPct: number; maxDrawdownPct: number }
 
 export interface ServiceCall {
   id: string; // = requestId returned to the caller
@@ -21,21 +29,33 @@ export interface ServiceCall {
   options: { json: boolean; temperature: number | null };
   output: string;
   latencyMs: number;
-  feedback?: { level: FeedbackLevel; failedCheck: string | null; runId: string | null; outOfSample: unknown; at: string };
+  feedback?: { level: FeedbackLevel; failedCheck: string | null; runId: string | null; outOfSample: unknown; paper?: PaperResult | null; at: string };
 }
 
 /** Validate a caller's feedback; returns an error message or null. */
-export function feedbackProblem(body: any): string | null {
+export function feedbackProblem(body: any, current?: FeedbackLevel): string | null {
   const level = body?.level;
-  if (!['VERIFIED', 'BACKTESTED', 'NOT_VERIFIED'].includes(level)) return 'level must be VERIFIED, BACKTESTED or NOT_VERIFIED';
+  if (!['NOT_VERIFIED', ...LADDER].includes(level)) return 'level must be VERIFIED, BACKTESTED, PAPER_HELD, GRADUATED or NOT_VERIFIED';
   if (typeof body?.requestId !== 'string' || !body.requestId) return 'requestId is required';
   if (level === 'NOT_VERIFIED' && !body.failedCheck) return 'NOT_VERIFIED needs failedCheck (the id of the check that failed)';
   if (level !== 'NOT_VERIFIED' && body.failedCheck) return `${level} cannot have a failedCheck`;
-  if (level === 'BACKTESTED' && !body.runId) return 'BACKTESTED needs the backtest runId';
+  if (rank(level) >= 1 && !body.runId) return `${level} needs the backtest runId`;
+  if (level === 'PAPER_HELD' || level === 'GRADUATED') {
+    const p = body.paper;
+    const day = (x: unknown) => typeof x === 'string' && !Number.isNaN(Date.parse(x));
+    if (!p || !day(p.paperFrom) || !day(p.paperTo) || !Number.isFinite(p.perYearPct) || !Number.isFinite(p.maxDrawdownPct)) {
+      return `${level} needs paper: { paperFrom, paperTo (dates), perYearPct, maxDrawdownPct (numbers) }`;
+    }
+    if (Date.parse(p.paperTo) < Date.parse(p.paperFrom)) return 'paper.paperTo is before paper.paperFrom';
+  }
+  // One level per call, upgraded over time: never down, never from a positive level to NOT_VERIFIED.
+  if (current && current !== 'NOT_VERIFIED' && (level === 'NOT_VERIFIED' || rank(level) < rank(current))) {
+    return `this call is already ${current}; a level only moves up (${LADDER.join(' → ')})`;
+  }
   return null;
 }
 
-export const isVerified = (c: ServiceCall) => c.feedback?.level === 'VERIFIED' || c.feedback?.level === 'BACKTESTED';
+export const isVerified = (c: ServiceCall) => rank(c.feedback?.level) >= 0;
 
 /** Calls past their retention date that were never verified — these are deleted. */
 /** Owner, 2026-10-09: checker services also keep NOT_VERIFIED calls — they are the negatives a checker must learn. */
@@ -46,10 +66,11 @@ export function expired(calls: ServiceCall[], now: Date, keepNegatives: (service
   return calls.filter((c) => !keptForTraining(c, keepNegatives) && Date.parse(c.expiresAt) <= now.getTime());
 }
 
-/** Training rows. BACKTESTED rows carry only out-of-sample results; in-sample numbers never leave. */
-export function trainingRows(calls: ServiceCall[], level: 'VERIFIED' | 'BACKTESTED' | 'NOT_VERIFIED') {
+/** Training rows: a level exports every call at that level or above. Quality rows carry only out-of-sample
+ *  backtest results and paper results; in-sample numbers never leave. */
+export function trainingRows(calls: ServiceCall[], level: FeedbackLevel) {
   return calls
-    .filter((c) => (level === 'VERIFIED' ? isVerified(c) : c.feedback?.level === level))
+    .filter((c) => (level === 'NOT_VERIFIED' ? c.feedback?.level === 'NOT_VERIFIED' : rank(c.feedback?.level) >= rank(level)))
     .map((c) => ({
       requestId: c.id,
       service: c.service,
@@ -60,6 +81,7 @@ export function trainingRows(calls: ServiceCall[], level: 'VERIFIED' | 'BACKTEST
       output: c.output,
       level: c.feedback!.level,
       failedCheck: (c.feedback as any)?.failedCheck ?? null,
-      ...(level === 'BACKTESTED' ? { runId: c.feedback!.runId, outOfSample: c.feedback!.outOfSample ?? null } : {}),
+      ...(rank(level) >= 1 ? { runId: c.feedback!.runId, outOfSample: c.feedback!.outOfSample ?? null } : {}),
+      ...(rank(level) >= 2 ? { paper: c.feedback!.paper ?? null } : {}),
     }));
 }

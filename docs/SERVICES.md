@@ -177,6 +177,18 @@ Content-Type: application/json
 
 **Feedback + retention (built 2026-10-07):** `POST /v1/services/manifold.strategy_generation/feedback` `{requestId, level, failedCheck, runId, results}`; only the calling key may mark its own calls. Call text kept 30 days; unverified calls deleted hourly after that (batch log: `service-calls-purge.log`, ids only). Manifold's spec `nexushub_verified_strategy_call.v1` **approved by the owner** with the rule: VERIFIED → format training only; BACKTESTED → quality training, **out-of-sample results only** (in-sample dropped on arrival). Admin: `calls/stats`, `training-export?level=VERIFIED|BACKTESTED`. Owner order: Manifold wires feedback, then flips its switch to `nexushub`.
 
+**Paper levels (owner, 2026-10-13):** two more levels after BACKTESTED, for `manifold.strategy_generation`:
+`PAPER_HELD` (the idea's Paper Lab book is still active after 28 days) and `GRADUATED` (owner-confirmed under the 182-day rule).
+Body: `{ requestId, level, runId, paper: { paperFrom, paperTo, perYearPct, maxDrawdownPct } }` (dates as ISO strings, numbers as
+numbers). Order `VERIFIED → BACKTESTED → PAPER_HELD → GRADUATED`; a call's level only moves up (a lower level or NOT_VERIFIED after a
+positive level is refused with 409), and an upgrade keeps the earlier out-of-sample results. `training-export?level=X` returns that
+level and above; quality rows carry `outOfSample` and, from PAPER_HELD, `paper`.
+
+**`manifold.learning` (owner, 2026-10-13):** Manifold's learning jobs (J1 post-mortem analyst, J4 weekly loop reviewer; later J3, J5)
+get their own service instead of borrowing strategy_generation: same models (Ornith → Qwen → Gemma, pins allowed), 600 s, 2 at once,
+own key (`data/service-keys/manifold.learning.key`), callers force the shape with `options.schema`. Call text kept 30 days, never
+used for training (no feedback levels).
+
 **Timeout:** Manifold aborts local calls at 90 s; Ornith measured median 31 s, slowest 10 % 64 s (debate turns, last 24 h). Recommend Manifold allows ≥ 180 s for this service.
 
 ### `manifold.proposal_validation` (template C)

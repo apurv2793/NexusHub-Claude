@@ -138,6 +138,10 @@
     "manifold.laya": {
       "product": "MANIFOLD",
       "description": "Laya firewall/anomaly answer for the heartbeat council"
+    },
+    "manifold.learning": {
+      "product": "MANIFOLD OS",
+      "description": "Manifold's learning jobs: post-mortem analyst (J1), weekly loop reviewer (J4); later pattern scout (J3), alert triage (J5)"
     }
   },
   "deployments": {
@@ -410,6 +414,25 @@
       "fallbacks": [],
       "stage": "live",
       "notes": "Manifold's third council answer (firewall/anomaly). Swap to a NexusHub-trained Laya version by changing primary once it passes exam → shadow → owner (docs/MODEL-LIFECYCLE.md)."
+    },
+    "manifold.learning": {
+      "useCase": "manifold.learning",
+      "primary": {
+        "provider": "ollama-419c",
+        "model": "ornith-1.5:35b"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8:27b"
+        },
+        {
+          "provider": "ollama-419c",
+          "model": "gemma4:31b"
+        }
+      ],
+      "stage": "live",
+      "notes": "Owner 2026-10-13: own service for Manifold's learning jobs so they stop borrowing strategy_generation; same models, pins allowed."
     }
   },
   "hosts": {
@@ -451,7 +474,7 @@
       "dataRule": "Local models only. Call text kept 30 days; only calls Manifold marks VERIFIED/BACKTESTED are kept longer and may be used for training. In-sample backtest numbers are never stored.",
       "notes": "Replaces Manifold's koinon default (owner decision: Ornith). Callers: manifold-claude generateStrategy, auditOrgan, stressTest, deduceStrategyWithChart, testBenchmark. Owner 2026-10-11: deadline 300 → 600 s (Ornith with a forced schema takes 2–5+ min; the factory's first trial hit 504 at 300 s). Ornith's own time benchmark: docs/benchmarks/strategy-latency.md.",
       "retainDays": 30,
-      "verificationSpec": "manifold-claude docs/contracts/nexushub_verified_strategy_call.v1.json (owner-approved 2026-10-07 with rule: VERIFIED = format training only; BACKTESTED = quality, out-of-sample results only)",
+      "verificationSpec": "manifold-claude docs/contracts/nexushub_verified_strategy_call.v1.json (owner-approved 2026-10-07 with rule: VERIFIED = format training only; BACKTESTED = quality, out-of-sample results only; owner 2026-10-13: + PAPER_HELD (paper book active after 28 days) and GRADUATED (owner-confirmed, 182-day rule), upgrade-only)",
       "outputSchema": "config/schemas/manifold.strategy_generation.json"
     },
     "manifold.supervisor": {
@@ -525,6 +548,17 @@
       "dataRule": "Local only. Snapshot + answers kept 30 days; material for the Laya decision-gate head (training round 1, L5). Owner, 2026-10-09: calls the caller marks NOT_VERIFIED are also kept, as negative training examples (checker services).",
       "notes": "input = the exact /v1/predict body ({state, questions}); result = Laya's answers. Callers: the Manifold heartbeat council.",
       "keepNegatives": true
+    },
+    "manifold.learning": {
+      "label": "Manifold learning jobs",
+      "kind": "model",
+      "deployment": "manifold.learning",
+      "stage": "live",
+      "deadlineSeconds": 600,
+      "concurrency": 2,
+      "dataRule": "Local models only. Call text kept 30 days for checking, then deleted; no feedback levels and never used for training.",
+      "notes": "Owner 2026-10-13 (via manifold-claude): J1 post-mortem analyst (<= 10 asks a night), J4 weekly loop reviewer (1 a week); later J3, J5. Nightly 01:30-02:45 UTC, at most 2 at once; callers force the answer shape with options.schema. callerRef manifold-claude:learning:<job>:<date>.",
+      "retainDays": 30
     }
   },
   "layaEndpoints": {

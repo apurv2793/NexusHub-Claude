@@ -156,6 +156,38 @@ test('feedback: the caller verifies its own calls; only verified calls reach the
   assert.ok(quality.text.includes('"outOfSample":{"sharpe":0.6}'));
   assert.ok(!quality.text.includes('3.1'), 'in-sample numbers are never kept');
   assert.equal((await fetch(`${BASE}/api/v1/services/manifold.strategy_generation/training-export?level=VERIFIED`)).status, 401, 'export is admin-only');
+
+  // Owner, 2026-10-13: PAPER_HELD and GRADUATED follow BACKTESTED; a level only moves up and keeps earlier results.
+  const paper = { paperFrom: '2026-10-01', paperTo: '2026-10-29', perYearPct: 14.2, maxDrawdownPct: 3.1 };
+  assert.equal((await fbk({ requestId: b, level: 'PAPER_HELD', runId: 'run-7' }, key)).status, 400, 'paper results are required');
+  assert.equal((await fbk({ requestId: b, level: 'PAPER_HELD', runId: 'run-7', paper }, key)).status, 200);
+  assert.equal((await fbk({ requestId: b, level: 'BACKTESTED', runId: 'run-7', results: { outOfSample: { sharpe: 0.1 } } }, key)).status, 409, 'never down');
+  assert.equal((await fbk({ requestId: b, level: 'NOT_VERIFIED', failedCheck: 'X' }, key)).status, 409, 'never from verified to rejected');
+  assert.equal((await fbk({ requestId: b, level: 'GRADUATED', runId: 'run-7', paper: { ...paper, paperTo: '2027-04-01' } }, key)).status, 200);
+  const grad = (await call(BASE, 'GET', '/api/v1/services/manifold.strategy_generation/training-export?level=PAPER_HELD')).text.trim().split('\n').map((l: string) => JSON.parse(l));
+  assert.deepEqual(grad.map((r: any) => [r.requestId, r.level]), [[b, 'GRADUATED']], 'a level exports that level and above');
+  assert.deepEqual(grad[0].outOfSample, { sharpe: 0.6 }, 'the backtest result survives the upgrade');
+  assert.equal(grad[0].paper.paperTo, '2027-04-01');
+  const bq = await call(BASE, 'GET', '/api/v1/services/manifold.strategy_generation/training-export?level=BACKTESTED');
+  assert.ok(bq.text.includes(b), 'upgraded calls stay in the quality set');
+  assert.equal((await call(BASE, 'GET', '/api/v1/services/manifold.strategy_generation/calls/stats')).body.levels.GRADUATED, 1);
+});
+
+test('manifold.learning: its own service and key for Manifold\'s learning jobs, same models as strategy', async () => {
+  models = ['ornith-1.5:35b', 'qwen3.8:27b'];
+  await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
+  reply = '{"lesson":"x"}';
+  const key = (await call(BASE, 'POST', '/api/v1/services/manifold.learning/keys', { caller: 'manifold' })).body.apiKey;
+  const strategyKey = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' })).body.apiKey;
+  const go = (k: string) => fetch(`${BASE}/v1/services/manifold.learning`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': k },
+    body: JSON.stringify({ input: { prompt: 'post-mortem' }, options: { json: true, model: 'qwen3.8:27b', callerRef: 'manifold-claude:learning:j1:2026-10-14' } }),
+  });
+  assert.equal((await go(strategyKey)).status, 401, 'a strategy key does not open the learning service');
+  const r = await go(key);
+  const body = await r.json();
+  assert.equal(body.status, 'ok', JSON.stringify(body));
+  assert.equal(body.provenance.model, 'qwen3.8:27b');
 });
 
 test('maker-checker: a caller pins one of the service\'s models; a pinned call never falls back', async () => {
