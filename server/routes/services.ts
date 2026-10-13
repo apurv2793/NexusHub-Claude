@@ -261,6 +261,8 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   try {
     r = pin ? pinDeployment(c.deployment!, pin, state.providers) : resolveDeployment(c.deployment!, state.providers);
   } catch (e) {
+    // Logged too: an unreachable machine is part of a model's real availability (the benchmark counts it).
+    logTiming({ service: id, model: pin, provider: null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: 'unavailable', latencyMs: 0, deadlineSeconds: c.deadlineSeconds ?? null });
     throw new GatewayError(503, e instanceof Error ? e.message : String(e), 'api_error');
   }
   if (!r) throw new GatewayError(400, `options.model "${pin}" is not one of this service's models.`);
@@ -381,7 +383,7 @@ export function calendarSnapshot() {
  * report: scripts/model-latency.py → docs/benchmarks/strategy-latency.md.
  */
 export const TIMINGS_FILE = () => path.join(path.dirname(config.dbPath), 'service-timings.jsonl');
-function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean; outcome: 'ok' | 'bad_json' | 'inconsistent' | 'timeout' | 'error'; latencyMs: number; deadlineSeconds: number }) {
+function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean; outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error'; latencyMs: number; deadlineSeconds: number }) {
   try {
     fs.appendFileSync(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n');
   } catch (err) {

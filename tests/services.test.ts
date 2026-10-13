@@ -307,9 +307,9 @@ test('timing log: every model-service call is logged with its outcome and time (
   const key = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' })).body.apiKey;
   const ok = await svc({ ...ask, options: { ...ask.options, model: 'ornith-1.5:35b', callerRef: 'manifold-claude:factory:t1' } }, key);
   assert.equal(ok.body.status, 'ok', JSON.stringify(ok.body));
-  models = ['mistral:latest']; // nothing listed can serve → 503 before any model runs (not a timing event)
+  models = ['mistral:latest']; // nothing listed can serve → 503 before any model runs; logged as 'unavailable'
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
-  await svc(ask, key);
+  assert.equal((await svc({ ...ask, options: { ...ask.options, callerRef: 'manifold-claude:factory:t2' } }, key)).status, 503);
   const lines = fs.readFileSync(file, 'utf8').trim().split('\n').slice(before).map((l: string) => JSON.parse(l));
   const mine = lines.find((l: { callerRef: string }) => l.callerRef === 'manifold-claude:factory:t1');
   assert.ok(mine, 'the successful call is logged');
@@ -317,6 +317,9 @@ test('timing log: every model-service call is logged with its outcome and time (
   assert.equal(typeof mine.latencyMs, 'number');
   assert.equal(mine.deadlineSeconds, 600);
   assert.ok(!('prompt' in mine) && !('output' in mine) && !('input' in mine), 'no call text in the timing log');
+  // An unreachable machine counts against availability, so the benchmark sees outages too.
+  const down = lines.find((l: { callerRef: string }) => l.callerRef === 'manifold-claude:factory:t2');
+  assert.deepEqual([down?.outcome, down?.latencyMs], ['unavailable', 0]);
   models = ['ornith-1.5:35b', 'qwen3.8:27b'];
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
 });
