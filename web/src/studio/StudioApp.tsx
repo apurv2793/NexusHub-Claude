@@ -21,7 +21,8 @@ import {
 } from '@/components/ui/sidebar';
 import { Separator } from '@/components/ui/separator';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { StudioDataProvider, useStudio } from './lib/data';
+import { useStudio } from './lib/data';
+import { StudioDataProvider } from './lib/StudioDataProvider';
 import { SignInDialog } from './components/dialogs';
 import { Home } from './pages/Home';
 import { Runs } from './pages/Runs';

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Workflow } from '../lib/api';
-import { Empty, fmtMs, fmtTime, Panel, Stat, StatusBadge } from '../components/ui-bits';
+import { Empty, Panel, Stat, StatusBadge } from '../components/ui-bits';
+import { fmtMs, fmtTime } from '../lib/format';
 import { Gauge } from '../components/Gauge';
 
 export function Run({ workflowId, workflows, onSelect }: {
@@ -13,12 +14,17 @@ export function Run({ workflowId, workflows, onSelect }: {
   const [answer, setAnswer] = useState('');
   const [responding, setResponding] = useState(false);
   const streamRef = useRef<EventSource | null>(null);
+  // Switching runs: drop the previous run and any stale error first (during render, React's pattern for
+  // state that follows a prop).
+  const [shownId, setShownId] = useState(workflowId);
+  if (shownId !== workflowId) {
+    setShownId(workflowId);
+    setWf(null);
+    setError(null);
+  }
 
   // Load + poll or stream the selected workflow
   useEffect(() => {
-    // Switching runs: drop the previous run and any stale error first.
-    setWf(null);
-    setError(null);
     if (!workflowId) return;
     let stopped = false;
     const load = async () => {

@@ -271,7 +271,7 @@ export interface AdvisorSuggestion {
   title: string;
   rationale: string;
   status: 'pending' | 'accepted' | 'rejected';
-  action: { type: string; [k: string]: any };
+  action: { type: string; [k: string]: unknown };
 }
 
 export interface AdvisorSession {
@@ -298,7 +298,7 @@ export interface SystemMonitor {
     onlineProvidersCount: number;
     totalProvidersCount: number;
   };
-  [k: string]: any;
+  [k: string]: unknown;
 }
 
 /**
@@ -389,7 +389,7 @@ export interface ExamTarget { kind: 'model' | 'laya' | 'laya-head' | 'service'; 
 export interface ExamBoard {
   exams: Array<{
     useCase: string; title: string; kind: 'strategy-format' | 'yes-no' | 'converge' | 'code-static' | 'manifold-supervisor' | 'label'; about: string; cases: number;
-    results: Array<{ runId: string; label: string; target: ExamTarget; status: string; finishedAt?: string; summary: Record<string, any> | null; headline: { name: string; value: number | null } }>;
+    results: Array<{ runId: string; label: string; target: ExamTarget; status: string; finishedAt?: string; summary: Record<string, unknown> | null; headline: { name: string; value: number | null } }>;
   }>;
   running: Array<{ runId: string; useCase: string; label: string; status: string; done: number; total: number }>;
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, type Template, type Workflow } from '../lib/api';
-import { Empty, fmtTime, Panel, Stat, StatusBadge } from '../components/ui-bits';
+import { Empty, Panel, Stat, StatusBadge } from '../components/ui-bits';
+import { fmtTime } from '../lib/format';
 
 export function Build({
   workflows,

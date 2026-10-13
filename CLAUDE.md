@@ -12,6 +12,7 @@ outward-facing (deleting features, publishing, touching the real fleet).
 ## Before every commit
 ```bash
 npm run lint      # strict type-check: server/, shared/, src/, tests/
+npm --prefix web run lint   # screens: style + React rules, zero findings
 npm run build     # Control Room (web/) build
 npm test          # real server on a temp DB, fully offline
 ```

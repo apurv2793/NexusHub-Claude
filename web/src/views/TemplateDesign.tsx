@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, type AgentConfig, type Template } from '../lib/api';
-import { Empty, fmtTime, Panel, Stat } from '../components/ui-bits';
+import { Empty, Panel, Stat } from '../components/ui-bits';
+import { fmtTime } from '../lib/format';
 
 const PROTOCOLS = ['dialectic', 'red_teaming', 'task_decomposition', 'delphi'];
 const CATEGORIES = ['dialectic_debate', 'consensus_seeking', 'brainstorming', 'red_teaming', 'custom'];
@@ -37,8 +38,8 @@ export function TemplateDesign({
     try {
       await fn();
       onRefresh();
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
     }
@@ -255,10 +256,10 @@ function TemplateForm({ template, onClose, onSaved }: {
         maxClarifications: maxClar,
       };
       if (isEdit) await api.updateTemplate(template!.id, payload);
-      else await api.createTemplate(payload as any);
+      else await api.createTemplate(payload);
       onSaved();
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }

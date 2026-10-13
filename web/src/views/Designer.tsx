@@ -106,8 +106,8 @@ export function Designer({ providers, onOpenRun, onSaved }: {
       });
       onSaved();
       if (autoStart) onOpenRun(workflow.id);
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }

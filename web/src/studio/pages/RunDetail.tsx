@@ -17,7 +17,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { errorText, useStudio } from '../lib/data';
 import { ago, duration, explainFailure, plural, protocolName, runState, sourceOf, verdict, voteWord, writtenBy } from '../lib/words';
-import { Prose, splitQuestions } from '../components/Prose';
+import { Prose } from '../components/Prose';
+import { splitQuestions } from '../lib/text';
 import type { Ratification } from '@/lib/api';
 import { Confirm, InlineError, KeyOnceDialog } from '../components/dialogs';
 import { Measured, Pill, Score } from '../components/bits';
@@ -33,13 +34,18 @@ export function RunDetail() {
   const [wf, setWf] = useState<Workflow | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [liveAgent, setLiveAgent] = useState<string | null>(null);
-
-  // Load, then follow live: named SSE events trigger a reload; a slow poll
-  // covers a dropped stream. Switching debates resets everything.
-  useEffect(() => {
+  // Switching debates resets everything (during render, React's pattern for state that follows a prop).
+  const [shownId, setShownId] = useState(id);
+  if (shownId !== id) {
+    setShownId(id);
     setWf(null);
     setError(null);
     setLiveAgent(null);
+  }
+
+  // Load, then follow live: named SSE events trigger a reload; a slow poll
+  // covers a dropped stream.
+  useEffect(() => {
     let stopped = false;
     let es: EventSource | null = null;
     const load = async () => {
