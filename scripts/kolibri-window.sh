@@ -3,7 +3,8 @@
 #   - nothing running on NexusHub (/system/health busy = 0) and no Manifold call in the last QUIET_MIN minutes
 #     (Manifold reaches 419c only through NexusHub now, so NexusHub's timing log sees every call),
 #   - no NexusHub exams running on 419c,
-#   - outside Manifold's nightly run (05:30–06:45 UAE),
+#   - never overlapping a joint freeze (owner C4, 2026-10-15): Manifold's nightly run 05:20–07:00 UAE and the US open
+#     17:25–17:45 UAE — so it doesn't open within its 2.5 h cap before either,
 #   - inside WIN_FROM–WIN_TO (any time by default; the old 02:00–05:00 YUGA rule was relaxed on 2026-10-08).
 # While the window is open NexusHub's 419c connection is switched off, so live callers fall back (e.g. Laguna on the Mac).
 # During the window: NexusHub's 419c provider is paused, Ollama models unloaded, Kolibri served
@@ -39,7 +40,10 @@ restore() {
 quiet() {
   local hm busy last
   hm=$(TZ=Asia/Dubai date +%H%M); [ "$hm" -ge "$WIN_FROM" ] && [ "$hm" -lt "$WIN_TO" ] || return 1
-  [ "$hm" -ge 0530 ] && [ "$hm" -lt 0645 ] && return 1   # Manifold's nightly run
+  m=$(( 10#${hm:0:2} * 60 + 10#${hm:2:2} ))
+  # 2.5 h cap before each freeze: 02:50–07:00 (nightly run) and 14:55–17:45 (US open)
+  { [ $m -ge 170 ] && [ $m -lt 420 ]; } && return 1
+  { [ $m -ge 895 ] && [ $m -lt 1065 ]; } && return 1
   busy=$(api localhost:3200/api/v1/exams | python3 -c 'import json,sys;print(sum(1 for r in json.load(sys.stdin)["running"] if "419c" in r["label"]))')
   [ "$busy" = "0" ] || return 1
   busy=$(api localhost:3200/api/v1/system/health | python3 -c 'import json,sys;b=json.load(sys.stdin).get("busy") or {};print(sum(b.values()))')
