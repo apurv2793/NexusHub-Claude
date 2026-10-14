@@ -3,7 +3,7 @@
 Nightly backup (owner 2026-10-12: "keep backups in the ssd").
 
 Copies the live database (a consistent online copy via SQLite's backup API, safe while the server writes),
-the timing log and the service-key records to <SSD>/NexusHub-backups/<date>/, and keeps the newest KEEP days.
+the timing log, the service-key records and the training data (trainer/data) to <SSD>/NexusHub-backups/<date>/, and keeps the newest KEEP days.
 If the SSD is not plugged in, it says so and exits non-zero (the launchd log shows it); nothing is deleted.
 
   python3 scripts/backup-db.py [--dest "/Volumes/Extreme SSD/NexusHub-backups"]
@@ -36,6 +36,11 @@ def main():
         shutil.copy2(os.path.join(DATA, "service-timings.jsonl"), out)
     if os.path.isdir(os.path.join(DATA, "service-keys")):
         shutil.copytree(os.path.join(DATA, "service-keys"), os.path.join(out, "service-keys"), dirs_exist_ok=True)
+    # Training data (owner 2026-10-14): curated sets, spot-check sheets, owner verdicts — gitignored (real debate
+    # text), so this backup is its only copy off this Mac. One compressed file: the SSD is ExFAT (1 MB per file minimum).
+    tdata = os.path.join(ROOT, "trainer", "data")
+    if os.path.isdir(tdata):
+        shutil.make_archive(os.path.join(out, "trainer-data"), "gztar", root_dir=os.path.dirname(tdata), base_dir="data")
     days = sorted(d for d in os.listdir(a.dest) if len(d) == 10 and d[4] == "-")
     for old in days[:-KEEP]:
         shutil.rmtree(os.path.join(a.dest, old))
