@@ -325,7 +325,8 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     });
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    logTiming({ service: id, model: r?.model ?? null, provider: r?.provider ?? null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: timedOut ? 'timeout' : 'error', latencyMs: Date.now() - started, deadlineSeconds });
+    logTiming({ service: id, model: r?.model ?? null, provider: r?.provider ?? null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: timedOut ? 'timeout' : 'error', latencyMs: Date.now() - started, deadlineSeconds,
+      ...(timedOut ? {} : { reason: (e instanceof Error ? e.message : String(e)).slice(0, 200) }) }); // why it failed (never the call text)
     res.status(timedOut ? 504 : 502).json({
       service: id, requestId, status: 'failed', result: null, confidence: null, provenance: provenance(),
       error: timedOut ? `No answer within the service time limit (${deadlineSeconds} s).` : e instanceof Error ? e.message : String(e),
@@ -383,7 +384,7 @@ export function calendarSnapshot() {
  * report: scripts/model-latency.py → docs/benchmarks/strategy-latency.md.
  */
 export const TIMINGS_FILE = () => path.join(path.dirname(config.dbPath), 'service-timings.jsonl');
-function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean; outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error'; latencyMs: number; deadlineSeconds: number }) {
+function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean; outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error'; latencyMs: number; reason?: string; deadlineSeconds: number }) {
   try {
     fs.appendFileSync(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n');
   } catch (err) {
