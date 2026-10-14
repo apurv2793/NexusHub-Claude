@@ -3,7 +3,7 @@
 # Fetches main from the `claude` remote (never origin), installs only if the lockfiles changed, checks,
 # builds, restarts the launchd server, then proves the live app runs main's commit.
 #   bash scripts/deploy.sh            (refuses on uncommitted changes or a branch other than main)
-#   bash scripts/deploy.sh --force    (skip the Manifold-window and quiet checks)
+#   bash scripts/deploy.sh --force    (skip the freeze-window and quiet checks)
 # A restart drops calls that arrive meanwhile (13 Oct: 15 Manifold calls failed during deploys), so by default it
 # refuses inside Manifold's nightly window and waits until no service call or debate is running.
 set -euo pipefail
@@ -16,9 +16,11 @@ export PATH="$HOME/.hermes/node/bin:$PATH"   # node 22; node 25 breaks the test 
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "uncommitted changes — commit or stash first"; exit 1; }
 
 FORCE=${1:-}
-# Manifold's nightly factory + AI-economist run (manifold-claude, 01:40–02:30 UTC) plus a margin.
-if [ "$FORCE" != --force ] && [ "$(date -u +%H%M)" -ge 0130 ] && [ "$(date -u +%H%M)" -le 0245 ]; then
-  echo "inside Manifold's nightly window (01:30–02:45 UTC) — try later or use --force"; exit 1
+# Joint freeze windows (owner C3, 2026-10-15; composite plan with Manifold): Manifold's nightly run 05:20–07:00 UAE
+# and the US market open 17:25–17:45 UAE (Paper Lab fills).
+hm=$(TZ=Asia/Dubai date +%H%M)
+if [ "$FORCE" != --force ] && { { [ "$hm" -ge 0520 ] && [ "$hm" -lt 0700 ]; } || { [ "$hm" -ge 1725 ] && [ "$hm" -lt 1745 ]; }; }; then
+  echo "inside a freeze window (05:20–07:00 or 17:25–17:45 UAE) — try later or use --force"; exit 1
 fi
 wait_quiet() { # up to 10 min for no running service call or debate; the install and restart both disturb them
   [ "$FORCE" = --force ] && return 0
