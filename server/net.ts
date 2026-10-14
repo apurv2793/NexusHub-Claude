@@ -1,5 +1,6 @@
 import dns from 'dns/promises';
 import net from 'net';
+import { Agent, setGlobalDispatcher } from 'undici';
 import { config } from './config.ts';
 
 // ---------------------------------------------------------------
@@ -95,4 +96,17 @@ export async function assertWebhookTarget(raw: unknown, lookup = dns.lookup): Pr
 export function assertIp(raw: unknown): string {
   if (typeof raw !== 'string' || net.isIP(raw) === 0) throw new Error(`"${String(raw)}" is not a valid IP address`);
   return raw;
+}
+
+// ---------------------------------------------------------------
+// HTTP client ceiling. Node's fetch gives up when no response headers arrive within 5 minutes (undici's
+// headersTimeout default). Ollama with stream:false sends its headers only when the whole answer is done, so every
+// answer that took longer than 5 minutes failed at ~301 s — under 600 s service deadlines and 420 s debate turns
+// (found 14 Oct: all six Ornith "errors" since 12 Oct). Every model call carries its own AbortSignal deadline; this
+// ceiling only has to be longer than the longest of them.
+// ---------------------------------------------------------------
+export const HTTP_CLIENT_CEILING_MS = 20 * 60_000;
+
+export function configureHttpClient(ceilingMs = HTTP_CLIENT_CEILING_MS): void {
+  setGlobalDispatcher(new Agent({ headersTimeout: ceilingMs, bodyTimeout: ceilingMs }));
 }

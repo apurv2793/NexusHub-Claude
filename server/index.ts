@@ -3,6 +3,7 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { config, ROOT_DIR } from './config.ts';
+import { configureHttpClient } from './net.ts';
 import { flushDirtyCollections, getPersistenceHealth, startPersistence } from './store.ts';
 import { state } from './state.ts';
 import { uid } from './util.ts';
@@ -47,6 +48,9 @@ process.on('unhandledRejection', (err) => {
     console.error('[unhandledRejection] flush failed:', e);
   }
 });
+
+// Long model answers (up to the 10-minute service limits) must not hit Node's hidden 5-minute cut-off.
+configureHttpClient();
 
 const app = express();
 
