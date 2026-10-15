@@ -189,7 +189,16 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 
 | # | Finding | Verdict | Status |
 |---|---|---|---|
-| X1 | `server/db.ts` `replaceCollection` rewrites a whole table when its hash changes (3 s loop) | True, deliberate (ponytail note in `store.ts`): DB ~10 MB, service_calls ~1.1k rows | Open (watch): row-level upserts when the DB passes tens of MB |
+| X1 | `server/db.ts` `replaceCollection` rewrites a whole table when its hash changes (3 s loop) | True, deliberate (ponytail note in `store.ts`): DB ~10 MB, service_calls ~1.1k rows | **Scheduled** before late Nov: row-level writes are the prerequisite for the 419c service standby (S1) |
 | X2 | `refereeCheck`: a Laya timeout scored p = 0 and could veto a unanimous round | **True — bug** | Closed 2026-10-14: unanswered replies are asked once more, then left out (`refereeUnchecked`), never counted as "no"; test `tests/referee-check.test.ts` fails on the old code |
 | X3 | `trainer/head_server.py` serves one request at a time (global lock) | True, deliberate (ponytail note): referee traffic is a few calls per round | Open (watch): revisit if L2 point support goes live (one call per point) |
 | X4 | 419c on Wi-Fi; Kolibri loads evict serving models | Wiring is the owner's; eviction is handled by the Kolibri window (419c connection off, live callers fall back) | Wiring: owner. Scheduling: OP-1 (open) |
+
+## 2026-10-15 owner decisions (composite plan with Manifold)
+
+| # | Decision | NexusHub status |
+|---|---|---|
+| S1 | **419c service standby first** (owner confirmed in this session, 15 Oct; full dual mind only if the standby proves too narrow): when the Mac copy is unreachable, a NexusHub copy on 419c serves only the model services (strategy_generation, supervisor, supervisor_check, learning, laya), records calls locally and ships them back to the Mac by requestId; debates, exams, Studio and training stay on the Mac | Late Nov, after X1; aligned with Manifold stage D4 (hub.json with two addresses, retries reuse callerRef) |
+| C2 | Backup into an encrypted container | Done: `<SSD>/nexushub-backups.sparsebundle`, keychain password, locked again after each run; plaintext backups removed |
+| C3 | Deploy freezes 05:20–07:00 and 17:25–17:45 UAE | Done (`scripts/deploy.sh`) |
+| C4 | No Kolibri window during those freezes | Done (`scripts/kolibri-window.sh`) |
