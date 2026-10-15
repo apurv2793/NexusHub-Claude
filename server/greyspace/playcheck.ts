@@ -87,16 +87,13 @@ async function playCheckNow(examFile: string, caseId: string, files: Array<{ nam
     }
     if (!compiled) return { checked: false, score: null, reason: 'Gate Editor did not finish compiling in 3 min.' };
     if (compiled.compilationFailed) return { checked: true, score: 0, status: 'compile-failed', steps: (compiled.errors ?? []).map(String).slice(0, 5) };
+    if (tests) return await runTestsOnGate(u, examFile, caseId);
     const r = await run('python3', ['Tools/briefcheck/run_behaviour.py', examFile, '--project', gate, '--ids', caseId], gate, 900_000);
     if (/INVALID RUN/.test(r.out)) return { checked: false, score: null, reason: 'Invalid run: frames not advancing on the gate Editor (not a model failure).' };
     const line = r.out.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('{') && l.includes(`"${caseId}"`)).pop();
     if (!line) return { checked: false, score: null, reason: `Runner gave no result: ${r.out.slice(-300)}` };
     const res = JSON.parse(line);
     if (res.status === 'skipped') return { checked: false, score: null, status: 'skipped', reason: res.reason };
-    if (tests) {
-      const summary = `${res.passed ?? 0} passed, ${res.failed ?? 0} failed${res.errors ? ` — ${String(res.errors).slice(0, 200)}` : ''}`;
-      return { checked: true, score: testsScore(res.status, res.passed ?? 0, res.failed ?? 0, res.errors ?? null), status: res.status, steps: [summary] };
-    }
     const steps: string[] = (res.steps ?? []).map(String);
     return { checked: true, score: behaviourScore(res.status, steps), status: res.status, steps: steps.slice(0, 8) };
   } catch (e) {
@@ -108,4 +105,27 @@ async function playCheckNow(examFile: string, caseId: string, files: Array<{ nam
     await u(['command', '--result-only', 'editor_stop']);
     await u(['command', '--result-only', 'recompile']);
   }
+}
+
+/** 'tests' briefs on the gate's open Editor. The Unity CLI's `unity test` refuses a project that is already open, and
+ *  the gate Editor stays open for the Play-mode checks, so the tests run inside it (`run_tests`, synchronous, returns
+ *  the summary). Pass = no error, nothing failed, something passed, and the counts match the brief's "expect". */
+async function runTestsOnGate(u: (args: string[], t?: number) => Promise<{ code: number; out: string }>, examFile: string, caseId: string): Promise<PlayResult> {
+  const c = (JSON.parse(fs.readFileSync(examFile, 'utf8')).cases as any[]).find((x) => x.id === caseId);
+  const spec = c?.behaviour?.runTests ?? {};
+  const r = await u(['command', '--timeout', '600', '--result-only', 'run_tests', '--mode', spec.mode ?? 'EditMode', '--filter', String(spec.filter ?? '')], 660_000);
+  let passed = 0, failed = 0, errors: string | null = null;
+  try {
+    const j = JSON.parse(r.out.slice(r.out.indexOf('{')));
+    passed = j.Summary?.Passed ?? 0;
+    failed = j.Summary?.Failed ?? 0;
+    if (!j.Summary || (j.Summary.Total ?? 0) === 0) errors = `no tests matched the filter "${spec.filter}"`;
+  } catch {
+    errors = `no test result from the gate Editor: ${r.out.slice(-200)}`;
+  }
+  const m = /(\d+)\s+passed,\s*(\d+)\s+failed/i.exec(String(c?.behaviour?.expect ?? ''));
+  const matches = !m || (Number(m[1]) === passed && Number(m[2]) === failed);
+  const status = !errors && failed === 0 && passed > 0 && matches ? 'pass' : 'fail';
+  const summary = `${passed} passed, ${failed} failed${m && !matches ? ` (brief expects ${m[0]})` : ''}${errors ? ` — ${errors.slice(0, 200)}` : ''}`;
+  return { checked: true, score: testsScore(status, passed, failed, errors), status, steps: [summary] };
 }
