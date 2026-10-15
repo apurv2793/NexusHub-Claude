@@ -305,8 +305,11 @@ test('timing log: every model-service call is logged with its outcome and time (
   models = ['ornith-1.5:35b', 'qwen3.8:27b'];
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
   const key = (await call(BASE, 'POST', '/api/v1/services/manifold.strategy_generation/keys', { caller: 'manifold' })).body.apiKey;
-  const ok = await svc({ ...ask, options: { ...ask.options, model: 'ornith-1.5:35b', callerRef: 'manifold-claude:factory:t1' } }, key);
+  const ok = await svc({ ...ask, options: { ...ask.options, model: 'ornith-1.5:35b', callerRef: 'manifold-claude:factory:t1', think: false } }, key);
   assert.equal(ok.body.status, 'ok', JSON.stringify(ok.body));
+  // Thinking on/off comparison (owner 2026-10-15): the caller's choice reaches Ollama and is logged.
+  assert.equal(bodies.at(-1).think, false);
+  assert.equal((await svc({ ...ask, options: { ...ask.options, think: 'no' } }, key)).status, 400);
   models = ['mistral:latest']; // nothing listed can serve → 503 before any model runs; logged as 'unavailable'
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
   assert.equal((await svc({ ...ask, options: { ...ask.options, callerRef: 'manifold-claude:factory:t2' } }, key)).status, 503);
@@ -315,7 +318,8 @@ test('timing log: every model-service call is logged with its outcome and time (
   assert.ok(mine, 'the successful call is logged');
   assert.deepEqual([mine.service, mine.model, mine.outcome, mine.pinned], ['manifold.strategy_generation', 'ornith-1.5:35b', 'ok', true]);
   assert.equal(typeof mine.latencyMs, 'number');
-  assert.equal(mine.deadlineSeconds, 600);
+  assert.equal(mine.deadlineSeconds, 900); // owner 2026-10-15: 600 → 900 s
+  assert.equal(mine.think, false);
   assert.ok(!('prompt' in mine) && !('output' in mine) && !('input' in mine), 'no call text in the timing log');
   // An unreachable machine counts against availability, so the benchmark sees outages too.
   const down = lines.find((l: { callerRef: string }) => l.callerRef === 'manifold-claude:factory:t2');

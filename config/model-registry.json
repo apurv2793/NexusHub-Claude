@@ -469,10 +469,10 @@
       "kind": "model",
       "deployment": "manifold.strategy_generation",
       "stage": "live",
-      "deadlineSeconds": 600,
+      "deadlineSeconds": 900,
       "concurrency": 2,
       "dataRule": "Local models only. Call text kept 30 days; only calls Manifold marks VERIFIED/BACKTESTED are kept longer and may be used for training. In-sample backtest numbers are never stored.",
-      "notes": "Replaces Manifold's koinon default (owner decision: Ornith). Callers: manifold-claude generateStrategy, auditOrgan, stressTest, deduceStrategyWithChart, testBenchmark. Owner 2026-10-11: deadline 300 → 600 s (Ornith with a forced schema takes 2–5+ min; the factory's first trial hit 504 at 300 s). Ornith's own time benchmark: docs/benchmarks/strategy-latency.md.",
+      "notes": "Replaces Manifold's koinon default (owner decision: Ornith). Callers: manifold-claude generateStrategy, auditOrgan, stressTest, deduceStrategyWithChart, testBenchmark. Owner 2026-10-11: deadline 300 → 600 s (Ornith with a forced schema takes 2–5+ min; the factory's first trial hit 504 at 300 s). Ornith's own time benchmark: docs/benchmarks/strategy-latency.md. Owner 2026-10-15: deadline 600 → 900 s and a thinking on/off comparison (options.think) so Ornith's thinking runs get a fair chance to finish (2 of 4 hit 600 s on 15 Oct while still reasoning).",
       "retainDays": 30,
       "verificationSpec": "manifold-claude docs/contracts/nexushub_verified_strategy_call.v1.json (owner-approved 2026-10-07 with rule: VERIFIED = format training only; BACKTESTED = quality, out-of-sample results only; owner 2026-10-13: + PAPER_HELD (paper book active after 28 days) and GRADUATED (owner-confirmed, 182-day rule), upgrade-only)",
       "outputSchema": "config/schemas/manifold.strategy_generation.json"

@@ -64,7 +64,7 @@ export async function localComplete(
   model: string,
   system: string,
   user: string,
-  opts: KimiCompleteOpts & { temperature?: number; json?: boolean; schema?: Record<string, unknown>; maxTokens?: number; meta?: { loadMs?: number; tokens?: number } } = {},
+  opts: KimiCompleteOpts & { temperature?: number; json?: boolean; schema?: Record<string, unknown>; maxTokens?: number; think?: boolean; meta?: { loadMs?: number; tokens?: number } } = {},
 ): Promise<string> {
   const signal = withTimeout(opts.timeoutMs ?? 120_000, opts.signal);
   const temperature = opts.temperature ?? 0.2;
@@ -91,7 +91,8 @@ export async function localComplete(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       // A schema forces the exact answer shape (Ollama structured outputs); plain JSON mode only forces valid JSON.
-      body: JSON.stringify({ model, messages, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}) }),
+      // `think` (Ollama chat): reasoning on/off when the caller chooses; unset keeps the model's default.
+      body: JSON.stringify({ model, messages, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}), ...(opts.think !== undefined ? { think: opts.think } : {}) }),
       signal,
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
