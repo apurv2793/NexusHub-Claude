@@ -331,6 +331,14 @@ test('Greyspace behaviour score: 4 all pass, 2 partial without exceptions, 0 exc
   assert.equal(behaviourScore('fail', ['ok', 'FAIL: nothing']), 0);
 });
 
+test('Greyspace tests briefs (GS-1): 4 all green and as expected, 2 some pass without errors, 0 errors or nothing passes', async () => {
+  const { testsScore } = await import('../server/greyspace/playcheck.ts');
+  assert.equal(testsScore('pass', 6, 0, null), 4);
+  assert.equal(testsScore('fail', 4, 2, null), 2);
+  assert.equal(testsScore('fail', 0, 0, 'no tests matched the filter'), 0);
+  assert.equal(testsScore('fail', 3, 0, 'no results report (compile error)'), 0);
+});
+
 test('mustContainAny: a group passes if any alternative appears (case-insensitive)', () => {
   const c = { outputFormat: 'json', mustContain: ['"issues"'], mustContainAny: [['NullReferenceException', 'null reference'], ['shield_block', 'missing clip']] };
   assert.deepEqual(scoreUnity('```json\n{"issues":[{"cause":"Null reference in SkillNode","fix":"x"}]}\n```', c).missing, ['shield_block | missing clip']);

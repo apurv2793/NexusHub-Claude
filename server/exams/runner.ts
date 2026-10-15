@@ -264,13 +264,14 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
       // Compile gate: the draft must compile inside the real project (fail = not a pass, whatever else it does).
       const cr = s.codeBlock && c.className ? await compileGreyspace([{ name: `${c.className}.cs`, code }]) : null;
       const compiles = cr?.checked ? cr.ok : null;
-      // Behaviour gate: a draft that compiled is played on the gate copy (0–4). 'tests' briefs wait for the B1 test assembly.
-      const play = compiles === true && c.behaviour && c.behaviour.mode !== 'tests'
-        ? await playCheck(path.join(ROOT_DIR, 'exams', 'greyspace.unity_code.json'), c.id, [{ name: `${c.className}.cs`, code }])
+      // Behaviour gate: a draft that compiled is played on the gate copy (0–4); 'tests' briefs run the draft's own
+      // EditMode tests against the real game code (GS-1, Greyspace B1).
+      const play = compiles === true && c.behaviour
+        ? await playCheck(path.join(ROOT_DIR, 'exams', 'greyspace.unity_code.json'), c.id, [{ name: `${c.className}.cs`, code }], c.behaviour.mode === 'tests')
         : null;
       const behaviour = play?.checked ? play.score : null;
       return { id: c.id, ok: s.rulesClean && s.specComplete && compiles !== false && (behaviour === null || behaviour === 4), latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null,
-        detail: { ...s, compiles, compileErrors: cr?.errors.slice(0, 5) ?? [], behaviour, behaviourSteps: play?.steps ?? [], behaviourNote: play?.reason ?? (c.behaviour?.mode === 'tests' ? 'needs the B1 test assembly' : null) }, output: text.slice(0, 8000) } satisfies CaseResult;
+        detail: { ...s, compiles, compileErrors: cr?.errors.slice(0, 5) ?? [], behaviour, behaviourSteps: play?.steps ?? [], behaviourNote: play?.reason ?? null }, output: text.slice(0, 8000) } satisfies CaseResult;
     } catch (e) {
       return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
     }

@@ -214,7 +214,6 @@ export function summariseUnity(all: CaseResult[]) {
     specComplete: rate(ch('specComplete'), n),
     errors: all.length - n,
     medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
-    notChecked: "'tests' briefs until the B1 test assembly exists",
   };
 }
 
