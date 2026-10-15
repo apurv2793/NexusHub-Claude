@@ -11,11 +11,20 @@ With the owner's encrypted container on the SSD (nexushub-backups.sparsebundle, 
 Runs daily at 04:00 UAE and whenever a drive is mounted (launchd com.nexushub.backup, StartOnMount): the Mac may sleep
 through 04:00 or the SSD may be unplugged then; a later run the same day just refreshes that day's copy.
 """
-import argparse, datetime as dt, os, shutil, sqlite3, subprocess, sys
+import argparse, atexit, datetime as dt, os, shutil, sqlite3, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 KEEP = 14
+
+
+def mounted_at(image):
+    """Mount points of `image` if it is already attached (from `hdiutil info`), else []."""
+    info = subprocess.run(["hdiutil", "info"], capture_output=True, text=True).stdout
+    for block in info.split("=" * 10):
+        if any(l.split(":", 1)[-1].strip().rstrip("/") == image.rstrip("/") for l in block.splitlines() if l.startswith("image-path")):
+            return [l.split("\t")[-1].strip() for l in block.splitlines() if l.split("\t")[-1].strip().startswith("/Volumes")]
+    return []
 
 
 def main():
@@ -30,11 +39,16 @@ def main():
     # login keychain; hdiutil reports where it mounted. If it can't be opened, stop — never fall back to plaintext.
     image = os.path.join(drive, "nexushub-backups.sparsebundle")
     if os.path.isdir(image):
-        r = subprocess.run(["hdiutil", "attach", "-nobrowse", image], capture_output=True, text=True)
-        vols = [l.split("\t")[-1].strip() for l in r.stdout.splitlines() if l.split("\t")[-1].strip().startswith("/")]
-        if r.returncode != 0 or not vols or not os.path.isdir(vols[-1]):
+        vols = mounted_at(image)  # already open (e.g. in Finder): a second attach fails, so reuse it
+        opened_here = not vols
+        if not vols:
+            r = subprocess.run(["hdiutil", "attach", "-nobrowse", image], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            vols = [l.split("\t")[-1].strip() for l in r.stdout.splitlines() if l.split("\t")[-1].strip().startswith("/")] if r.returncode == 0 else []
+        if not vols or not os.path.isdir(vols[-1]):
             sys.exit(f"{dt.datetime.now():%F %T} backup stopped: the encrypted container could not be opened (is its password saved in the keychain?)")
         a.dest = os.path.join(vols[-1], "NexusHub-backups")
+        if opened_here:  # lock it again when done, so the container isn't left open all day
+            atexit.register(lambda v=vols[-1]: subprocess.run(["hdiutil", "detach", "-quiet", v]))
     out = os.path.join(a.dest, dt.date.today().isoformat())
     os.makedirs(out, exist_ok=True)
     src = sqlite3.connect(f"file:{os.path.join(DATA, 'nexushub.db')}?mode=ro", uri=True)
