@@ -26,7 +26,7 @@ export interface ServiceCall {
   provider: string;
   usedFallback: boolean;
   input: { system: string; prompt: string };
-  options: { json: boolean; temperature: number | null };
+  options: { json: boolean; temperature: number | null; think?: boolean | null };
   output: string;
   latencyMs: number;
   feedback?: { level: FeedbackLevel; failedCheck: string | null; runId: string | null; outOfSample: unknown; paper?: PaperResult | null; at: string };
