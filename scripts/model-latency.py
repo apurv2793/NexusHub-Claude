@@ -47,6 +47,8 @@ def main():
                 e = json.loads(line)
             except ValueError:
                 continue
+            if ":test:" in (e.get("callerRef") or ""):
+                continue  # callers' live checks (e.g. manifold-claude:test:think-option-check) aren't real work
             if e.get("service") == a.service and e.get("at", "") >= since:
                 # Thinking on/off comparison (owner 2026-10-15): the caller's choice is part of the row's label.
                 if e.get("think") is not None:
