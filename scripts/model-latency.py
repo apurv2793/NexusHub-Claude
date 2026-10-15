@@ -48,6 +48,9 @@ def main():
             except ValueError:
                 continue
             if e.get("service") == a.service and e.get("at", "") >= since:
+                # Thinking on/off comparison (owner 2026-10-15): the caller's choice is part of the row's label.
+                if e.get("think") is not None:
+                    e = {**e, "model": f"{e.get('model')} · thinking {'on' if e['think'] else 'off'}"}
                 rows.append({**e, "src": "log"})
                 seen_log_start = min(seen_log_start or e["at"], e["at"])
     # Before the timing log: answered calls from the kept records (timeouts were not recorded then).

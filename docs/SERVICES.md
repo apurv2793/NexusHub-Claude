@@ -218,3 +218,9 @@ used for training (no feedback levels).
 3. Time limits: start with the proposed values, then set them from measured runs?
 4. YUGA stays outside NexusHub's serving (registered only for the role lock)?
 5. Build order after review: Think Tank service → `manifold.strategy_generation` model service → Services page in Studio.
+
+**Thinking on/off (owner, 2026-10-15):** model services accept `options.think` (true / false; unset = the model's
+default, which for Ornith is thinking on). It is passed to Ollama's chat `think`, recorded in the call record and the
+timing log, and the daily speed report (`scripts/model-latency.py`) shows each model's thinking-on and thinking-off
+calls as separate rows. `manifold.strategy_generation` allows 900 s (was 600 s) so thinking runs get a fair chance to
+finish. Purpose: a one-week comparison of Ornith with and without thinking (time, timeouts, and Manifold's backtest results).

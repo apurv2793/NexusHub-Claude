@@ -269,6 +269,8 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   assertModelAllowed(r.model, id); // role locks: e.g. koinon can never serve this
   const provider = state.providers.find((p) => p.id === r.provider)!;
   const deadlineSeconds = Math.min(Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
+  if (opts.think !== undefined && typeof opts.think !== 'boolean') throw new GatewayError(400, 'options.think must be true or false.');
+  const think: boolean | undefined = opts.think;
   const requestId = uid('req');
   const started = Date.now();
   const meta: { loadMs?: number; tokens?: number } = {};
@@ -284,6 +286,8 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       temperature: typeof opts.temperature === 'number' ? opts.temperature : undefined,
       json: opts.json === true,
       maxTokens: c.maxTokens,
+      // Caller's choice of reasoning (owner 2026-10-15: Ornith thinking on/off comparison). Unset = the model's default.
+      think,
       // The card's answer format is enforced at generation time, not just checked afterwards.
       schema: opts.json === true ? (callerSchema ?? (c.outputSchema ? loadSchema(c.outputSchema) : undefined)) : undefined,
       meta,
@@ -309,11 +313,11 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
         id: requestId, service: id, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null,
         at: at.toISOString(), expiresAt: new Date(at.getTime() + c.retainDays * 86_400_000).toISOString(),
         model: r.model, provider: r.provider, usedFallback: r.usedFallback,
-        input: { system, prompt }, options: { json: opts.json === true, temperature: typeof opts.temperature === 'number' ? opts.temperature : null },
+        input: { system, prompt }, options: { json: opts.json === true, temperature: typeof opts.temperature === 'number' ? opts.temperature : null, think: think ?? null },
         output: text, latencyMs: Date.now() - started,
       });
     }
-    logTiming({ service: id, model: r.model, provider: r.provider, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: badJson ? 'bad_json' : inconsistent ? 'inconsistent' : 'ok', latencyMs: Date.now() - started, deadlineSeconds });
+    logTiming({ service: id, model: r.model, provider: r.provider, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: badJson ? 'bad_json' : inconsistent ? 'inconsistent' : 'ok', latencyMs: Date.now() - started, deadlineSeconds, think: think ?? null });
     res.json({
       service: id, requestId,
       status: badJson || inconsistent ? 'failed' : 'ok',
@@ -325,7 +329,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     });
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    logTiming({ service: id, model: r?.model ?? null, provider: r?.provider ?? null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: timedOut ? 'timeout' : 'error', latencyMs: Date.now() - started, deadlineSeconds,
+    logTiming({ service: id, model: r?.model ?? null, provider: r?.provider ?? null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: timedOut ? 'timeout' : 'error', latencyMs: Date.now() - started, deadlineSeconds, think: think ?? null,
       ...(timedOut ? {} : { reason: (e instanceof Error ? e.message : String(e)).slice(0, 200) }) }); // why it failed (never the call text)
     res.status(timedOut ? 504 : 502).json({
       service: id, requestId, status: 'failed', result: null, confidence: null, provenance: provenance(),
@@ -384,7 +388,7 @@ export function calendarSnapshot() {
  * report: scripts/model-latency.py → docs/benchmarks/strategy-latency.md.
  */
 export const TIMINGS_FILE = () => path.join(path.dirname(config.dbPath), 'service-timings.jsonl');
-function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean; outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error'; latencyMs: number; reason?: string; deadlineSeconds: number }) {
+function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean; outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error'; latencyMs: number; reason?: string; think?: boolean | null; deadlineSeconds: number }) {
   try {
     fs.appendFileSync(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n');
   } catch (err) {
