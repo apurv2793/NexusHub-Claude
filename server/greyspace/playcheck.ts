@@ -45,14 +45,22 @@ const run = (cmd: string, args: string[], cwd: string, timeoutMs: number) =>
 
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Play-check one brief's draft on the gate copy. Serialized: callers wait their turn. */
-export function playCheck(examFile: string, caseId: string, files: Array<{ name: string; code: string }>): Promise<PlayResult> {
-  const job = queue.then(() => playCheckNow(examFile, caseId, files));
+/** 'tests' briefs (GS-1, Greyspace B1 011f32b): the draft is an EditMode NUnit test file, run with the brief's filter.
+ *  4 = every test passes and the counts match the brief; 2 = some pass, none error; 0 = errors or nothing passes. */
+export function testsScore(status: string, passed: number, failed: number, errors: string | null): number {
+  if (status === 'pass') return 4;
+  return !errors && passed > 0 ? 2 : 0;
+}
+
+/** Play-check one brief's draft on the gate copy. Serialized: callers wait their turn.
+ *  `tests`: the draft is a test file — it goes to Assets/Tests/Editor (B1) and the brief's tests are run instead of played. */
+export function playCheck(examFile: string, caseId: string, files: Array<{ name: string; code: string }>, tests = false): Promise<PlayResult> {
+  const job = queue.then(() => playCheckNow(examFile, caseId, files, tests));
   queue = job.catch(() => undefined);
   return job;
 }
 
-async function playCheckNow(examFile: string, caseId: string, files: Array<{ name: string; code: string }>): Promise<PlayResult> {
+async function playCheckNow(examFile: string, caseId: string, files: Array<{ name: string; code: string }>, tests: boolean): Promise<PlayResult> {
   const { gateProjectPath: gate, unityCli: unity } = cfg();
   if (!gate || !unity || !fs.existsSync(path.join(gate, 'Assets')) || !fs.existsSync(unity)) {
     return { checked: false, score: null, reason: 'Greyspace gate copy or Unity CLI not set up on this machine.' };
@@ -62,7 +70,7 @@ async function playCheckNow(examFile: string, caseId: string, files: Array<{ nam
   try {
     for (const f of files) {
       const existing = tracked.find((p) => path.basename(p) === f.name);
-      fs.writeFileSync(path.join(gate, existing ?? path.join('Assets', 'Scripts', f.name)), f.code);
+      fs.writeFileSync(path.join(gate, existing ?? path.join('Assets', tests ? path.join('Tests', 'Editor') : 'Scripts', f.name)), f.code);
     }
     await u(['command', '--result-only', 'editor_stop']);
     await u(['command', '--result-only', 'recompile']);
@@ -79,6 +87,7 @@ async function playCheckNow(examFile: string, caseId: string, files: Array<{ nam
     }
     if (!compiled) return { checked: false, score: null, reason: 'Gate Editor did not finish compiling in 3 min.' };
     if (compiled.compilationFailed) return { checked: true, score: 0, status: 'compile-failed', steps: (compiled.errors ?? []).map(String).slice(0, 5) };
+    if (tests) return await runTestsOnGate(u, examFile, caseId);
     const r = await run('python3', ['Tools/briefcheck/run_behaviour.py', examFile, '--project', gate, '--ids', caseId], gate, 900_000);
     if (/INVALID RUN/.test(r.out)) return { checked: false, score: null, reason: 'Invalid run: frames not advancing on the gate Editor (not a model failure).' };
     const line = r.out.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('{') && l.includes(`"${caseId}"`)).pop();
@@ -92,8 +101,31 @@ async function playCheckNow(examFile: string, caseId: string, files: Array<{ nam
   } finally {
     // Back to a clean gate: drafts reverted, new files (and their .meta) removed, Editor recompiled.
     await run('git', ['checkout', '-q', '--', 'Assets'], gate, 30_000);
-    await run('git', ['clean', '-qfd', 'Assets/Scripts'], gate, 30_000);
+    await run('git', ['clean', '-qfd', 'Assets/Scripts', 'Assets/Tests'], gate, 30_000);
     await u(['command', '--result-only', 'editor_stop']);
     await u(['command', '--result-only', 'recompile']);
   }
+}
+
+/** 'tests' briefs on the gate's open Editor. The Unity CLI's `unity test` refuses a project that is already open, and
+ *  the gate Editor stays open for the Play-mode checks, so the tests run inside it (`run_tests`, synchronous, returns
+ *  the summary). Pass = no error, nothing failed, something passed, and the counts match the brief's "expect". */
+async function runTestsOnGate(u: (args: string[], t?: number) => Promise<{ code: number; out: string }>, examFile: string, caseId: string): Promise<PlayResult> {
+  const c = (JSON.parse(fs.readFileSync(examFile, 'utf8')).cases as any[]).find((x) => x.id === caseId);
+  const spec = c?.behaviour?.runTests ?? {};
+  const r = await u(['command', '--timeout', '600', '--result-only', 'run_tests', '--mode', spec.mode ?? 'EditMode', '--filter', String(spec.filter ?? '')], 660_000);
+  let passed = 0, failed = 0, errors: string | null = null;
+  try {
+    const j = JSON.parse(r.out.slice(r.out.indexOf('{')));
+    passed = j.Summary?.Passed ?? 0;
+    failed = j.Summary?.Failed ?? 0;
+    if (!j.Summary || (j.Summary.Total ?? 0) === 0) errors = `no tests matched the filter "${spec.filter}"`;
+  } catch {
+    errors = `no test result from the gate Editor: ${r.out.slice(-200)}`;
+  }
+  const m = /(\d+)\s+passed,\s*(\d+)\s+failed/i.exec(String(c?.behaviour?.expect ?? ''));
+  const matches = !m || (Number(m[1]) === passed && Number(m[2]) === failed);
+  const status = !errors && failed === 0 && passed > 0 && matches ? 'pass' : 'fail';
+  const summary = `${passed} passed, ${failed} failed${m && !matches ? ` (brief expects ${m[0]})` : ''}${errors ? ` — ${errors.slice(0, 200)}` : ''}`;
+  return { checked: true, score: testsScore(status, passed, failed, errors), status, steps: [summary] };
 }
