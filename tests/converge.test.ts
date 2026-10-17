@@ -115,7 +115,8 @@ test('converge: the panel ratifies the shared draft and the debate stops right t
   assert.ok(shadow.every((s: any) => s.p === 0.05 && s.version === 'vTEST'));
   // Shadow candidates ride along per turn — recorded as answered (incl. a failed one), still not decisive.
   assert.ok(shadow.every((s: any) => s.shadow.length === 2 && s.shadow[0].name === 'cand-a' && s.shadow[0].endorses === true && s.shadow[1].error === 'boom'));
-  assert.ok(headCalls.every((u) => u === '/v1/heads/nexushub.referee.endorse'));
+  assert.ok(headCalls.every((u) => ['/v1/heads/nexushub.referee.endorse', '/v1/heads/nexushub.referee.point_support'].includes(u)));
+  assert.ok(headCalls.includes('/v1/heads/nexushub.referee.point_support')); // point checks ride along in shadow too
   // The shadow report splits every answer by the reviewer's own vote, for the live referee and each candidate.
   const sum = (await call(BASE, 'GET', '/api/v1/training/shadow')).body;
   const total = (b: Record<string, { turns: number; yes: number }>) => Object.values(b).reduce((a, x) => ({ turns: a.turns + x.turns, yes: a.yes + x.yes }), { turns: 0, yes: 0 });

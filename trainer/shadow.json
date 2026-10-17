@@ -1,6 +1,9 @@
 {
   "nexushub.referee.endorse": [
-    {"name": "ettin-400m", "kind": "ettin", "path": "runs/nexushub.referee.endorse.ettin-encoder-400m/v20261009-095410"},
-    {"name": "laya-unfrozen4", "kind": "laya-head", "path": "runs/nexushub.referee.endorse/v20261009-120245"}
+    {"name": "ettin-400m", "kind": "ettin", "path": "runs/nexushub.referee.endorse.ettin-encoder-400m/v20261017-141729"}
+  ],
+  "nexushub.referee.point_support": [
+    {"name": "l2-ettin-400m", "kind": "ettin", "path": "runs/nexushub.referee.point_support.ettin-encoder-400m/v20261017-144755"},
+    {"name": "l2-laya", "kind": "laya-head", "path": "runs/nexushub.referee.point_support/v20261017-214602"}
   ]
 }

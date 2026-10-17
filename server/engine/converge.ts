@@ -67,15 +67,21 @@ export async function refereeCheck(workflow: Workflow, round: DebateRound, rat: 
     // An agent can't simply claim agreement: the referee must confirm every sign-off it could check.
     if (rat.refereeConfirmed < rat.referee.length) rat.ratified = false;
   }
-  const support = await Promise.all(
-    draft.points.map((pt) => {
-      const verdicts = round.turns.map((t) => `${t.agentName}: ${pointVerdict(t.content, pt.id) ?? '(no verdict)'}`);
-      return layaYesNo(`Point ${pt.id}: ${pt.text}\n\nReviewer verdicts on this point:\n${verdicts.join('\n')}`, POINT_Q);
-    }),
-  );
+  const pointStates = draft.points.map((pt) => {
+    const verdicts = round.turns.map((t) => `${t.agentName}: ${pointVerdict(t.content, pt.id) ?? '(no verdict)'}`);
+    return `Point ${pt.id}: ${pt.text}\n\nReviewer verdicts on this point:\n${verdicts.join('\n')}`;
+  });
+  const [support, pointShadow] = await Promise.all([
+    Promise.all(pointStates.map((s) => layaYesNo(s, POINT_Q))),
+    Promise.all(pointStates.map((s) => layaHead('nexushub.referee.point_support', s))),
+  ]);
   draft.points.forEach((pt, i) => {
     if (support[i]) pt.support = Math.round(support[i]!.p * 100) / 100;
   });
+  // Shadow (owner, 17 Oct): trained point-support candidates, recorded beside the stock check — never decides.
+  if (pointShadow.some((s) => s?.shadow?.length)) {
+    rat.pointShadow = draft.points.map((pt, i) => ({ pointId: pt.id, live: support[i]?.p ?? null, shadow: pointShadow[i]?.shadow ?? [] }));
+  }
 }
 
 /** Referee-derived round score: mean P(endorses) across agents, as a percentage. */

@@ -76,7 +76,7 @@ class Heads:
             self.heads[use_case] = {"state": sd, "meta": meta, "version": os.path.basename(path)}
         print(f"encoder shared; heads loaded: {sorted(self.heads) or 'none'}", flush=True)
         self.shadow = {}
-        for use_case, cands in (json.load(open(shadow_cfg)) if os.path.exists(shadow_cfg) else {}).items():
+        for use_case, cands in (json.load(open(shadow_cfg)) if os.path.exists(shadow_cfg) else {}).items():  # also use cases with no promoted head yet
             question = self.heads[use_case]["meta"]["question"] if use_case in self.heads else None
             for c in cands:
                 path = os.path.join(HERE, c["path"])
@@ -106,6 +106,9 @@ class Heads:
         return out
 
     def predict(self, use_case, state):
+        if use_case not in self.heads:  # shadow-only (e.g. point support before any head is promoted)
+            with self.lock:
+                return {"use_case": use_case, "version": None, "p": None, "shadow": self.shadow_answers(use_case, state)}
         h = self.heads[use_case]
         q = {"type": "noul", "instructions": h["meta"]["question"]}
         row = {"state": state, "questions": {"q": q}, "expected": {"q": False}}
@@ -144,7 +147,7 @@ def serve(port, runs_dir):
             parts = self.path.strip("/").split("/")
             if len(parts) != 3 or parts[:2] != ["v1", "heads"]:
                 return self._send(404, {"error": "not found"})
-            if parts[2] not in heads.heads:
+            if parts[2] not in heads.heads and parts[2] not in heads.shadow:
                 return self._send(404, {"error": f"no promoted head for use case '{parts[2]}'"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")

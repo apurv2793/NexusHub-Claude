@@ -286,8 +286,8 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
         if (!r) error = 'Laya referee unreachable';
       } else if (target.kind === 'laya-head') {
         const r = await layaHead(def.useCase, c.state);
-        got = r ? r.p >= 0.5 : null;
-        if (!r) error = 'Head server unreachable or no passed head';
+        got = r?.p != null ? r.p >= 0.5 : null; // p null = shadow candidates only, no promoted head
+        if (r?.p == null) error = 'Head server unreachable or no passed head';
       } else if (target.kind === 'model') {
         const provider = state.providers.find((p) => p.id === target.provider)!;
         const text = await localComplete(

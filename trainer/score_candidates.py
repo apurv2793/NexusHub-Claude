@@ -78,6 +78,7 @@ def main():
     print(json.dumps({"run": a.run, **result}))
     if not a.dry:
         meta["decision_threshold"] = {"value": t, "tuned_on": result["tuned_on"]}
+        meta.setdefault("question", question)  # the shadow server needs it for use cases with no promoted head
         meta["exam"] = result
         json.dump(meta, open(meta_path, "w"), indent=2)
 

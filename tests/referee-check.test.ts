@@ -14,7 +14,11 @@ before(async () => {
     let b = '';
     req.on('data', (c) => (b += c));
     req.on('end', () => {
-      if (!req.url?.startsWith('/v1/systemone')) return void res.writeHead(404).end(); // shadow heads: none here
+      if (req.url === '/v1/heads/nexushub.referee.point_support') { // shadow-only use case: p null + candidates
+        res.setHeader('Content-Type', 'application/json');
+        return void res.end(JSON.stringify({ version: null, p: null, shadow: [{ name: 'l2', p: 0.2, threshold: 0.5, endorses: false }] }));
+      }
+      if (!req.url?.startsWith('/v1/systemone')) return void res.writeHead(404).end(); // endorse shadow heads: none here
       const text = JSON.parse(b).state.body as string;
       const key = /AGENT-(\w+)/.exec(text)![1];
       seen.set(key, (seen.get(key) ?? 0) + 1);
@@ -45,4 +49,13 @@ test('referee: a reply it never answers is left out, not counted as a "no"', asy
   const rat: any = { votes: [], of: 2, ratified: true };
   await refereeCheck({ draft: { summary: 'd', points: [] } } as any, round(['OK2', 'DOWN']) as any, rat);
   assert.deepEqual([rat.referee.map((r: any) => r.agentId), rat.refereeUnchecked, rat.ratified], [['OK2'], 1, true]);
+});
+
+test('point shadow: candidates are recorded per point beside the stock check, never deciding', async () => {
+  const rat: any = { votes: [], of: 1, ratified: true };
+  const draft: any = { summary: 'd', points: [{ id: 'P1', text: 'AGENT-PT point' }] };
+  await refereeCheck({ draft } as any, round(['PT']) as any, rat);
+  assert.deepEqual(rat.pointShadow, [{ pointId: 'P1', live: 0.9, shadow: [{ name: 'l2', p: 0.2, threshold: 0.5, endorses: false }] }]);
+  assert.equal(draft.points[0].support, 0.9); // the stock check still sets support
+  assert.equal(rat.ratified, true);
 });

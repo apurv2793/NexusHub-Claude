@@ -181,7 +181,7 @@ export async function layaYesNo(state: string, instructions: string): Promise<{ 
 export async function layaHead(
   useCase: string,
   state: string
-): Promise<{ p: number; version: string; shadow?: HeadShadow[] } | null> {
+): Promise<{ p: number | null; version: string; shadow?: HeadShadow[] } | null> {
   try {
     const res = await fetch(`${config.laya.headsUrl}/v1/heads/${encodeURIComponent(useCase)}`, {
       method: 'POST',
@@ -191,9 +191,10 @@ export async function layaHead(
     });
     if (!res.ok) return failed('heads', `HTTP ${res.status}`);
     const d = await res.json();
-    if (typeof d?.p !== 'number') return failed('heads', 'no p in reply');
+    const shadowOnly = d?.p === null && Array.isArray(d?.shadow); // no promoted head yet, shadow candidates only
+    if (typeof d?.p !== 'number' && !shadowOnly) return failed('heads', 'no p in reply');
     ok('heads');
-    return { p: clamp01(d.p), version: String(d.version ?? '?'), ...(Array.isArray(d.shadow) ? { shadow: d.shadow as HeadShadow[] } : {}) };
+    return { p: shadowOnly ? null : clamp01(d.p), version: String(d.version ?? '?'), ...(Array.isArray(d.shadow) ? { shadow: d.shadow as HeadShadow[] } : {}) };
   } catch (err) {
     return failed('heads', err);
   }
