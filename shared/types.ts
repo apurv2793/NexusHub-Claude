@@ -214,6 +214,8 @@ export interface Ratification {
   /** Shadow: the trained endorse head's answer for the same replies (+ each shadow candidate from
    *  trainer/shadow.json). Recorded only — never decides. */
   refereeShadow?: Array<{ agentId: string; p: number | null; version: string | null; shadow?: HeadShadow[] }>;
+  /** Shadow: point-support candidates (trainer/shadow.json) per draft point, beside the stock check's p. Recorded only. */
+  pointShadow?: Array<{ pointId: string; live: number | null; shadow: HeadShadow[] }>;
 }
 
 /** One shadow referee candidate's answer (trainer/head_server.py); `error` instead of p when it failed. */
