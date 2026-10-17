@@ -110,9 +110,18 @@ def read(path):
     return [json.loads(l) for l in open(path) if l.strip()]
 
 
+def label(r):
+    """The row's yes/no answer, whatever the use case calls its one question (endorses, accepted, …)."""
+    return bool(next(iter(r["expected"].values())))
+
+
+def question(r):
+    return next(iter(r["questions"].values()))["instructions"]
+
+
 def balanced(rows):
     """Repeat the rarer label until both labels count the same (owner's strict rule leaves few endorsements)."""
-    lab = lambda r: bool(next(iter(r["expected"].values())))
+    lab = label
     pos, neg = [r for r in rows if lab(r)], [r for r in rows if not lab(r)]
     small, big = (pos, neg) if len(pos) < len(neg) else (neg, pos)
     if not small:
@@ -218,7 +227,7 @@ def train(args):
             return predict_p(agent, va_cache, true_idx, t)
         with torch.no_grad():
             return predict_p(agent, [{**b, "h": hidden(b)} for b in va_cache], true_idx, t)
-    base_val = metrics(val_p(), [r["expected"]["endorses"] for r in val_rows])
+    base_val = metrics(val_p(), [label(r) for r in val_rows])
     print("val before:", base_val)
 
     groups = [{"params": params, "lr": args.lr}] + ([{"params": enc_params, "lr": args.encoder_lr}] if enc_params else [])
@@ -239,7 +248,7 @@ def train(args):
         model.eval()
         with torch.no_grad():
             vl = sum(compound_loss(head_logits(model, hidden(b), b["att"], b["mpos"], b["mmask"], b["qtype"]), true_idx, b["label"], t).item() * len(b["label"]) for b in va_cache) / len(val_rows)
-        vm = metrics(val_p(), [r["expected"]["endorses"] for r in val_rows])
+        vm = metrics(val_p(), [label(r) for r in val_rows])
         history.append({"epoch": epoch, "train_loss": round(total / len(train_rows), 4), "val_loss": round(vl, 4), **{f"val_{k}": v for k, v in vm.items() if k != "n"}})
         print(history[-1], flush=True)
         if vl < best:
@@ -252,7 +261,7 @@ def train(args):
     fp = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()[:16]
     meta = {
         "use_case": args.use_case,
-        "question": train_rows[0]["questions"]["endorses"]["instructions"],
+        "question": question(train_rows[0]),
         "base": {"repo": BASE_REPO, "revision": BASE_REVISION, "params_total_M": round(sum(p.numel() for p in model.parameters()) / 1e6, 1)},
         "head": {"params_M": round(sum(v.numel() for v in best_state.values()) / 1e6, 1), "dtype": "fp16", "prefixes": HEAD_PREFIXES,
                  "bytes": os.path.getsize(os.path.join(out, "head.safetensors"))},
@@ -277,7 +286,7 @@ def evaluate(args):
     t, true_idx = noul_temperature(agent), noul_true_index(agent)
     rows = read(args.data)
     cache = encode_frozen(agent, rows)
-    labels = [r["expected"]["endorses"] for r in rows]
+    labels = [label(r) for r in rows]
     p_base = predict_p(agent, cache, true_idx, t)
 
     meta = json.load(open(os.path.join(args.head, "meta.json")))
