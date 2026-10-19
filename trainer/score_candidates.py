@@ -30,17 +30,16 @@ def truth(r):
 
 
 def tune(ps, ys):
-    best = None
-    for i in range(1, 100):
-        t = i / 100
+    """Best balanced accuracy on val; on a tie, fewer wrong "yes"; if still tied, the MIDDLE of the tied lines
+    (TR-1, 18 Oct: an easy val set ties over 0.06-0.95 and the lowest line leans to "yes")."""
+    def key(t):
         tp = sum(p >= t and y for p, y in zip(ps, ys)); tn = sum(p < t and not y for p, y in zip(ps, ys))
         pos = sum(ys) or 1; neg = (len(ys) - sum(ys)) or 1
-        bal = (tp / pos + tn / neg) / 2
-        fy = sum(p >= t and not y for p, y in zip(ps, ys))
-        key = (round(bal, 4), -fy)
-        if best is None or key > best[0]:
-            best = (key, t)
-    return best[1]
+        return (round((tp / pos + tn / neg) / 2, 4), -sum(p >= t and not y for p, y in zip(ps, ys)))
+    lines = [i / 100 for i in range(1, 100)]
+    best = max(key(t) for t in lines)
+    tied = [t for t in lines if key(t) == best]
+    return tied[len(tied) // 2]
 
 
 def main():
