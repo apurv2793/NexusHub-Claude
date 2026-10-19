@@ -362,3 +362,9 @@ test('mustContainAny: a group passes if any alternative appears (case-insensitiv
   assert.deepEqual(scoreUnity('```json\n{"issues":[{"cause":"Null reference in SkillNode","fix":"x"}]}\n```', c).missing, ['shield_block | missing clip']);
   assert.equal(scoreUnity('```json\n{"issues":[{"cause":"null reference; Missing clip shield"}]}\n```', c).specComplete, true);
 });
+
+test('strategy exam waits as long as the live service (ST-1: Ornith hit the old 300 s exam limit on 7 of 12)', () => {
+  const exam = JSON.parse(fs.readFileSync('exams/manifold.strategy_generation.json', 'utf8'));
+  const reg = JSON.parse(fs.readFileSync('config/model-registry.json', 'utf8'));
+  assert.equal(exam.options.timeoutSeconds, reg.services['manifold.strategy_generation'].deadlineSeconds);
+});

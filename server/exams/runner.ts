@@ -30,7 +30,8 @@ export interface ExamDef {
   /** code-static: the house rules sent as the system prompt. */
   system?: string;
   about: string;
-  options?: { json?: boolean; temperature?: number; schemaFile?: string; maxTokens?: number };
+  /** timeoutSeconds: the live service's deadline, so the exam waits as long as a real caller does (default 300). */
+  options?: { json?: boolean; temperature?: number; schemaFile?: string; maxTokens?: number; timeoutSeconds?: number };
   question?: string;
   rowsFile?: string;
   cases?: Array<Record<string, any>>;
@@ -204,7 +205,7 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     try {
       const schema = def.options?.schemaFile ? loadSchema(def.options.schemaFile) : undefined;
       const text = await localComplete(provider, target.model, c.system, c.prompt, {
-        timeoutMs: 300_000, json: def.options?.json, temperature: def.options?.temperature, meta, schema,
+        timeoutMs: (def.options?.timeoutSeconds ?? 300) * 1000, json: def.options?.json, temperature: def.options?.temperature, meta, schema,
       });
       const s = def.kind === 'recipe-format' ? scoreRecipe(text, c.pools, schema) : scoreStrategy(text);
       return { id: c.id, ok: !s.firstFailed, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { ...s }, output: text.slice(0, 8000) } satisfies CaseResult;
