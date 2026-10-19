@@ -1,0 +1,19 @@
+{
+  "_doc": "Shadow week 2 (owner, 19 Oct): real Converge debates so the referee and point-support candidates in trainer/shadow.json answer on real review replies. Genuine trade-offs, none used in round 1. Answers are test material, not decisions.",
+  "questions": [
+    "A two-person team runs its own Postgres on one VPS. Should it move to a managed database now, or keep self-hosting and invest in tested backups and a restore drill?",
+    "A local-model server has one GPU box over Wi-Fi. Is it worth wiring it with Ethernet now, or should the team first measure how often Wi-Fi actually causes failures?",
+    "A research pipeline retrains a small classifier weekly. Should every new version go through a one-week shadow comparison, or is a held-out exam enough when it scores clearly better?",
+    "An indie studio's Unity project has 400 scripts and no tests. Should it add play-mode tests for core systems first, or edit-mode unit tests for pure logic first?",
+    "A paper-trading strategy has 60 days of positive results but only 14 trades. Should the team extend the paper period, or loosen entry rules to get more trades and a clearer read?",
+    "Should a small team keep one shared .env file per machine, or move secrets into the OS keychain even though scripts become harder to run by hand?",
+    "A nightly job takes 5 hours and sometimes overlaps a market-open window. Should the team split it into smaller jobs, move it earlier, or add a hard stop at the window?",
+    "For an internal dashboard, is it better to poll the server every 30 seconds or add server-sent events, given about 5 viewers at a time?",
+    "A team uses one large model for every task. Should it route simple checks to a small fast model and keep the large one for hard tasks, accepting two models to maintain?",
+    "A codebase has 60 open dependency-update PRs. Should the team merge them weekly in batches, or pin versions and update only when a security fix or needed feature appears?",
+    "Should a data pipeline store raw API responses forever for replay, or keep only parsed rows plus 30 days of raw data to limit disk use?",
+    "A model's answers take 6 minutes with step-by-step reasoning and 6 seconds without. Should the team default to the fast mode and use reasoning only for flagged cases, or keep reasoning on everywhere?",
+    "An app writes its whole state file on every change. Should it switch to row-level database writes now, or wait until the file is large enough to cause visible slowdowns?",
+    "Should a game's save system use a versioned JSON format with migration code, or a schema-less format that ignores unknown fields?"
+  ]
+}
