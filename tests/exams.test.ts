@@ -3,13 +3,31 @@ import type { AddressInfo } from 'node:net';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { call, testServer } from './helpers.ts';
-import { extractJsonObject, parseYesNo, scoreStrategy, scoreUnity, strategyDefinitionOk, summariseYesNo } from '../server/exams/scoring.ts';
+import { extractJsonObject, parseYesNo, schemaOk, scoreRecipe, scoreStrategy, scoreUnity, strategyDefinitionOk, summariseYesNo } from '../server/exams/scoring.ts';
+import { loadSchema } from '../server/modelRegistry.ts';
 
 // Exam board + model register (docs/STRATEGY.md phase 1).
 
 // Manifold's own example from STRATEGY_FORMAT_HINT — must pass, like Manifold's StrategySchema.
 const EXAMPLE = { schemaVersion: 1, name: 'SPY trend', symbols: ['SPY'], entry: { left: { indicator: 'SMA', period: 20 }, op: 'crossesAbove', right: { indicator: 'SMA', period: 50 } }, exit: { left: { indicator: 'CLOSE' }, op: '<', right: { indicator: 'SMA', period: 50 } }, risk: { stopLossPct: 5, maxPositionPct: 20 } };
+const RECIPE = { universe: ['SPY', 'QQQ', 'IWM', 'EEM'], rank: { score: { indicator: 'ROC', period: 63 }, top: 2, higherIsBetter: true }, sizing: 'INV_VOL', rebalance: 'MONTHLY', risk: { maxPositionPct: 50 } };
 const answer = (def: unknown) => JSON.stringify({ strategyName: 'S', economicThesis: 'Because credit tightens.', definition: def });
+
+test('recipe checks: Manifold recipe schema, one pool, no copied example (ST-1)', () => {
+  const schema = loadSchema('config/schemas/manifold.strategy_generation.recipe.json');
+  const pools = { FUNDS: ['SPY', 'QQQ', 'IWM', 'EEM'], CRYPTO: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'] };
+  assert.equal(scoreRecipe(JSON.stringify(RECIPE), pools, schema).firstFailed, null);
+  assert.equal(scoreRecipe(JSON.stringify({ ...RECIPE, carryRank: { top: 3, minPct: 1 } }), pools, schema).R2_SCHEMA, true, 'carryRank (16 Oct) is valid');
+  assert.equal(scoreRecipe(JSON.stringify({ ...RECIPE, carryRank: { top: 11 } }), pools, schema).firstFailed, 'R2_SCHEMA', 'carryRank top over 10');
+  assert.equal(scoreRecipe(JSON.stringify({ ...RECIPE, extra: 1 }), pools, schema).firstFailed, 'R2_SCHEMA', 'unknown key');
+  assert.equal(scoreRecipe(JSON.stringify({ ...RECIPE, rank: { ...RECIPE.rank, score: { indicator: 'SMA', period: 300 } } }), pools, schema).firstFailed, 'R2_SCHEMA', 'period over 250');
+  assert.equal(scoreRecipe(JSON.stringify({ ...RECIPE, universe: ['SPY', 'QQQ', 'BTCUSDT'] }), pools, schema).firstFailed, 'R3_ONE_POOL', 'mixes two pools');
+  assert.equal(scoreRecipe(JSON.stringify({ ...RECIPE, universe: ['FUNDS'] }), pools, schema).firstFailed, 'R2_SCHEMA', 'pool name instead of ids');
+  const example = { universe: ['SPY', 'QQQ', 'TLT', 'GLD', 'EEM'], rank: { score: { indicator: 'ROC', period: 126 }, top: 2, higherIsBetter: true }, sizing: 'INV_VOL', rebalance: 'MONTHLY', risk: { maxPositionPct: 55 } };
+  assert.equal(scoreRecipe(JSON.stringify(example), { ALL: example.universe }, schema).firstFailed, 'R4_NOT_EXAMPLE', 'format example copied');
+  assert.equal(schemaOk({ left: { indicator: 'CLOSE' }, op: '>', right: { value: 1 } }, (schema as any).definitions.rule, schema), true, 'rule via oneOf');
+  assert.equal(scoreRecipe('Here is a recipe in words.', pools, schema).firstFailed, 'R1_JSON_OBJECT');
+});
 
 test('strategy checks mirror Manifold StrategySchema (strict)', () => {
   assert.equal(strategyDefinitionOk(EXAMPLE), true);
@@ -62,7 +80,7 @@ before(async () => {
       const body = JSON.parse(b || '{}');
       ollamaBodies.push(body);
       const user = body.messages?.find((m: any) => m.role === 'user')?.content ?? '';
-      const content = user.includes('Cell Tier: S') ? 'Sorry, here it is in words.' : answer(EXAMPLE);
+      const content = user.includes('Your own recent ideas') ? 'Sorry, here it is in words.' : user.includes('Instrument pools') ? JSON.stringify(RECIPE) : answer(EXAMPLE);
       res.end(JSON.stringify({ message: { role: 'assistant', content }, done: true, eval_count: 40 }));
     });
   });
@@ -80,7 +98,7 @@ before(async () => {
         res.statusCode = 400;
         return void res.end(JSON.stringify({ error: "'response_format.type' must be 'json_schema' or 'text'" }));
       }
-      res.end(JSON.stringify({ choices: [{ message: { content: answer(EXAMPLE) }, finish_reason: 'stop' }], usage: { completion_tokens: 30 } }));
+      res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(RECIPE) }, finish_reason: 'stop' }], usage: { completion_tokens: 30 } }));
     });
   });
   await new Promise<void>((r) => lmStub.listen(0, '127.0.0.1', r));
@@ -108,7 +126,7 @@ test('exam board: a strategy exam scores a model the way Manifold would, and the
 
   const q = await call(BASE, 'POST', '/api/v1/exams/manifold.strategy_generation/runs', { target: { kind: 'model', provider: 'ollama-macbook', model: 'stub-model' } });
   assert.equal(q.status, 202, q.text);
-  assert.equal(q.body.total, 20);
+  assert.equal(q.body.total, 12);
   let run: any;
   for (let i = 0; i < 100; i++) {
     run = (await call(BASE, 'GET', `/api/v1/exams/runs/${q.body.runId}`)).body.run;
@@ -116,20 +134,20 @@ test('exam board: a strategy exam scores a model the way Manifold would, and the
     await new Promise((r) => setTimeout(r, 100));
   }
   assert.equal(run.status, 'done');
-  assert.equal(run.summary.passAll, 0.65, '13 of 20 pass');
-  assert.equal(run.summary.V2_JSON_OBJECT, 0.65);
-  assert.equal(run.cases.find((c: any) => !c.ok).detail.firstFailed, 'V2_JSON_OBJECT');
+  assert.equal(run.summary.passAll, 0.667, '8 of 12 pass (the 4 few-shot asks get words)');
+  assert.equal(run.summary.R2_SCHEMA, 0.667);
+  assert.equal(run.cases.find((c: any) => !c.ok).detail.firstFailed, 'R1_JSON_OBJECT');
   assert.match(run.label, /format forced/);
-  assert.equal(ollamaBodies.at(-1).format.$defs.strategy.properties.schemaVersion.const, 1, 'Ollama receives the strategy schema');
+  assert.ok(ollamaBodies.at(-1).format.properties.carryRank, 'Ollama receives the recipe schema (with carryRank)');
 
   const board = await call(BASE, 'GET', '/api/v1/exams');
   const row = board.body.exams.find((e: any) => e.useCase === 'manifold.strategy_generation').results[0];
-  assert.equal(row.headline.value, 0.65);
+  assert.equal(row.headline.value, 0.667);
 
   const reg = (await call(BASE, 'GET', '/api/v1/model-register')).body.models;
   const stubModel = reg.find((m: any) => m.id === 'stub-model');
   assert.equal(stubModel.status, 'unregistered', 'a model the machine reports but nobody registered is flagged');
-  assert.equal(stubModel.exams[0].value, 0.65);
+  assert.equal(stubModel.exams[0].value, 0.667);
   assert.equal(reg.find((m: any) => m.id === 'ornith-1.5:35b').status, 'live');
   assert.equal(reg.find((m: any) => m.id === 'kolibri-1').status, 'candidate');
   assert.equal(reg.find((m: any) => m.id === 'qwen3-koinon-t1').status, 'reserved');
@@ -150,7 +168,7 @@ test('JSON mode works on LM Studio (json_schema, not json_object)', async () => 
   const rf = lmBodies.at(-1).response_format;
   assert.equal(rf.type, 'json_schema');
   assert.equal(rf.json_schema.strict, true);
-  assert.deepEqual(rf.json_schema.schema.required, ['strategyName', 'economicThesis', 'definition'], 'LM Studio receives the strategy schema');
+  assert.deepEqual(rf.json_schema.schema.required, ['universe', 'sizing', 'rebalance', 'risk'], 'LM Studio receives the recipe schema');
 });
 
 test('an unreachable model gives a failed run, not a 0% score on the board', async () => {

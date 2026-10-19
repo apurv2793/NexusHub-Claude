@@ -145,6 +145,8 @@ function details(kind: string, s: Record<string, unknown> | null): string {
   if (!s) return '';
   const n = (k: string) => (typeof s[k] === 'number' ? (s[k] as number) : null); // summaries hold measurements; anything else reads as "—"
   const ms = n('medianLatencyMs');
+  if (kind === 'recipe-format')
+    return `JSON ${pct(n('R1_JSON_OBJECT'))} · schema ${pct(n('R2_SCHEMA'))} · one pool ${pct(n('R3_ONE_POOL'))} · not the example ${pct(n('R4_NOT_EXAMPLE'))} · typical ${ms != null ? Math.round(ms / 1000) + ' s' : '—'}${n('errors') ? ` · ${n('errors')} errors` : ''}`;
   if (kind === 'strategy-format')
     return `JSON ${pct(n('V2_JSON_OBJECT'))} · name ${pct(n('V3_NAME'))} · thesis ${pct(n('V4_THESIS'))} · schema ${pct(n('V5_SCHEMA'))} · typical ${ms != null ? Math.round(ms / 1000) + ' s' : '—'}${n('errors') ? ` · ${n('errors')} errors` : ''}`;
   if (kind === 'yes-no') return `wrong "yes" ${pct(n('falseYesRate')) ?? '—'}${n('unanswered') ? ` · ${n('unanswered')} unanswered` : ''} · ${n('cases') ?? '—'} cases`;

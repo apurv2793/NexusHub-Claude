@@ -475,7 +475,7 @@
       "notes": "Replaces Manifold's koinon default (owner decision: Ornith). Callers: manifold-claude generateStrategy, auditOrgan, stressTest, deduceStrategyWithChart, testBenchmark. Owner 2026-10-11: deadline 300 → 600 s (Ornith with a forced schema takes 2–5+ min; the factory's first trial hit 504 at 300 s). Ornith's own time benchmark: docs/benchmarks/strategy-latency.md. Owner 2026-10-15: deadline 600 → 900 s and a thinking on/off comparison (options.think) so Ornith's thinking runs get a fair chance to finish (2 of 4 hit 600 s on 15 Oct while still reasoning).",
       "retainDays": 30,
       "verificationSpec": "manifold-claude docs/contracts/nexushub_verified_strategy_call.v1.json (owner-approved 2026-10-07 with rule: VERIFIED = format training only; BACKTESTED = quality, out-of-sample results only; owner 2026-10-13: + PAPER_HELD (paper book active after 28 days) and GRADUATED (owner-confirmed, 182-day rule), upgrade-only)",
-      "outputSchema": "config/schemas/manifold.strategy_generation.json"
+      "outputSchema": "config/schemas/manifold.strategy_generation.recipe.json"
     },
     "manifold.supervisor": {
       "label": "Manifold supervisor (maker)",

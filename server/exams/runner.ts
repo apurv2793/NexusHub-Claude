@@ -10,7 +10,7 @@ import { uid } from '../util.ts';
 import { compileGreyspace } from '../greyspace/compile.ts';
 import { playCheck } from '../greyspace/playcheck.ts';
 import { liveCallsInFlight } from '../routes/services.ts';
-import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, summariseHeartbeat, scoreStrategy, scoreSupervisor, scoreUnity, summariseChecker, summariseConverge, summariseLabels, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
+import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, scoreRecipe, summariseHeartbeat, scoreStrategy, scoreSupervisor, scoreUnity, summariseChecker, summariseConverge, summariseLabels, summariseRecipe, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
 
 // Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
 // every model, one run at a time in the background (bulk work). 419c is never used
@@ -26,7 +26,7 @@ export type ExamTarget =
 export interface ExamDef {
   useCase: string;
   title: string;
-  kind: 'strategy-format' | 'yes-no' | 'converge' | 'code-static' | 'manifold-supervisor' | 'label' | 'checker' | 'heartbeat';
+  kind: 'strategy-format' | 'recipe-format' | 'yes-no' | 'converge' | 'code-static' | 'manifold-supervisor' | 'label' | 'checker' | 'heartbeat';
   /** code-static: the house rules sent as the system prompt. */
   system?: string;
   about: string;
@@ -79,6 +79,7 @@ export function targetLabel(t: ExamTarget): string {
 
 const ALLOWED: Record<ExamDef['kind'], ExamTarget['kind'][]> = {
   'strategy-format': ['model'],
+  'recipe-format': ['model'],
   'yes-no': ['model', 'laya', 'laya-head'],
   converge: ['service'],
   'code-static': ['model'],
@@ -149,6 +150,7 @@ async function drain(lane: string) {
 
 function summarise(def: ExamDef, cases: any[]) {
   if (def.kind === 'strategy-format') return summariseStrategy(cases);
+  if (def.kind === 'recipe-format') return summariseRecipe(cases);
   if (def.kind === 'yes-no') return summariseYesNo(cases);
   if (def.kind === 'code-static') return summariseUnity(cases);
   if (def.kind === 'manifold-supervisor') return summariseSupervisor(cases);
@@ -196,15 +198,15 @@ async function execute(run: ExamRun) {
 
 async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>): Promise<any> {
   const started = Date.now();
-  if (def.kind === 'strategy-format' && target.kind === 'model') {
+  if ((def.kind === 'strategy-format' || def.kind === 'recipe-format') && target.kind === 'model') {
     const provider = state.providers.find((p) => p.id === target.provider)!;
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
+      const schema = def.options?.schemaFile ? loadSchema(def.options.schemaFile) : undefined;
       const text = await localComplete(provider, target.model, c.system, c.prompt, {
-        timeoutMs: 300_000, json: def.options?.json, temperature: def.options?.temperature, meta,
-        schema: def.options?.schemaFile ? loadSchema(def.options.schemaFile) : undefined,
+        timeoutMs: 300_000, json: def.options?.json, temperature: def.options?.temperature, meta, schema,
       });
-      const s = scoreStrategy(text);
+      const s = def.kind === 'recipe-format' ? scoreRecipe(text, c.pools, schema) : scoreStrategy(text);
       return { id: c.id, ok: !s.firstFailed, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { ...s }, output: text.slice(0, 8000) } satisfies CaseResult;
     } catch (e) {
       return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };

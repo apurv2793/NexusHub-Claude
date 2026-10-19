@@ -1,0 +1,324 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "universe",
+  "sizing",
+  "rebalance",
+  "risk"
+ ],
+ "properties": {
+  "universe": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "minItems": 3,
+   "maxItems": 60
+  },
+  "timing": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "entry",
+    "exit"
+   ],
+   "properties": {
+    "entry": {
+     "$ref": "#/definitions/rule"
+    },
+    "exit": {
+     "$ref": "#/definitions/rule"
+    }
+   }
+  },
+  "rank": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "score",
+    "top",
+    "higherIsBetter"
+   ],
+   "properties": {
+    "score": {
+     "$ref": "#/definitions/operand"
+    },
+    "top": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 30
+    },
+    "higherIsBetter": {
+     "type": "boolean"
+    }
+   }
+  },
+  "marketFilter": {
+   "$ref": "#/definitions/rule"
+  },
+  "sizing": {
+   "enum": [
+    "EQUAL",
+    "INV_VOL"
+   ]
+  },
+  "rebalance": {
+   "enum": [
+    "DAILY",
+    "WEEKLY",
+    "MONTHLY"
+   ]
+  },
+  "risk": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "maxPositionPct"
+   ],
+   "properties": {
+    "maxPositionPct": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "maximum": 100
+    },
+    "drawdownBreakerPct": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "maximum": 80
+    }
+   }
+  },
+  "econFilter": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "regimes": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 3,
+     "items": {
+      "enum": [
+       "GOLDILOCKS",
+       "REFLATION",
+       "STAGFLATION",
+       "DEFLATION"
+      ]
+     }
+    },
+    "tilt": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "asset",
+      "op",
+      "value"
+     ],
+     "properties": {
+      "asset": {
+       "enum": [
+        "EQUITIES",
+        "BONDS",
+        "GOLD",
+        "COMMODITIES",
+        "USD",
+        "CRYPTO"
+       ]
+      },
+      "op": {
+       "enum": [
+        ">",
+        "<"
+       ]
+      },
+      "value": {
+       "type": "number",
+       "minimum": -1,
+       "maximum": 1
+      }
+     }
+    },
+    "noRecessionSignal": {
+     "const": true
+    }
+   }
+  },
+  "regimeSwitch": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "GOLDILOCKS": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "string"
+     }
+    },
+    "REFLATION": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "string"
+     }
+    },
+    "STAGFLATION": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "string"
+     }
+    },
+    "DEFLATION": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "econRank": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "classes"
+   ],
+   "properties": {
+    "classes": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 5
+    }
+   }
+  },
+  "carryRank": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "top"
+   ],
+   "properties": {
+    "top": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 10
+    },
+    "minPct": {
+     "type": "number",
+     "minimum": -20,
+     "maximum": 50
+    }
+   }
+  }
+ },
+ "definitions": {
+  "operand": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "indicator"
+     ],
+     "properties": {
+      "indicator": {
+       "enum": [
+        "CLOSE",
+        "SMA",
+        "EMA",
+        "RSI",
+        "ROC",
+        "HIGH",
+        "LOW",
+        "ZSCORE",
+        "VOL"
+       ]
+      },
+      "period": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 250
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "value"
+     ],
+     "properties": {
+      "value": {
+       "type": "number"
+      }
+     }
+    }
+   ]
+  },
+  "rule": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "left",
+      "op",
+      "right"
+     ],
+     "properties": {
+      "left": {
+       "$ref": "#/definitions/operand"
+      },
+      "op": {
+       "enum": [
+        ">",
+        "<",
+        ">=",
+        "<=",
+        "crossesAbove",
+        "crossesBelow"
+       ]
+      },
+      "right": {
+       "$ref": "#/definitions/operand"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "all"
+     ],
+     "properties": {
+      "all": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "$ref": "#/definitions/rule"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "any"
+     ],
+     "properties": {
+      "any": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "$ref": "#/definitions/rule"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "$comment": "Answer format for manifold.strategy_generation (factory recipe asks). Copied from manifold-claude app/shared/contracts/recipeSchema.ts RECIPE_JSON_SCHEMA at 832d97d (incl. carryRank, 6956fde). Keep in sync with Manifold."
+}
