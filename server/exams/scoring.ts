@@ -80,6 +80,74 @@ export function scoreStrategy(text: string): StrategyChecks {
   return { ...c, firstFailed };
 }
 
+// ---------------------------------------------------------------- recipe format (Manifold factory, ST-1)
+// The factory's asks (manifold-claude scripts/strategy_factory.ts) force RECIPE_JSON_SCHEMA; the exam checks the answer
+// against the same schema (config/schemas/manifold.strategy_generation.recipe.json) plus the prompt's own rules.
+
+/** The JSON-schema subset the recipe schema uses (draft-07: type, enum, const, required, additionalProperties:false,
+ *  properties, items, min/maxItems, minimum/maximum/exclusiveMinimum, oneOf, $ref '#/definitions/x'). */
+export function schemaOk(v: unknown, s: any, root: any = s): boolean {
+  if (s.$ref) return schemaOk(v, root.definitions[s.$ref.split('/').pop()], root);
+  if (s.oneOf) return s.oneOf.filter((x: any) => schemaOk(v, x, root)).length === 1;
+  if ('const' in s && v !== s.const) return false;
+  if (s.enum && !s.enum.includes(v)) return false;
+  const t = s.type;
+  if (t === 'object') {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+    const o = v as Record<string, unknown>;
+    if ((s.required ?? []).some((k: string) => !(k in o))) return false;
+    if (s.additionalProperties === false && Object.keys(o).some((k) => !(k in (s.properties ?? {})))) return false;
+    return Object.entries(o).every(([k, x]) => !s.properties?.[k] || schemaOk(x, s.properties[k], root));
+  }
+  if (t === 'array') {
+    if (!Array.isArray(v) || v.length < (s.minItems ?? 0) || v.length > (s.maxItems ?? Infinity)) return false;
+    return !s.items || v.every((x) => schemaOk(x, s.items, root));
+  }
+  if (t === 'string' && typeof v !== 'string') return false;
+  if (t === 'boolean' && typeof v !== 'boolean') return false;
+  if (t === 'number' || t === 'integer') {
+    if (typeof v !== 'number' || !Number.isFinite(v) || (t === 'integer' && !Number.isInteger(v))) return false;
+    if (s.minimum !== undefined && v < s.minimum) return false;
+    if (s.maximum !== undefined && v > s.maximum) return false;
+    if (s.exclusiveMinimum !== undefined && v <= s.exclusiveMinimum) return false;
+  }
+  return true;
+}
+
+/** RECIPE_FORMAT_HINT's own example: an answer that repeats it is template copying. */
+const RECIPE_EXAMPLE = { universe: ['EEM', 'GLD', 'QQQ', 'SPY', 'TLT'], rank: { score: { indicator: 'ROC', period: 126 }, top: 2, higherIsBetter: true } };
+
+export interface RecipeChecks { R1_JSON_OBJECT: boolean; R2_SCHEMA: boolean; R3_ONE_POOL: boolean; R4_NOT_EXAMPLE: boolean; firstFailed: string | null }
+
+export function scoreRecipe(text: string, pools: Record<string, string[]>, schema: unknown): RecipeChecks {
+  const o = extractJsonObject(text);
+  const u = Array.isArray(o?.universe) ? (o!.universe as unknown[]).map(String) : [];
+  const copied = !!o && JSON.stringify([...u].sort()) === JSON.stringify(RECIPE_EXAMPLE.universe) && JSON.stringify(o.rank) === JSON.stringify(RECIPE_EXAMPLE.rank);
+  const c = {
+    R1_JSON_OBJECT: !!o,
+    R2_SCHEMA: !!o && schemaOk(o, schema),
+    R3_ONE_POOL: u.length >= 3 && Object.values(pools).some((p) => u.every((id) => p.includes(id))),
+    R4_NOT_EXAMPLE: !!o && !copied,
+  };
+  return { ...c, firstFailed: (Object.keys(c) as Array<keyof typeof c>).find((k) => !c[k]) ?? null };
+}
+
+export function summariseRecipe(all: CaseResult[]) {
+  const cases = all.filter((c) => !c.error);
+  const n = cases.length;
+  const ch = (k: string) => cases.filter((c) => (c.detail as any)?.[k] === true).length;
+  return {
+    cases: n,
+    passAll: rate(cases.filter((c) => c.ok).length, n),
+    R1_JSON_OBJECT: rate(ch('R1_JSON_OBJECT'), n),
+    R2_SCHEMA: rate(ch('R2_SCHEMA'), n),
+    R3_ONE_POOL: rate(ch('R3_ONE_POOL'), n),
+    R4_NOT_EXAMPLE: rate(ch('R4_NOT_EXAMPLE'), n),
+    errors: all.length - n,
+    medianLatencyMs: median(cases.map((c) => c.latencyMs ?? NaN)),
+  };
+}
+
 // ---------------------------------------------------------------- summaries
 
 export function median(xs: number[]): number | null {

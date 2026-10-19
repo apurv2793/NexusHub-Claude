@@ -79,8 +79,8 @@ test('model service: keys, JSON answer from Ornith, measured provenance, revocat
   const sent = bodies.at(-1);
   assert.equal(sent.model, 'ornith-1.5:35b');
   assert.equal(typeof sent.format, 'object', 'the card’s answer format reaches the model, not just "json"');
-  assert.deepEqual(sent.format.required, ['strategyName', 'economicThesis', 'definition']);
-  assert.ok(sent.format.$defs.rule, 'nested rule format is forced too');
+  assert.deepEqual(sent.format.required, ['universe', 'sizing', 'rebalance', 'risk'], 'fallback = Manifold recipe format (ST-1)');
+  assert.ok(sent.format.definitions.rule, 'nested rule format is forced too');
   assert.equal(sent.format.$comment, undefined);
   assert.equal(sent.options.temperature, 0.65);
   assert.deepEqual(sent.messages.map((m: any) => m.role), ['system', 'user']);

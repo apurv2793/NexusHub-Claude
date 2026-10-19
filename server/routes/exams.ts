@@ -12,7 +12,7 @@ import { enqueueExam, examCases, leaderboard, loadExams, type ExamTarget } from 
 /** One headline number per exam kind, for tables. */
 function headline(useCase: string, s: Record<string, any> | null): { name: string; value: number | null } {
   const kind = loadExams().find((e) => e.useCase === useCase)?.kind;
-  if (kind === 'strategy-format') return { name: 'passes Manifold checks', value: s?.passAll ?? null };
+  if (kind === 'strategy-format' || kind === 'recipe-format') return { name: 'passes Manifold checks', value: s?.passAll ?? null };
   if (kind === 'yes-no') return { name: 'accuracy', value: s?.accuracy ?? null };
   if (kind === 'manifold-supervisor') return { name: 'passes Manifold checks', value: s?.passAll ?? null };
   if (kind === 'heartbeat') return { name: 'passes heartbeat checks', value: s?.passAll ?? null };
