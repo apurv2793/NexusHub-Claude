@@ -1,7 +1,12 @@
 name: CI
+# Minutes (owner 20 Oct, GitHub usage alert): every PR branch ran twice (push + pull_request). Now: PRs, and main
+# after a merge. Docs-only changes skip CI.
 on:
   push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
 
 jobs:
   check:
