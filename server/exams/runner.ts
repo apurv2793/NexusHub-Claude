@@ -134,6 +134,11 @@ setImmediate(() => {
   }
 });
 
+/** Exams running now: a deploy waits for them too (20 Oct: a deploy's restart cut an exam off at 4 of 12). */
+export function examsInFlight(): number {
+  return state.examRuns.filter((r) => r.status === 'running').length;
+}
+
 async function drain(lane: string) {
   if (draining.has(lane)) return;
   draining.add(lane);
