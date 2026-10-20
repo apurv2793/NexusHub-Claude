@@ -46,6 +46,7 @@ export function testServer(port: number): TestServer {
           HOST: '127.0.0.1',
           NODE_ENV: 'production', // skips the Vite dev middleware
           NEXUSHUB_DB: db,
+          NEXUSHUB_ALERTS_FILE: '/nonexistent/alerts.json', // tests never reach the owner's phone
           NEXUSHUB_ADMIN_TOKEN: TOKEN,
           PERSIST_INTERVAL_MS: '300',
           KIMI_API_KEY: KIMI_KEY,

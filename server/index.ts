@@ -9,6 +9,7 @@ import { state } from './state.ts';
 import { uid } from './util.ts';
 import { isLoopbackHost, keyPrefix, registerAuthRoutes, requireAdmin, sha256 } from './auth.ts';
 import { startProviderWatchdog } from './services/providerService.ts';
+import { phoneAlertStatus } from './services/phoneAlert.ts';
 import { brainLabel } from './services/brain.ts';
 import { refereeHealth } from './services/layaReferee.ts';
 import { registerProviderRoutes } from './routes/providers.ts';
@@ -97,6 +98,7 @@ app.get('/api/v1/system/health', (_req: Request, res: Response) => {
     localOnly: config.localOnly,
     brain: brainLabel(),
     referee: refereeHealth(),
+    phoneAlert: phoneAlertStatus,
   });
 });
 registerAuthRoutes(app);

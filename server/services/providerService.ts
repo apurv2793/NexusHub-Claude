@@ -3,6 +3,7 @@ import { config } from '../config.ts';
 import { probeKimiCli } from './kimiCli.ts';
 
 const LOCAL_ONLY_REASON = 'Switched off: this NexusHub runs local models only (NEXUSHUB_LOCAL_ONLY=true).';
+import { checkOutage } from './phoneAlert.ts';
 import type { ModelProvider } from '../../shared/types.ts';
 
 /**
@@ -185,6 +186,7 @@ export async function refreshProvider(provider: ModelProvider): Promise<ModelPro
 /** Refresh every provider and sync Tailscale node liveness from real signals. */
 export async function refreshAllProviders(): Promise<void> {
   await Promise.all(state.providers.map((p) => refreshProvider(p)));
+  void checkOutage(state.providers);
 
   const now = new Date().toISOString();
   for (const node of state.tailscaleNodes) {
