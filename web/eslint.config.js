@@ -27,7 +27,8 @@ export default defineConfig([
   {
     // The shadcn kit (used as supplied) exports style helpers (buttonVariants, useFormField, …) next to its
     // components by design. The rule only affects hot reload while developing, never the built app.
-    files: ['src/components/ui/**'],
+    // main.tsx is the app's entry point (renders, exports nothing); plugin 0.5 flags it, hot reload never applies to it.
+    files: ['src/components/ui/**', 'src/main.tsx'],
     rules: { 'react-refresh/only-export-components': 'off' },
   },
 ])
