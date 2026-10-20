@@ -3,6 +3,16 @@
 # Run by .githooks/pre-push before every push, and by scripts/deploy.sh before any restart.
 cd "$(dirname "$0")/.." || exit 1
 export PATH="$HOME/.hermes/node/bin:$PATH"
+# One run at a time: two runs share the test servers' fixed ports (3988-3999) and fail each other (20 Oct: a deploy's
+# tests collided with a manual check). mkdir is atomic; a lock older than 15 min is left over from a killed run.
+LOCK=/tmp/nexushub-check.lock
+for i in $(seq 1 90); do
+  mkdir "$LOCK" 2>/dev/null && break
+  [ -n "$(find "$LOCK" -maxdepth 0 -mmin +15 2>/dev/null)" ] && { rmdir "$LOCK"; continue; }
+  [ "$i" = 1 ] && echo "another check is running — waiting for it"
+  sleep 10
+done
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 set -e
 npm run -s lint
 npm --prefix web run -s lint
