@@ -40,12 +40,19 @@ if git diff --quiet "$before" "$after" -- package-lock.json web/package-lock.jso
   npm ci --legacy-peer-deps && npm ci --legacy-peer-deps --prefix web
 fi
 
-npm run -s lint
-npm --prefix web run -s lint
-npm test 2>&1 | grep -E "^# (pass|fail)" | tee /dev/stderr | grep -q "^# fail 0" || { echo "tests failed — not deployed"; exit 1; }
-npm run -s build >/dev/null
+bash scripts/check.sh || { echo "checks failed — not deployed"; exit 1; }
 
 wait_quiet
+# NH-4: drain — new service calls get 503 + Retry-After 15 s (Manifold's client retries), in-flight ones finish —
+# then restart. The drain lapses by itself after 3 min if anything below fails.
+if [ "$FORCE" != --force ]; then
+  curl -sf -X POST localhost:3200/api/v1/system/drain -H "Content-Type: application/json" -d '{"seconds":180}' >/dev/null || echo "drain not available (old server) — restarting anyway"
+  for _ in $(seq 1 60); do
+    inflight=$(curl -sf localhost:3200/api/v1/system/health | python3 -c "import json,sys; print(json.load(sys.stdin)['busy']['serviceCalls'])" 2>/dev/null || echo 0)
+    [ "$inflight" = 0 ] && break
+    sleep 2
+  done
+fi
 launchctl kickstart -k "gui/$(id -u)/com.nexushub.server"
 want=$(git rev-parse --short HEAD)
 for _ in $(seq 1 30); do

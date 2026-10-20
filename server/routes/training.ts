@@ -114,7 +114,7 @@ export function registerTrainingRoutes(app: Express) {
       return;
     }
     try {
-      res.json({ key: req.params.key, deployment: promoteDeployment(String(req.params.key), { provider, model }) });
+      res.json({ key: req.params.key, deployment: promoteDeployment(String(req.params.key), { provider, model }, state.providers.map((p) => p.id)) });
     } catch (e) {
       res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
     }
@@ -122,7 +122,7 @@ export function registerTrainingRoutes(app: Express) {
 
   app.post('/api/v1/deployments/:key/rollback', (req: Request, res: Response) => {
     try {
-      res.json({ key: req.params.key, deployment: rollbackDeployment(String(req.params.key)) });
+      res.json({ key: req.params.key, deployment: rollbackDeployment(String(req.params.key), state.providers.map((p) => p.id)) });
     } catch (e) {
       res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
     }

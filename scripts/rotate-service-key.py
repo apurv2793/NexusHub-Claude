@@ -30,7 +30,10 @@ def call(method, path, body=None, key=None):
 
 
 def main(service, caller):
-    old = [k["id"] for k in call("GET", "/api/v1/services/keys")[1]["keys"] if k["service"] == service and k["caller"] == caller]
+    status, listing = call("GET", "/api/v1/services/keys")
+    if status != 200 or not listing:  # NH-8: a refused call used to crash here with a TypeError
+        sys.exit(f"could not list keys (HTTP {status}): run on the NexusHub Mac or set NEXUSHUB_ADMIN_TOKEN; nothing changed")
+    old = [k["id"] for k in listing["keys"] if k["service"] == service and k["caller"] == caller]
     status, made = call("POST", f"/api/v1/services/{service}/keys", {"caller": caller})
     if status != 201:
         sys.exit(f"could not issue a key (HTTP {status}); nothing changed")

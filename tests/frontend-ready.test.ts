@@ -60,7 +60,9 @@ test('deployments: promote moves the old primary to fallbacks[0]; rollback swaps
   const next = before.fallbacks[0];
   const p = await (await post(`/api/v1/deployments/${key}/promote`, next)).json();
   assert.deepEqual([p.deployment.primary.model, p.deployment.fallbacks[0].model], [next.model, old.model]);
-  assert.equal(JSON.parse(fs.readFileSync(registry, 'utf8')).deployments[key].primary.model, next.model);
+  // NH-2: the promotion lands in the data/ overlay (written atomically); the git-tracked registry is untouched.
+  assert.equal(JSON.parse(fs.readFileSync(registry, 'utf8')).deployments[key].primary.model, old.model);
+  assert.equal((await get('/api/v1/deployments')).deployments[key].primary.model, next.model);
   const r = await (await post(`/api/v1/deployments/${key}/rollback`)).json();
   assert.equal(r.deployment.primary.model, old.model);
 });
@@ -69,6 +71,9 @@ test('deployments: promote refuses unknown models, missing fields and unknown de
   assert.equal((await post('/api/v1/deployments/greyspace.unity_code/promote', { provider: 'ollama-419c', model: 'not-a-model' })).status, 400);
   assert.equal((await post('/api/v1/deployments/greyspace.unity_code/promote', {})).status, 400);
   assert.equal((await post('/api/v1/deployments/no.such/rollback')).status, 400);
+  const ghost = await post('/api/v1/deployments/greyspace.unity_code/promote', { provider: 'no-such-provider', model: 'gemma4:31b' });
+  assert.equal(ghost.status, 400, 'NH-2: the provider must exist');
+  assert.match((await ghost.json()).error, /Unknown provider/);
 });
 
 test('prototype slot: /proto lists prototypes and serves them with the shared data layer', async () => {

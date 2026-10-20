@@ -6,7 +6,7 @@ import { openAiBaseUrl } from '../services/providerService.ts';
 import { kimiComplete } from '../services/kimiCli.ts';
 import { localBrain, stripThinking } from '../services/brain.ts';
 import { uid } from '../util.ts';
-import { assertModelAllowed, resolveDeployment } from '../modelRegistry.ts';
+import { assertModelAllowed, modelRegistry, resolveDeployment } from '../modelRegistry.ts';
 
 const DEFAULT_TIMEOUT_MS = 120000;
 /**
@@ -15,6 +15,14 @@ const DEFAULT_TIMEOUT_MS = 120000;
  * 4,096 left it with no answer at all (4 debates failed, 2026-10-10). 16,384 = twice its longest turn.
  */
 export const OLLAMA_TURN_MAX_TOKENS = 16384;
+
+/** NH-9: the registry's per-model cap when set (tag suffix ignored), else the reasoning-sized default. */
+export function turnMaxTokens(model: string): number {
+  const base = model.toLowerCase().split(':')[0];
+  const hit = Object.entries(modelRegistry().models).find(([id]) => id.toLowerCase() === model.toLowerCase() || id.toLowerCase().split(':')[0] === base);
+  const cap = hit?.[1].turnMaxTokens;
+  return typeof cap === 'number' && cap > 0 ? cap : OLLAMA_TURN_MAX_TOKENS;
+}
 
 async function fetchWithRetry(url: string, init: RequestInit, timeoutMs: number, maxRetries: number, outerSignal?: AbortSignal): Promise<globalThis.Response> {
   let lastErr: any;
@@ -205,14 +213,14 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
             { role: 'user', content: userPrompt },
           ],
           stream: false,
-          options: { temperature: agent.temperature, num_predict: OLLAMA_TURN_MAX_TOKENS },
+          options: { temperature: agent.temperature, num_predict: turnMaxTokens(modelId) },
         }),
       }, timeoutMs, maxRetries, opts.signal);
       if (!res.ok) throw new Error(`Ollama returned status ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
       const data = await res.json();
       responseText = data?.message?.content || '';
       if (!responseText && data?.message?.thinking) {
-        throw new Error(`used its whole answer budget (${OLLAMA_TURN_MAX_TOKENS} tokens) reasoning and gave no answer`);
+        throw new Error(`used its whole answer budget (${turnMaxTokens(modelId)} tokens) reasoning and gave no answer`);
       }
       tokenCount = data?.eval_count || Math.round(responseText.length / 4);
       // Time Ollama spent loading the model first; over ~1 s means it had to swap a model in.
