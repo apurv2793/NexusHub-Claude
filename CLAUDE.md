@@ -24,7 +24,9 @@ All three must pass. A bug fix lands with a test that fails without it.
 - Never return secrets from an endpoint; store keys hashed or not at all.
 - `docs/AUDIT-HANDOFF.md` is the source of truth for what is open — update it
   when an item closes or a new one is found.
-- Work on a branch, open a PR into `main`; CI must be green before merge.
+- Work on a branch, open a PR into `main`; CI must be green before merge. Owner 2026-10-20: no GitHub-hosted
+  minutes — CI runs only on the 419c self-hosted runner; until it is registered, the four local checks above gate
+  the merge (deploy.sh re-runs them before any restart).
 
 ## Current owner setting
 Kimi is kept away from this version for now (owner, 2026-10-07): run with
