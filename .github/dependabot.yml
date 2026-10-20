@@ -1,9 +1,10 @@
-# Weekly update PRs (owner 2026-10-12): security fixes arrive as PRs, CI checks them before merge.
+# Monthly update PRs (owner 2026-10-12 weekly → monthly 2026-10-20, Actions minutes budget: NexusHub <= 1,000 min/month).
+# One batch PR per month: small updates combined locally, majors brought to the owner.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
     open-pull-requests-limit: 5
     ignore:
       # NexusHub runs on Node 22; newer @types/node majors describe APIs Node 22 lacks.
@@ -11,7 +12,7 @@ updates:
         update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /web
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
     open-pull-requests-limit: 5
     ignore:
       # NexusHub runs on Node 22; newer @types/node majors describe APIs Node 22 lacks.
