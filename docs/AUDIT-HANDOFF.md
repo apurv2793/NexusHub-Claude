@@ -202,3 +202,17 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 | C2 | Backup into an encrypted container | Done: `<SSD>/nexushub-backups.sparsebundle`, keychain password, locked again after each run; plaintext backups removed |
 | C3 | Deploy freezes 05:20–07:00 and 17:25–17:45 UAE | Done (`scripts/deploy.sh`) |
 | C4 | No Kolibri window during those freezes | Done (`scripts/kolibri-window.sh`) |
+
+## Independent validation round 2 (2026-10-20) — NH-1 … NH-9
+
+| # | Status | What changed |
+|---|---|---|
+| NH-1 | fixed (adapted) | CI runs only when started by hand until the 419c runner exists (no forever-queued checks); `scripts/check.sh` (lint, web lint, build, tests) runs on every push via `.githooks/pre-push` (`git config core.hooksPath .githooks`) and in `deploy.sh` |
+| NH-2 | fixed | promotions/rollbacks go to `data/deployment-overrides.json` (temp file + rename), read on top of the git-tracked map; unknown providers refused |
+| NH-3 | fixed (adapted) | timing log append is async; rotation not added: ~0.4 MB per 10 days (≈16 MB/year), revisit at 50 MB |
+| NH-4 | fixed | `POST /api/v1/system/drain` (admin, lapses by itself): new `/v1/services` calls get 503 + Retry-After 15 s; `deploy.sh` drains, lets in-flight finish, restarts |
+| NH-5 | fixed | phone alert watches every primary provider in the deployment map (Kimi skipped while local-only) plus the Laya referee; outage state in `data/phone-alert-state.json` |
+| NH-6 | fixed | recurring slots read from `config/bookings.json` |
+| NH-7 | fixed | `unsupportedSchemaKeywords`: the recipe exam refuses a schema using keywords `schemaOk` does not check |
+| NH-8 | fixed | `rotate-service-key.py` checks the listing call's status first |
+| NH-9 | fixed (adapted) | per-model `turnMaxTokens` in the registry; none set yet (turns aren't recorded per model) — default stays 16,384 |

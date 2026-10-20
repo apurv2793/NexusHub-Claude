@@ -23,7 +23,7 @@ import { registerAdvisorRoutes } from './routes/advisor.ts';
 import { registerGatewayRoutes } from './routes/gateway.ts';
 import { registerCatalogRoutes } from './routes/catalog.ts';
 import { registerModelPlatformRoutes } from './routes/modelPlatform.ts';
-import { registerServiceRoutes, serviceCallsInFlight } from './routes/services.ts';
+import { draining, registerServiceRoutes, serviceCallsInFlight, startDrain } from './routes/services.ts';
 import { debatesInFlight } from './engine/orchestrator.ts';
 import { examsInFlight } from './exams/runner.ts';
 import { registerExamRoutes } from './routes/exams.ts';
@@ -95,6 +95,7 @@ app.get('/api/v1/system/health', (_req: Request, res: Response) => {
     version: '2.0.0',
     commit: RUNNING_COMMIT,
     busy: { serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight() },
+    draining: draining(),
     persistence,
     localOnly: config.localOnly,
     brain: brainLabel(),
@@ -119,6 +120,12 @@ registerGatewayRoutes(app);
 registerCatalogRoutes(app);
 registerModelPlatformRoutes(app);
 registerServiceRoutes(app);
+// NH-4: scripts/deploy.sh drains before restarting (admin; body { seconds }, default 120, max 600).
+app.post('/api/v1/system/drain', (req: Request, res: Response) => {
+  const seconds = Number(req.body?.seconds ?? 120);
+  if (!Number.isFinite(seconds) || seconds <= 0) { res.status(400).json({ error: 'seconds must be a positive number' }); return; }
+  res.json({ drainingUntil: new Date(startDrain(seconds)).toISOString(), inFlight: serviceCallsInFlight() });
+});
 registerExamRoutes(app);
 registerTrainingRoutes(app);
 

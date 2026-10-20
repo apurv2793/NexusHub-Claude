@@ -86,6 +86,23 @@ export function scoreStrategy(text: string): StrategyChecks {
 
 /** The JSON-schema subset the recipe schema uses (draft-07: type, enum, const, required, additionalProperties:false,
  *  properties, items, min/maxItems, minimum/maximum/exclusiveMinimum, oneOf, $ref '#/definitions/x'). */
+const SCHEMA_KEYWORDS = new Set(['$schema', '$comment', '$ref', 'type', 'enum', 'const', 'required', 'additionalProperties',
+  'properties', 'items', 'minItems', 'maxItems', 'minimum', 'maximum', 'exclusiveMinimum', 'oneOf', 'definitions', 'description', 'title']);
+
+/** NH-7: the keywords a schema uses that schemaOk does not check (it would silently pass them). Empty = safe to use. */
+export function unsupportedSchemaKeywords(s: unknown, seen = new Set<string>()): string[] {
+  if (Array.isArray(s)) s.forEach((x) => unsupportedSchemaKeywords(x, seen));
+  else if (s && typeof s === 'object') {
+    for (const [k, v] of Object.entries(s)) {
+      if (!SCHEMA_KEYWORDS.has(k)) seen.add(k);
+      // property names and definition names are data, not keywords: recurse into their values only
+      if (k === 'properties' || k === 'definitions') Object.values(v as object).forEach((x) => unsupportedSchemaKeywords(x, seen));
+      else if (k !== 'enum' && k !== 'const' && k !== 'required') unsupportedSchemaKeywords(v, seen);
+    }
+  }
+  return [...seen];
+}
+
 export function schemaOk(v: unknown, s: any, root: any = s): boolean {
   if (s.$ref) return schemaOk(v, root.definitions[s.$ref.split('/').pop()], root);
   if (s.oneOf) return s.oneOf.filter((x: any) => schemaOk(v, x, root)).length === 1;
@@ -120,6 +137,8 @@ const RECIPE_EXAMPLE = { universe: ['EEM', 'GLD', 'QQQ', 'SPY', 'TLT'], rank: { 
 export interface RecipeChecks { R1_JSON_OBJECT: boolean; R2_SCHEMA: boolean; R3_ONE_POOL: boolean; R4_NOT_EXAMPLE: boolean; firstFailed: string | null }
 
 export function scoreRecipe(text: string, pools: Record<string, string[]>, schema: unknown): RecipeChecks {
+  const bad = unsupportedSchemaKeywords(schema);
+  if (bad.length) throw new Error(`recipe schema uses keywords the exam checker does not implement: ${bad.join(', ')}`);
   const o = extractJsonObject(text);
   const u = Array.isArray(o?.universe) ? (o!.universe as unknown[]).map(String) : [];
   const copied = !!o && JSON.stringify([...u].sort()) === JSON.stringify(RECIPE_EXAMPLE.universe) && JSON.stringify(o.rank) === JSON.stringify(RECIPE_EXAMPLE.rank);

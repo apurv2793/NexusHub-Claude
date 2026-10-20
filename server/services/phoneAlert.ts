@@ -1,15 +1,17 @@
 /**
- * Phone alert (owner, 20 Oct): one ntfy notice when 419c's models have been unreachable for 15 minutes, one when they
- * are back. Same channel and quiet hours as Manifold's alerts (19 Oct: the Mac lost 419c for 8.5 h unnoticed).
+ * Phone alert (owner, 20 Oct): one ntfy notice when a machine NexusHub depends on has been unreachable for 15 minutes,
+ * one when it is back. Same channel and quiet hours as Manifold's alerts (19 Oct: the Mac lost 419c for 8.5 h
+ * unnoticed). NH-5: watches every provider the deployment map uses as a primary, plus the Laya referee; the outage
+ * state is kept in data/phone-alert-state.json so a restart mid-outage neither re-alerts nor forgets.
  * Settings: data/alerts.json {"ntfyTopicUrl": "...", "quietHours": {"fromHour": 23, "toHour": 7}} — owner-written,
  * never returned by any endpoint. No file → no alerts.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT_DIR } from '../config.ts';
+import { config, ROOT_DIR } from '../config.ts';
+import { deployments, writeJsonAtomic } from '../modelRegistry.ts';
 
 export const OUTAGE_ALERT_AFTER_MS = 15 * 60_000;
-const WATCHED = 'ollama-419c';
 
 export interface OutageState { downSince: number | null; alerted: boolean }
 type Quiet = { fromHour: number; toHour: number } | null;
@@ -18,19 +20,37 @@ const inQuiet = (q: Quiet, hour: number) => !!q && (q.fromHour <= q.toHour ? hou
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' });
 
 /** Pure: the next state and the message to send now (null = nothing). Quiet hours delay the down notice, never drop it. */
-export function nextOutage(s: OutageState, online: boolean, now: number, quiet: Quiet, hour: number): { state: OutageState; message: string | null } {
+export function nextOutage(s: OutageState, online: boolean, now: number, quiet: Quiet, hour: number, name = '419c'): { state: OutageState; message: string | null } {
   if (online) {
-    const message = s.alerted && s.downSince != null ? `419c is back (down ${Math.round((now - s.downSince) / 60_000)} min, since ${hhmm(s.downSince)} UAE).` : null;
+    const message = s.alerted && s.downSince != null ? `${name} is back (down ${Math.round((now - s.downSince) / 60_000)} min, since ${hhmm(s.downSince)} UAE).` : null;
     return { state: { downSince: null, alerted: false }, message };
   }
   const downSince = s.downSince ?? now;
   if (!s.alerted && now - downSince >= OUTAGE_ALERT_AFTER_MS && !inQuiet(quiet, hour)) {
-    return { state: { downSince, alerted: true }, message: `419c unreachable from the Mac since ${hhmm(downSince)} UAE: NexusHub's 419c models are down for Manifold. Check the Mac is home, awake and on Wi-Fi.` };
+    return { state: { downSince, alerted: true }, message: `${name} unreachable from the Mac since ${hhmm(downSince)} UAE: NexusHub services that use it are down. Check the Mac is home, awake and on Wi-Fi.` };
   }
   return { state: { downSince, alerted: s.alerted }, message: null };
 }
 
-let state: OutageState = { downSince: null, alerted: false };
+const STATE_FILE = () => process.env.NEXUSHUB_ALERT_STATE_FILE || path.join(ROOT_DIR, 'data', 'phone-alert-state.json');
+let states: Record<string, OutageState> | null = null;
+function loadStates(): Record<string, OutageState> {
+  if (!states) {
+    try { states = JSON.parse(fs.readFileSync(STATE_FILE(), 'utf8')); } catch { states = {}; }
+  }
+  return states!;
+}
+
+/** Providers some deployment uses as its primary (Kimi skipped while NexusHub is local-only), by id. */
+export function watchedProviders(providers: Array<{ id: string; enabled: boolean }>): string[] {
+  const primaries = new Set(Object.values(deployments()).map((d) => d.primary?.provider).filter(Boolean) as string[]);
+  return providers.filter((p) => p.enabled && primaries.has(p.id) && !(config.localOnly && p.id.startsWith('kimi'))).map((p) => p.id);
+}
+
+async function layaUp(): Promise<boolean> {
+  try { return (await fetch(`${config.laya.baseUrl}/health`, { signal: AbortSignal.timeout(5000) })).ok; } catch { return false; }
+}
+
 export const phoneAlertStatus: { configured: boolean; lastSentAt: string | null; lastError: string | null } = { configured: false, lastSentAt: null, lastError: null };
 
 function settings(): { url: string; quiet: Quiet } | null {
@@ -44,16 +64,28 @@ function settings(): { url: string; quiet: Quiet } | null {
 
 /** Called after every provider refresh (30 s). */
 export async function checkOutage(providers: Array<{ id: string; enabled: boolean; status: string }>, now = Date.now()): Promise<void> {
-  const p = providers.find((x) => x.id === WATCHED && x.enabled);
   const cfg = settings();
   phoneAlertStatus.configured = !!cfg;
-  if (!p || !cfg) return;
+  if (!cfg) return;
   const hour = Number(new Date(now).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Dubai' }));
-  const r = nextOutage(state, p.status === 'online', now, cfg.quiet, hour);
-  state = r.state;
-  if (!r.message) return;
+  const watch: Array<[string, boolean]> = watchedProviders(providers).map((id) => [id, providers.find((p) => p.id === id)!.status === 'online']);
+  watch.push(['laya-referee', await layaUp()]);
+  const all = loadStates();
+  let changed = false;
+  for (const [id, online] of watch) {
+    const before = all[id] ?? { downSince: null, alerted: false };
+    const r = nextOutage(before, online, now, cfg.quiet, hour, id === 'ollama-419c' ? '419c' : id);
+    if (JSON.stringify(r.state) !== JSON.stringify(before)) { all[id] = r.state; changed = true; }
+    if (r.message) await send(cfg.url, r.message, now);
+  }
+  if (changed) {
+    try { writeJsonAtomic(STATE_FILE(), all); } catch (e) { console.error('[phone-alert] state not saved:', e); }
+  }
+}
+
+async function send(url: string, message: string, now: number): Promise<void> {
   try {
-    const res = await fetch(cfg.url, { method: 'POST', body: r.message, headers: { Title: 'NexusHub', Priority: r.message.startsWith('419c is back') ? 'default' : 'high' }, signal: AbortSignal.timeout(10_000) });
+    const res = await fetch(url, { method: 'POST', body: message, headers: { Title: 'NexusHub', Priority: message.includes(' is back ') ? 'default' : 'high' }, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     phoneAlertStatus.lastSentAt = new Date(now).toISOString();
     phoneAlertStatus.lastError = null;

@@ -224,6 +224,16 @@ const keepsNegatives = (service: string) => modelRegistry().services?.[service]?
 
 const inFlight = new Map<string, number>();
 /** Model-service calls running right now (scripts/deploy.sh waits for 0 before restarting). */
+/** NH-4: while a deploy drains, new service calls answer 503 + Retry-After so the caller retries after the restart
+ *  instead of being cut off mid-call. Lapses by itself, so an aborted deploy can't leave NexusHub refusing work. */
+let drainUntil = 0;
+export const DRAIN_RETRY_AFTER_S = 15;
+export function startDrain(seconds: number, now = Date.now()): number {
+  drainUntil = now + Math.min(Math.max(seconds, 1), 600) * 1000;
+  return drainUntil;
+}
+export const draining = (now = Date.now()) => now < drainUntil;
+
 export const serviceCallsInFlight = () => [...inFlight.values()].reduce((a, b) => a + b, 0);
 
 /** Live service calls running right now (exams yield to them: live first, docs/OPERATING-MODEL.md). */
@@ -360,11 +370,14 @@ function fail(res: Response, err: unknown): void {
   res.status(e.statusCode).json({ status: 'failed', error: { type: e.errorType, message: e.message } });
 }
 
-/** Read-only calendar: bookings from config/bookings.json plus fixed recurring slots and who is up now. */
+/** Read-only calendar: bookings and recurring slots from config/bookings.json, plus who is up now. */
 export function calendarSnapshot() {
   let bookings: unknown[] = [];
+  let recurring: unknown[] = [];
   try {
-    bookings = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'config', 'bookings.json'), 'utf8')).bookings ?? [];
+    const f = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'config', 'bookings.json'), 'utf8'));
+    bookings = f.bookings ?? [];
+    recurring = f.recurring ?? [];
   } catch {
     bookings = [];
   }
@@ -374,10 +387,7 @@ export function calendarSnapshot() {
     timezone: 'Asia/Dubai',
     now,
     bookings,
-    recurring: [
-      { what: 'exam rotation (all use-case exams, one call at a time, live calls first)', provider: 'ollama-419c', when: 'Saturday 08:00, even ISO weeks', approxHours: 5, effect: 'slower, not unavailable' },
-      { what: '419c weekly reboot', provider: 'ollama-419c', when: 'Sunday 07:00', approxHours: 0.2, effect: 'unavailable' },
-    ],
+    recurring,
   };
 }
 
@@ -389,16 +399,14 @@ export function calendarSnapshot() {
  */
 export const TIMINGS_FILE = () => path.join(path.dirname(config.dbPath), 'service-timings.jsonl');
 function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean; outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error'; latencyMs: number; reason?: string; think?: boolean | null; deadlineSeconds: number }) {
-  try {
-    fs.appendFileSync(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n');
-  } catch (err) {
-    console.warn('[services] timing log write failed:', err);
-  }
+  // NH-3: async (one small O_APPEND write per call stays whole), never blocks the reply.
+  fs.promises.appendFile(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n')
+    .catch((err) => console.warn('[services] timing log write failed:', err));
 }
 
 export function registerServiceRoutes(app: Express) {
   // Read-only calendar (Manifold asked, 2026-10-09): when each machine is booked, so callers can skip or reroute
-  // ahead of time instead of collecting 503s. Bookings come from config/bookings.json; recurring slots are fixed.
+  // ahead of time instead of collecting 503s. Bookings and recurring slots come from config/bookings.json.
   // N10: public BY DESIGN, like /v1/services below: callers (Manifold, Greyspace) read them before they
   // hold a key, and neither returns secrets: names, stages, limits, bookings. Calls still need a key.
   // The server is loopback/tailnet-only (S1); if it is ever exposed publicly, put these behind a key.
@@ -414,6 +422,11 @@ export function registerServiceRoutes(app: Express) {
   });
 
   app.post('/v1/services/:id', async (req: Request, res: Response) => {
+    if (draining()) {
+      res.setHeader('Retry-After', String(DRAIN_RETRY_AFTER_S));
+      res.status(503).json({ status: 'failed', error: { type: 'draining', message: `NexusHub is restarting for an update; retry in ${DRAIN_RETRY_AFTER_S} s.` } });
+      return;
+    }
     try {
       const c = cardOf(req.params.id);
       if (c.kind === 'workflow') return await runWorkflow(req, res, req.params.id, c);

@@ -16,6 +16,9 @@ export interface ModelRegistry {
     license?: string; notes?: string; verdict?: string;
     /** 'chatml-raw': call Ollama in raw mode with Qwen's chat layout (skips its tool-call reader). */
     promptFormat?: 'chatml-raw';
+    /** NH-9: debate-turn answer cap for this model (Ollama num_predict). Unset = OLLAMA_TURN_MAX_TOKENS (16,384, sized for
+     *  reasoning models); set a lower one for a model measured to need less, so a runaway can't burn 16k tokens. */
+    turnMaxTokens?: number;
     /** OpenAI-style servers (vLLM): send chat_template_kwargs.enable_thinking=false — reasoning models that otherwise think in prose and never answer. */
     noThinking?: boolean;
   }>;
@@ -141,10 +144,30 @@ export interface Deployment {
   candidates?: Array<DeploymentTarget & { stage: string; notes?: string }>;
 }
 
+/** NH-2: owner promotions live in data/deployment-overrides.json on top of the git-tracked map, so a promotion never
+ *  dirties the repo (deploy.sh refuses uncommitted changes) and a crash mid-write can't corrupt the registry. */
+const OVERRIDES_PATH = () => process.env.NEXUSHUB_DEPLOYMENT_OVERRIDES || path.join(ROOT_DIR, 'data', 'deployment-overrides.json');
+
+function readOverrides(): Record<string, Deployment> {
+  try {
+    return JSON.parse(fs.readFileSync(OVERRIDES_PATH(), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+/** Write via a temp file and rename: readers see the old file or the new one, never half of it. */
+export function writeJsonAtomic(file: string, data: unknown): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
+  fs.renameSync(tmp, file);
+}
+
 export function deployments(): Record<string, Deployment> {
   try {
     const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
-    return raw.deployments ?? {};
+    return { ...(raw.deployments ?? {}), ...readOverrides() };
   } catch {
     return {};
   }
@@ -155,25 +178,26 @@ export function deployments(): Record<string, Deployment> {
  * previous primary moves to fallbacks[0], so rollback is the reverse one-line swap.
  * Throws when the deployment or the model is unknown, or the target already serves it.
  */
-export function promoteDeployment(key: string, target: DeploymentTarget): Deployment {
+export function promoteDeployment(key: string, target: DeploymentTarget, knownProviders?: string[]): Deployment {
   const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
-  const d: Deployment | undefined = raw.deployments?.[key];
+  const d: Deployment | undefined = deployments()[key];
   if (!d) throw new Error(`Unknown deployment "${key}"`);
   if (!raw.models?.[target.model]) throw new Error(`Unknown model "${target.model}" — add it to the registry first`);
+  if (knownProviders && !knownProviders.includes(target.provider)) throw new Error(`Unknown provider "${target.provider}" — connect it first`);
   const same = (a?: DeploymentTarget | null) => a?.provider === target.provider && a?.model === target.model;
   if (same(d.primary)) throw new Error(`${target.model} on ${target.provider} already serves "${key}"`);
   const fallbacks = (d.fallbacks ?? []).filter((f) => !same(f));
   if (d.primary) fallbacks.unshift(d.primary);
-  raw.deployments[key] = { ...d, primary: { provider: target.provider, model: target.model }, fallbacks };
-  fs.writeFileSync(REGISTRY_PATH, JSON.stringify(raw, null, 2) + '\n');
-  return raw.deployments[key];
+  const next = { ...d, primary: { provider: target.provider, model: target.model }, fallbacks };
+  writeJsonAtomic(OVERRIDES_PATH(), { ...readOverrides(), [key]: next });
+  return next;
 }
 
 /** Undo the last promotion: fallbacks[0] becomes the primary again. */
-export function rollbackDeployment(key: string): Deployment {
+export function rollbackDeployment(key: string, knownProviders?: string[]): Deployment {
   const back = deployments()[key]?.fallbacks?.[0];
   if (!back) throw new Error(`Deployment "${key}" has no previous version to roll back to`);
-  return promoteDeployment(key, back);
+  return promoteDeployment(key, back, knownProviders);
 }
 
 export interface ProviderView {
