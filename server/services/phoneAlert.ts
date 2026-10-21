@@ -33,7 +33,7 @@ export function nextOutage(s: OutageState, online: boolean, now: number, quiet: 
 }
 
 const STATE_FILE = () => process.env.NEXUSHUB_ALERT_STATE_FILE || path.join(ROOT_DIR, 'data', 'phone-alert-state.json');
-let states: Record<string, OutageState> | null = null;
+let states: Record<string, OutageState> | null = null; // plus `backup: { alertedFor }` (21 Oct)
 function loadStates(): Record<string, OutageState> {
   if (!states) {
     try { states = JSON.parse(fs.readFileSync(STATE_FILE(), 'utf8')); } catch { states = {}; }
@@ -62,6 +62,16 @@ function settings(): { url: string; quiet: Quiet } | null {
   }
 }
 
+/** 21 Oct: the 04:00 backup failed ("disk is full") and nobody knew. After 08:00 UAE, if data/backup.log has no
+ *  success line for today, one notice that day with the last line of the log (the reason). Pure for the test. */
+export function backupNotice(log: string, today: string, hour: number, alertedFor: string | null): string | null {
+  if (hour < 8 || alertedFor === today) return null;
+  const lines = log.trim().split('\n');
+  if (lines.some((l) => l.startsWith(today) && l.includes('backed up to') && l.includes('integrity ok'))) return null;
+  const last = (lines.filter((l) => l.trim()).at(-1) ?? 'no backup log').trim().slice(0, 160);
+  return `NexusHub backup for ${today} has not succeeded. Last log line: ${last}`;
+}
+
 /** Called after every provider refresh (30 s). */
 export async function checkOutage(providers: Array<{ id: string; enabled: boolean; status: string }>, now = Date.now()): Promise<void> {
   const cfg = settings();
@@ -77,6 +87,16 @@ export async function checkOutage(providers: Array<{ id: string; enabled: boolea
     const r = nextOutage(before, online, now, cfg.quiet, hour, id === 'ollama-419c' ? '419c' : id);
     if (JSON.stringify(r.state) !== JSON.stringify(before)) { all[id] = r.state; changed = true; }
     if (r.message) await send(cfg.url, r.message, now);
+  }
+  const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
+  let log = '';
+  try { log = fs.readFileSync(process.env.NEXUSHUB_BACKUP_LOG || path.join(ROOT_DIR, 'data', 'backup.log'), 'utf8').slice(-20_000); } catch { /* no log yet */ }
+  const backupState = (all.backup as unknown as { alertedFor?: string } | undefined) ?? {};
+  const msg = backupNotice(log, today, hour, backupState.alertedFor ?? null);
+  if (msg) {
+    (all as Record<string, unknown>).backup = { alertedFor: today };
+    changed = true;
+    await send(cfg.url, msg, now);
   }
   if (changed) {
     try { writeJsonAtomic(STATE_FILE(), all); } catch (e) { console.error('[phone-alert] state not saved:', e); }
