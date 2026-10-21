@@ -1,17 +1,17 @@
 name: CI
-# NH-1 (20 Oct): zero GitHub-hosted minutes until the reset, and no 419c runner registered yet, so a pull_request
-# trigger only left checks queued forever (a queued check can be mistaken for a pass). Until Manifold registers the
-# 419c runner (D1, 21-31 Oct) CI runs only when started by hand; the gate is local: scripts/check.sh, run by the
-# pre-push hook (.githooks/pre-push) and again by scripts/deploy.sh before any restart. When the runner exists:
-# restore `pull_request` (docs-only paths ignored) and set runs-on to its labels.
+# CI runs on the 419c self-hosted runner (owner 20 Oct: no GitHub-hosted minutes; runner 419c-nexushub registered
+# 21 Oct by Manifold's D1). Limits there: unprivileged user, one job at a time across both repos, low priority,
+# held while /var/tmp/nexushub-gpu-window exists and in Manifold's 05:05-07:00 / 17:10-17:45 UAE windows.
+# Local gate stays first: scripts/check.sh (pre-push hook + deploy.sh).
 on:
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
 
 jobs:
   check:
-    # Owner 20 Oct: no GitHub-hosted minutes until the monthly reset; CI runs only on the 419c self-hosted runner
-    # (Manifold D1). Until that runner is registered for this repo, runs queue (no minutes); local checks gate merges.
-    runs-on: [self-hosted, linux]
+    runs-on: [self-hosted, linux, 419c]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

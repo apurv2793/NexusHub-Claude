@@ -18,6 +18,9 @@ fi
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 echo "→ syncing trainer + curated data to $HOST:~/$REMOTE"
+# The 419c CI runner waits while this marker exists (stale after 6 h); removed when this script ends, however it ends.
+ssh -o BatchMode=yes "$HOST" "echo 'training $USE_CASE from $(date -Iseconds)' > /var/tmp/nexushub-gpu-window && chmod 644 /var/tmp/nexushub-gpu-window" || true
+trap 'ssh -o BatchMode=yes "$HOST" "rm -f /var/tmp/nexushub-gpu-window" || true' EXIT
 ssh -o BatchMode=yes "$HOST" "mkdir -p ~/$REMOTE/{runs,cache,data/$USE_CASE}"
 rsync -az "$HERE/laya_heads.py" "$HERE/ettin_head.py" "$HERE/Dockerfile.419c" "$HOST:~/$REMOTE/"
 rsync -az --delete "$DATA/" "$HOST:~/$REMOTE/data/$USE_CASE/"

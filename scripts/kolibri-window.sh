@@ -31,6 +31,7 @@ log() { echo "$(TZ=Asia/Dubai date '+%F %H:%M:%S') $*"; }
 
 restore() {
   log "restore: stopping Kolibri, giving 419c back to NexusHub"
+  ssh -o BatchMode=yes 419c 'rm -f /var/tmp/nexushub-gpu-window' || true
   ssh -o BatchMode=yes 419c 'docker rm -f nexushub-kolibri >/dev/null 2>&1; true'
   api -X PUT "localhost:3200/api/v1/providers/$KPROV" -d '{"enabled":false}' -o /dev/null
   api -X PUT localhost:3200/api/v1/providers/ollama-419c -d '{"enabled":true}' -o /dev/null
@@ -67,6 +68,8 @@ until quiet; do
 done
 log "quiet period found: opening the Kolibri window"
 trap restore EXIT
+# The 419c CI runner waits while this marker exists (stale after 6 h); restore() removes it.
+ssh -o BatchMode=yes 419c "echo 'Kolibri window from $(date -Iseconds), cap 2.5 h' > /var/tmp/nexushub-gpu-window && chmod 644 /var/tmp/nexushub-gpu-window" || true
 
 api -X PUT localhost:3200/api/v1/providers/ollama-419c -d '{"enabled":false}' -o /dev/null
 start_epoch=$(date +%s)
