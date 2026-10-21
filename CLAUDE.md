@@ -25,8 +25,8 @@ All three must pass. A bug fix lands with a test that fails without it.
 - `docs/AUDIT-HANDOFF.md` is the source of truth for what is open — update it
   when an item closes or a new one is found.
 - Work on a branch, open a PR into `main`; CI must be green before merge. Owner 2026-10-20: no GitHub-hosted
-  minutes — CI runs only on the 419c self-hosted runner; until it is registered, the four local checks above gate
-  the merge (deploy.sh re-runs them before any restart).
+  minutes — CI runs only on the 419c self-hosted runner (registered 2026-10-21). `scripts/check.sh` runs the four
+  checks locally first (pre-push hook; deploy.sh re-runs them before any restart).
 
 ## Current owner setting
 Kimi is kept away from this version for now (owner, 2026-10-07): run with
