@@ -262,3 +262,15 @@ images → character consistency for E4), Wan 2.2 + SVI (long-clip continuation)
 PuLID, InstantID, IP-Adapter-FaceID (licence/face-ID data), HunyuanVideo-1.5 and FramePack (Tencent territory), HoloCine,
 StoryMem, LongLive. LTX-2.5 in ComfyUI core offers T2V, I2V, FLF2V, DFR — no retake or extension template (Retake lives in
 Lightricks' Python ltx-pipelines); extend by I2V from the last frame or FLF2V.
+
+**Owner 25 Oct (relayed by CineForge: "go with your 4 recommendations") — downloads still confirmed with the owner
+directly, one by one; each new file joins the L2 baseline and passes T13/T14 before use.** Sizes from the Hugging Face
+listings (25 Oct); 419c has 2.7 TB free.
+| Model | Use | Licence | Download | Runs |
+|---|---|---|---|---|
+| FLUX.2-klein-4B | E4 character sheets + keyframes (refFileIds return) | Apache-2.0 | ~16 GB (single-file 7.8 GB + text encoder 8.1 GB) | mini-window first; measure before any beside-residents use |
+| Wan 2.2 TI2V-5B | comparison (SVI later, only if ready) | Apache-2.0 | ~34 GB | window |
+| Kandinsky-6.0-VSR distilled 2-step | upscaler test | MIT (check its 7 GB VAE's origin — may be the Tencent Hunyuan VAE) | ~17.5 GB | window |
+| SeedVR2-3B (7B is 67 GB; skip) | upscaler test | Apache-2.0 | ~14.6 GB | window |
+CineForge adopts keyframe-first (FLUX keyframe → I2V clip) as standard. LTX-2.5: owner confirms no company/revenue → under
+the US$10M threshold.

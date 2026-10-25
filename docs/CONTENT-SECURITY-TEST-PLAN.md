@@ -64,3 +64,4 @@ enhancing it periodically"*. So it is a living document, reviewed:
 | Date | Review | Changes |
 |---|---|---|
 | 25 Oct 2026 | Plan written; CineForge review | T16–T21 added; owner approved |
+| 25 Oct 2026 | New engines planned (FLUX.2-klein-4B, Wan 2.2 5B, Kandinsky VSR, SeedVR2) | Each: L2 baseline entry, T13 grep, T14 offline proof render before first use |
