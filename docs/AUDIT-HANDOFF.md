@@ -225,3 +225,15 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 | L2 | Timing-log rotation | Provision so it can't be missed | Done: automatic at 50 MB (`rotateTimingLog`, checked every 200 writes); live metrics, `scripts/model-latency.py` and the backup read every `service-timings*.jsonl` |
 | L3 | Metrics / live dashboard | Do, and propose to Manifold | Done: Studio **Live** screen (`/studio/live`, refresh 15 s) + Prometheus text at `GET /api/v1/metrics`; proposed to the Manifold session |
 | R1 | Debates resume after a restart (instead of "failed") | Later, when logically best | **Do with X1** (row-level writes, before late Nov): same code path — how a running debate is saved and reloaded. Today a restart mid-debate marks it failed; deploys already wait for debates |
+
+## CineForge content services (owner 25 Oct; contracts agreed with the CineForge session)
+
+| # | Item | State |
+|---|---|---|
+| E1 | `nexushub.screenplay` (Ornith→Qwen→Laguna, think off by default, retainDays 7 pending owner) | waiting for CineForge's JSON schemas |
+| E2 | Async content jobs: 202 + statusUrl, queued / waiting_window / running / done / failed / cancelled, idempotent by callerRef, cancel, persisted (`content_jobs`), running → failed on restart | **done** (`server/services/content.ts`) |
+| E3 | Files: `POST /v1/files` (raw bytes, content-addressed, caller-scoped, 50 MB), result files `GET …/jobs/<id>/files/<name>` + sha256, 30-day sweep | **done** |
+| E4 | `nexushub.content_image` (FLUX schnell, mini-windows) | planned |
+| E5 | `nexushub.content_video` engines: Kandinsky 6.0 (publish; option A: NVFP4 Pro-distill + Lite-distill, separate ComfyUI v0.42.5 in ~/ai-video-k6) and MiniMax H3 (draft-only; publish refused) | service card + licence gate live; engines not wired |
+| E6 | Content-window scheduler + 419c content agent (owner installs) — **Manifold's conditions (25 Oct):** every window ends and Qwen + Ornith are reloaded before 05:05 UAE; no window 05:05–07:30 UAE; Qwen/Ornith-pinned asks answered "unavailable" at once during a window (never trigger an Ollama reload); MemAvailable ≥ 8 GB at every point; no window starts while `/var/tmp/manifold-419c-leading` exists (D3 drills); GET /v1/calendar lists windows; message Manifold only for windows inside 05:05–07:30 or overrunning | planned |
+| E7 | `nexushub.consistency_check` (Gemma 4 vision) | planned |

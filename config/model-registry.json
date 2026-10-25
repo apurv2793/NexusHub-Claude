@@ -566,6 +566,14 @@
       "dataRule": "Local models only. Call text kept 30 days for checking, then deleted; no feedback levels and never used for training.",
       "notes": "Owner 2026-10-13 (via manifold-claude): J1 post-mortem analyst (<= 10 asks a night), J4 weekly loop reviewer (1 a week); later J3, J5. Nightly 01:30-02:45 UTC, at most 2 at once; callers force the answer shape with options.schema. callerRef manifold-claude:learning:<job>:<date>.",
       "retainDays": 30
+    },
+    "nexushub.content_video": {
+      "label": "Video clips (CineForge)",
+      "kind": "content",
+      "stage": "planned",
+      "deadlineSeconds": 7200,
+      "dataRule": "Prompts, reference files and clips kept 30 days on the Mac, then deleted. Local engines only.",
+      "notes": "Owner 25 Oct: content service for CineForge. Engines: Kandinsky 6.0 (MIT) for publish, MiniMax H3 draft-only (licence excludes US/EU/UK/South Korea). Renders only in content windows (E6, not built yet): until then jobs wait with the reason shown."
     }
   },
   "layaEndpoints": {

@@ -33,7 +33,7 @@ export interface ModelRegistry {
 
 export interface ServiceCard {
   label: string;
-  kind: 'model' | 'decision' | 'workflow' | 'check' | 'laya';
+  kind: 'model' | 'decision' | 'workflow' | 'check' | 'laya' | 'content';
   /** Workflow services: slug of the published API that runs them (key, limits). */
   api?: string;
   apiId?: string;

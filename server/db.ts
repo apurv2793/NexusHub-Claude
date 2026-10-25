@@ -24,6 +24,8 @@ const COLLECTIONS = [
   'service_keys',
   'service_calls',
   'exam_runs',
+  'content_jobs',
+  'content_files',
 ] as const;
 
 export type CollectionName = (typeof COLLECTIONS)[number];

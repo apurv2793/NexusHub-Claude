@@ -13,6 +13,8 @@ import {
 import { loadCollection, replaceCollection, getMeta, setMeta } from './db.ts';
 import type {
   AdvisorSession,
+  ContentFile,
+  ContentJob,
   ModelProvider,
   Workflow,
   PublishedApi,
@@ -63,6 +65,8 @@ export const state = {
   // ponytail: whole-table snapshots (store.ts); fine for occasional calls, row-level writes if volume grows.
   serviceCalls: loadOrSeed<ServiceCall>('service_calls', []),
   examRuns: loadOrSeed<ExamRun>('exam_runs', []),
+  contentJobs: loadOrSeed<ContentJob>('content_jobs', []),
+  contentFiles: loadOrSeed<ContentFile>('content_files', []),
 };
 
 // Role-based templates (owner, 2026-10-07): built-in panel seats resolve their
