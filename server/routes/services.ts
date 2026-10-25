@@ -1,5 +1,6 @@
 import { ROOT_DIR } from '../config.ts';
 import fs from 'fs';
+import express from 'express';
 import path from 'path';
 import type { Express, Request, Response } from '../http.ts';
 import { config } from '../config.ts';
@@ -20,7 +21,8 @@ import { localComplete } from '../services/brain.ts';
 import { assertModelAllowed, deployments, loadSchema, modelRegistry, pinDeployment, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
 import { compileGreyspace } from '../greyspace/compile.ts';
 import { unityRulesBroken } from '../exams/scoring.ts';
-import type { OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
+import type { ContentJob, OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
+import { cancelJob, createJob, fileFor, jobFor, putFile, queuePosition, resultFile, UPLOAD_MAX_BYTES, UPLOAD_MIME } from '../services/content.ts';
 import { uid } from '../util.ts';
 import { expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
 
@@ -73,6 +75,7 @@ function authorise(req: Request, id: string, api?: PublishedApi): string {
 
 function isAvailable(c: ServiceCard): boolean {
   if (c.kind === 'check') return true; // no model; the reply says when the compiler isn't on this machine
+  if (c.kind === 'content') return true; // accepts jobs at once; a job waits (waiting_window + reason) until its engine runs
   if (c.kind === 'laya') return !!c.deployment && !!deployments()[c.deployment]?.primary;
   if (c.kind === 'workflow') return !!c.api && !!findApiBySlug(c.api);
   if (c.kind === 'model' && c.deployment) {
@@ -422,6 +425,61 @@ function logTiming(e: { service: string; model: string | null; provider: string 
     .catch((err) => console.warn('[services] timing log write failed:', err));
 }
 
+// ---------------------------------------------------------------- content services (E2/E3)
+
+/** Which caller a content request comes from: a key for any content service (uploads are shared across them). */
+function contentCaller(req: Request, service?: string): string {
+  const presented = presentedKey(req);
+  const contentServices = Object.entries(modelRegistry().services ?? {}).filter(([, c]) => c.kind === 'content').map(([id]) => id);
+  const key = presented
+    ? state.serviceKeys.find((k) => (service ? k.service === service : contentServices.includes(k.service)) && safeEqual(sha256(presented), k.keyHash))
+    : undefined;
+  assertNotThrottled(req);
+  if (!key) {
+    noteAuthFailure(req);
+    throw new GatewayError(401, presented ? 'Invalid key for this service.' : 'Missing key. Send it as "x-api-key" or "Authorization: Bearer <key>".', 'authentication_error');
+  }
+  key.lastUsedAt = new Date().toISOString();
+  return key.caller;
+}
+
+function contentJobOr404(req: Request): ContentJob {
+  const caller = contentCaller(req, String(req.params.id));
+  const job = jobFor(String(req.params.id), String(req.params.jobId), caller);
+  if (!job) throw new GatewayError(404, 'No such job for this service.', 'not_found_error');
+  return job;
+}
+
+function contentEnvelope(job: ContentJob) {
+  return {
+    service: job.service, jobId: job.id, callerRef: job.callerRef, status: job.status,
+    queuePosition: queuePosition(job), window: job.window, etaSeconds: job.etaSeconds,
+    createdAt: job.createdAt, startedAt: job.startedAt, finishedAt: job.finishedAt, attempts: job.attempts,
+    result: job.result, error: job.error,
+    statusUrl: `/v1/services/${job.service}/jobs/${job.id}`,
+  };
+}
+
+/** Engines that may never make publishable output (licence: MiniMax H3 excludes US/EU/UK/South Korea; owner 25 Oct). */
+export const DRAFT_ONLY_ENGINES = new Set(['h3']);
+
+function runContent(req: Request, res: Response, id: string) {
+  const caller = contentCaller(req, id);
+  const input = req.body?.input;
+  const options = req.body?.options ?? {};
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new GatewayError(400, 'input (object) is required.');
+  if (typeof (input as Record<string, unknown>).prompt !== 'string' || !(input as Record<string, unknown>).prompt) throw new GatewayError(400, 'input.prompt (text) is required.');
+  if (options.purpose !== undefined && options.purpose !== 'draft' && options.purpose !== 'publish') throw new GatewayError(400, 'options.purpose must be "draft" or "publish".');
+  if (options.purpose === 'publish' && DRAFT_ONLY_ENGINES.has(String(options.engine))) {
+    throw new GatewayError(400, `Engine "${options.engine}" is draft-only (its licence does not cover worldwide publishing); use engine "kandinsky" or "auto" for purpose "publish".`, 'invalid_request_error');
+  }
+  for (const f of Array.isArray(input.refFileIds) ? (input.refFileIds as unknown[]) : []) {
+    if (typeof f !== 'string' || !fileFor(f, caller)) throw new GatewayError(400, `Reference file "${String(f)}" not found for this caller (upload it with POST /v1/files).`);
+  }
+  const { job, existing } = createJob(id, caller, input as Record<string, unknown>, options as Record<string, unknown>);
+  res.status(existing ? 200 : 202).json(contentEnvelope(job));
+}
+
 export function registerServiceRoutes(app: Express) {
   // Read-only calendar (Manifold asked, 2026-10-09): when each machine is booked, so callers can skip or reroute
   // ahead of time instead of collecting 503s. Bookings and recurring slots come from config/bookings.json.
@@ -451,6 +509,7 @@ export function registerServiceRoutes(app: Express) {
       if (c.kind === 'model' && c.deployment) return await runModel(req, res, req.params.id, c);
       if (c.kind === 'check') return await runCheck(req, res, req.params.id);
       if (c.kind === 'laya') return await runLaya(req, res, req.params.id, c);
+      if (c.kind === 'content') return runContent(req, res, req.params.id);
       throw new GatewayError(501, `Service "${req.params.id}" (${c.kind}) is not available yet.`, 'not_implemented_error');
     } catch (err) {
       fail(res, err);
@@ -460,12 +519,61 @@ export function registerServiceRoutes(app: Express) {
   app.get('/v1/services/:id/jobs/:jobId', (req: Request, res: Response) => {
     try {
       const c = cardOf(req.params.id);
-      if (c.kind !== 'workflow') throw new GatewayError(404, 'Only workflow services have jobs.', 'not_found_error');
+      if (c.kind === 'content') {
+        res.json(contentEnvelope(contentJobOr404(req)));
+        return;
+      }
+      if (c.kind !== 'workflow') throw new GatewayError(404, 'Only workflow and content services have jobs.', 'not_found_error');
       const api = workflowApi(req.params.id, c);
       authorise(req, req.params.id, api);
       const job = state.orchestratorRequests.find((r) => r.id === req.params.jobId && r.apiId === api.id);
       if (!job) throw new GatewayError(404, 'No such job for this service.', 'not_found_error');
       res.json(envelope(req.params.id, job));
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // ---- content jobs (E2): cancel, result files (E3) ----
+  app.post('/v1/services/:id/jobs/:jobId/cancel', (req: Request, res: Response) => {
+    try {
+      res.json(contentEnvelope(cancelJob(contentJobOr404(req))));
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+  app.get('/v1/services/:id/jobs/:jobId/files/:name', (req: Request, res: Response) => {
+    try {
+      const job = contentJobOr404(req);
+      const file = resultFile(job, String(req.params.name));
+      if (!file) throw new GatewayError(404, 'No such result file for this job.', 'not_found_error');
+      const meta = job.result!.files.find((f) => f.name === req.params.name)!;
+      res.setHeader('Content-Type', meta.mime);
+      res.setHeader('X-Content-SHA256', meta.sha256);
+      res.sendFile(file);
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // ---- reference uploads (E3): raw bytes, content-addressed, scoped to the uploading caller, 50 MB cap ----
+  app.post('/v1/files', express.raw({ type: () => true, limit: UPLOAD_MAX_BYTES }), (req: Request, res: Response) => {
+    try {
+      const caller = contentCaller(req);
+      const mime = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+      if (!UPLOAD_MIME.test(mime)) throw new GatewayError(415, 'Send the raw file with Content-Type image/png|jpeg|webp, video/mp4|webm or audio/wav|mpeg|mp4.', 'invalid_request_error');
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new GatewayError(400, 'Empty upload.', 'invalid_request_error');
+      const f = putFile(req.body, mime, caller);
+      res.status(201).json({ fileId: f.id, sha256: f.sha256, bytes: f.bytes, mime: f.mime, expiresAt: f.expiresAt });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+  app.get('/v1/files/:fileId', (req: Request, res: Response) => {
+    try {
+      const f = fileFor(String(req.params.fileId), contentCaller(req));
+      if (!f) throw new GatewayError(404, 'No such file for this caller.', 'not_found_error');
+      res.json({ fileId: f.id, sha256: f.sha256, bytes: f.bytes, mime: f.mime, expiresAt: f.expiresAt });
     } catch (err) {
       fail(res, err);
     }

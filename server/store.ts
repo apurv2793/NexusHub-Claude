@@ -25,6 +25,8 @@ const COLLECTION_MAP: Array<[CollectionName, () => Array<{ id: string }>]> = [
   ['service_keys', () => state.serviceKeys],
   ['service_calls', () => state.serviceCalls],
   ['exam_runs', () => state.examRuns],
+  ['content_jobs', () => state.contentJobs],
+  ['content_files', () => state.contentFiles],
 ];
 
 const lastHashes = new Map<CollectionName, string>();

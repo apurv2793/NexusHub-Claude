@@ -639,6 +639,39 @@ export interface WorkflowTemplate {
 }
 
 /** A caller's key for one use-case service (docs/SERVICES.md). Only the hash is stored. */
+/** Content services (owner 25 Oct): an uploaded reference file — content-addressed, scoped to the callers who sent it. */
+export interface ContentFile {
+  id: string;
+  sha256: string;
+  bytes: number;
+  mime: string;
+  owners: string[];
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface ContentResultFile { name: string; mime: string; bytes: number; sha256: string }
+
+/** An async content job (image / video / vision): see server/services/content.ts for the life cycle. */
+export interface ContentJob {
+  id: string;
+  service: string;
+  caller: string;
+  callerRef: string | null;
+  status: 'queued' | 'waiting_window' | 'running' | 'done' | 'failed' | 'cancelled';
+  input: Record<string, unknown>;
+  options: Record<string, unknown>;
+  window: { reason: string; nextStart: string | null } | null;
+  etaSeconds: number | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  attempts: number;
+  result: { files: ContentResultFile[]; provenance: Record<string, unknown> } | null;
+  error: { type: string; message: string } | null;
+  expiresAt: string;
+}
+
 export interface ServiceKey {
   id: string;
   service: string;

@@ -27,6 +27,7 @@ import { draining, registerServiceRoutes, serviceCallsInFlight, startDrain } fro
 import { debatesInFlight } from './engine/orchestrator.ts';
 import { examsInFlight } from './exams/runner.ts';
 import { liveMetrics, prometheusText } from './services/liveMetrics.ts';
+import { startContentWorker } from './services/content.ts';
 import { registerExamRoutes } from './routes/exams.ts';
 import { registerTrainingRoutes } from './routes/training.ts';
 
@@ -121,6 +122,7 @@ registerGatewayRoutes(app);
 registerCatalogRoutes(app);
 registerModelPlatformRoutes(app);
 registerServiceRoutes(app);
+startContentWorker();
 // NH-4: scripts/deploy.sh drains before restarting (admin; body { seconds }, default 120, max 600).
 app.post('/api/v1/system/drain', (req: Request, res: Response) => {
   const seconds = Number(req.body?.seconds ?? 120);
