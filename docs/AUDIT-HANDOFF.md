@@ -252,3 +252,13 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
   inference has no network/licence-check/telemetry code; the watermark is opt-in.
 - The per-user nftables block (render user) is the backstop; the offline proof render (e) must assert no attempt to reach
   `api.ltx.video` (or any other host) appears in the network report.
+
+**Security pack approved (owner 25 Oct):** `docs/CONTENT-SECURITY-TEST-PLAN.md` (L1–L6, T1–T21) is approved and a living
+document — reviewed monthly, on every render-stack change, and after any incident.
+
+**CineForge long-film research (25 Oct; candidates only — each needs owner download approval and a licence check):**
+Kandinsky-6.0-VSR upscaler is MIT (unblocks install once approved). Candidates: FLUX.2-klein-4B (Apache-2.0, multi-reference
+images → character consistency for E4), Wan 2.2 + SVI (long-clip continuation), SeedVR2 (upscale/restore). Not usable:
+PuLID, InstantID, IP-Adapter-FaceID (licence/face-ID data), HunyuanVideo-1.5 and FramePack (Tencent territory), HoloCine,
+StoryMem, LongLive. LTX-2.5 in ComfyUI core offers T2V, I2V, FLF2V, DFR — no retake or extension template (Retake lives in
+Lightricks' Python ltx-pipelines); extend by I2V from the last frame or FLF2V.
