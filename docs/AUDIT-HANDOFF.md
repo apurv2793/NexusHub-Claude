@@ -235,7 +235,20 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 | E3 | Files: `POST /v1/files` (raw bytes, content-addressed, caller-scoped, 50 MB), result files `GET …/jobs/<id>/files/<name>` + sha256, 30-day sweep | **done** |
 | E4 | `nexushub.content_image` (FLUX schnell, mini-windows) | planned |
 | E5 | `nexushub.content_video` — agreed with CineForge 25 Oct: options.quality draft (Lite-distill) \| final (Pro-distill NVFP4), purpose draft\|publish, engine auto → kandinsky, H3 only with explicit engine h3 + purpose draft; provenance includes measured `renderSeconds` per clip (CineForge replaces its 25 Oct estimates with real history). Engines: Kandinsky 6.0 (publish; option A: NVFP4 Pro-distill + Lite-distill, separate ComfyUI v0.42.5 in ~/ai-video-k6) and MiniMax H3 (draft-only; publish refused) | service card + licence gate live; engines not wired |
-| E6 | Content-window scheduler + 419c content agent (owner installs) — **Manifold's conditions (25 Oct):** every window ends and Qwen + Ornith are reloaded before 05:05 UAE; no window 05:05–07:30 UAE; Qwen/Ornith-pinned asks answered "unavailable" at once during a window (never trigger an Ollama reload); MemAvailable ≥ 8 GB at every point; no window starts while `/var/tmp/manifold-419c-leading` exists (D3 drills); GET /v1/calendar lists windows; message Manifold only for windows inside 05:05–07:30 or overrunning | planned |
+| E6 | Content-window scheduler + 419c content agent (owner installs) — **Manifold's conditions (25 Oct):** every window ends and Qwen + Ornith are reloaded before 05:05 UAE; no window 05:05–07:30 UAE; Qwen/Ornith-pinned asks answered "unavailable" at once during a window (never trigger an Ollama reload) — incl. Manifold's heartbeat council (manifold.supervisor pinned to qwen3.8 every ~15 min, paired with Laguna): answer "unavailable", do NOT route to Gemma (Manifold records it as a skipped check; to confirm before go-live); MemAvailable ≥ 8 GB at every point; no window starts while `/var/tmp/manifold-419c-leading` exists (D3 drills); GET /v1/calendar lists windows; message Manifold only for windows inside 05:05–07:30 or overrunning | planned |
 | E7 | `nexushub.consistency_check` (Gemma 4 vision) | planned |
 
 **Licence correction (25 Oct, CineForge session finding; not legal advice):** Kandinsky's required HunyuanVideo VAE is under the Tencent Hunyuan Community Licence (territory excludes EU/UK/South Korea; may cover output) and its MMAudio v1-44 audio VAE is CC BY-NC 4.0 (non-commercial). Kandinsky output is therefore `caveats`, not cleared; E5 provenance carries `licence: {status: cleared|caveats|draft_only, reasons, components}` from a per-engine component list; `options.audio:false` renders silent (no MMAudio). VSR upscaler not installed until its licence is found.
+
+**Render-stack security rules for E6 (CineForge session's source review, 25 Oct; nothing run):**
+- LTX-2.5 runs through ComfyUI's own (core) LTX nodes and our own API graphs only. Do **not** install Lightricks'
+  `ComfyUI-LTXVideo` custom node pack: its `GemmaAPITextEncode` node posts prompts to `https://api.ltx.video/v1/prompt-embedding`
+  and `pickle.load`s the HTTP reply (remote-code-execution risk); it sits in all 12 official example workflows behind a switch.
+  If that pack is ever needed: strip `GemmaAPITextEncode` from every graph, use the local Gemma encoder (`local_files_only=True`).
+- Launch every render ComfyUI with `--offline --disable-partner-nodes --disable-auto-launch --listen 127.0.0.1`, no `--enable-manager`,
+  no `--front-end-version`; env `HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 HF_HUB_DISABLE_IMPLICIT_TOKEN=1`
+  (TRANSFORMERS_OFFLINE no longer documented). `--disable-partner-nodes` turns off ComfyUI's cloud LTX/MiniMax API nodes.
+- Kandinsky's node only downloads after an explicit POST `{"confirm": true}`; no startup network calls. ltx-core/ltx-pipelines
+  inference has no network/licence-check/telemetry code; the watermark is opt-in.
+- The per-user nftables block (render user) is the backstop; the offline proof render (e) must assert no attempt to reach
+  `api.ltx.video` (or any other host) appears in the network report.
