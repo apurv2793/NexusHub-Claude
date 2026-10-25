@@ -7,6 +7,8 @@ set -euo pipefail
 USE_CASE="$1"; DATA="$2"; shift 2
 HOST="${TRAIN_HOST:-419c}"
 REMOTE="nexushub-trainer"
+# Shared read-only with Manifold's generator research (owner 25 Oct, option A): it `docker run`s this tag. Before
+# retiring or replacing the tag, or changing Dockerfile.419c in a way that removes packages, tell the Manifold session.
 IMAGE="nexushub-trainer:26.09"
 
 status=$(python3 -c "import json,sys; print(json.load(open('$DATA/quality-report.json')).get('status'))" 2>/dev/null || echo missing)
