@@ -398,9 +398,27 @@ export function calendarSnapshot() {
  * report: scripts/model-latency.py → docs/benchmarks/strategy-latency.md.
  */
 export const TIMINGS_FILE = () => path.join(path.dirname(config.dbPath), 'service-timings.jsonl');
+
+/** Owner 25 Oct: provisioned rotation. At 50 MB (≈ 3 years at today's rate) the log moves to
+ *  service-timings-<date>.jsonl and a new one starts; readers (live metrics, scripts/model-latency.py, the backup)
+ *  read every service-timings*.jsonl. Checked every 200 writes. */
+export const TIMING_LOG_MAX_BYTES = 50 * 1024 * 1024;
+let timingWrites = 0;
+export function rotateTimingLog(file = TIMINGS_FILE(), maxBytes = TIMING_LOG_MAX_BYTES, today = new Date().toISOString().slice(0, 10)): string | null {
+  try {
+    if (fs.statSync(file).size < maxBytes) return null;
+    let dest = file.replace(/\.jsonl$/, `-${today}.jsonl`);
+    for (let i = 2; fs.existsSync(dest); i++) dest = file.replace(/\.jsonl$/, `-${today}-${i}.jsonl`);
+    fs.renameSync(file, dest);
+    return dest;
+  } catch {
+    return null;
+  }
+}
 function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean; outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error'; latencyMs: number; reason?: string; think?: boolean | null; deadlineSeconds: number }) {
   // NH-3: async (one small O_APPEND write per call stays whole), never blocks the reply.
   fs.promises.appendFile(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n')
+    .then(() => { if (++timingWrites % 200 === 0) rotateTimingLog(); })
     .catch((err) => console.warn('[services] timing log write failed:', err));
 }
 

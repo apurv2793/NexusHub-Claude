@@ -28,21 +28,26 @@
       "label": "Ornith 1.5 35B (MoE)",
       "family": "Qwen-3.5",
       "status": "live",
-      "notes": "419c Ollama. Manifold quant reasoning + strategy generation; panel seat."
+      "notes": "419c Ollama. Manifold quant reasoning + strategy generation; panel seat.",
+      "turnMaxTokensNote": "no cap set: reasoning model, longest real turn 7,740 tokens (p99 7,579) — keeps the 16,384 default"
     },
     "qwen3.8:27b": {
       "label": "Qwen3.8 27B",
       "family": "Qwen-3.5",
       "status": "live",
       "notes": "419c Ollama. THE Qwen3.8 name for NexusHub and Manifold v1.3 (one copy in memory, 2026-10-08). Manifold validator, local brain, panel seat. Called in raw mode: Ollama's own Qwen tool-call reader crashes (HTTP 500 'EOF') on <tool_call> replies.",
-      "promptFormat": "chatml-raw"
+      "promptFormat": "chatml-raw",
+      "turnMaxTokens": 6144,
+      "turnMaxTokensNote": "measured 25 Oct on real debate turns: longest 2568 tokens (p99 2568); cap ≈ 2× longest"
     },
     "qwen3.8-fixed:27b": {
       "label": "Qwen3.8 27B (fixed template)",
       "family": "Qwen-3.5",
       "status": "retired",
       "notes": "Retired 2026-10-08: same weights as qwen3.8:27b (identical files on 419c); only the chat template differed, and NexusHub calls Qwen in raw mode, so the template is unused. Using one name keeps one copy in memory. Its exam history stays on the board.",
-      "promptFormat": "chatml-raw"
+      "promptFormat": "chatml-raw",
+      "turnMaxTokens": 6144,
+      "turnMaxTokensNote": "measured 25 Oct on real debate turns: longest 2050 tokens (p99 2050); cap ≈ 2× longest"
     },
     "gemma4:31b": {
       "label": "Gemma 4 31B",
@@ -50,7 +55,9 @@
       "status": "live",
       "license": "Apache-2.0",
       "notes": "419c Ollama. Replaced Nemotron 3.5 in the 3rd 419c slot (owner, 2026-10-08). Panel seat, Manifold judge/supervisor candidate, Greyspace code.",
-      "verdict": "Exams 2026-10-08: strategy 100% (format forced), supervisor 96% (only model with every tool call right), validator 0.625 (never says PASS correctly), Greyspace 2/2 answered (1 timeout), referee 91% (misses hidden blockers: 30%). Slow: ~6 tokens/s."
+      "verdict": "Exams 2026-10-08: strategy 100% (format forced), supervisor 96% (only model with every tool call right), validator 0.625 (never says PASS correctly), Greyspace 2/2 answered (1 timeout), referee 91% (misses hidden blockers: 30%). Slow: ~6 tokens/s.",
+      "turnMaxTokens": 6144,
+      "turnMaxTokensNote": "measured 25 Oct on real debate turns: longest 2349 tokens (p99 2349); cap ≈ 2× longest"
     },
     "laya-english@7b928d82": {
       "label": "Laya (ModernBERT-large)",

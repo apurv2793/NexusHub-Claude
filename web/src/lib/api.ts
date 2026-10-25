@@ -420,7 +420,20 @@ export interface ModelPlatform {
   trainedLayers: Array<{ useCase: string; version: string; bytes?: number; dataQuality?: string; status?: string; gate?: { passed: boolean } | null }>;
 }
 
+/** Live dashboard (GET /api/v1/metrics/live): measured numbers from the timing log; null = no calls in the window. */
+export interface LiveWindow { calls: number; ok: number; failures: Record<string, number>; p50Ms: number | null; p95Ms: number | null }
+export interface LiveGroup extends LiveWindow { key: string }
+export interface LiveMetrics {
+  generatedAt: string;
+  hour: { total: LiveWindow; byService: LiveGroup[] };
+  day: { total: LiveWindow; byService: LiveGroup[]; byModel: LiveGroup[] };
+  machines: Array<{ id: string; name: string; status: string; latencyMs: number | null }>;
+  busy: { serviceCalls: number; debates: number; exams: number; draining: boolean };
+  backup: { at: string | null; line: string | null };
+}
+
 export const api = {
+  liveMetrics: () => req<LiveMetrics>('/api/v1/metrics/live'),
   modelPlatform: () => req<ModelPlatform>('/api/v1/model-platform'),
   fleetLoad: () => req<FleetLoad>('/api/v1/fleet/load'),
   exams: () => req<ExamBoard>('/api/v1/exams'),

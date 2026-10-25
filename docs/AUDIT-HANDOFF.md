@@ -189,7 +189,7 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 
 | # | Finding | Verdict | Status |
 |---|---|---|---|
-| X1 | `server/db.ts` `replaceCollection` rewrites a whole table when its hash changes (3 s loop) | True, deliberate (ponytail note in `store.ts`): DB ~10 MB, service_calls ~1.1k rows | **Scheduled** before late Nov: row-level writes are the prerequisite for the 419c service standby (S1) |
+| X1 | `server/db.ts` `replaceCollection` rewrites a whole table when its hash changes (3 s loop) | True, deliberate (ponytail note in `store.ts`): DB ~10 MB, service_calls ~1.1k rows | **Scheduled** before late Nov: row-level writes are the prerequisite for the 419c service standby (S1). **Do together with R1** (below): both change how debates are saved and reloaded |
 | X2 | `refereeCheck`: a Laya timeout scored p = 0 and could veto a unanimous round | **True — bug** | Closed 2026-10-14: unanswered replies are asked once more, then left out (`refereeUnchecked`), never counted as "no"; test `tests/referee-check.test.ts` fails on the old code |
 | X3 | `trainer/head_server.py` serves one request at a time (global lock) | True, deliberate (ponytail note): referee traffic is a few calls per round | Open (watch): revisit if L2 point support goes live (one call per point) |
 | X4 | 419c on Wi-Fi; Kolibri loads evict serving models | Wiring is the owner's; eviction is handled by the Kolibri window (419c connection off, live callers fall back) | Wiring: owner. Scheduling: OP-1 (open) |
@@ -216,3 +216,12 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 | NH-7 | fixed | `unsupportedSchemaKeywords`: the recipe exam refuses a schema using keywords `schemaOk` does not check |
 | NH-8 | fixed | `rotate-service-key.py` checks the listing call's status first |
 | NH-9 | fixed (adapted) | per-model `turnMaxTokens` in the registry; none set yet (turns aren't recorded per model) — default stays 16,384 |
+
+## Owner decisions on the low-priority items (2026-10-25)
+
+| # | Item | Decision | Where it stands |
+|---|---|---|---|
+| L1 | Per-model debate-turn caps | Do now | Done: turns already record `modelId`; caps from 324 real turns — Qwen 3.8 / Qwen 3.8-fixed / Gemma 4: 6,144 (≈ 2× longest), Ornith keeps 16,384 (reasoning; longest 7,740) — `config/model-registry.json` `turnMaxTokens` |
+| L2 | Timing-log rotation | Provision so it can't be missed | Done: automatic at 50 MB (`rotateTimingLog`, checked every 200 writes); live metrics, `scripts/model-latency.py` and the backup read every `service-timings*.jsonl` |
+| L3 | Metrics / live dashboard | Do, and propose to Manifold | Done: Studio **Live** screen (`/studio/live`, refresh 15 s) + Prometheus text at `GET /api/v1/metrics`; proposed to the Manifold session |
+| R1 | Debates resume after a restart (instead of "failed") | Later, when logically best | **Do with X1** (row-level writes, before late Nov): same code path — how a running debate is saved and reloaded. Today a restart mid-debate marks it failed; deploys already wait for debates |

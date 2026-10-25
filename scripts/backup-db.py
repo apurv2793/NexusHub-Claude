@@ -58,8 +58,9 @@ def main():
     dst.close(); src.close()
     if ok != "ok":
         sys.exit(f"backup copy failed its integrity check: {ok}")
-    if os.path.exists(os.path.join(DATA, "service-timings.jsonl")):
-        shutil.copy2(os.path.join(DATA, "service-timings.jsonl"), out)
+    for f in sorted(os.listdir(DATA)):  # the timing log and, once rotated (50 MB), its older parts
+        if f.startswith("service-timings") and f.endswith(".jsonl"):
+            shutil.copy2(os.path.join(DATA, f), out)
     if os.path.isdir(os.path.join(DATA, "service-keys")):
         shutil.copytree(os.path.join(DATA, "service-keys"), os.path.join(out, "service-keys"), dirs_exist_ok=True)
     # Training data (owner 2026-10-14): curated sets, spot-check sheets, owner verdicts — gitignored (real debate
