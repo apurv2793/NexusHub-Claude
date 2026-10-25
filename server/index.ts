@@ -26,6 +26,7 @@ import { registerModelPlatformRoutes } from './routes/modelPlatform.ts';
 import { draining, registerServiceRoutes, serviceCallsInFlight, startDrain } from './routes/services.ts';
 import { debatesInFlight } from './engine/orchestrator.ts';
 import { examsInFlight } from './exams/runner.ts';
+import { liveMetrics, prometheusText } from './services/liveMetrics.ts';
 import { registerExamRoutes } from './routes/exams.ts';
 import { registerTrainingRoutes } from './routes/training.ts';
 
@@ -128,6 +129,12 @@ app.post('/api/v1/system/drain', (req: Request, res: Response) => {
 });
 registerExamRoutes(app);
 registerTrainingRoutes(app);
+// Live dashboard (owner 25 Oct): Studio "Live" screen + Prometheus text for any monitoring tool. Admin (loopback ok).
+const busyNow = () => ({ serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), draining: draining() });
+app.get('/api/v1/metrics/live', (_req: Request, res: Response) => { res.json(liveMetrics(busyNow())); });
+app.get('/api/v1/metrics', (_req: Request, res: Response) => {
+  res.type('text/plain; version=0.0.4').send(prometheusText(liveMetrics(busyNow())));
+});
 
 // Unknown API paths are JSON 404s — never the SPA page (which made a missing
 // route look like a 200 to scripts).

@@ -40,9 +40,10 @@ def main():
     a = ap.parse_args()
     since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=a.days)).isoformat()
     rows, seen_log_start = [], None
-    path = os.path.join(DATA, "service-timings.jsonl")
-    if os.path.exists(path):
-        for line in open(path):
+    # the live log plus its rotated parts (service-timings-<date>.jsonl, from 50 MB)
+    parts = sorted(f for f in os.listdir(DATA) if f.startswith("service-timings") and f.endswith(".jsonl"))
+    for part in parts:
+        for line in open(os.path.join(DATA, part)):
             try:
                 e = json.loads(line)
             except ValueError:
