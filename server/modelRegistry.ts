@@ -41,6 +41,8 @@ export interface ServiceCard {
   deployment?: string;
   /** Model services: JSON schema file (repo-relative) that forces the answer's exact shape when the caller asks for JSON. */
   outputSchema?: string;
+  /** Model services: the reasoning setting when the caller doesn't choose (e.g. false for the screenplay service). */
+  defaultThink?: boolean;
   /** Model services: calls running at once before callers get "busy" (429). */
   concurrency?: number;
   stage: 'planned' | 'shadow' | 'canary' | 'live';

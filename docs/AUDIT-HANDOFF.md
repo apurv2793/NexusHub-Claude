@@ -189,7 +189,7 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 
 | # | Finding | Verdict | Status |
 |---|---|---|---|
-| X1 | `server/db.ts` `replaceCollection` rewrites a whole table when its hash changes (3 s loop) | True, deliberate (ponytail note in `store.ts`): DB ~10 MB, service_calls ~1.1k rows | **Scheduled** before late Nov: row-level writes are the prerequisite for the 419c service standby (S1). **Do together with R1** (below): both change how debates are saved and reloaded |
+| X1 | `server/db.ts` `replaceCollection` rewrites a whole table when its hash changes (3 s loop) | True, deliberate (ponytail note in `store.ts`): DB ~10 MB, service_calls ~1.1k rows | **Scheduled** before late Nov: row-level writes are the prerequisite for the 419c service standby (S1). **Do together with R1** (below): both change how debates are saved and reloaded. **When X1 lands: switch `nexushub.screenplay` retention to no expiry** (owner 25 Oct) |
 | X2 | `refereeCheck`: a Laya timeout scored p = 0 and could veto a unanimous round | **True — bug** | Closed 2026-10-14: unanswered replies are asked once more, then left out (`refereeUnchecked`), never counted as "no"; test `tests/referee-check.test.ts` fails on the old code |
 | X3 | `trainer/head_server.py` serves one request at a time (global lock) | True, deliberate (ponytail note): referee traffic is a few calls per round | Open (watch): revisit if L2 point support goes live (one call per point) |
 | X4 | 419c on Wi-Fi; Kolibri loads evict serving models | Wiring is the owner's; eviction is handled by the Kolibri window (419c connection off, live callers fall back) | Wiring: owner. Scheduling: OP-1 (open) |
@@ -230,10 +230,12 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 
 | # | Item | State |
 |---|---|---|
-| E1 | `nexushub.screenplay` (Ornith→Qwen→Laguna, think off by default, retainDays 7 pending owner) | waiting for CineForge's JSON schemas |
+| E1 | `nexushub.screenplay` (Ornith→Qwen→Laguna, think off by default). **Retention (owner 25 Oct, option a): 30 days until X1 lands, then no expiry** (CineForge's Mac copy is the system of record). 5-rung ladder Idea → Acts → Scenes → Scene script → Shots, one schema per rung | waiting for CineForge's JSON schemas |
 | E2 | Async content jobs: 202 + statusUrl, queued / waiting_window / running / done / failed / cancelled, idempotent by callerRef, cancel, persisted (`content_jobs`), running → failed on restart | **done** (`server/services/content.ts`) |
 | E3 | Files: `POST /v1/files` (raw bytes, content-addressed, caller-scoped, 50 MB), result files `GET …/jobs/<id>/files/<name>` + sha256, 30-day sweep | **done** |
 | E4 | `nexushub.content_image` (FLUX schnell, mini-windows) | planned |
-| E5 | `nexushub.content_video` engines: Kandinsky 6.0 (publish; option A: NVFP4 Pro-distill + Lite-distill, separate ComfyUI v0.42.5 in ~/ai-video-k6) and MiniMax H3 (draft-only; publish refused) | service card + licence gate live; engines not wired |
+| E5 | `nexushub.content_video` — agreed with CineForge 25 Oct: options.quality draft (Lite-distill) \| final (Pro-distill NVFP4), purpose draft\|publish, engine auto → kandinsky, H3 only with explicit engine h3 + purpose draft; provenance includes measured `renderSeconds` per clip (CineForge replaces its 25 Oct estimates with real history). Engines: Kandinsky 6.0 (publish; option A: NVFP4 Pro-distill + Lite-distill, separate ComfyUI v0.42.5 in ~/ai-video-k6) and MiniMax H3 (draft-only; publish refused) | service card + licence gate live; engines not wired |
 | E6 | Content-window scheduler + 419c content agent (owner installs) — **Manifold's conditions (25 Oct):** every window ends and Qwen + Ornith are reloaded before 05:05 UAE; no window 05:05–07:30 UAE; Qwen/Ornith-pinned asks answered "unavailable" at once during a window (never trigger an Ollama reload); MemAvailable ≥ 8 GB at every point; no window starts while `/var/tmp/manifold-419c-leading` exists (D3 drills); GET /v1/calendar lists windows; message Manifold only for windows inside 05:05–07:30 or overrunning | planned |
 | E7 | `nexushub.consistency_check` (Gemma 4 vision) | planned |
+
+**Licence correction (25 Oct, CineForge session finding; not legal advice):** Kandinsky's required HunyuanVideo VAE is under the Tencent Hunyuan Community Licence (territory excludes EU/UK/South Korea; may cover output) and its MMAudio v1-44 audio VAE is CC BY-NC 4.0 (non-commercial). Kandinsky output is therefore `caveats`, not cleared; E5 provenance carries `licence: {status: cleared|caveats|draft_only, reasons, components}` from a per-engine component list; `options.audio:false` renders silent (no MMAudio). VSR upscaler not installed until its licence is found.

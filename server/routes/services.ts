@@ -283,7 +283,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   const provider = state.providers.find((p) => p.id === r.provider)!;
   const deadlineSeconds = Math.min(Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
   if (opts.think !== undefined && typeof opts.think !== 'boolean') throw new GatewayError(400, 'options.think must be true or false.');
-  const think: boolean | undefined = opts.think;
+  const think: boolean | undefined = opts.think ?? c.defaultThink;
   const requestId = uid('req');
   const started = Date.now();
   const meta: { loadMs?: number; tokens?: number } = {};
