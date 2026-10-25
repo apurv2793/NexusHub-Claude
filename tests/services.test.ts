@@ -313,8 +313,14 @@ test('timing log: every model-service call is logged with its outcome and time (
   models = ['mistral:latest']; // nothing listed can serve → 503 before any model runs; logged as 'unavailable'
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
   assert.equal((await svc({ ...ask, options: { ...ask.options, callerRef: 'manifold-claude:factory:t2' } }, key)).status, 503);
-  const lines = fs.readFileSync(file, 'utf8').trim().split('\n').slice(before).map((l: string) => JSON.parse(l));
-  const mine = lines.find((l: { callerRef: string }) => l.callerRef === 'manifold-claude:factory:t1');
+  // The log is written in the background (NH-3), so give the last line a moment to land (419c CI, 25 Oct).
+  let lines: Array<Record<string, any>> = [];
+  for (let i = 0; i < 50; i++) {
+    lines = fs.readFileSync(file, 'utf8').trim().split('\n').slice(before).map((l: string) => JSON.parse(l));
+    if (lines.some((l) => l.callerRef === 'manifold-claude:factory:t2')) break;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  const mine = lines.find((l) => l.callerRef === 'manifold-claude:factory:t1') as any;
   assert.ok(mine, 'the successful call is logged');
   assert.deepEqual([mine.service, mine.model, mine.outcome, mine.pinned], ['manifold.strategy_generation', 'ornith-1.5:35b', 'ok', true]);
   assert.equal(typeof mine.latencyMs, 'number');
@@ -322,7 +328,7 @@ test('timing log: every model-service call is logged with its outcome and time (
   assert.equal(mine.think, false);
   assert.ok(!('prompt' in mine) && !('output' in mine) && !('input' in mine), 'no call text in the timing log');
   // An unreachable machine counts against availability, so the benchmark sees outages too.
-  const down = lines.find((l: { callerRef: string }) => l.callerRef === 'manifold-claude:factory:t2');
+  const down = lines.find((l) => l.callerRef === 'manifold-claude:factory:t2') as any;
   assert.deepEqual([down?.outcome, down?.latencyMs], ['unavailable', 0]);
   models = ['ornith-1.5:35b', 'qwen3.8:27b'];
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
