@@ -149,6 +149,10 @@
     "manifold.learning": {
       "product": "MANIFOLD OS",
       "description": "Manifold's learning jobs: post-mortem analyst (J1), weekly loop reviewer (J4); later pattern scout (J3), alert triage (J5)"
+    },
+    "nexushub.screenplay": {
+      "product": "CINEFORGE",
+      "description": "Screenplay ladder for CineForge (owner 25 Oct): idea → acts → script → beats → shots, plus co-writer tools; one small JSON call per rung"
     }
   },
   "deployments": {
@@ -440,6 +444,25 @@
       ],
       "stage": "live",
       "notes": "Owner 2026-10-13: own service for Manifold's learning jobs so they stop borrowing strategy_generation; same models, pins allowed."
+    },
+    "nexushub.screenplay": {
+      "useCase": "nexushub.screenplay",
+      "primary": {
+        "provider": "ollama-419c",
+        "model": "ornith-1.5:35b"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8:27b"
+        },
+        {
+          "provider": "lmstudio-macbook",
+          "model": "poolside/laguna-s-2.1"
+        }
+      ],
+      "stage": "live",
+      "notes": "Owner 25 Oct (CineForge E1): Ornith → Qwen → Laguna. During a content window Ornith/Qwen are unloaded; the scheduler (E6) answers their asks 'unavailable' so Laguna serves."
     }
   },
   "hosts": {
@@ -574,6 +597,19 @@
       "deadlineSeconds": 7200,
       "dataRule": "Prompts, reference files and clips kept 30 days on the Mac, then deleted. Local engines only.",
       "notes": "Owner 25 Oct: content service for CineForge. Engines: Kandinsky 6.0 (MIT) for publish, MiniMax H3 draft-only (licence excludes US/EU/UK/South Korea). Renders only in content windows (E6, not built yet): until then jobs wait with the reason shown."
+    },
+    "nexushub.screenplay": {
+      "label": "Screenplay writer (CineForge)",
+      "kind": "model",
+      "deployment": "nexushub.screenplay",
+      "stage": "live",
+      "deadlineSeconds": 900,
+      "maxTokens": 12000,
+      "concurrency": 2,
+      "defaultThink": false,
+      "retainDays": 30,
+      "dataRule": "Local models only. Call text kept 30 days until row-level saving (X1) lands, then kept indefinitely (owner 25 Oct, option a); CineForge's own copy on the Mac is the system of record.",
+      "notes": "CineForge sends its own JSON schema per call (options.schema + options.json:true) for each ladder rung: 1-idea, 2-acts, 3-script, 4-scene-beats, 5-shots, 6-cowriter. Thinking off by default (options.think:true allowed). Guardrails (owner): CineForge tags 'mature' and hard-blocks sexual content involving minors on its side."
     }
   },
   "layaEndpoints": {

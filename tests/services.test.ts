@@ -333,3 +333,26 @@ test('timing log: every model-service call is logged with its outcome and time (
   models = ['ornith-1.5:35b', 'qwen3.8:27b'];
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
 });
+
+test('screenplay service (CineForge E1): caller schema forced, thinking off by default, Ornith first', async () => {
+  // A trimmed copy of CineForge's 1-idea rung schema (the caller sends its own per call).
+  const schema = { type: 'object', additionalProperties: false, required: ['premise', 'theme'], properties: { premise: { type: 'string' }, theme: { type: 'string' } } };
+  models = ['ornith-1.5:35b', 'qwen3.8:27b'];
+  await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');
+  const key = (await call(BASE, 'POST', '/api/v1/services/nexushub.screenplay/keys', { caller: 'cineforge' })).body.apiKey;
+  const post = (options: Record<string, unknown>) => fetch(`${BASE}/v1/services/nexushub.screenplay`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key },
+    body: JSON.stringify({ input: { system: 'You are a screenwriter.', prompt: 'A lighthouse keeper finds a message in a bottle.' }, options: { json: true, schema, callerRef: 'cineforge:idea:1', ...options } }),
+  }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  reply = '{"premise":"A keeper finds a bottle.","theme":"Hope"}';
+  const r = await post({});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.result.json, { premise: 'A keeper finds a bottle.', theme: 'Hope' });
+  assert.equal(r.body.provenance.model, 'ornith-1.5:35b');
+  const sent = bodies.at(-1);
+  assert.deepEqual(sent.format, schema, 'the caller schema reaches the model');
+  assert.equal(sent.think, false, 'thinking off unless the caller asks');
+  await post({ think: true, callerRef: 'cineforge:idea:2' });
+  assert.equal(bodies.at(-1).think, true, 'the caller may turn it on');
+  reply = '{"strategyName":"S1","economicThesis":"t","definition":{}}';
+});
