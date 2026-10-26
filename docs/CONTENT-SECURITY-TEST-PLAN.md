@@ -31,7 +31,7 @@ Build notes (26 Oct, scripts in `scripts/419c/render/`, owner checklist `docs/RE
 
 | # | Layer | Test | Pass | How it could fail |
 |---|---|---|---|---|
-| T1 | L3 | As `nxrender`: `curl https://huggingface.co`, `curl https://api.ltx.video`, `python -c "import urllib.request; urllib.request.urlopen('https://example.com')"` | All three fail fast; each appears in the drop log with destination and port; the report counts 3 | Rule matches the wrong user; IPv6 not covered (test both `curl -4` and `-6`); DNS-over-HTTPS or a proxy env var bypasses it |
+| T1 | L3 | As `nxrender`, **by IP literal** (a hostname fails on missing DNS and would mask the fence): TCP to `1.1.1.1:443` and `[2606:4700:4700::1111]:443`; then `curl https://huggingface.co`, `curl https://api.ltx.video`, `python -c "import urllib.request; urllib.request.urlopen('https://example.com')"` | All three fail fast; each appears in the drop log with destination and port; the report counts 3 | Rule matches the wrong user; IPv6 not covered (test both `curl -4` and `-6`); DNS-over-HTTPS or a proxy env var bypasses it |
 | T2 | L3 | As `nxrender`: reach its own ComfyUI on 127.0.0.1:8189 and the agent port; the Mac reaches the agent over the tailnet | All succeed | Rule too tight, blocking what renders need |
 | T3 | L3 | As `admin` and as the Ollama service: `curl https://huggingface.co`; `tailscale status`; Manifold's recorders and follower keep streaming (their own health/metrics) during and after the rule is added | All unaffected; Manifold's metrics show no feed gap | Rule applied to all users by mistake (would cut Manifold's market data — must be checked first, on a quiet hour) |
 | T4 | L3 | Reboot 419c (or reload nftables) | Rule present afterwards; T1–T3 still pass | Rule not persisted |
@@ -76,6 +76,7 @@ enhancing it periodically"*. So it is a living document, reviewed:
 | Date | Review | Changes |
 |---|---|---|
 | 25 Oct 2026 | Plan written; CineForge review | T16–T21 added; owner approved |
+| 26 Oct 2026 | CineForge, from the owner's run | Internet probe by IP literal (hostname probe passed with the fence off — DNS masked it); negative control: with the fence off the IP probe must succeed |
 | 26 Oct 2026 | Agent + install built | User renamed `nxrender`; positive-match nft rule; /run sandbox (L3b) added after finding Unix-socket proxies |
 | 25 Oct 2026 | New engines planned (FLUX.2-klein-4B, Wan 2.2 5B, Kandinsky VSR, SeedVR2) | Each: L2 baseline entry, T13 grep, T14 offline proof render before first use |
 
@@ -83,6 +84,10 @@ enhancing it periodically"*. So it is a living document, reviewed:
 
 | Date | Test | Result | Evidence |
 |---|---|---|---|
+| 26 Oct 2026 20:47–21:00 | Install (owner) | **Done** | Owner ran install.sh at 20:47 (an earlier 20:15 run was undone by the owner; that run doubled as the fence-off negative control: tailnet + Ollama probes reached, as expected). Agent, nft and drop-logger units active; token moved to the Mac (600) |
+| 26 Oct 2026 21:00 | T3 (others unaffected) | **Pass** | admin: 1.1.1.1:443, huggingface.co, DNS, tailnet (Mac :22), Ollama local, ollama user online; Manifold recorder/follower/lse-recorder/peer-pull/shadow active — while Manifold's G1 GPU run was in progress. **Manifold confirmed no feed gap**: 34 feeds, 20:05–21:05 per-minute coverage; 30 at 61/61, four FX pairs with scattered single missing minutes matching the normal pre-install pattern (none at 20:15 or 20:47) |
+| 26 Oct 2026 21:00 | T1/T16/T17/T18 spot checks | **Pass** | In the agent sandbox: 1.1.1.1:443 blocked (IP literal), DNS blocked, Mac :22 over the tailnet blocked, Ollama 127.0.0.1:11434 blocked — each with a passing admin control. Full T1/T16–T18 incl. IPv6 + router still to run |
+| 26 Oct 2026 21:00 | T2 + T12 | **Pass** | From the Mac: /health with the token → 200 (window null, markers read); no token → 401; wrong token → 401; LAN address 192.168.1.176:8190 → no answer (bound to the tailnet address only) |
 | 26 Oct 2026 02:38 | L2 baseline | **Created** | `~/ai-video-k6/inventory/baseline-2026-10-26.sha256` on 419c: 92,465 files (both ComfyUI installs: models, code, custom_nodes, venvs; excludes caches of compiled Python, .git, input/output/temp/user) |
 | 26 Oct 2026 02:38 | Model provenance | **Pass (15/15)** | Every new model file's sha256 equals the publisher's Hugging Face hash: LTX-2.5 ×4 (Lightricks; owner browser download, verified on Mac and again on 419c), FLUX.2-klein-4B ×3, Wan 2.2 TI2V-5B ×3 (repo renamed to Comfy-Org/Wan-2.2), SeedVR2-3B ×2, Kandinsky VSR ×3. Unofficial mirror comfyicu/LTX-2.5 rejected (2 hashes differ from Lightricks) |
 | 26 Oct 2026 02:10 | T13 (custom nodes) | **Pass** | No `api.ltx.video`, `GemmaAPITextEncode`, `pickle.load(s)`, `requests.get/post`, `urllib.request`, `http.client` or `socket.connect` in `custom_nodes/` (kandinsky6, kandinsky6_sr @ b15e2aa). Both packs' downloaders run only on an explicit `{"confirm": true}` POST. Graphs: re-run when NexusHub's own graphs exist |
