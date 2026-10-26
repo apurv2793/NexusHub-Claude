@@ -1,0 +1,20 @@
+#!/usr/sbin/nft -f
+# Security layer L3 — the ONLY effect: traffic sent by the user `nxrender` (the render agent + its ComfyUI) is
+# limited to (a) replies on connections someone else opened to it (NexusHub calling the agent over the tailnet) and
+# (b) its own ComfyUI/agent ports on loopback. Everything else it sends — internet, DNS, LAN, tailnet, other
+# loopback services such as Ollama (11434) — is dropped and logged (rate-limited). inet = IPv4 and IPv6.
+# Only packets positively owned by nxrender enter the fence: kernel-generated packets (IPv6 neighbour discovery,
+# ICMP, TCP resets) and every other user never do.
+# Remove instantly: sudo nft delete table inet nexushub_render
+table inet nexushub_render {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta skuid "nxrender" jump fence
+	}
+	chain fence {
+		ct state established,related accept
+		oif "lo" tcp dport { 8188, 8189, 8190 } accept
+		limit rate 30/minute burst 60 packets log prefix "nexushub-render-drop: " level info
+		counter drop
+	}
+}
