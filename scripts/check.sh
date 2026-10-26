@@ -17,5 +17,6 @@ set -e
 npm run -s lint
 npm --prefix web run -s lint
 npm run -s build >/dev/null
+python3 scripts/419c/render/test_agent.py
 npm test 2>&1 | grep -E "^# (pass|fail)" | tee /dev/stderr | grep -q "^# fail 0" || { echo "tests failed"; exit 1; }
 echo "checks passed"
