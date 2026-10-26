@@ -28,6 +28,10 @@ log = ('nexushub-render-drop: IN= OUT=enP7s7 SRC=192.168.1.176 DST=18.239.50.1 L
 r = agent.parse_drops(log)
 assert r['blockedAttempts'] == 3 and r['destinations'][0] == {'dst': '18.239.50.1', 'port': 443, 'proto': 'TCP', 'count': 2}, r
 assert agent.parse_drops('')['blockedAttempts'] == 0
+old_new = ('2026-10-26T09:59:59+0400 edgexpert-419c kernel: nexushub-render-drop: DST=1.1.1.1 PROTO=UDP DPT=53\n'
+           '2026-10-26T10:00:05+0400 edgexpert-419c kernel: nexushub-render-drop: DST=9.9.9.9 PROTO=TCP DPT=443\n'
+           'garbage line\n')
+assert agent.parse_drops(agent.drops_since(old_new, '2026-10-26T06:00:00+00:00'))['blockedAttempts'] == 1, 'only lines since the window opened'
 assert agent.diff({'a': (1, 1), 'b': (2, 2)}, {'a': (1, 1), 'b': (2, 3), 'c': (1, 1)}) == {'added': ['c'], 'changed': ['b'], 'removed': [], 'clean': False}
 assert agent.diff({'a': (1, 1)}, {'a': (1, 1)})['clean']
 h = {'outputs': {'9': {'images': [{'filename': 'k_00001_.mp4', 'subfolder': '', 'type': 'output'}, {'filename': 'p.png', 'type': 'temp'}]}, '3': {'text': ['x']}}}
@@ -87,7 +91,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (etc / 'token').write_text('s3cret-token\n')
     leading = t / 'manifold-419c-leading'
     port, comfy_port = free_port(), free_port()
-    env = {**os.environ, 'NXR_PORT': str(port), 'NXR_TOKEN_FILE': str(etc / 'token'), 'NXR_ETC': str(etc), 'NXR_STATE': str(state),
+    drops = t / 'drops.log'
+    drops.write_text('2020-01-01T00:00:00+0000 h kernel: nexushub-render-drop: DST=8.8.8.8 PROTO=UDP DPT=53\n')  # before the window: not counted
+    env = {**os.environ, 'NXR_DROPS_LOG': str(drops), 'NXR_PORT': str(port), 'NXR_TOKEN_FILE': str(etc / 'token'), 'NXR_ETC': str(etc), 'NXR_STATE': str(state),
            'NXR_MARKER': str(t / 'gpu-window'), 'NXR_MANIFOLD_MARKERS': f'{leading}:{t / "manifold-gpu-job"}',
            'NXR_ROOT_K6': str(root), 'NXR_ROOT_H3': str(root)}
     subprocess.run([sys.executable, str(HERE / 'agent.py'), '--write-baseline', str(etc)], env=env, check=True, capture_output=True)
@@ -144,8 +150,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert r['status'] == 'done' and r['files'][0]['name'] == 'clip_00001_.mp4' and r['renderSeconds'] is not None, r
         assert call('GET', f'/files/{rid}/clip_00001_.mp4')[1] == b'FAKE'
         assert call('GET', f'/files/{rid}/..%2Fsecret')[0] == 404
+        from datetime import datetime, timezone  # a blocked attempt during the window must be counted (T9)
+        with drops.open('a') as f:
+            f.write(datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S+0000') + ' h kernel: nexushub-render-drop: DST=18.239.50.1 PROTO=TCP DPT=443\n')
         code, rep = call('POST', '/window/close')
-        assert code == 200 and rep['windowId'] == 'w1' and 'blockedAttempts' in rep['network'] and rep['network']['inventory']['clean'], rep
+        assert code == 200 and rep['windowId'] == 'w1' and rep['network']['blockedAttempts'] == 1 and rep['network']['destinations'][0]['dst'] == '18.239.50.1' and rep['network']['inventory']['clean'], rep
         assert not (t / 'gpu-window').exists(), 'marker removed on close'
         assert (state / 'windows' / 'w1.json').exists(), 'report kept'
         assert call('POST', '/render', {'graph': {'1': {}}})[0] == 409, 'no render without a window'

@@ -7,9 +7,9 @@ NexusHub. Nothing changes for you (`admin`), Manifold, Ollama, Tailscale or the 
 **When:** any quiet time — **not 17:10–17:45** and **not 05:05–07:30** UAE (Manifold's US open and nightly run).
 Not while Manifold says it is running a drill. Evening after 18:00 is ideal.
 
-**Undo at any moment (removes the network rule instantly):**
+**Undo at any moment (stops the render agent first, then removes the network rule):**
 ```bash
-sudo nft delete table inet nexushub_render && sudo systemctl disable --now nexushub-render-agent nexushub-render-nft
+sudo systemctl disable --now nexushub-render-agent nexushub-render-nft; sudo nft delete table inet nexushub_render 2>/dev/null; echo undone
 ```
 
 ## Steps

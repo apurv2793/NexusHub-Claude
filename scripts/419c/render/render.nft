@@ -5,7 +5,7 @@
 # loopback services such as Ollama (11434) — is dropped and logged (rate-limited). inet = IPv4 and IPv6.
 # Only packets positively owned by nxrender enter the fence: kernel-generated packets (IPv6 neighbour discovery,
 # ICMP, TCP resets) and every other user never do.
-# Remove instantly: sudo nft delete table inet nexushub_render
+# Undo (agent first, then this rule): sudo systemctl disable --now nexushub-render-agent nexushub-render-nft; sudo nft delete table inet nexushub_render 2>/dev/null; echo undone
 table inet nexushub_render {
 	chain output {
 		type filter hook output priority filter; policy accept;

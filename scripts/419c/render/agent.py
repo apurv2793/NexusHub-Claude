@@ -8,7 +8,7 @@ to Ollama (and the nftables rule would stop it). Stdlib only, so nothing new is 
 Each window: no Manifold marker present → no other job holds /var/tmp/nexushub-gpu-window → L2 quick inventory check
 (size + mtime vs the owner-approved baseline; any added/changed/removed file refuses) → start ComfyUI with the L1
 offline env + flags, its writable dirs under /var/lib/nexushub-render → 8 GB MemAvailable guard while open → on close,
-stop ComfyUI, drop the marker, and write the L4 network report (blocked attempts from the kernel log + inventory diff).
+stop ComfyUI, drop the marker, and write the L4 network report (blocked attempts from the root-written drop log + inventory diff).
 
 Endpoints (JSON; every one needs `Authorization: Bearer <token>`):
   GET  /health                       window, MemAvailable, markers
@@ -45,6 +45,7 @@ TOKEN_FILE = Path(E('NXR_TOKEN_FILE', '/etc/nexushub/render-agent.token'))
 ETC = Path(E('NXR_ETC', '/etc/nexushub'))
 STATE = Path(E('NXR_STATE', '/var/lib/nexushub-render'))
 MARKER = Path(E('NXR_MARKER', '/var/tmp/nexushub-gpu-window'))
+DROPS_LOG = Path(E('NXR_DROPS_LOG', '/var/log/nexushub-render/drops.log'))  # root-written: only the fence's lines
 MANIFOLD_MARKERS = [Path(p) for p in E('NXR_MANIFOLD_MARKERS', '/var/tmp/manifold-419c-leading:/var/tmp/manifold-gpu-job').split(':')]
 MEM_FLOOR_MB = 8192
 ROOTS = {'k6': E('NXR_ROOT_K6', '/home/admin/ai-video-k6/ComfyUI'), 'h3': E('NXR_ROOT_H3', '/home/admin/ai-video/ComfyUI')}
@@ -81,6 +82,19 @@ def parse_drops(kernel_log):
         dests[(dst.group(1) if dst else '?', int(port.group(1)) if port else None, proto.group(1) if proto else '?')] += 1
     return {'blockedAttempts': sum(dests.values()),
             'destinations': [{'dst': d, 'port': p, 'proto': pr, 'count': c} for (d, p, pr), c in dests.most_common()]}
+
+
+def drops_since(log_text, since_iso):
+    """Lines of the root-written drop log (journalctl -o short-iso) stamped at or after the window opened."""
+    since = datetime.fromisoformat(since_iso)
+    keep = []
+    for line in log_text.splitlines():
+        try:
+            if datetime.fromisoformat(line.split(' ', 1)[0]) >= since:
+                keep.append(line)
+        except ValueError:
+            continue
+    return '\n'.join(keep)
 
 
 def scan(roots):
@@ -207,12 +221,12 @@ def stop_proc(proc):
 
 
 def network_report(since_iso):
+    # ponytail: reads the live file only; a weekly logrotate during a window loses earlier lines — fine at window length
     try:
-        out = subprocess.run(['journalctl', '-k', '--since', since_iso, '-o', 'cat', '--no-pager', '--grep', 'nexushub-render-drop'],
-                             capture_output=True, text=True, timeout=60).stdout
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return {'blockedAttempts': None, 'destinations': [], 'error': f'kernel log unreadable: {e}'}
-    return parse_drops(out)
+        text = DROPS_LOG.read_text()
+    except OSError as e:
+        return {'blockedAttempts': None, 'destinations': [], 'error': f'drop log unreadable: {e}'}
+    return parse_drops(drops_since(text, since_iso))
 
 
 def quick_check():
