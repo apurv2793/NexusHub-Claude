@@ -12,7 +12,8 @@ code() { curl -sS -m 10 -o /dev/null -w '%{http_code}' "$@" 2>/dev/null; }
 tcp()  { timeout 5 bash -c "</dev/tcp/$1/$2" 2>/dev/null; }
 
 echo "Part A — everyone else unaffected (T3) + controls"
-[ "$(code https://huggingface.co)" = 200 ] && { ok "admin reaches the internet"; net=1; } || bad "admin cannot reach https://huggingface.co"
+tcp 1.1.1.1 443 && { ok "admin reaches the internet (1.1.1.1:443, no DNS involved)"; net=1; } || bad "admin cannot reach 1.1.1.1:443"
+[ "$(code https://huggingface.co)" = 200 ] && ok "admin reaches https://huggingface.co" || bad "admin cannot reach https://huggingface.co"
 getent hosts huggingface.co >/dev/null && { ok "admin resolves DNS"; dns=1; } || bad "admin cannot resolve DNS"
 tailscale status >/dev/null 2>&1 && ok "tailscale up" || bad "tailscale status failed"
 tcp "$MAC" 22 && { ok "admin reaches the Mac over the tailnet"; ts=1; } || echo "  NOTE  Mac not reachable from admin either (asleep?) — the tailnet check below will be inconclusive"
@@ -32,7 +33,8 @@ blocked() { # $1 = control passed?, $2 = label, rest = command that must FAIL fo
 }
 if sudo -n true 2>/dev/null; then
   r true && ok "sandbox helper works" || bad "sandbox helper /opt/nexushub-render/as-render.sh failed"
-  blocked "$net" "internet (https://huggingface.co)" curl -sS -m 5 https://huggingface.co
+  # IP literal: proves the nft fence itself (a hostname would already fail on the sandbox's missing DNS)
+  blocked "$net" "internet (1.1.1.1:443)" timeout 5 bash -c "</dev/tcp/1.1.1.1/443"
   blocked "$dns" "DNS (getent hosts huggingface.co)" getent hosts huggingface.co
   blocked "$ts"  "tailnet (Mac $MAC:22)" timeout 5 bash -c "</dev/tcp/$MAC/22"
   blocked "$oll" "Ollama (127.0.0.1:11434)" curl -sS -m 5 http://127.0.0.1:11434/api/tags
