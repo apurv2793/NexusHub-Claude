@@ -96,3 +96,18 @@ Test-2 Part 5 measures LTX with the residents loaded; only a clean, measured res
 4. **T0.3 content_video (LTX)** + **T0.4 scheduler** (window gate with Manifold's rules and its council-pause switch,
    residents verified after every restore; or `anytime` if Part 5 allows) (~2–3 days).
 5. **T0.5 consistency_check** (reuses the QC checker; ~1 day).
+
+## Clarifications (CineForge review, 27 Oct)
+
+1. **File scope = the caller label, not the key.** `POST /v1/files` accepts a key of *any* content service and stores
+   the key's caller label (`contentCaller` in `server/routes/services.ts` returns `key.caller`) as an owner of the file.
+   So a fileId uploaded with the `content_image` key is usable as `startFileId`/`refFileIds`/`references` with the
+   `content_video` and `consistency_check` keys, as long as every key was created with caller **`cineforge`**. A key
+   created with a different caller label cannot see it (tested: `tests/content.test.ts`). The screenplay key
+   (`kind: model`) cannot upload files.
+2. **Shapes.** Width and height: multiples of 32, each side ≤ 1920 and **total ≤ 1920×1088 pixels** (≈ 2.09 MP), either
+   orientation. CineForge's map is accepted: 16:9 → 1280×704 · 2.39:1 → 1280×544 · 1.85:1 → 1280×704 · 4:3 → 1024×768 ·
+   1:1 → 960×960 · 9:16 → 704×1280. Only 1280×704 has been measured on 419c so far; other shapes are allowed for drafts
+   and get measured before they are used for finals. Opening frames from `content_image` should be made at the same size.
+3. **Frame rate: 24 fps only for v1.** The ×2 temporal upscaler (test-2) would give 48 fps; not offered until measured
+   and rated. 25/30 fps are not planned.
