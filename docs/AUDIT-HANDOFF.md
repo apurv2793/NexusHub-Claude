@@ -253,6 +253,15 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 - The per-user nftables block (render user) is the backstop; the offline proof render (e) must assert no attempt to reach
   `api.ltx.video` (or any other host) appears in the network report.
 
+**Engine decision (owner, 27 Oct, after blind test-1 — 20 clips, `data/comparison/test-1/reveal.json`):** LTX-2.5 is the
+main (only) video engine — overall 4.0/5 vs H3 2.1, Kandinsky Lite 1.6, Kandinsky Pro 1.4, Wan 2.2 5B 1.0; fastest (1:54
+per 5 s clip), 45–46 GB peak. Owner: "we need to improve its quality and other aspects". Kandinsky Lite/Pro, Wan 2.2 and
+MiniMax H3 (models, encoders, VAEs, LoRAs; ~123 GB) and all test outputs were removed (moved to a holding folder / Trash for
+the owner to empty — permanent deletes are the owner's). Kept: LTX-2.5, FLUX.2-klein-4B, Kandinsky VSR + SeedVR2 (untested).
+Next: LTX quality track (dev model, x2 spatial/temporal upscalers, Refine-Details IC-LoRA, prompt enhancer, speaker mapping —
+each download needs owner OK) and an image QC loop (multiple candidates + Gemma-4 vision check for limbs/wardrobe/identity,
+owner review of refs; try FLUX.2-klein base 4B). E5 engines: LTX only; no draft-only engine remains.
+
 **Security pack approved (owner 25 Oct):** `docs/CONTENT-SECURITY-TEST-PLAN.md` (L1–L6, T1–T21) is approved and a living
 document — reviewed monthly, on every render-stack change, and after any incident.
 
