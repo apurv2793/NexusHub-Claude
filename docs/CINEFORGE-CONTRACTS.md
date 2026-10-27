@@ -85,8 +85,10 @@ no render window — so it answers within minutes at any time outside Manifold's
 ## 4. Windows or anytime
 
 `GET /v1/services` gains per content service `scheduling: "windows" | "anytime"` plus `schedulingNote`, and
-`GET /v1/calendar` lists booked/likely windows. Today `content_video` = `windows` (all residents out for safety);
-`content_image` and `consistency_check` = `anytime` (FLUX ~20 GB and Gemma fit beside the residents; measured 26 Oct).
+`GET /v1/calendar` lists booked/likely windows. Today `content_video` and `content_image` = `windows`;
+`consistency_check` = `anytime` (Gemma only, resident). FLUX alone fit beside the residents on 26 Oct, but on 27 Oct
+FLUX + the Gemma QC dipped 419c to 4.4 GB free (guard floor 8 GB) and the run was stopped — so images need a window
+until a residents-loaded run measures clean.
 Test-2 Part 5 measures LTX with the residents loaded; only a clean, measured result changes `content_video` to `anytime`.
 
 ## Order and rough timing (CineForge T0.2–T0.5)
