@@ -18,7 +18,7 @@ CineForge reviews this against its side; changes go through this file.
   bytes, sha256}`. Kept 30 days.
 - **Honesty:** every number in `provenance`/`qc` is measured or `null`. A model's own opinion is labelled as such
   (`modelRating`), never presented as a measurement.
-- **Licence object** on every result: `{status: cleared | caveats | draft_only, reasons[], accepted?: {by, at, conditions[]}}`.
+- **Licence object** on every result, at `result.provenance.licence`: `{status: cleared | caveats | draft_only, reasons[], accepted?: {by, at, conditions[]}}`.
   LTX-2.5: `caveats`, accepted by the owner 2026-10-27 (AI-made credit, < US$10M revenue, AUP). FLUX.2-klein: `cleared` (Apache-2.0).
 - **Errors:** 400 invalid input (message names the field), 401/403 key, 404 job/file not yours, 409 file already in use
   by a running job where relevant, 503 + `Retry-After` while NexusHub drains for a deploy.
@@ -43,7 +43,8 @@ options:
 result: `files[]` (PNG, lossless) + per file `qc: {verdict: pass | fail, reasons[], checks: {people_count, limbs_ok,
 hands_ok, faces_ok, wardrobe_ok, identity_ok}, modelRating (0–10, the checker's own opinion), checker: "gemma4:31b"}`;
 when no candidate passes after the rounds, the best is returned with `verdict: fail` — never relabelled.
-provenance: `{model, variant, seed, steps, cfg, width, height, refFileIds, renderSeconds, minMemAvailableMB, windowId, licence}`.
+provenance: `{model, variant, seed, steps, cfg, width, height, refFileIds, renderSeconds, minMemAvailableMB, windowId,
+network {blockedAttempts, destinations[], newFiles[]}, licence}`. QC sits per file (`result.files[i].qc`), not at `result.qc`.
 `negative` is honoured by the base variant only (distilled runs at cfg 1, where a negative prompt has no effect — the
 result says `negativeApplied: false`).
 
@@ -84,8 +85,10 @@ no render window — so it answers within minutes at any time outside Manifold's
 ## 4. Windows or anytime
 
 `GET /v1/services` gains per content service `scheduling: "windows" | "anytime"` plus `schedulingNote`, and
-`GET /v1/calendar` lists booked/likely windows. Today `content_video` = `windows` (all residents out for safety);
-`content_image` and `consistency_check` = `anytime` (FLUX ~20 GB and Gemma fit beside the residents; measured 26 Oct).
+`GET /v1/calendar` lists booked/likely windows. Today `content_video` and `content_image` = `windows`;
+`consistency_check` = `anytime` (Gemma only, resident). FLUX alone fit beside the residents on 26 Oct, but on 27 Oct
+FLUX + the Gemma QC dipped 419c to 4.4 GB free (guard floor 8 GB) and the run was stopped — so images need a window
+until a residents-loaded run measures clean.
 Test-2 Part 5 measures LTX with the residents loaded; only a clean, measured result changes `content_video` to `anytime`.
 
 ## Order and rough timing (CineForge T0.2–T0.5)
