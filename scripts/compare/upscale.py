@@ -230,3 +230,78 @@ if __name__ == '__main__':
     bad['8']['inputs']['format.codec'] = 'prores'
     assert len(check(bad)) == 3, check(bad)
     print('check() self-test OK')
+
+
+# ---- LTX "refine details" IC-LoRA (owner installed ComfyUI-LTXVideo @ 220e1d4, 28 Oct). Specs from that commit's source:
+_LP = 'custom_nodes/ComfyUI-LTXVideo'
+NODE_SPECS.update({
+    'CLIPLoader': {'src': 'nodes.py (CLIPLoader)', 'required': ['clip_name', 'type'], 'optional': ['device'], 'outputs': ['CLIP']},
+    'CLIPTextEncode': {'src': 'nodes.py (CLIPTextEncode)', 'required': ['clip', 'text'], 'optional': [], 'outputs': ['CONDITIONING']},
+    'LTXVConditioning': {'src': 'comfy_extras/nodes_lt.py', 'required': ['positive', 'negative', 'frame_rate'], 'optional': [],
+                         'outputs': ['positive', 'negative']},
+    'EmptyLTXVLatentVideo': {'src': 'comfy_extras/nodes_lt.py', 'required': ['width', 'height', 'length', 'batch_size'],
+                             'optional': [], 'outputs': ['LATENT']},
+    'ImageScale': {'src': 'nodes.py (ImageScale)', 'required': ['image', 'upscale_method', 'width', 'height', 'crop'],
+                   'optional': [], 'outputs': ['IMAGE']},
+    'ImageFromBatch': {'src': 'comfy_extras/nodes_images.py:286-310', 'required': ['image', 'batch_index', 'length'], 'optional': [],
+                       'outputs': ['IMAGE']},
+    'ManualSigmas': {'src': 'comfy_extras/nodes_custom_sampler.py', 'required': ['sigmas'], 'optional': [], 'outputs': ['SIGMAS']},
+    'KSamplerSelect': {'src': 'comfy_extras/nodes_custom_sampler.py', 'required': ['sampler_name'], 'optional': [], 'outputs': ['SAMPLER']},
+    'LTXICLoRALoaderModelOnly': {'src': f'{_LP}/iclora.py:773-836', 'required': ['model', 'lora_name', 'strength_model'],
+                                 'optional': [], 'outputs': ['model', 'latent_downscale_factor']},
+    'LTXAddVideoICLoRAGuide': {'src': f'{_LP}/iclora.py:28-140',
+                               'required': ['positive', 'negative', 'vae', 'latent', 'image', 'frame_idx', 'strength',
+                                            'latent_downscale_factor', 'crop', 'use_tiled_encode', 'tile_size', 'tile_overlap'],
+                               'optional': ['use_streaming', 'tile_frames'], 'outputs': ['positive', 'negative', 'latent']},
+    'LTXVTiledFusionSampler': {'src': f'{_LP}/tiled_fusion_sampler.py:257-420',
+                               'required': ['model', 'positive', 'negative', 'latents', 'sigmas', 'sampler', 'seed', 'cfg',
+                                            'tile_width', 'tile_height', 'overlap_frac', 'blend_var', 'grid_cycle', 'tile_frames'],
+                               'optional': ['vae', 'canvas_device'], 'outputs': ['output']},
+})
+REFINE_SIGMAS = '1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0'
+
+
+def ltx_frames(n):
+    """Largest 8k+1 frame count that fits n decoded frames (LTX latent rule)."""
+    return ((n - 1) // 8) * 8 + 1
+
+
+def g_refine(video_name, prompt, seed=1, w=1920, h=1056, frames=121):
+    """Model-card recipe (LTX-2.5_V2V_TiledFusion_Upscale): lanczos the clip to the output size → IC-LoRA guide (factor from
+    the loader, frame 0, strength 1) → tiled fusion sampler (1024×576 tiles, overlap 0.5, blend 0.05, 8 distilled sigmas,
+    euler, cfg 1; LoRA 1.0 on the distilled model) → tiled decode (1024/128/256). Visuals only: the source audio is kept.
+    ponytail: whole clip in one temporal window (121 frames); streaming 97-frame windows if clips get longer."""
+    return {
+        '1': {'class_type': 'LoadVideo', 'inputs': {'file': video_name}},
+        '2': {'class_type': 'GetVideoComponents', 'inputs': {'video': ['1', 0]}},
+        '19': {'class_type': 'ImageFromBatch', 'inputs': {'image': ['2', 0], 'batch_index': 0, 'length': frames}},  # LTX needs 8k+1
+        '3': {'class_type': 'ImageScale', 'inputs': {'image': ['19', 0], 'upscale_method': 'lanczos', 'width': w, 'height': h, 'crop': 'disabled'}},
+        '4': {'class_type': 'UNETLoader', 'inputs': {'unet_name': 'ltx-2.5-22b-distilled-transformer-nvfp4.safetensors', 'weight_dtype': 'default'}},
+        '5': {'class_type': 'LTXICLoRALoaderModelOnly', 'inputs': {'model': ['4', 0], 'lora_name': 'ltx-2.5-22b-ic-lora-refine-details-1.0.safetensors', 'strength_model': 1.0}},
+        '6': {'class_type': 'VAELoader', 'inputs': {'vae_name': 'ltx-2.5-video-vae-bf16.safetensors'}},
+        '7': {'class_type': 'CLIPLoader', 'inputs': {'clip_name': 'gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors', 'type': 'ltxv', 'device': 'default'}},
+        '8': {'class_type': 'CLIPTextEncode', 'inputs': {'clip': ['7', 0], 'text': prompt}},
+        '9': {'class_type': 'CLIPTextEncode', 'inputs': {'clip': ['7', 0], 'text': 'blurry, low quality, artifacts, text, watermark'}},
+        '10': {'class_type': 'LTXVConditioning', 'inputs': {'positive': ['8', 0], 'negative': ['9', 0], 'frame_rate': 24}},
+        '11': {'class_type': 'EmptyLTXVLatentVideo', 'inputs': {'width': w, 'height': h, 'length': frames, 'batch_size': 1}},
+        '12': {'class_type': 'LTXAddVideoICLoRAGuide', 'inputs': {
+            'positive': ['10', 0], 'negative': ['10', 1], 'vae': ['6', 0], 'latent': ['11', 0], 'image': ['3', 0], 'frame_idx': 0,
+            'strength': 1.0, 'latent_downscale_factor': ['5', 1], 'crop': 'disabled', 'use_tiled_encode': True, 'tile_size': 256,
+            'tile_overlap': 64, 'use_streaming': False}},
+        '13': {'class_type': 'ManualSigmas', 'inputs': {'sigmas': REFINE_SIGMAS}},
+        '14': {'class_type': 'KSamplerSelect', 'inputs': {'sampler_name': 'euler'}},
+        '15': {'class_type': 'LTXVTiledFusionSampler', 'inputs': {
+            'model': ['5', 0], 'positive': ['12', 0], 'negative': ['12', 1], 'latents': ['12', 2], 'sigmas': ['13', 0],
+            'sampler': ['14', 0], 'seed': seed, 'cfg': 1.0, 'tile_width': 1024, 'tile_height': 576, 'overlap_frac': 0.5,
+            'blend_var': 0.05, 'grid_cycle': 1, 'tile_frames': 0, 'vae': ['6', 0], 'canvas_device': 'auto'}},
+        '16': {'class_type': 'VAEDecodeTiled', 'inputs': {'samples': ['15', 0], 'vae': ['6', 0], 'tile_size': 1024, 'overlap': 128, 'temporal_size': 256, 'temporal_overlap': 32}},
+        '17': {'class_type': 'CreateVideo', 'inputs': {'images': ['16', 0], 'audio': ['2', 1], 'fps': ['2', 2]}},
+        '18': _save('cf_up_refine', ['17', 0]),
+    }
+
+
+if __name__ == '__main__':
+    errs = check(g_refine('in.mp4', 'x'))
+    assert not errs, errs
+    assert (ltx_frames(121), ltx_frames(120), ltx_frames(241)) == (121, 113, 241)
+    print('refine: OK —', ' → '.join(n['class_type'] for n in g_refine('in.mp4', 'x').values()))
