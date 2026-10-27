@@ -11,7 +11,7 @@ Output: data/comparison/test-2/pictures/{P1,P2}/ (all candidates + qc.json) and 
 ~/CineForge-data/comparison/test-2/refs-review/ for the owner's choice (P1 or P2 per picture). Video parts follow
 only after that review.
 
-Usage: python3 test2.py pictures
+Usage: python3 test2.py pictures | lastbell [HHMM deadline]
 """
 import base64
 import json
@@ -91,15 +91,17 @@ QC_SYSTEM = ('You are a strict visual quality inspector for a film studio. You c
              'description and report defects honestly. Count limbs and fingers carefully. Answer ONLY with JSON.')
 
 
-def qc(name, png):
-    if name in WHO:
+def qc(name, png, expect=None, want_people=None, wardrobe='each person wears exactly the required swimwear, correct colours, two-piece not one-piece'):
+    if expect:
+        pass
+    elif name in WHO:
         expect = WHO[name] + f'. Wardrobe must be exactly: {STELLA_WEAR if name.startswith("stella") else BELLA_WEAR}.'
     else:
         expect = (f'exactly two women. LEFT: Stella — {t.STELLA}; she wears {STELLA_WEAR}. RIGHT: Bella — {t.BELLA}; she wears '
                   f'{BELLA_WEAR}. Scene: {PICTURES[name]["prompt"][:400]}')
     user = ('Required: ' + expect + '\nCheck and return JSON with keys: people_count (int), limbs_ok (bool: every person has exactly '
             'two arms and two legs, no extra or missing limbs), hands_ok (bool: hands and fingers look natural), faces_ok (bool), '
-            'wardrobe_ok (bool: each person wears exactly the required swimwear, correct colours, two-piece not one-piece), '
+            f'wardrobe_ok (bool: {wardrobe}), '
             'identity_ok (bool: right person in the right place, hair colours as required), score (0-10 overall fitness for the '
             'description), issues (list of short strings).')
     body = {'model': 'gemma4:31b', 'stream': False, 'think': False, 'format': 'json', 'options': {'temperature': 0},
@@ -108,7 +110,7 @@ def qc(name, png):
     req = urllib.request.Request(OLLAMA + '/api/chat', data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(req, timeout=300) as r:
         v = json.loads(json.loads(r.read())['message']['content'])
-    want_people = 1 if name in WHO else 2
+    want_people = want_people if want_people is not None else (1 if name in WHO else 2)
     v['pass'] = bool(v.get('people_count') == want_people and all(v.get(k) for k in ('limbs_ok', 'hands_ok', 'faces_ok', 'wardrobe_ok', 'identity_ok')))
     return v
 
@@ -150,6 +152,73 @@ def pictures():
             t.log(f'{key}: chose {best["file"]} (passed QC: {bool(passing)}, {len(cands)} candidates)')
 
 
+LB_IN = Path.home() / 'CineForge-data' / 'last-bell'
+LB_WORK = t.ROOT / 'data' / 'last-bell' / 'pictures'
+
+
+def lastbell(deadline_hhmm):
+    """Owner 27 Oct: Last Bell portraits + as many keyframes as fit, drafts (P1 distilled) with the same QC loop.
+    Prompts come from CineForge's prompts.json; no new picture starts after deadline_hhmm (local) so the window ends on time."""
+    spec = json.loads((LB_IN / 'prompts.json').read_text())
+    chars = {c['id']: c for c in spec['characters']}
+    LB_WORK.mkdir(parents=True, exist_ok=True)
+    rec_path = LB_WORK / 'qc.json'
+    rec = json.loads(rec_path.read_text()) if rec_path.exists() else {}
+    late = lambda: time.strftime('%H%M') >= deadline_hhmm and time.strftime('%H%M') < '1200'  # noqa: E731 — window runs past midnight
+    jobs = [(f'portrait-{c["id"]}', c['portraitPrompt'] + f' {c["lockedText"]}. Anatomically correct, two arms, two legs, five fingers on each hand.',
+             c['seed'], (832, 1216), (), f'one person — {c["lockedText"]}', 1, 2) for c in spec['characters']]
+    for f in spec['frames']:
+        who = [chars[i] for i in f['characters']][:4]
+        desc = ' '.join(f'{c["id"].capitalize()}: {c["lockedText"]}.' for c in who)
+        jobs.append((f['id'], f'{f["prompt"]} {desc} Exactly {f["expectPeople"]} clearly visible people, each anatomically correct.',
+                     f['seed'], (1280, 704), tuple(c['id'] for c in who),
+                     f'exactly {f["expectPeople"]} clearly visible people (blurred background crowd not counted). {desc} Scene: {f["prompt"][:400]}',
+                     f['expectPeople'], 1))
+    for name, prompt, seed0, size, ref_ids, expect, people, rounds in jobs:
+        if rec.get(name, {}).get('chosen'):
+            continue
+        if late():
+            t.log(f'last-bell: deadline {deadline_hhmm} reached — {name} and later not started')
+            break
+        refs = []
+        for r in ref_ids:
+            src = LB_WORK / f'portrait-{r}.png'
+            if src.exists():
+                code, resp = t.agent('PUT', f'/input/LB-{r}.png', src.read_bytes())
+                assert code == 200, resp
+                refs.append(f'LB-{r}.png')
+        cands = []
+        for rnd in range(rounds):
+            for k in range(4):
+                seed = seed0 * 100 + rnd * 4 + k
+                files, st = t.render(g_flux('P1', prompt, seed, *size, refs=tuple(refs)), f'last-bell/{name} seed {seed}', timeout=600)
+                p = LB_WORK / f'{name}__seed{seed}.png'
+                p.write_bytes(files[0][1])
+                try:
+                    v = qc(name, files[0][1], expect=expect, want_people=people, wardrobe='each person wears exactly the clothing in their description')
+                except Exception as e:  # noqa: BLE001 — a QC failure must not count as a pass
+                    v = {'pass': False, 'score': 0, 'issues': [f'QC error: {e}']}
+                cands.append({'file': p.name, 'seed': seed, 'renderSeconds': st['renderSeconds'], 'minMemAvailableMB': st.get('minMemAvailableMB'), 'qc': v})
+                t.log(f'last-bell/{name} seed {seed}: pass={v["pass"]} score={v.get("score")} issues={v.get("issues")}')
+            if any(c['qc']['pass'] for c in cands):
+                break
+        passing = [c for c in cands if c['qc']['pass']]
+        best = max(passing or cands, key=lambda c: c['qc'].get('score') or 0)
+        (LB_WORK / f'{name}.png').write_bytes((LB_WORK / best['file']).read_bytes())
+        rec[name] = {'candidates': cands, 'chosen': best['file'], 'chosenPassedQC': bool(passing), 'refs': list(ref_ids),
+                     'engine': 'FLUX.2-klein-4B distilled (4 steps) — draft', 'licence': {'status': 'cleared', 'reasons': ['Apache-2.0']}}
+        rec_path.write_text(json.dumps(rec, indent=1))
+        t.log(f'last-bell/{name}: chose {best["file"]} (passed QC: {bool(passing)})')
+    dst = LB_IN / 'pictures'
+    (dst / 'candidates').mkdir(parents=True, exist_ok=True)
+    for name, r in rec.items():
+        (dst / f'{name}.png').write_bytes((LB_WORK / f'{name}.png').read_bytes())
+        for c in r['candidates']:
+            (dst / 'candidates' / c['file']).write_bytes((LB_WORK / c['file']).read_bytes())
+    (dst / 'qc.json').write_text(json.dumps(rec, indent=1))
+    t.log(f'last-bell: {len(rec)} pictures delivered to {dst}')
+
+
 def _upload_as(variant, ref):
     """Upload this variant's chosen portrait under a variant-specific name (P1 and P2 must not overwrite each other)."""
     src = WORK / 'pictures' / variant / f'{ref}.png'
@@ -185,6 +254,15 @@ if __name__ == '__main__':
             net = rep.get('network', {})
             t.log(f'T14 network report: blockedAttempts={net.get("blockedAttempts")} inventoryClean={net.get("inventory", {}).get("clean")}')
         deliver_review()
+    elif sys.argv[1] == 'lastbell':
+        r = t.open_window('k6', 'last-bell-pictures')
+        t.log('last-bell window | MemAvailable MB', t.mem())
+        try:
+            lastbell(sys.argv[2] if len(sys.argv) > 2 else '0005')
+        finally:
+            rep = t.close_window()
+            net = rep.get('network', {})
+            t.log(f'T14 network report: blockedAttempts={net.get("blockedAttempts")} inventoryClean={net.get("inventory", {}).get("clean")}')
     elif sys.argv[1] == 'dryrun':
         for v in ('P1', 'P2'):
             for name, spec in PICTURES.items():
