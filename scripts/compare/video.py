@@ -10,7 +10,7 @@ Order (priority; nothing new starts after CUTOFF so the residents are back befor
   4. Upscalers on the V1 clips (Kandinsky VSR, SeedVR2) if upscale.py is present
   5. Reload Ornith → Gemma → Qwen and verify. Part 5 (LTX with residents loaded) runs only if MemAvailable then leaves
      LTX's measured 46 GB peak + the 8 GB guard; otherwise the measured headroom is recorded as the result.
-Not included: the "refine details" IC-LoRA — it needs the ComfyUI-LTXVideo node pack (owner decision); ×2 temporal (48 fps).
+"Refine details" IC-LoRA (owner installed ComfyUI-LTXVideo 220e1d4, 28 Oct) runs first among the upscalers. Not included: ×2 temporal (48 fps).
 
 Usage: python3 video.py enhance     (before the window; uses resident Gemma)
        python3 video.py window      (in the window; run by the window script after the pictures step)
@@ -20,6 +20,7 @@ Usage: python3 video.py enhance     (before the window; uses resident Gemma)
 import base64
 import json
 import random
+import subprocess
 import sys
 import time
 import urllib.request
@@ -270,7 +271,11 @@ def run_window():
         try:
             import upscale  # built separately; optional
             for sc in ('S1', 'S2', 'S3'):
-                for name, fn in (('VSR', upscale.g_k6vsr), ('SeedVR2', upscale.g_seedvr2)):
+                n = int(subprocess.run(['ffprobe', '-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries',
+                                        'stream=nb_read_frames', '-of', 'csv=p=0', str(WORK / 'V1' / rec.get(f'test2/V1/{sc}', {}).get('files', {}).get('clip.mp4', 'none'))],
+                                       capture_output=True, text=True).stdout.strip() or 121)
+                refine = lambda v, _sc=sc, _n=n: upscale.g_refine(v, t.full_prompt(_sc), seed=t.SCENES[_sc]['seed'], frames=upscale.ltx_frames(_n))  # noqa: E731
+                for name, fn in (('Refine', refine), ('VSR', upscale.g_k6vsr), ('SeedVR2', upscale.g_seedvr2)):
                     key = f'test2/{name}/{sc}'
                     src = rec.get(f'test2/V1/{sc}', {}).get('files', {}).get('clip.mp4')
                     if late() or rec.get(key, {}).get('files') or not src:
