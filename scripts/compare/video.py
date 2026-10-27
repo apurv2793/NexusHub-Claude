@@ -185,8 +185,11 @@ def lb_clips():
     for i, c in enumerate(spec['sampleCut']['clips']):
         desc = ' '.join(f'{chars[w]["lockedText"]}' for w in c['characters'])
         prompt = f'{c["motion"]} {desc} Realistic, cinematic arena lighting. Sound: live arena crowd ambience, no music, no speech.'
-        if c['frame'] in picks:
-            img, owner = LB / f'pictures-v{ver}' / picks[c['frame']], True
+        pick = picks.get(c['frame'])
+        found = [d / Path(pick).name for d in (LB / f'pictures-v{ver}', LB / f'pictures-v{ver}' / 'candidates')
+                 if pick and (d / Path(pick).name).exists()]
+        if found:
+            img, owner = found[0], True
         else:
             img, owner = LB / f'pictures-v{ver}' / f'{c["frame"]}.png', False
         out.append((c['id'], prompt, img, owner, 3000 + i))
