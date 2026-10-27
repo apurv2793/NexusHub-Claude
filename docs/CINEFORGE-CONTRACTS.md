@@ -30,7 +30,7 @@ input:
 { prompt, negative?, width, height,          // multiples of 16, each ≤ 1536
   seed, count: 1–4,                          // results returned
   refFileIds?: [≤ 4],                        // klein reference edit (portraits → scene frame)
-  variant?: "distilled" | "base" }           // default = test-2 winner (decided after the owner's P1/P2 review)
+  variant?: "distilled" | "base" }           // default "distilled" — owner picked it on all 5 test-2 pictures (28 Oct)
 ```
 options:
 ```
