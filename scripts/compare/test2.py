@@ -207,7 +207,9 @@ def lastbell(deadline_hhmm, only=None):
     sizes = '; '.join(f'{c["id"].capitalize()}: {c["lockedText"][:120]}' for c in spec['characters'])
     rec_path = work / 'qc.json'
     rec = json.loads(rec_path.read_text()) if rec_path.exists() else {}
-    late = lambda: time.strftime('%H%M') >= deadline_hhmm and time.strftime('%H%M') < '1200'  # noqa: E731
+    def late():  # deadline before noon = the window runs past midnight; otherwise a same-day afternoon window
+        hm = time.strftime('%H%M')
+        return hm >= deadline_hhmm and (hm < '1200' or deadline_hhmm >= '1200')
     jobs = [(f'portrait-{c["id"]}', f'{c["portraitPrompt"]}. {c["lockedText"]} Anatomically correct, five fingers on each hand.',
              c['seed'], (832, 1216), (), f'one person — {c["lockedText"]}', 1, {}, 2) for c in spec['characters']]
     if 'lineup' in spec:
@@ -231,50 +233,52 @@ def lastbell(deadline_hhmm, only=None):
         jobs.append((f['id'], f'{f["prompt"]} {desc}', f['seed'], (spec['size']['width'], spec['size']['height']), refs,
                      f'exactly {f["expectPeople"]} clearly visible people (blurred background crowd not counted). {desc} Scene: {f["prompt"][:500]}',
                      f['expectPeople'], extra, 2))
-    for name, prompt, seed0, size, ref_ids, required, people, extra, rounds in jobs:
-        if rec.get(name, {}).get('chosen'):
-            continue
-        if late():
-            t.log(f'last-bell v{ver}: deadline {deadline_hhmm} reached — {name} and later not started')
-            break
-        refs = []
-        for r in ref_ids:
-            src = work / (f'{r}.png' if r == 'lineup' else f'portrait-{r}.png')
-            if src.exists():
-                code, resp = t.agent('PUT', f'/input/LB{ver}-{src.name}', src.read_bytes())
-                assert code == 200, resp
-                refs.append(f'LB{ver}-{src.name}')
-        cands = []
-        for rnd in range(rounds):
-            for k in range(4):
-                seed = seed0 * 100 + rnd * 4 + k
-                files, st = t.render(g_flux('P1', prompt, seed, *size, refs=tuple(refs)), f'last-bell-v{ver}/{name} seed {seed}', timeout=600)
-                p = work / f'{name}__seed{seed}.png'
-                p.write_bytes(files[0][1])
-                try:
-                    v = qc2(files[0][1], required, people, **extra)
-                except Exception as e:  # noqa: BLE001 — a QC failure must not count as a pass
-                    v = {'pass': False, 'score': 0, 'hardFails': ['qc_error'], 'minorIssues': [], 'issues': [f'QC error: {e}']}
-                cands.append({'file': p.name, 'seed': seed, 'renderSeconds': st['renderSeconds'], 'minMemAvailableMB': st.get('minMemAvailableMB'), 'qc': v})
-                t.log(f'last-bell-v{ver}/{name} seed {seed}: pass={v["pass"]} hard={v.get("hardFails")} minor={v.get("minorIssues")} score={v.get("score")}')
-            if any(c['qc']['pass'] for c in cands):
+    try:
+        for name, prompt, seed0, size, ref_ids, required, people, extra, rounds in jobs:
+            if rec.get(name, {}).get('chosen'):
+                continue
+            if late():
+                t.log(f'last-bell v{ver}: deadline {deadline_hhmm} reached — {name} and later not started')
                 break
-        passing = [c for c in cands if c['qc']['pass']]
-        best = max(passing or cands, key=lambda c: c['qc'].get('score') or 0)
-        (work / f'{name}.png').write_bytes((work / best['file']).read_bytes())
-        rec[name] = {'candidates': cands, 'chosen': best['file'], 'chosenPassedQC': bool(passing), 'refs': list(ref_ids),
-                     'promptsVersion': ver, 'engine': 'FLUX.2-klein-4B distilled (4 steps) — draft',
-                     'licence': {'status': 'cleared', 'reasons': ['Apache-2.0']}}
-        rec_path.write_text(json.dumps(rec, indent=1))
-        t.log(f'last-bell-v{ver}/{name}: chose {best["file"]} (passed QC: {bool(passing)})')
-    dst = LB_IN / f'pictures-v{ver}'
-    (dst / 'candidates').mkdir(parents=True, exist_ok=True)
-    for name, r in rec.items():
-        (dst / f'{name}.png').write_bytes((work / f'{name}.png').read_bytes())
-        for c in r['candidates']:
-            (dst / 'candidates' / c['file']).write_bytes((work / c['file']).read_bytes())
-    (dst / 'qc.json').write_text(json.dumps(rec, indent=1))
-    t.log(f'last-bell v{ver}: {len(rec)} pictures delivered to {dst}')
+            refs = []
+            for r in ref_ids:
+                src = work / (f'{r}.png' if r == 'lineup' else f'portrait-{r}.png')
+                if src.exists():
+                    code, resp = t.agent('PUT', f'/input/LB{ver}-{src.name}', src.read_bytes())
+                    assert code == 200, resp
+                    refs.append(f'LB{ver}-{src.name}')
+            cands = []
+            for rnd in range(rounds):
+                for k in range(4):
+                    seed = seed0 * 100 + rnd * 4 + k
+                    files, st = t.render(g_flux('P1', prompt, seed, *size, refs=tuple(refs)), f'last-bell-v{ver}/{name} seed {seed}', timeout=600)
+                    p = work / f'{name}__seed{seed}.png'
+                    p.write_bytes(files[0][1])
+                    try:
+                        v = qc2(files[0][1], required, people, **extra)
+                    except Exception as e:  # noqa: BLE001 — a QC failure must not count as a pass
+                        v = {'pass': False, 'score': 0, 'hardFails': ['qc_error'], 'minorIssues': [], 'issues': [f'QC error: {e}']}
+                    cands.append({'file': p.name, 'seed': seed, 'renderSeconds': st['renderSeconds'], 'minMemAvailableMB': st.get('minMemAvailableMB'), 'qc': v})
+                    t.log(f'last-bell-v{ver}/{name} seed {seed}: pass={v["pass"]} hard={v.get("hardFails")} minor={v.get("minorIssues")} score={v.get("score")}')
+                if any(c['qc']['pass'] for c in cands):
+                    break
+            passing = [c for c in cands if c['qc']['pass']]
+            best = max(passing or cands, key=lambda c: c['qc'].get('score') or 0)
+            (work / f'{name}.png').write_bytes((work / best['file']).read_bytes())
+            rec[name] = {'candidates': cands, 'chosen': best['file'], 'chosenPassedQC': bool(passing), 'refs': list(ref_ids),
+                         'promptsVersion': ver, 'engine': 'FLUX.2-klein-4B distilled (4 steps) — draft',
+                         'licence': {'status': 'cleared', 'reasons': ['Apache-2.0']}}
+            rec_path.write_text(json.dumps(rec, indent=1))
+            t.log(f'last-bell-v{ver}/{name}: chose {best["file"]} (passed QC: {bool(passing)})')
+    finally:  # deliver whatever finished, even when a render fails mid-run (28 Oct: guard trip lost the delivery)
+        dst = LB_IN / f'pictures-v{ver}'
+        (dst / 'candidates').mkdir(parents=True, exist_ok=True)
+        for name, r in rec.items():
+            (dst / f'{name}.png').write_bytes((work / f'{name}.png').read_bytes())
+            for c in r['candidates']:
+                (dst / 'candidates' / c['file']).write_bytes((work / c['file']).read_bytes())
+        (dst / 'qc.json').write_text(json.dumps(rec, indent=1))
+        t.log(f'last-bell v{ver}: {len(rec)} pictures delivered to {dst}')
 
 
 def _upload_as(variant, ref):
