@@ -195,11 +195,15 @@ def qc2(png, required, people, mood=None, action=None, sizes=None, belt=False):
     return v
 
 
-def lastbell(deadline_hhmm, only=None):
+def lastbell(deadline_hhmm, only=None, scene=None):
     """Owner 27 Oct: Last Bell drafts (FLUX.2-klein distilled, the owner's pick) with the QC loop, from CineForge's prompts.json.
     v2+: line-up reference first, refs per frame, QC v2. A fresh record per prompts version; `only` = 'sample' (the sampleCut
     frames) or comma-separated frame ids. No new picture starts after deadline_hhmm (local; the window runs past midnight)."""
     spec = json.loads((LB_IN / 'prompts.json').read_text())
+    base = spec.get('version', 1)
+    if scene:  # 30 Oct: a per-scene spec (e.g. scene4-v3.json) brings its own frames/version over prompts.json's characters
+        sc = json.loads((LB_IN / scene).read_text())
+        spec.update(frames=sc['frames'], version=sc['version'], size=sc['size'])
     ver = spec.get('version', 1)
     work = t.ROOT / 'data' / 'last-bell' / f'pictures-v{ver}'
     work.mkdir(parents=True, exist_ok=True)
@@ -207,6 +211,13 @@ def lastbell(deadline_hhmm, only=None):
     sizes = '; '.join(f'{c["id"].capitalize()}: {c["lockedText"][:120]}' for c in spec['characters'])
     rec_path = work / 'qc.json'
     rec = json.loads(rec_path.read_text()) if rec_path.exists() else {}
+    if scene:  # characters unchanged, so reuse prompts.json's portraits + line-up as refs instead of re-rendering them
+        prev = t.ROOT / 'data' / 'last-bell' / f'pictures-v{base}'
+        old = json.loads((prev / 'qc.json').read_text())
+        for name in [f'portrait-{c["id"]}' for c in spec['characters']] + ['lineup']:
+            if name in old and name not in rec:
+                (work / f'{name}.png').write_bytes((prev / f'{name}.png').read_bytes())
+                rec[name] = {**old[name], 'candidates': [], 'reusedFrom': f'pictures-v{base}'}
     def late():  # deadline before noon = the window runs past midnight; otherwise a same-day afternoon window
         hm = time.strftime('%H%M')
         return hm >= deadline_hhmm and (hm < '1200' or deadline_hhmm >= '1200')
@@ -320,7 +331,8 @@ if __name__ == '__main__':
         r = t.open_window('k6', 'last-bell-pictures')
         t.log('last-bell window | MemAvailable MB', t.mem())
         try:
-            lastbell(sys.argv[2] if len(sys.argv) > 2 else '0005', sys.argv[3] if len(sys.argv) > 3 else None)
+            lastbell(sys.argv[2] if len(sys.argv) > 2 else '0005', sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != 'all' else None,
+                     sys.argv[4] if len(sys.argv) > 4 else None)
         finally:
             rep = t.close_window()
             net = rep.get('network', {})
