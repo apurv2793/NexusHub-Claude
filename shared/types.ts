@@ -317,6 +317,8 @@ export interface Workflow {
    * Without this flag, provider failures surface as errors — never silent fakes.
    */
   dryRun?: boolean;
+  /** R1: set when a restart cut this debate off and it was resumed (only once). */
+  resumedAfterRestart?: boolean;
   /**
    * Human-in-the-loop: agents may end a turn with a QUESTIONS_FOR_OPERATOR
    * section. After the round, the workflow pauses in 'awaiting_input' until the

@@ -50,6 +50,8 @@ export interface ServiceCard {
   dataRule: string;
   /** Model services: keep call text this many days; only caller-verified calls are kept longer. */
   retainDays?: number;
+  /** Model services: never delete call text (screenplay, owner 25 Oct: once row-level saving landed). */
+  keepForever?: boolean;
   /** Model services: refuse (status failed) a JSON reply whose verdict is APPROVE while one of its own checks[] has pass=false. */
   approveRequiresPassingChecks?: boolean;
   /** Model services: answer-length cap in tokens (reasoning counts), so a runaway reply fails fast. */

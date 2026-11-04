@@ -25,6 +25,7 @@ import { registerCatalogRoutes } from './routes/catalog.ts';
 import { registerModelPlatformRoutes } from './routes/modelPlatform.ts';
 import { draining, registerServiceRoutes, serviceCallsInFlight, startDrain } from './routes/services.ts';
 import { debatesInFlight } from './engine/orchestrator.ts';
+import { resumeAfterRestart } from './engine/requests.ts';
 import { examsInFlight } from './exams/runner.ts';
 import { liveMetrics, prometheusText } from './services/liveMetrics.ts';
 import { startContentWorker } from './services/content.ts';
@@ -183,16 +184,24 @@ async function setupServer() {
   // C8: activeExecutions counts in-memory slots — after a restart nothing is
   // executing, so reset persisted counters to zero instead of trusting them.
   for (const api of state.publishedApis) api.activeExecutions = 0;
-  // A debate that was mid-run when the server stopped (restart, reboot) has no live loop any more:
-  // mark it failed with the reason instead of leaving it "running" forever.
+  // R1: a debate that was mid-run when the server stopped (restart, reboot) resumes where it stopped
+  // (N2: agents who already spoke in the current round are skipped).
+  // ponytail: once only — cut off a second time it is marked failed, so a debate that crashes the server can't loop it.
   for (const w of state.workflows) {
     if (w.status !== 'running') continue;
-    w.status = 'failed';
-    w.logs.push({ id: uid('log'), timestamp: new Date().toISOString(), level: 'error', source: 'Orchestrator', message: 'Workflow halted: the server restarted while it was running. Start it again to rerun.' });
+    const at = new Date().toISOString();
+    if (w.resumedAfterRestart) {
+      w.status = 'failed';
+      w.logs.push({ id: uid('log'), timestamp: at, level: 'error', source: 'Orchestrator', message: 'Workflow halted: the server restarted twice while it was running. Start it again to rerun.' });
+    } else {
+      w.resumedAfterRestart = true;
+      w.logs.push({ id: uid('log'), timestamp: at, level: 'warn', source: 'Orchestrator', message: `The server restarted during round ${w.currentRound}; resuming where it stopped.` });
+    }
   }
   migrateApiKeys();
 
   startPersistence();
+  resumeAfterRestart();
   startProviderWatchdog(30000);
 
   // Prototype slot (docs/UI-MERGE-PLAN.md): a front end dropped into web/prototypes/<name>/ is served at

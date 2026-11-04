@@ -5,12 +5,13 @@ import { config } from './config.ts';
 
 fs.mkdirSync(path.dirname(config.dbPath), { recursive: true });
 
-export const db = new Database(config.dbPath);
+// ponytail: 15 s lock wait (default 5 s) — CI hit "database is locked" while Manifold's CI loaded 419c (26 Oct);
+// raise again or move test DBs to tmpfs if it recurs.
+export const db = new Database(config.dbPath, { timeout: 15_000 });
 db.pragma('journal_mode = WAL');
 
 /**
- * One JSON-document table per collection. Entities are small (dozens of rows),
- * so collections are persisted as whole-table snapshots — see store.ts.
+ * One JSON-document table per collection. store.ts writes only the rows that changed (X1).
  */
 const COLLECTIONS = [
   'providers',
@@ -65,6 +66,18 @@ export function replaceCollection(name: CollectionName, items: Array<{ id: strin
     for (const item of items) stmt.run(item.id, JSON.stringify(item), now);
   });
   tx();
+}
+
+/** X1: row-level write — upsert only the rows that changed and delete only the rows that went away. */
+export function writeRows(name: CollectionName, upserts: Array<[id: string, json: string]>, deletes: string[]): void {
+  if (upserts.length === 0 && deletes.length === 0) return;
+  const now = new Date().toISOString();
+  const up = db.prepare(`INSERT OR REPLACE INTO ${name} (id, data, updated_at) VALUES (?, ?, ?)`);
+  const del = db.prepare(`DELETE FROM ${name} WHERE id = ?`);
+  db.transaction(() => {
+    for (const [id, json] of upserts) up.run(id, json, now);
+    for (const id of deletes) del.run(id);
+  })();
 }
 
 // --- Schema/seed versioning ---

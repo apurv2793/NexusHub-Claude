@@ -224,6 +224,7 @@ async function runWorkflow(req: Request, res: Response, id: string, c: ServiceCa
 // ---------------------------------------------------------------- model services
 
 const keepsNegatives = (service: string) => modelRegistry().services?.[service]?.keepNegatives === true;
+const keepsForever = (service: string) => modelRegistry().services?.[service]?.keepForever === true;
 
 const inFlight = new Map<string, number>();
 /** Model-service calls running right now (scripts/deploy.sh waits for 0 before restarting). */
@@ -355,7 +356,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
 
 /** Delete unverified calls past their retention date; every batch is logged (count + ids, never text). */
 export function purgeExpiredCalls(now = new Date()): number {
-  const gone = expired(state.serviceCalls, now, keepsNegatives);
+  const gone = expired(state.serviceCalls, now, keepsNegatives).filter((c) => !keepsForever(c.service));
   if (!gone.length) return 0;
   const ids = new Set(gone.map((c) => c.id));
   for (let i = state.serviceCalls.length - 1; i >= 0; i--) if (ids.has(state.serviceCalls[i].id)) state.serviceCalls.splice(i, 1);
@@ -606,7 +607,7 @@ export function registerServiceRoutes(app: Express) {
         at: new Date().toISOString(),
       };
       res.json({ requestId: call.id, recorded: call.feedback.level,
-        keptUntil: call.feedback.level !== 'NOT_VERIFIED' ? 'kept for training (verified)' : keepsNegatives(call.service) ? 'kept for training (negative example)' : call.expiresAt });
+        keptUntil: call.feedback.level !== 'NOT_VERIFIED' ? 'kept for training (verified)' : keepsNegatives(call.service) ? 'kept for training (negative example)' : keepsForever(call.service) ? 'kept indefinitely' : call.expiresAt });
     } catch (err) {
       fail(res, err);
     }
@@ -664,7 +665,7 @@ export function registerServiceRoutes(app: Express) {
       service: req.params.id, kept: calls.length,
       levels: { VERIFIED: by('VERIFIED'), BACKTESTED: by('BACKTESTED'), PAPER_HELD: by('PAPER_HELD'), GRADUATED: by('GRADUATED'), NOT_VERIFIED: by('NOT_VERIFIED'), NO_FEEDBACK_YET: by('NO_FEEDBACK_YET') },
       verifiedRate7d: week.length ? Math.round((weekVerified / week.length) * 100) / 100 : null,
-      oldestExpiry: calls.filter((c) => !c.feedback || c.feedback.level === 'NOT_VERIFIED').map((c) => c.expiresAt).sort()[0] ?? null,
+      oldestExpiry: keepsForever(req.params.id) ? null : calls.filter((c) => !c.feedback || c.feedback.level === 'NOT_VERIFIED').map((c) => c.expiresAt).sort()[0] ?? null,
     });
   });
 
