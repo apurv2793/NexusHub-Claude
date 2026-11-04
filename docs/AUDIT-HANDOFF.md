@@ -200,7 +200,7 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 |---|---|---|
 | S1 | **419c service standby first** (owner confirmed in this session, 15 Oct; full dual mind only if the standby proves too narrow): when the Mac copy is unreachable, a NexusHub copy on 419c serves only the model services (strategy_generation, supervisor, supervisor_check, learning, laya), records calls locally and ships them back to the Mac by requestId; debates, exams, Studio and training stay on the Mac | Late Nov, after X1; aligned with Manifold stage D4 (hub.json with two addresses, retries reuse callerRef) |
 | C2 | Backup into an encrypted container | Done: `<SSD>/nexushub-backups.sparsebundle`, keychain password, locked again after each run; plaintext backups removed |
-| C3 | Deploy freezes 05:20–07:00 and 17:25–17:45 UAE | Done (`scripts/deploy.sh`) |
+| C3 | Deploy freezes 05:05–07:30 UAE and 09:10–09:45 New York (US open; 18:10–18:45 UAE in winter), updated 2026-11-03 | Done (`scripts/deploy.sh`) |
 | C4 | No Kolibri window during those freezes | Done (`scripts/kolibri-window.sh`) |
 
 ## Independent validation round 2 (2026-10-20) — NH-1 … NH-9
