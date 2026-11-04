@@ -56,7 +56,7 @@ Build notes (26 Oct, scripts in `scripts/419c/render/`, owner checklist `docs/RE
 ## Order and safety
 
 1. Write the agent and the install scripts; the owner reads them, then runs the one sudo step (create `nxrender`, permissions,
-   nftables rule + persistence). Do this in a quiet hour, never 05:05–07:30 or 17:10–17:45 UAE.
+   nftables rule + persistence). Do this in a quiet hour, never 05:05–07:30 or 18:10–18:45 UAE (09:10–09:45 New York).
 2. Run T3 first (Manifold unaffected) — if it fails, remove the rule immediately (`nft delete table inet nexushub_render`).
 3. T1, T2, T4, T12, T13, T16–T21 (no window needed), then T5–T11 and T15 in one test window, then T14 per engine.
    (T16–T21 added after the CineForge session's review, 25 Oct: least-privilege allow-list, no DNS, no loopback proxies, native-only, code in the inventory, established/related + log limits.)

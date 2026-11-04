@@ -4,7 +4,7 @@ What it does, in one line: video rendering on 419c gets its own locked-down user
 models but change nothing, cannot reach the internet, DNS, your home network, the tailnet or Ollama, and only answers
 NexusHub. Nothing changes for you (`admin`), Manifold, Ollama, Tailscale or the GitHub runner.
 
-**When:** any quiet time — **not 17:10–17:45** and **not 05:05–07:30** UAE (Manifold's US open and nightly run).
+**When:** any quiet time — **not 18:10–18:45** (09:10–09:45 New York) and **not 05:05–07:30** UAE (Manifold's US open and nightly run).
 Not while Manifold says it is running a drill. Evening after 18:00 is ideal.
 
 **Undo at any moment (stops the render agent first, then removes the network rule):**
