@@ -1,16 +1,15 @@
-import { replaceCollection, type CollectionName } from './db.ts';
+import { replaceCollection, writeRows, type CollectionName } from './db.ts';
 import { state } from './state.ts';
 import { config } from './config.ts';
 
 /**
- * Write-through snapshot persistence.
+ * Row-level persistence (X1, 2026-11-04).
  *
  * The engine mutates plain in-memory arrays (preserving the original
- * prototype's semantics). This loop serializes each collection every few
- * seconds and rewrites the table only when its content hash changed.
- * Collections are tiny (dozens of entities), so this is cheap and crash-safe
- * enough for a local studio. Row-level write-through can replace this later
- * without touching call sites.
+ * prototype's semantics). Every few seconds this loop hashes each row and
+ * writes only the rows that changed or disappeared, so a busy table (service
+ * calls, debates) no longer gets rewritten whole for one new row. Call sites
+ * are unchanged.
  */
 
 const COLLECTION_MAP: Array<[CollectionName, () => Array<{ id: string }>]> = [
@@ -29,7 +28,8 @@ const COLLECTION_MAP: Array<[CollectionName, () => Array<{ id: string }>]> = [
   ['content_files', () => state.contentFiles],
 ];
 
-const lastHashes = new Map<CollectionName, string>();
+/** Per collection: row id → hash of the row as last written. */
+const rowHashes = new Map<CollectionName, Map<string, string>>();
 
 /** Observability for the /system/health endpoint: did persistence work? */
 let lastPersistAt: string | null = null;
@@ -38,15 +38,21 @@ export function getPersistenceHealth() {
   return { lastPersistAt, lastPersistError };
 }
 
+/** Writes changed rows; `force` rewrites every table whole (boot: the table then matches memory exactly). */
 export function flushDirtyCollections(force = false): void {
   for (const [name, get] of COLLECTION_MAP) {
-    const items = get();
-    const serialized = JSON.stringify(items);
-    const hash = String(serialized.length) + ':' + simpleHash(serialized);
-    if (force || lastHashes.get(name) !== hash) {
-      replaceCollection(name, items);
-      lastHashes.set(name, hash);
+    const prev = rowHashes.get(name);
+    const next = new Map<string, string>();
+    const upserts: Array<[string, string]> = [];
+    for (const item of get()) {
+      const json = JSON.stringify(item);
+      const hash = json.length + ':' + simpleHash(json);
+      next.set(item.id, hash); // a duplicate id: the last one wins, as INSERT OR REPLACE did
+      if (prev?.get(item.id) !== hash) upserts.push([item.id, json]);
     }
+    if (force || !prev) replaceCollection(name, get());
+    else writeRows(name, upserts, [...prev.keys()].filter((id) => !next.has(id)));
+    rowHashes.set(name, next); // only after the write committed: a failed write is retried next tick
   }
   lastPersistAt = new Date().toISOString();
   lastPersistError = null;
@@ -76,7 +82,7 @@ export function startPersistence(): void {
 
 export function stopPersistence(): void {
   if (timer) clearInterval(timer);
-  flushDirtyCollections(true);
+  flushDirtyCollections();
 }
 
 process.on('SIGINT', () => { stopPersistence(); process.exit(0); });
@@ -92,4 +98,4 @@ process.on('uncaughtException', (err) => {
   }
   process.exit(1);
 });
-// ponytail: whole-collection snapshots; row-level upserts (AUDIT-HANDOFF) when the DB outgrows tens of MB.
+// ponytail: still serialises every row every tick (as the old snapshots did); mark rows dirty at the call sites if that ever shows in CPU.

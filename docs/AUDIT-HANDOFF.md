@@ -142,10 +142,10 @@ Open:
 - **419c**: night unload at 01:55 UAE — **skipped** (owner, 2026-10-07): a read-only survey found no LLM training by YUGA (last LLM training folder 2026-07-03; only light CPU jobs 02:00–05:00, weekly CPU retrains on Sundays; peak memory 34% last night). **Update 2026-10-08:** the owner **relaxed the 02:00–05:00 UAE rule** (no AI training found in it; most nightly YUGA jobs on 419c are standby no-ops). Enforcement removed from NexusHub (registry `reservedWindows` empty, exam runner, trainer, Kolibri window script); the mechanism stays for **booked windows** in the phase-2 scheduler. Manifold's own blackout (`localModelEngine.ts` 22:00–01:00 UTC) is Manifold's to remove. Untracked direct callers of 419c's Ollama: the Mac graphify daily batch (`com.claude-tooling.graphify-daily-batch`, via `direct_query.py`) was **removed** by the owner 2026-10-07 (stuck since 2026-09-21, ran at 04:00 inside YUGA's window, its graph is read by no running system; plist kept in `local-model-ops/removed-2026-10-07/`). 419c `~/glm_batch` not yet reviewed. 419c is on Wi-Fi (50-min dropout 2026-10-07).
 - **Referee head** (`nexushub.referee.endorse`) is in shadow; promotion needs more real hidden-blocker cases (catch rate 3/10 on held-out).
 - **Retention extras** suggested by the Think Tank run (auto-extend retention if verification lags, disk alert, low verified-rate alert) — not built; `calls/stats` exposes the numbers.
-- `service_calls` and `service_keys` use the whole-table snapshot store (`ponytail:` in `server/state.ts`) — move to row-level writes if call volume grows.
+- ✅ `service_calls` and `service_keys` (and every other table) now save row by row (X1, 2026-11-04).
 - Workflow-service time limit (abort past `deadlineSeconds`) has no automated test.
 - `trainer/` (Python) is outside CI; its checks run by hand.
-- The panel seat is still *named* "Kimi" while Nemotron serves it (local-only mode).
+- The panel seat is still *named* "Kimi" while Gemma 4 (gemma4:31b on 419c) serves it (local-only mode; checked 4 Nov).
 
 ## Independent validation 2026-10-09 (N1–N13), remediated 2026-10-10
 
@@ -157,7 +157,7 @@ Source: `/Users/apurv2793/Claude only/independent-validation-2026-10-09.md` §1.
 | N2 | Resuming a paused round skips agents who already spoke in it | ✅ (no offline test: needs a live round) |
 | N3 | Batch tasks go through the same `admit()` (status, concurrency, rate) as every gateway call; sequential waits up to 2 min, concurrent retries next tick | ✅ |
 | N4 | `rateLimitPerMinute` / `concurrencyLimit` must be whole numbers 1..10000 on create and edit | ✅ tested |
-| N5 | `uncaughtException` flushes state then exits; `unhandledRejection` flushes and keeps running. Row-level upserts still open | ✅ minimum · ➖ upserts |
+| N5 | `uncaughtException` flushes state then exits; `unhandledRejection` flushes and keeps running. Row-level upserts landed with X1 (2026-11-04) | ✅ |
 | N6 | Kimi CLI has no stdin mode (`--help`), so prompts stay an argument; prompts over 512 KB now fail clearly. Kimi is off (local-only) | ➖ blocked by the CLI |
 | N7 | Referee / trained-heads / judge outages counted, logged (first of a streak and every 20th), shown on `/api/v1/system/health` → `referee` | ✅ tested |
 | N8 | Debate create validates protocol and each agent (name, known provider, model, temperature); live stream sends `: ping` every 20 s | ✅ tested |
@@ -189,7 +189,7 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 
 | # | Finding | Verdict | Status |
 |---|---|---|---|
-| X1 | `server/db.ts` `replaceCollection` rewrites a whole table when its hash changes (3 s loop) | True, deliberate (ponytail note in `store.ts`): DB ~10 MB, service_calls ~1.1k rows | **Scheduled** before late Nov: row-level writes are the prerequisite for the 419c service standby (S1). **Do together with R1** (below): both change how debates are saved and reloaded. **When X1 lands: switch `nexushub.screenplay` retention to no expiry** (owner 25 Oct) |
+| X1 | `server/db.ts` `replaceCollection` rewrote a whole table when its hash changed (3 s loop) | ✅ **Done 2026-11-04**: `store.ts` keeps a hash per row and writes only changed rows (`writeRows`), deleting only rows that went away; boot still writes each table whole once. Test `X1:` in `tests/persistence.test.ts`. `nexushub.screenplay` now keeps call text indefinitely (`keepForever`, owner 25 Oct) |
 | X2 | `refereeCheck`: a Laya timeout scored p = 0 and could veto a unanimous round | **True — bug** | Closed 2026-10-14: unanswered replies are asked once more, then left out (`refereeUnchecked`), never counted as "no"; test `tests/referee-check.test.ts` fails on the old code |
 | X3 | `trainer/head_server.py` serves one request at a time (global lock) | True, deliberate (ponytail note): referee traffic is a few calls per round | Open (watch): revisit if L2 point support goes live (one call per point) |
 | X4 | 419c on Wi-Fi; Kolibri loads evict serving models | Wiring is the owner's; eviction is handled by the Kolibri window (419c connection off, live callers fall back) | Wiring: owner. Scheduling: OP-1 (open) |
@@ -224,7 +224,7 @@ Still open from the report (§5.1, later): `/metrics` counters, provider outage 
 | L1 | Per-model debate-turn caps | Do now | Done: turns already record `modelId`; caps from 324 real turns — Qwen 3.8 / Qwen 3.8-fixed / Gemma 4: 6,144 (≈ 2× longest), Ornith keeps 16,384 (reasoning; longest 7,740) — `config/model-registry.json` `turnMaxTokens` |
 | L2 | Timing-log rotation | Provision so it can't be missed | Done: automatic at 50 MB (`rotateTimingLog`, checked every 200 writes); live metrics, `scripts/model-latency.py` and the backup read every `service-timings*.jsonl` |
 | L3 | Metrics / live dashboard | Do, and propose to Manifold | Done: Studio **Live** screen (`/studio/live`, refresh 15 s) + Prometheus text at `GET /api/v1/metrics`; proposed to the Manifold session |
-| R1 | Debates resume after a restart (instead of "failed") | Later, when logically best | **Do with X1** (row-level writes, before late Nov): same code path — how a running debate is saved and reloaded. Today a restart mid-debate marks it failed; deploys already wait for debates |
+| R1 | Debates resume after a restart (instead of "failed") | ✅ **Done 2026-11-04**: at boot a running debate resumes where it stopped (N2 skips agents who already spoke); a gateway/Think Tank request settles normally (`resumeAfterRestart` in `server/engine/requests.ts`). Cut off a second time it is marked failed (no crash loop). Not re-armed: the service time limit timer. Test `R1:` |
 
 ## CineForge content services (owner 25 Oct; contracts agreed with the CineForge session)
 

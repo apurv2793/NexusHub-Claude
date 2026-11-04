@@ -14,76 +14,14 @@ export async function executeOrchestratedWorkflowRequest(
   request: OrchestratorRequest,
   api: PublishedApi,
   template: Workflow,
-  opts?: { dryRun?: boolean },
+  opts?: { dryRun?: boolean; resume?: Workflow },
 ): Promise<OrchestratorRequest> {
   try {
     // Slot acquisition and ALL setup live inside the try so a malformed
     // request can never leak a concurrency slot (the finally always runs).
     api.activeExecutions += 1;
-    const priority = typeof request.priority === 'string' ? request.priority : 'normal';
-    request.priority = priority as OrchestratorRequest['priority'];
-    request.status = 'executing';
-    request.startedAt = new Date().toISOString();
-    request.queueWaitMs = Math.max(
-      0,
-      new Date(request.startedAt).getTime() - new Date(request.queuedAt).getTime(),
-    );
-
-    request.timelineBreakdown = {
-      queueWaitMs: request.queueWaitMs,
-      activeProcessingMs: 0,
-      handoffLatencyMs: 0,
-      totalDurationMs: request.queueWaitMs,
-      events: [
-        {
-          id: `ev-q-${request.id}`,
-          timestamp: request.queuedAt,
-          type: 'queued',
-          label: `Enqueued in ${priority.toUpperCase()} priority queue`,
-          details: `Dispatched to API "${api.name}".`,
-          offsetMs: 0,
-          durationMs: request.queueWaitMs,
-          color: priority === 'critical' ? '#ef4444' : priority === 'high' ? '#f59e0b' : '#6366f1',
-        },
-      ],
-    };
-
-    // Caller input becomes the task; template description is the fallback.
-    const callerTask =
-      (request.customParameters?.task as string) ||
-      (request.customParameters?.prompt as string) ||
-      request.taskTitle;
-
-    const clonedWorkflow: Workflow = {
-      id: `wf-exec-${request.id}`,
-      title: request.taskTitle,
-      taskDescription: callerTask || template.taskDescription,
-      protocol: template.protocol,
-      status: 'running',
-      agents: template.agents || [],
-      rounds: [],
-      maxRounds: template.maxRounds || 3,
-      consensusThreshold: template.consensusThreshold || 80,
-      currentRound: 1,
-      dryRun: opts?.dryRun === true ? true : undefined,
-      templateId: template.templateId || template.id,
-      humanInLoop: false, // gateway callers are async — clarification pauses are UI-driven only
-      logs: [
-        {
-          id: uid('log'),
-          timestamp: new Date().toISOString(),
-          level: 'info',
-          source: 'RequestOrchestrator',
-          message: `Dispatched request ${request.id} for API "${api.name}" through the real workflow engine${opts?.dryRun ? ' (DRY-RUN)' : ''}.`,
-        },
-      ],
-      pairwiseAgreements: [],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    state.workflows.unshift(clonedWorkflow);
-    request.workflowId = clonedWorkflow.id;
+    // R1: a debate resumed after a restart keeps its own workflow and the request's original timings.
+    const clonedWorkflow = opts?.resume ?? startRun(request, api, template, opts);
 
     // D3 retention: bound the request log and gateway-cloned workflows so the
     // SQLite snapshot stays small over months of API traffic.
@@ -232,4 +170,94 @@ export function enforceRetention(): void {
       state.workflows = state.workflows.filter((w) => !drop.has(w.id));
     }
   }
+}
+
+/**
+ * R1, at boot: gateway requests whose debate a restart cut off carry on and settle (status, answer, timings) as if
+ * nothing happened; debates started from Studio just resume. Index.ts has already marked a second cut-off failed.
+ * ponytail: the service time limit (deadlineSeconds) lived in a timer and is not re-armed; maxRounds still bounds the run.
+ */
+export function resumeAfterRestart(): void {
+  for (const r of state.orchestratorRequests) {
+    if (r.status !== 'executing' && r.status !== 'queued') continue;
+    const wf = state.workflows.find((w) => w.id === r.workflowId);
+    const api = state.publishedApis.find((a) => a.id === r.apiId);
+    if (wf && api) {
+      void executeOrchestratedWorkflowRequest(r, api, wf, { resume: wf });
+      continue;
+    }
+    r.status = 'failed';
+    r.error = 'NexusHub restarted before this request started. Send it again.';
+    r.completedAt = new Date().toISOString();
+  }
+  for (const w of state.workflows) if (w.status === 'running') void runWorkflowExecution(w.id);
+}
+
+/** Sets the request running and creates the workflow that carries its debate. */
+function startRun(request: OrchestratorRequest, api: PublishedApi, template: Workflow, opts?: { dryRun?: boolean }): Workflow {
+  const priority = typeof request.priority === 'string' ? request.priority : 'normal';
+  request.priority = priority as OrchestratorRequest['priority'];
+  request.status = 'executing';
+  request.startedAt = new Date().toISOString();
+  request.queueWaitMs = Math.max(
+    0,
+    new Date(request.startedAt).getTime() - new Date(request.queuedAt).getTime(),
+  );
+
+  request.timelineBreakdown = {
+    queueWaitMs: request.queueWaitMs,
+    activeProcessingMs: 0,
+    handoffLatencyMs: 0,
+    totalDurationMs: request.queueWaitMs,
+    events: [
+      {
+        id: `ev-q-${request.id}`,
+        timestamp: request.queuedAt,
+        type: 'queued',
+        label: `Enqueued in ${priority.toUpperCase()} priority queue`,
+        details: `Dispatched to API "${api.name}".`,
+        offsetMs: 0,
+        durationMs: request.queueWaitMs,
+        color: priority === 'critical' ? '#ef4444' : priority === 'high' ? '#f59e0b' : '#6366f1',
+      },
+    ],
+  };
+
+  // Caller input becomes the task; template description is the fallback.
+  const callerTask =
+    (request.customParameters?.task as string) ||
+    (request.customParameters?.prompt as string) ||
+    request.taskTitle;
+
+  const clonedWorkflow: Workflow = {
+    id: `wf-exec-${request.id}`,
+    title: request.taskTitle,
+    taskDescription: callerTask || template.taskDescription,
+    protocol: template.protocol,
+    status: 'running',
+    agents: template.agents || [],
+    rounds: [],
+    maxRounds: template.maxRounds || 3,
+    consensusThreshold: template.consensusThreshold || 80,
+    currentRound: 1,
+    dryRun: opts?.dryRun === true ? true : undefined,
+    templateId: template.templateId || template.id,
+    humanInLoop: false, // gateway callers are async — clarification pauses are UI-driven only
+    logs: [
+      {
+        id: uid('log'),
+        timestamp: new Date().toISOString(),
+        level: 'info',
+        source: 'RequestOrchestrator',
+        message: `Dispatched request ${request.id} for API "${api.name}" through the real workflow engine${opts?.dryRun ? ' (DRY-RUN)' : ''}.`,
+      },
+    ],
+    pairwiseAgreements: [],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  state.workflows.unshift(clonedWorkflow);
+  request.workflowId = clonedWorkflow.id;
+  return clonedWorkflow;
 }

@@ -608,7 +608,8 @@
       "concurrency": 2,
       "defaultThink": false,
       "retainDays": 30,
-      "dataRule": "Local models only. Call text kept 30 days until row-level saving (X1) lands, then kept indefinitely (owner 25 Oct, option a); CineForge's own copy on the Mac is the system of record.",
+      "keepForever": true,
+      "dataRule": "Local models only. Call text kept indefinitely since row-level saving (X1) landed 4 Nov (owner 25 Oct, option a); CineForge's own copy on the Mac is the system of record.",
       "notes": "CineForge sends its own JSON schema per call (options.schema + options.json:true) for each ladder rung: 1-idea, 2-acts, 3-script, 4-scene-beats, 5-shots, 6-cowriter. Thinking off by default (options.think:true allowed). Guardrails (owner): CineForge tags 'mature' and hard-blocks sexual content involving minors on its side."
     }
   },

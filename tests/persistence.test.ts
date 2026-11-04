@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import Database from 'better-sqlite3';
-import { call, createApi, createWorkflow, sleep, testServer } from './helpers.ts';
+import { call, createApi, createWorkflow, sleep, testServer, waitForWorkflow } from './helpers.ts';
 
 const srv = testServer(3993);
 const BASE = srv.base;
@@ -55,7 +55,10 @@ test('D2 + C8 + S3: restart keeps user data, survives a corrupt row, zeroes coun
 
   const workflows = (await call(BASE, 'GET', '/api/v1/workflows')).body.workflows;
   assert.ok(workflows.some((w: any) => w.id === wf.id && w.title === 'keep-me'), 'user workflow lost across a seed-version change');
-  assert.equal(workflows.find((w: any) => w.id === wf.id).status, 'failed', 'a debate interrupted by a restart still shows running');
+  // R1: an interrupted debate resumes instead of being marked failed.
+  const resumed = await waitForWorkflow(BASE, wf.id, ['completed', 'failed']);
+  assert.equal(resumed.status, 'completed', 'a debate interrupted by a restart did not resume');
+  assert.ok(resumed.logs.some((l: any) => /resuming where it stopped/.test(l.message)));
 
   const apis = (await call(BASE, 'GET', '/api/v1/published-apis')).body.apis;
   assert.ok(apis.every((a: any) => a.activeExecutions === 0), 'activeExecutions not reset at boot');
@@ -73,6 +76,63 @@ test('D2 + C8 + S3: restart keeps user data, survives a corrupt row, zeroes coun
   after.close();
   assert.ok(!dump.includes('nx_live_legacy_plaintext_key_0001'), 'plaintext key still in the database');
   assert.ok(!dump.includes('"apiKey"'), 'an apiKey field is still persisted');
+});
+
+test('X1: a save writes only the rows that changed and deletes only the rows that went away', async () => {
+  const a = await createWorkflow(BASE, { title: 'x1-untouched' });
+  const b = await createWorkflow(BASE, { title: 'x1-deleted' });
+  await sleep(1000);
+  const stamp = (id: string) => {
+    const db = new Database(srv.db, { readonly: true });
+    const row = db.prepare('SELECT updated_at FROM workflows WHERE id = ?').get(id) as { updated_at: string } | undefined;
+    db.close();
+    return row?.updated_at;
+  };
+  const before = stamp(a.id);
+  assert.ok(before && stamp(b.id));
+  assert.equal((await call(BASE, 'DELETE', `/api/v1/workflows/${b.id}`)).status < 300, true);
+  const c = await createWorkflow(BASE, { title: 'x1-new' });
+  await sleep(1000);
+  assert.equal(stamp(b.id), undefined, 'deleted row still saved');
+  assert.ok(stamp(c.id), 'new row not saved');
+  assert.equal(stamp(a.id), before, 'an unchanged row was rewritten');
+});
+
+test('R1: a gateway request cut off by a restart resumes and settles; a second cut-off fails honestly', async () => {
+  const api = await createApi(BASE);
+  const req = (await call(BASE, 'POST', '/api/v1/orchestrator/dispatch', { apiId: api.id, taskTitle: 'r1' })).body.request;
+  const twice = await createWorkflow(BASE, { title: 'r1-twice' });
+  let r: any;
+  for (let i = 0; i < 100 && r?.status !== 'completed'; i++) {
+    await sleep(200);
+    r = (await call(BASE, 'GET', '/api/v1/orchestrator/requests')).body.requests.find((x: any) => x.id === req.id);
+  }
+  assert.equal(r.status, 'completed');
+  await sleep(1000);
+  await srv.stop();
+
+  // Rewind the request and its debate to "mid-run", as a crash would leave them.
+  const db = new Database(srv.db);
+  const patch = (table: string, id: string, f: (d: any) => any) => {
+    const row = db.prepare(`SELECT data FROM ${table} WHERE id = ?`).get(id) as { data: string };
+    db.prepare(`UPDATE ${table} SET data = ? WHERE id = ?`).run(JSON.stringify(f(JSON.parse(row.data))), id);
+  };
+  patch('orchestrator_requests', req.id, ({ completedAt: _c, resultSummary: _s, ...d }) => ({ ...d, status: 'executing' }));
+  patch('workflows', r.workflowId, ({ consensusReport: _r, ...d }) => ({ ...d, status: 'running', rounds: [], currentRound: 1 }));
+  patch('workflows', twice.id, (d) => ({ ...d, status: 'running', resumedAfterRestart: true }));
+  db.close();
+  await srv.start();
+
+  for (let i = 0; i < 100; i++) {
+    r = (await call(BASE, 'GET', '/api/v1/orchestrator/requests')).body.requests.find((x: any) => x.id === req.id);
+    if (r.status !== 'executing') break;
+    await sleep(200);
+  }
+  assert.equal(r.status, 'completed', 'the resumed request did not settle');
+  const wf = await waitForWorkflow(BASE, r.workflowId, ['completed']);
+  assert.ok(wf.logs.some((l: any) => /resuming where it stopped/.test(l.message)));
+  const failed = await waitForWorkflow(BASE, twice.id, ['failed']);
+  assert.ok(failed.logs.some((l: any) => /restarted twice/.test(l.message)));
 });
 
 test('D3: request history stays capped', async () => {

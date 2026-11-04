@@ -50,7 +50,7 @@ function loadOrSeed<T extends { id: string }>(name: Parameters<typeof loadCollec
 /**
  * The live mutable state graph. Engine and routes mutate these arrays in place
  * (same semantics as the original monolith); the persistence loop in store.ts
- * snapshots dirty collections to SQLite.
+ * writes changed rows to SQLite.
  */
 export const state = {
   providers: loadOrSeed<ModelProvider>('providers', defaultProviders),
@@ -62,7 +62,6 @@ export const state = {
   tailscaleNodes: loadOrSeed<TailscaleNode>('tailscale_nodes', initialTailscaleNodes),
   advisorSessions: loadOrSeed<AdvisorSession>('advisor_sessions', []),
   serviceKeys: loadOrSeed<ServiceKey>('service_keys', []),
-  // ponytail: whole-table snapshots (store.ts); fine for occasional calls, row-level writes if volume grows.
   serviceCalls: loadOrSeed<ServiceCall>('service_calls', []),
   examRuns: loadOrSeed<ExamRun>('exam_runs', []),
   contentJobs: loadOrSeed<ContentJob>('content_jobs', []),
