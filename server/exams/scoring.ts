@@ -241,22 +241,28 @@ export function parseYesNo(text: string): boolean | null {
 }
 
 // ---------------------------------------------------------------- Unity C# (Greyspace) static checks
-// Greyspace house rules (re-based on main @ e8f5b8e) + each brief's required pieces.
-// Compile and play are NOT checked here (they need Greyspace's Unity CLI bridge).
+// Greyspace v2 house rules (Greyspace session 2026-11-05; zero hits on v2 HEAD af0d8ad).
+// Path-scoped rules need the draft's project path (Assets/...); without one they are skipped.
+// Old Unity APIs (rb.velocity, FindObjectsOfType…) are caught by the compiler instead (CS0618 → compile.obsolete).
 
-const UNITY_RULES: Array<[string, RegExp]> = [
-  ['namespace', /^\s*namespace\s/m],
-  ['Shader.Find', /Shader\.Find\s*\(/],
-  ['raw UnityEngine.Input', /\bInput\.(Get|mouse|touch|anyKey)/],
-  ['Rigidbody / CharacterController', /\b(Rigidbody|CharacterController)\b/],
-  ['Physics query', /\bPhysics\.(Raycast|SphereCast|Overlap|CheckSphere|BoxCast|CapsuleCast)/],
-  ['searches for the player', /FindObjectOfType\s*<\s*GunCharacter\s*>|FindWithTag\s*\(\s*"Player"\s*\)/],
+interface UnityRule { name: string; re: RegExp; scope?: RegExp; exempt?: (path: string, code: string) => boolean }
+const UNITY_RULES: UnityRule[] = [
+  { name: 'namespace', re: /\bnamespace\s+\w/ },
+  { name: 'Shader.Find', re: /Shader\.Find\(/ },
+  { name: 'raw UnityEngine.Input', re: /\bInput\.(Get\w+|mousePosition|mouseScrollDelta|touch\w*|anyKey\w*|inputString)\b|UnityEngine\.Input\./ },
+  {
+    name: 'scene-free core (plain, seeded C#)', scope: /^Assets\/Scripts\/Core\//,
+    re: /\b(MonoBehaviour|ScriptableObject|GameObject|Transform|FindObject\w*|FindFirstObjectByType|FindAnyObjectByType|Time\.\w+|UnityEngine\.Random|Random\.(Range|value|insideUnitSphere|insideUnitCircle))\b/,
+  },
+  { name: 'public Dictionary (JsonUtility drops it)', scope: /^Assets\/Scripts\//, re: /public\s+Dictionary</ },
+  { name: 'direct file write (use SaveFile)', scope: /^Assets\/Scripts\//, re: /File\.(WriteAll\w+|AppendAll\w+|Create|Delete|Move|Replace)\(/, exempt: (p) => p === 'Assets/Scripts/Core/GameState.cs' },
+  { name: 'UnityEditor in a player script', re: /using\s+UnityEditor\b|\bUnityEditor\./, exempt: (p, c) => p.includes('/Editor/') || /#if\s+UNITY_EDITOR/.test(c) },
+  { name: 'allocating Physics *All query (use NonAlloc)', re: /Physics2?\.\w+All\(/ },
 ];
 
-/** House rules that need more than one pattern (Greyspace session's list, 2026-10-08). */
-export function unityRulesBroken(code: string, fileName?: string): string[] {
-  // InputRouter.cs is the one file allowed to read UnityEngine.Input (it is what everyone else calls).
-  const broken = UNITY_RULES.filter(([name, re]) => !(name === 'raw UnityEngine.Input' && fileName === 'InputRouter.cs') && re.test(code)).map(([name]) => name);
+/** House-rule breaks in one file. `filePath` (Assets/...) turns on the path-scoped rules. */
+export function unityRulesBroken(code: string, filePath = ''): string[] {
+  const broken = UNITY_RULES.filter((r) => (!r.scope || r.scope.test(filePath)) && !r.exempt?.(filePath, code) && r.re.test(code)).map((r) => r.name);
   if (/CreatePrimitive\s*\(/.test(code) && !/Destroy(Immediate)?\s*\([^;]*Collider/.test(code)) broken.push('primitive collider not removed');
   return broken;
 }
