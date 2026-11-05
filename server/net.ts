@@ -93,6 +93,21 @@ export async function assertWebhookTarget(raw: unknown, lookup = dns.lookup): Pr
   return url;
 }
 
+/**
+ * NH-01: POST a workflow event to a webhook URL that already passed assertWebhookTarget.
+ * Redirects are never followed: a public receiver could otherwise bounce the request to a
+ * private address the check above refused. Bounded so a slow receiver cannot hold a run open.
+ */
+export function postWebhook(url: string, event: string, body: unknown): Promise<Response> {
+  return fetch(url, {
+    method: 'POST',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(10_000),
+    headers: { 'Content-Type': 'application/json', 'X-NexusHub-Event': event },
+    body: JSON.stringify(body),
+  });
+}
+
 export function assertIp(raw: unknown): string {
   if (typeof raw !== 'string' || net.isIP(raw) === 0) throw new Error(`"${String(raw)}" is not a valid IP address`);
   return raw;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { assertWebhookTarget } from '../server/net.ts';
+import http from 'node:http';
+import { assertWebhookTarget, postWebhook } from '../server/net.ts';
 import { stripThinking } from '../server/services/brain.ts';
 import { badLimit } from '../server/routes/publishedApis.ts';
 import { JSON_ADMIN, testServer } from './helpers.ts';
@@ -61,4 +62,19 @@ test('N11: a webhook name that resolves to a private address is refused', async 
   const toPublic = (async () => [{ address: '93.184.216.34', family: 4 }]) as never;
   await assert.rejects(assertWebhookTarget('https://rebind.example.com/hook', toPrivate), /resolves to private address/);
   assert.equal(await assertWebhookTarget('https://ok.example.com/hook', toPublic), 'https://ok.example.com/hook');
+});
+
+test('NH-01: a webhook that answers with a redirect is not followed', async () => {
+  let reached = false;
+  const inner = http.createServer((_q, s) => { reached = true; s.end('ok'); });
+  const outer = http.createServer((_q, s) => { s.writeHead(307, { Location: `http://127.0.0.1:${(inner.address() as any).port}/` }); s.end(); });
+  await Promise.all([inner, outer].map((x) => new Promise<void>((r) => x.listen(0, '127.0.0.1', () => r()))));
+  try {
+    const res = await postWebhook(`http://127.0.0.1:${(outer.address() as any).port}/hook`, 'test', { ok: true });
+    assert.equal(res.status, 307);
+    assert.equal(reached, false, 'the redirect target was called');
+  } finally {
+    inner.close();
+    outer.close();
+  }
 });

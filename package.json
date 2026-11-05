@@ -4,6 +4,9 @@
   "version": "2.0.0",
   "description": "NexusHub - Local LLM multi-agent workflow studio with Kimi advisory brain and Laya referee",
   "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "tsx server/index.ts",
     "build": "npm --prefix web run build",

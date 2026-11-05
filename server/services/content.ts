@@ -143,6 +143,12 @@ async function execute(job: ContentJob, run: Executor): Promise<void> {
   try {
     const out = await run(job, ac.signal);
     if ((job.status as string) === 'cancelled') return;
+    // An engine that "finishes" with nothing to show has failed; done always means a usable file.
+    if (out.files.length === 0 || out.files.some((f) => f.bytes.length === 0)) {
+      job.status = 'failed';
+      job.error = { type: 'empty_result', message: 'The engine finished but returned no usable file (none, or an empty one).' };
+      return;
+    }
     const files: ContentResultFile[] = out.files.map((f) => {
       const p = resultPath(job.id, f.name);
       fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -203,6 +209,7 @@ function registerFakeEngines(): void {
   registerEngine('nexushub.content_video', async (job, signal) => {
     await new Promise((r, j) => { const t = setTimeout(r, Number(job.options.fakeDelayMs ?? 50)); signal.addEventListener('abort', () => { clearTimeout(t); j(new Error('cancelled')); }); });
     if (job.input.prompt === 'FAIL') throw new Error('fake engine failure');
+    if (job.input.prompt === 'EMPTY') return { files: [], provenance: { engine: 'fake', simulated: true } };
     return { files: [{ name: 'clip.mp4', mime: 'video/mp4', bytes: Buffer.from(`FAKE CLIP for ${job.id}`) }], provenance: { engine: 'fake', simulated: true } };
   }, (job) => (job.input.prompt === 'WAIT' ? { reason: 'test window closed', nextStart: '2030-01-01T00:00:00Z' } : null));
 }

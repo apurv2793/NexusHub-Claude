@@ -283,3 +283,13 @@ listings (25 Oct); 419c has 2.7 TB free.
 | SeedVR2-3B (7B is 67 GB; skip) | upscaler test | Apache-2.0 | ~14.6 GB | window |
 CineForge adopts keyframe-first (FLUX keyframe → I2V clip) as standard. LTX-2.5: owner confirms no company/revenue → under
 the US$10M threshold.
+
+## Kimi study follow-ups (owner 5 Nov; validated by this session)
+
+| # | Item | State |
+|---|---|---|
+| NH-01 | Webhook SSRF through redirects: a public receiver could answer 3xx and bounce the POST to a private address the guard refused | ✅ Done 5 Nov: `postWebhook` (`server/net.ts`) sends with `redirect: 'manual'`. Test `NH-01:` |
+| NH-02 | Node version drift (CI/deploy on 22, Mac shell on 26) + runtime advisories body-parser (high) and qs (moderate) | ✅ Done 5 Nov: `engines.node 22.x` + `.nvmrc`; `npm audit fix` (lockfile only), `npm audit --omit=dev` = 0 |
+| MR-02 | Kolibri strategy note said 10% without saying it was free-format | ✅ Done 5 Nov: note now says 10% free-format, 95% with the format forced (exam df299722, 7 Oct) |
+| E-empty | A content job whose engine returned no file (or an empty one) was marked done | ✅ Done 5 Nov: failed with `error.type = "empty_result"`. Test in `content.test.ts` |
+| NH-19 | 419c down → every Think Tank seat falls back to Laguna, so one model plays all seats (Manifold calls the same thing G4_SUBSTITUTION) | Open (found 5 Nov in the outage review): refuse or clearly label a debate when two seats resolve to the same model |
