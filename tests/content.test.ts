@@ -81,4 +81,7 @@ test('waiting for a window, cancel, and engine failure are all reported honestly
   const f = await (await submit({ prompt: 'FAIL' }, { callerRef: 'cf:fail' })).json();
   const failed = await until(f.statusUrl, (b) => b.status === 'failed');
   assert.deepEqual([failed.status, failed.error.message], ['failed', 'fake engine failure']);
+  const e = await (await submit({ prompt: 'EMPTY' }, { callerRef: 'cf:empty' })).json();
+  const empty = await until(e.statusUrl, (b) => b.status === 'failed' || b.status === 'done');
+  assert.deepEqual([empty.status, empty.error?.type], ['failed', 'empty_result'], 'an engine that returns no file is not "done"');
 });

@@ -14,7 +14,7 @@ import { brainComplete, brainLabel } from '../services/brain.ts';
 import { config } from '../config.ts';
 import { recordWorkflowOutcome } from '../services/templateService.ts';
 import { uid } from '../util.ts';
-import { assertWebhookTarget } from '../net.ts';
+import { assertWebhookTarget, postWebhook } from '../net.ts';
 
 // -------------------------------------------------------------
 // Workflow Execution Orchestrator (v2)
@@ -512,20 +512,14 @@ export function extractOperatorQuestions(turns: ArgumentTurn[]): Array<{ agentNa
 export async function triggerWebhookNotification(workflow: Workflow) {
   if (!workflow.webhookUrl) return;
   try {
-    // Re-validated at send time (stored URLs predate the guard) and bounded:
-    // a slow receiver must not hold the run open.
-    await fetch(await assertWebhookTarget(workflow.webhookUrl), {
-      method: 'POST',
-      signal: AbortSignal.timeout(10_000),
-      headers: { 'Content-Type': 'application/json', 'X-NexusHub-Event': 'workflow.completed' },
-      body: JSON.stringify({
-        event: 'workflow.completed',
-        workflowId: workflow.id,
-        title: workflow.title,
-        consensusStatus: workflow.consensusReport?.status,
-        finalScore: workflow.consensusReport?.finalScore,
-        completedAt: workflow.updatedAt,
-      }),
+    // Re-validated at send time (stored URLs predate the guard).
+    await postWebhook(await assertWebhookTarget(workflow.webhookUrl), 'workflow.completed', {
+      event: 'workflow.completed',
+      workflowId: workflow.id,
+      title: workflow.title,
+      consensusStatus: workflow.consensusReport?.status,
+      finalScore: workflow.consensusReport?.finalScore,
+      completedAt: workflow.updatedAt,
     });
   } catch (err) {
     console.error('Webhook dispatch failed:', err);
