@@ -1,8 +1,8 @@
 {
-  "_doc": "Greyspace compile gate (docs/GREYSPACE-ORCHESTRATION.md \u00a73 step 4). NexusHub only READS the project and compiles into a temp folder with the C# compiler bundled in the Unity Editor \u2014 the same compile an IDE does. Play-mode checks still need the official Unity CLI. gateProjectPath: a separate clone (owner, 2026-10-09: option A) opened by its own Editor; NexusHub writes drafts there for Play-mode checks and resets it after each brief.",
-  "projectPath": "/Users/apurv2793/Manifest main/manifest-greyspace-clean",
-  "editorScripting": "/Applications/Unity/Hub/Editor/6000.4.11f1/Unity.app/Contents/Resources/Scripting",
-  "defines": "UNITY_6000_4_OR_NEWER;UNITY_STANDALONE_OSX;ENABLE_INPUT_SYSTEM;ENABLE_LEGACY_INPUT_MANAGER",
-  "gateProjectPath": "/Users/apurv2793/greyspace-gate",
+  "_doc": "Greyspace compile gate (docs/GREYSPACE-ORCHESTRATION.md §3 step 4). NexusHub only READS the project and compiles into a temp folder with the C# compiler bundled in the Unity Editor — the same compile an IDE does. Play-mode checks still need the official Unity CLI. gateProjectPath: a separate clone (owner, 2026-10-09: option A) opened by its own Editor; NexusHub writes drafts there for Play-mode checks and resets it after each brief.",
+  "projectPath": "/Users/apurv2793/Manifest main/greyspace-v2",
+  "editorScripting": "/Applications/Unity/Hub/Editor/6000.6.7f1/Unity.app/Contents/Resources/Scripting",
+  "defines": "UNITY_6000_4_OR_NEWER;UNITY_6000_5_OR_NEWER;UNITY_6000_6_OR_NEWER;UNITY_STANDALONE_OSX;ENABLE_INPUT_SYSTEM;ENABLE_LEGACY_INPUT_MANAGER",
+  "gateProjectPath": "/Users/apurv2793/greyspace-gate-v2",
   "unityCli": "/Users/apurv2793/.unity/bin/unity"
 }

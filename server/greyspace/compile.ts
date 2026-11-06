@@ -17,6 +17,8 @@ export interface CompileResult {
   checked: boolean;
   ok: boolean | null;
   errors: string[];
+  /** Old (obsolete) Unity APIs the code uses — compiler warning CS0618, e.g. Rigidbody.velocity, FindObjectsOfType. Only in overlaid files. */
+  obsolete?: string[];
   reason?: string;
   ms?: number;
 }
@@ -31,6 +33,15 @@ function config(): GreyspaceConfig | null {
   }
 }
 
+/** Unity ≤ 6000.4 ships Roslyn in DotNetSdkRoslyn/; 6000.6 moved it into DotNetSdk/sdk/<version>/Roslyn/bincore/. */
+export function findCsc(scripting: string): string {
+  const old = path.join(scripting, 'DotNetSdkRoslyn', 'csc.dll');
+  if (fs.existsSync(old)) return old;
+  const sdk = path.join(scripting, 'DotNetSdk', 'sdk');
+  const found = fs.existsSync(sdk) ? fs.readdirSync(sdk).map((v) => path.join(sdk, v, 'Roslyn', 'bincore', 'csc.dll')).find((p) => fs.existsSync(p)) : undefined;
+  return found ?? old;
+}
+
 function sources(dir: string): string[] {
   const out: string[] = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -42,10 +53,22 @@ function sources(dir: string): string[] {
   return out;
 }
 
+/** Every script in the project (Editor folders included), as Assets/... paths; empty when the project is not here. */
+export function projectScripts(): string[] {
+  const cfg = config();
+  const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith('.cs') ? [path.join(dir, e.name)] : []);
+  try {
+    return cfg ? walk(path.join(cfg.projectPath, 'Assets')).map((p) => path.relative(cfg.projectPath, p).split(path.sep).join('/')) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Compile the project with `files` added or replacing same-named scripts. */
 export async function compileGreyspace(files: Array<{ name: string; code: string }>): Promise<CompileResult> {
   const cfg = config();
-  const csc = cfg && path.join(cfg.editorScripting, 'DotNetSdkRoslyn', 'csc.dll');
+  const csc = cfg && findCsc(cfg.editorScripting);
   const dotnet = cfg && path.join(cfg.editorScripting, 'NetCoreRuntime', 'dotnet');
   if (!cfg || !fs.existsSync(csc!) || !fs.existsSync(path.join(cfg.projectPath, 'Assets'))) {
     return { checked: false, ok: null, errors: [], reason: 'Unity Editor or the Greyspace project is not on this machine.' };
@@ -62,10 +85,10 @@ export async function compileGreyspace(files: Array<{ name: string; code: string
     }
     const managed = path.join(cfg.editorScripting, 'Managed', 'UnityEngine');
     const packages = path.join(cfg.projectPath, 'Library', 'ScriptAssemblies');
-    // NUnit for EditMode test files (com.unity.test-framework pulls com.unity.ext.nunit into PackageCache).
+    // NUnit for EditMode test files (com.unity.test-framework pulls com.unity.ext.nunit into PackageCache: net40 up to 2.0, net472 from 2.1).
     const cache = path.join(cfg.projectPath, 'Library', 'PackageCache');
     const nunit = fs.existsSync(cache)
-      ? fs.readdirSync(cache).filter((d) => d.startsWith('com.unity.ext.nunit@')).map((d) => path.join(cache, d, 'net40', 'unity-custom', 'nunit.framework.dll')).filter((p) => fs.existsSync(p))
+      ? fs.readdirSync(cache).filter((d) => d.startsWith('com.unity.ext.nunit@')).flatMap((d) => ['net40', 'net472'].map((fw) => path.join(cache, d, fw, 'unity-custom', 'nunit.framework.dll'))).filter((p) => fs.existsSync(p)).slice(0, 1)
       : [];
     // NUnit is built for .NET Framework: add Unity's netfx shims (mscorlib & co.), as Unity itself does.
     const shims = path.join(cfg.editorScripting, 'NetStandard', 'compat', '2.1.0', 'shims', 'netfx');
@@ -78,7 +101,7 @@ export async function compileGreyspace(files: Array<{ name: string; code: string
     ];
     const q = (s: string) => `"${s}"`;
     const rsp = [
-      '-target:library', '-nostdlib+', '-nologo', '-langversion:9.0', '-nowarn:CS0414,CS0649,CS0169,CS0618',
+      '-target:library', '-nostdlib+', '-nologo', '-langversion:9.0', '-nowarn:CS0414,CS0649,CS0169',
       q(`-out:${path.join(tmp, 'out.dll')}`), `-define:${cfg.defines ?? ''}`,
       ...refs.map((r) => q(`-r:${r}`)), ...srcs.map(q),
     ].join('\n');
@@ -88,7 +111,8 @@ export async function compileGreyspace(files: Array<{ name: string; code: string
         resolve({ code: err ? ((err as any).code ?? 1) : 0, out: `${stdout}${stderr}` }));
     });
     const errors = out.split('\n').filter((l) => /\berror CS\d+/.test(l)).map((l) => l.replace(tmp + path.sep, '').replace(cfg.projectPath + path.sep, '').trim());
-    return { checked: true, ok: code === 0 && errors.length === 0, errors: errors.slice(0, 20), ms: Date.now() - started };
+    const obsolete = out.split('\n').filter((l) => /\bwarning CS0618\b/.test(l) && l.includes(tmp + path.sep)).map((l) => l.replace(tmp + path.sep, '').trim());
+    return { checked: true, ok: code === 0 && errors.length === 0, errors: errors.slice(0, 20), obsolete: [...new Set(obsolete)].slice(0, 20), ms: Date.now() - started };
   } catch (e) {
     return { checked: false, ok: null, errors: [], reason: e instanceof Error ? e.message : String(e) };
   } finally {

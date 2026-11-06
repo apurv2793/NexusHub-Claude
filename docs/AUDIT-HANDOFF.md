@@ -293,3 +293,11 @@ the US$10M threshold.
 | MR-02 | Kolibri strategy note said 10% without saying it was free-format | ✅ Done 5 Nov: note now says 10% free-format, 95% with the format forced (exam df299722, 7 Oct) |
 | E-empty | A content job whose engine returned no file (or an empty one) was marked done | ✅ Done 5 Nov: failed with `error.type = "empty_result"`. Test in `content.test.ts` |
 | NH-19 | 419c down → every Think Tank seat falls back to Laguna, so one model plays all seats (Manifold calls the same thing G4_SUBSTITUTION) | Open (found 5 Nov in the outage review): refuse or clearly label a debate when two seats resolve to the same model |
+
+## Greyspace v2 switch (5 Nov; plan agreed with the Greyspace session)
+
+| # | Item | State |
+|---|---|---|
+| GS-V2 | greyspace.check + exams point at v2 (`/Users/apurv2793/Manifest main/greyspace-v2`, Unity 6000.6.7f1); gate copy `~/greyspace-gate-v2` (Greyspace built it; 45/45 EditMode tests) | ✅ Done 5 Nov: config switched; Roslyn found in both editor layouts (6000.6 moved it); NUnit found under net40 or net472; old Unity APIs reported from the compiler (CS0618 → `compile.obsolete`); v1 house rules replaced by Greyspace's v2 list (physics allowed; scene-free seeded Core; no public Dictionary; disk writes via SaveFile; no UnityEditor in player scripts; no Physics *All); optional `path` per file + file-name clash check. v2 HEAD: 18 scripts, 0 rule hits, clean compile. v1 (`manifest-greyspace-clean`, tag v1-final) is frozen; the old v1 exam briefs no longer apply |
+| N4 | Exam on v2 code (Tasks 3–7, start tags exam/t3…t7, gate reset to the tag per brief) | Open: needs per-brief base tag in the runner; runs with the Laguna-seat bakeoff |
+| T-FLAKY | First `npm test` after a fresh `npm ci` failed 4–7 tests twice on 5 Nov; every rerun passed (137/138) | Open: likely cold-start timing; watch CI |

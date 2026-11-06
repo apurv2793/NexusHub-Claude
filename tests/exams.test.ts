@@ -188,20 +188,36 @@ test('an unreachable model gives a failed run, not a 0% score on the board', asy
   assert.ok(!board.body.exams.find((e: any) => e.useCase === 'manifold.strategy_generation').results.some((r: any) => r.label.startsWith('ghost')));
 });
 
-test('Greyspace static checks: house rules + brief pieces; InputRouter is fine, raw Input is not', () => {
-  const brief = { mustContain: ['class HealthOrb', 'GunCharacter.Instance'], keepFields: ['healAmount = 25'] };
-  const good = '```csharp\nusing UnityEngine;\npublic class HealthOrb : MonoBehaviour {\n  public int healAmount   =   25;\n  void Update(){ var p = GunCharacter.Instance; var m = InputRouter.MoveAxis(); }\n}\n```';
+test('Greyspace static checks (v2 house rules) + brief pieces', () => {
+  const brief = { mustContain: ['class HealthOrb', 'Roster'], keepFields: ['healAmount = 25'] };
+  const good = '```csharp\nusing UnityEngine;\npublic class HealthOrb : MonoBehaviour {\n  public int healAmount   =   25;\n  public Rigidbody rb;\n  void Update(){ rb.linearVelocity = Vector3.zero; var r = GameState.Current.Roster; }\n}\n```';
   const { code, ...ok } = scoreUnity(good, brief);
-  assert.deepEqual(ok, { codeBlock: true, rulesClean: true, specComplete: true, rulesBroken: [], missing: [] });
+  assert.deepEqual(ok, { codeBlock: true, rulesClean: true, specComplete: true, rulesBroken: [], missing: [] }, 'v2 allows physics');
   assert.match(code, /class HealthOrb/);
-  const prim = (destroy: string) => '```csharp\npublic class Orb : MonoBehaviour { void Start(){ var g = GameObject.CreatePrimitive(PrimitiveType.Sphere); ' + destroy + ' var p = GameObject.FindWithTag("Player"); } }\n```';
-  assert.deepEqual(scoreUnity(prim(''), brief).rulesBroken, ['searches for the player', 'primitive collider not removed']);
-  assert.deepEqual(scoreUnity(prim('Destroy(g.GetComponent<Collider>());'), brief).rulesBroken, ['searches for the player']);
-  const bad = '```csharp\nnamespace G { public class HealthOrb { void U(){ if (Input.GetKey(KeyCode.A)) {} var r = GetComponent<Rigidbody>(); var p = FindObjectOfType<GunCharacter>(); } } }\n```';
+  const prim = (destroy: string) => '```csharp\npublic class Orb : MonoBehaviour { void Start(){ var g = GameObject.CreatePrimitive(PrimitiveType.Sphere); ' + destroy + ' } }\n```';
+  assert.deepEqual(scoreUnity(prim(''), brief).rulesBroken, ['primitive collider not removed']);
+  assert.deepEqual(scoreUnity(prim('Destroy(g.GetComponent<Collider>());'), brief).rulesBroken, []);
+  const bad = '```csharp\nnamespace G { public class HealthOrb { void U(){ if (Input.GetKey(KeyCode.A)) {} var s = Shader.Find("X"); var h = Physics.RaycastAll(default); } } }\n```';
   const s = scoreUnity(bad, brief);
-  assert.deepEqual(s.rulesBroken, ['namespace', 'raw UnityEngine.Input', 'Rigidbody / CharacterController', 'searches for the player']);
-  assert.deepEqual(s.missing, ['GunCharacter.Instance', 'healAmount = 25']);
+  assert.deepEqual(s.rulesBroken, ['namespace', 'Shader.Find', 'raw UnityEngine.Input', 'allocating Physics *All query (use NonAlloc)']);
+  assert.deepEqual(s.missing, ['Roster', 'healAmount = 25']);
   assert.equal(scoreUnity('Here is the code: class HealthOrb {}', brief).codeBlock, false, 'no code block = fail');
+});
+
+test('Greyspace v2 path rules: scene-free core, saved data, disk writes, UnityEditor', async () => {
+  const { unityRulesBroken } = await import('../server/exams/scoring.ts');
+  const core = 'public class Mission { float t = Time.deltaTime; int r = UnityEngine.Random.Range(0, 3); }';
+  assert.deepEqual(unityRulesBroken(core, 'Assets/Scripts/Core/Mission.cs'), ['scene-free core (plain, seeded C#)']);
+  assert.deepEqual(unityRulesBroken(core, 'Assets/Scripts/Game/Mission.cs'), [], 'outside Core, Time and Random are fine');
+  assert.deepEqual(unityRulesBroken('public class S { public Dictionary<string,int> d; }', 'Assets/Scripts/Core/S.cs'), ['public Dictionary (JsonUtility drops it)']);
+  const write = 'class W { void S() { File.WriteAllText("a", "b"); } }';
+  assert.deepEqual(unityRulesBroken(write, 'Assets/Scripts/Game/W.cs'), ['direct file write (use SaveFile)']);
+  assert.deepEqual(unityRulesBroken(write, 'Assets/Scripts/Core/GameState.cs'), []);
+  const ed = 'using UnityEditor; class E {}';
+  assert.deepEqual(unityRulesBroken(ed, 'Assets/Scripts/Game/E.cs'), ['UnityEditor in a player script']);
+  assert.deepEqual(unityRulesBroken(ed, 'Assets/Tools/Editor/E.cs'), []);
+  assert.deepEqual(unityRulesBroken('#if UNITY_EDITOR\nusing UnityEditor;\n#endif\nclass E {}', 'Assets/Scripts/Game/E.cs'), []);
+  assert.deepEqual(unityRulesBroken(core), [], 'no path: path-scoped rules are skipped');
 });
 
 test('Greyspace compile gate: a draft must compile inside the real project (skipped without Unity)', async (t) => {
@@ -212,6 +228,25 @@ test('Greyspace compile gate: a draft must compile inside the real project (skip
   const bad = await compileGreyspace([{ name: 'NxGateProbe.cs', code: 'public static class NxGateProbe { public static int Twice(int x) => UndefinedThing.Go(x); }' }]);
   assert.equal(bad.ok, false);
   assert.match(bad.errors.join('\n'), /NxGateProbe\.cs.*error CS0103/);
+  // Old Unity APIs compile (they are only obsolete) but are reported, so a draft cannot slip them through.
+  const old = await compileGreyspace([{ name: 'NxGateProbe.cs', code: 'using UnityEngine;\npublic static class NxGateProbe { public static Vector3 V(Rigidbody rb) => rb.velocity; }' }]);
+  assert.equal(old.ok, true);
+  assert.match((old.obsolete ?? []).join('\n'), /NxGateProbe\.cs.*Rigidbody\.velocity/);
+});
+
+test('Greyspace compile gate finds Roslyn in both Unity layouts (6000.4 and 6000.6)', async () => {
+  const { findCsc } = await import('../server/greyspace/compile.ts');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'csc-'));
+  const newer = path.join(root, 'DotNetSdk', 'sdk', '8.0.318', 'Roslyn', 'bincore');
+  fs.mkdirSync(newer, { recursive: true });
+  fs.writeFileSync(path.join(newer, 'csc.dll'), '');
+  assert.equal(findCsc(root), path.join(newer, 'csc.dll'));
+  fs.mkdirSync(path.join(root, 'DotNetSdkRoslyn'));
+  fs.writeFileSync(path.join(root, 'DotNetSdkRoslyn', 'csc.dll'), '');
+  assert.equal(findCsc(root), path.join(root, 'DotNetSdkRoslyn', 'csc.dll'));
+  fs.rmSync(root, { recursive: true, force: true });
 });
 
 import { pickLabel, scoreSupervisor, summariseLabels } from '../server/exams/scoring.ts';
@@ -312,11 +347,10 @@ test('maker-checker exam: right verdict, consistent checks, the breached rule na
   assert.equal(scoreChecker('prose only', e).ok, false);
 });
 
-test('Greyspace v2: InputRouter.cs may read Input; triage briefs are JSON; NUnit test files compile (skipped without Unity)', async (t) => {
+test('Greyspace v2: raw Input is never exempt; triage briefs are JSON; NUnit test files compile (skipped without Unity)', async (t) => {
   const { unityRulesBroken } = await import('../server/exams/scoring.ts');
   const raw = 'public static class X { public static bool A() => Input.GetKey(KeyCode.A); }';
-  assert.deepEqual(unityRulesBroken(raw, 'InputRouter.cs'), []);
-  assert.deepEqual(unityRulesBroken(raw, 'Other.cs'), ['raw UnityEngine.Input']);
+  assert.deepEqual(unityRulesBroken(raw, 'Assets/Scripts/Game/InputRouter.cs'), ['raw UnityEngine.Input'], 'v2 has no input router yet: no file is exempt');
 
   const tri = { outputFormat: 'json', mustContain: ['"issues"', 'CS0246'] };
   assert.equal(scoreUnity('```json\n{"issues":[{"file":"A.cs","cause":"CS0246"}]}\n```', tri).specComplete, true);

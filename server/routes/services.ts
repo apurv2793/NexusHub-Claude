@@ -19,7 +19,7 @@ import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 import { localComplete } from '../services/brain.ts';
 import { assertModelAllowed, deployments, loadSchema, modelRegistry, pinDeployment, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
-import { compileGreyspace } from '../greyspace/compile.ts';
+import { compileGreyspace, projectScripts } from '../greyspace/compile.ts';
 import { unityRulesBroken } from '../exams/scoring.ts';
 import type { ContentJob, OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
 import { cancelJob, createJob, fileFor, jobFor, putFile, queuePosition, resultFile, UPLOAD_MAX_BYTES, UPLOAD_MIME } from '../services/content.ts';
@@ -132,12 +132,21 @@ async function runLaya(req: Request, res: Response, id: string, c: ServiceCard) 
 async function runCheck(req: Request, res: Response, id: string) {
   authorise(req, id);
   const files = req.body?.input?.files;
-  if (!Array.isArray(files) || !files.length || files.length > 20 || files.some((f: any) => typeof f?.name !== 'string' || !/^[\w.-]+\.cs$/.test(f.name) || typeof f?.code !== 'string' || f.code.length > 200_000)) {
-    throw new GatewayError(400, 'input.files must be 1–20 items of {name: "Something.cs", code: "<C#>"} (each under 200 KB).');
+  const okPath = (f: any) => f.path === undefined || (typeof f.path === 'string' && /^Assets\/[\w ./-]+\.cs$/.test(f.path) && !f.path.includes('..') && f.path.endsWith('/' + f.name));
+  if (!Array.isArray(files) || !files.length || files.length > 20 || files.some((f: any) => typeof f?.name !== 'string' || !/^[\w.-]+\.cs$/.test(f.name) || typeof f?.code !== 'string' || f.code.length > 200_000 || !okPath(f))) {
+    throw new GatewayError(400, 'input.files must be 1–20 items of {name: "Something.cs", code: "<C#>", path?: "Assets/…/Something.cs"} (each under 200 KB).');
   }
   const started = Date.now();
   const compile = await compileGreyspace(files.map((f: any) => ({ name: f.name, code: f.code })));
-  const lint: Record<string, string[]> = Object.fromEntries(files.map((f: any) => [f.name, unityRulesBroken(f.code, f.name)]));
+  // A draft without a path takes the path of the project file it replaces, so path-scoped rules still apply.
+  const existing = projectScripts();
+  const lint: Record<string, string[]> = Object.fromEntries(files.map((f: any) => {
+    const same = existing.filter((p) => p.endsWith('/' + f.name));
+    const broken = unityRulesBroken(f.code, f.path ?? same[0] ?? '');
+    const clash = f.path && same.find((p) => p !== f.path);
+    if (clash) broken.push(`file name clash with ${clash} (Unity needs unique script names)`);
+    return [f.name, broken];
+  }));
   const clean = Object.values(lint).every((r) => r.length === 0);
   res.json({
     service: id, requestId: uid('req'), status: 'ok',
