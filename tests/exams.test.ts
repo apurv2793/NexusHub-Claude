@@ -210,6 +210,9 @@ test('Greyspace v2 path rules: scene-free core, saved data, disk writes, UnityEd
   assert.deepEqual(unityRulesBroken(core, 'Assets/Scripts/Core/Mission.cs'), ['scene-free core (plain, seeded C#)']);
   assert.deepEqual(unityRulesBroken(core, 'Assets/Scripts/Game/Mission.cs'), [], 'outside Core, Time and Random are fine');
   assert.deepEqual(unityRulesBroken('public class S { public Dictionary<string,int> d; }', 'Assets/Scripts/Core/S.cs'), ['public Dictionary (JsonUtility drops it)']);
+  const kb = 'class K { void U() { if (Keyboard.current.spaceKey.wasPressedThisFrame) {} } }';
+  assert.deepEqual(unityRulesBroken(kb, 'Assets/Scripts/Game/K.cs'), ['raw UnityEngine.Input'], 'Input System device read outside InputBridge');
+  assert.deepEqual(unityRulesBroken(kb, 'Assets/Scripts/Bases/Screens/InputBridge.cs'), [], 'InputBridge may read devices');
   const write = 'class W { void S() { File.WriteAllText("a", "b"); } }';
   assert.deepEqual(unityRulesBroken(write, 'Assets/Scripts/Game/W.cs'), ['direct file write (use SaveFile)']);
   assert.deepEqual(unityRulesBroken(write, 'Assets/Scripts/Core/GameState.cs'), []);
