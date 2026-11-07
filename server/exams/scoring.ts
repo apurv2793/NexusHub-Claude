@@ -249,7 +249,11 @@ interface UnityRule { name: string; re: RegExp; scope?: RegExp; exempt?: (path: 
 const UNITY_RULES: UnityRule[] = [
   { name: 'namespace', re: /\bnamespace\s+\w/ },
   { name: 'Shader.Find', re: /Shader\.Find\(/ },
-  { name: 'raw UnityEngine.Input', re: /\bInput\.(Get\w+|mousePosition|mouseScrollDelta|touch\w*|anyKey\w*|inputString)\b|UnityEngine\.Input\./ },
+  // v2: only InputBridge reads devices (old Input or Input System `Keyboard.current` & co.); the rest go through InputRouter.
+  {
+    name: 'raw UnityEngine.Input', re: /\bInput\.(Get\w+|mousePosition|mouseScrollDelta|touch\w*|anyKey\w*|inputString)\b|UnityEngine\.Input\.|\b(Keyboard|Mouse|Gamepad|Touchscreen|Pointer|Joystick|Pen)\.current\b/,
+    exempt: (p) => p === 'Assets/Scripts/Bases/Screens/InputBridge.cs',
+  },
   {
     name: 'scene-free core (plain, seeded C#)', scope: /^Assets\/Scripts\/Core\//,
     re: /\b(MonoBehaviour|ScriptableObject|GameObject|Transform|FindObject\w*|FindFirstObjectByType|FindAnyObjectByType|Time\.\w+|UnityEngine\.Random|Random\.(Range|value|insideUnitSphere|insideUnitCircle))\b/,
