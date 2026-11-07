@@ -1,7 +1,8 @@
 name: CI
 # CI runs on the 419c self-hosted runner (owner 20 Oct: no GitHub-hosted minutes; runner 419c-nexushub registered
 # 21 Oct by Manifold's D1). Limits there: unprivileged user, one job at a time across both repos, low priority,
-# held while /var/tmp/nexushub-gpu-window exists and in Manifold's 05:05-07:00 / 17:10-17:45 UAE windows.
+# held while /var/tmp/nexushub-gpu-window exists and in Manifold's freezes: 05:05-07:30 UAE and the US open
+# 09:10-09:45 New York time (18:10-18:45 UAE in winter; follows US daylight saving since 7 Nov).
 # Local gate stays first: scripts/check.sh (pre-push hook + deploy.sh).
 on:
   pull_request:
