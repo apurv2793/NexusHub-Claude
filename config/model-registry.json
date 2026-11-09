@@ -153,6 +153,10 @@
     "nexushub.screenplay": {
       "product": "CINEFORGE",
       "description": "Screenplay ladder for CineForge (owner 25 Oct): idea → acts → script → beats → shots, plus co-writer tools; one small JSON call per rung"
+    },
+    "sideshow.unity_code": {
+      "product": "SIDESHOW",
+      "description": "Write Unity 6 C# / content data to a brief for the Sideshow game toolkit (owner 2026-11-07); Claude orchestrates"
     }
   },
   "deployments": {
@@ -463,6 +467,36 @@
       ],
       "stage": "live",
       "notes": "Owner 25 Oct (CineForge E1): Ornith → Qwen → Laguna. During a content window Ornith/Qwen are unloaded; the scheduler (E6) answers their asks 'unavailable' so Laguna serves."
+    },
+    "sideshow.unity_code": {
+      "useCase": "sideshow.unity_code",
+      "primary": {
+        "provider": "lmstudio-macbook",
+        "model": "poolside/laguna-s-2.1"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "ornith-1.5:35b"
+        }
+      ],
+      "stage": "live",
+      "notes": "Sideshow maker (owner 2026-11-07): same pair as Greyspace. Laguna drafts; Ornith if Laguna is down."
+    },
+    "sideshow.code_review": {
+      "useCase": "sideshow.unity_code",
+      "primary": {
+        "provider": "ollama-419c",
+        "model": "ornith-1.5:35b"
+      },
+      "fallbacks": [
+        {
+          "provider": "lmstudio-macbook",
+          "model": "poolside/laguna-s-2.1"
+        }
+      ],
+      "stage": "live",
+      "notes": "Sideshow checker: Ornith reviews Laguna's drafts; pin to Laguna when Ornith drafted."
     }
   },
   "hosts": {
@@ -611,6 +645,31 @@
       "keepForever": true,
       "dataRule": "Local models only. Call text kept indefinitely since row-level saving (X1) landed 4 Nov (owner 25 Oct, option a); CineForge's own copy on the Mac is the system of record.",
       "notes": "CineForge sends its own JSON schema per call (options.schema + options.json:true) for each ladder rung: 1-idea, 2-acts, 3-script, 4-scene-beats, 5-shots, 6-cowriter. Thinking off by default (options.think:true allowed). Guardrails (owner): CineForge tags 'mature' and hard-blocks sexual content involving minors on its side."
+    },
+    "sideshow.unity_code": {
+      "label": "Sideshow C# draft (maker)",
+      "kind": "model",
+      "deployment": "sideshow.unity_code",
+      "deadlineSeconds": 600,
+      "stage": "live",
+      "concurrency": 1,
+      "retainDays": 90,
+      "dataRule": "Local models only. Calls kept 90 days in full (brief, code, review) as training material; never sent to cloud models.",
+      "notes": "Maker of the Sideshow maker-checker pair. Flow: sideshow.unity_code -> Claude compiles in Unity -> sideshow.code_review pinned to the other model -> Claude integrates."
+    },
+    "sideshow.code_review": {
+      "label": "Sideshow code review (checker)",
+      "kind": "model",
+      "deployment": "sideshow.code_review",
+      "deadlineSeconds": 600,
+      "stage": "live",
+      "concurrency": 1,
+      "retainDays": 90,
+      "dataRule": "Local models only. Calls kept 90 days in full; NOT_VERIFIED calls kept as negative examples.",
+      "outputSchema": "config/schemas/greyspace.code_review.json",
+      "approveRequiresPassingChecks": true,
+      "keepNegatives": true,
+      "notes": "checks[] (rule, observed, limit, pass) then APPROVE/CHALLENGE; APPROVE with a failing check is refused. Same contract as greyspace.code_review."
     }
   },
   "layaEndpoints": {

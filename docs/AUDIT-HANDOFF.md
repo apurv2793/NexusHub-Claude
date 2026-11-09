@@ -302,3 +302,9 @@ the US$10M threshold.
 | N4 | Exam on v2 code (Tasks 3–7, start tags exam/t3…t7, gate reset to the tag per brief) | Open: needs per-brief base tag in the runner; runs with the Laguna-seat bakeoff |
 | GS-INPUT | v2 rule (Greyspace AGENT-HANDBOOK): only `Assets/Scripts/Bases/Screens/InputBridge.cs` reads devices | ✅ Done 7 Nov: the raw-Input rule also catches Input System device reads (`Keyboard.current`, `Mouse.current`, `Gamepad.current` …) and exempts InputBridge. Test in `exams.test.ts` |
 | T-FLAKY | First `npm test` after a fresh `npm ci` failed 4–7 tests twice on 5 Nov; every rerun passed (137/138) | Open: likely cold-start timing; watch CI |
+
+## Sideshow (owner 7 Nov)
+
+| # | Item | State |
+|---|---|---|
+| SS-01 | New product SIDESHOW (Unity 6 game toolkit): maker-checker pair like Greyspace — `sideshow.unity_code` (Laguna S 2.1, Ornith fallback) and `sideshow.code_review` (Ornith, Laguna fallback; greyspace.code_review schema, APPROVE needs passing checks) | ✅ Registry entries 7 Nov (owner-written). Open: service keys for the Sideshow caller (owner mints) |
