@@ -2,7 +2,7 @@
 # Shadow week 2 (owner, 19 Oct): start ONE Converge debate from shadow-debates.json per run, so the trained referee
 # and point-support candidates (trainer/shadow.json) answer on real review replies. Run by launchd at 10:30 and 13:00
 # UAE until 24 Oct. Skips if a debate is already running, NexusHub is busy, or outside 08:00–14:30 UAE (clear of
-# Manifold's night run 05:20–07:00 and the US-open freeze 17:25–17:45). Log: data/shadow-debates.log
+# Manifold's night run 05:20–07:00 and the US-open freeze, then 17:25–17:45; now 09:10–09:45 New York). Log: data/shadow-debates.log
 cd "$(dirname "$0")/../.." || exit 1
 LOG=data/shadow-debates.log; NEXT=data/shadow-debates.next
 log() { echo "$(TZ=Asia/Dubai date '+%F %H:%M:%S') $*" >> "$LOG"; }
