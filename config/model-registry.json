@@ -142,10 +142,6 @@
       "product": "MANIFOLD",
       "description": "Council seat health verdict (heartbeat_assess@v1), forced schema; served by manifold.supervisor"
     },
-    "manifold.laya": {
-      "product": "MANIFOLD",
-      "description": "Laya firewall/anomaly answer for the heartbeat council"
-    },
     "manifold.learning": {
       "product": "MANIFOLD OS",
       "description": "Manifold's learning jobs: post-mortem analyst (J1), weekly loop reviewer (J4); later pattern scout (J3), alert triage (J5)"
@@ -420,16 +416,6 @@
       "stage": "live",
       "notes": "Checker for Greyspace drafts (owner, 2026-10-09): Ornith reviews Laguna's drafts; pinned to Laguna when Ornith made the draft."
     },
-    "manifold.laya": {
-      "useCase": "manifold.laya",
-      "primary": {
-        "provider": "laya-manifold",
-        "model": "laya-manifold-calibrated"
-      },
-      "fallbacks": [],
-      "stage": "live",
-      "notes": "Manifold's third council answer (firewall/anomaly). Swap to a NexusHub-trained Laya version by changing primary once it passes exam → shadow → owner (docs/MODEL-LIFECYCLE.md)."
-    },
     "manifold.learning": {
       "useCase": "manifold.learning",
       "primary": {
@@ -601,18 +587,6 @@
       "notes": "checks[] (rule, observed, limit, pass) first, then APPROVE/CHALLENGE; an APPROVE with a failing check is refused. Deadline 300 -> 600 s (owner 2026-10-12: Ornith must not be cut short; its slowest real answers run ~4.5 min).",
       "keepNegatives": true
     },
-    "manifold.laya": {
-      "label": "Manifold Laya (council firewall/anomaly)",
-      "kind": "laya",
-      "deployment": "manifold.laya",
-      "stage": "live",
-      "deadlineSeconds": 15,
-      "concurrency": 8,
-      "retainDays": 30,
-      "dataRule": "Local only. Snapshot + answers kept 30 days; material for the Laya decision-gate head (training round 1, L5). Owner, 2026-10-09: calls the caller marks NOT_VERIFIED are also kept, as negative training examples (checker services).",
-      "notes": "input = the exact /v1/predict body ({state, questions}); result = Laya's answers. Callers: the Manifold heartbeat council.",
-      "keepNegatives": true
-    },
     "manifold.learning": {
       "label": "Manifold learning jobs",
       "kind": "model",
@@ -673,13 +647,6 @@
     }
   },
   "layaEndpoints": {
-    "laya-manifold": {
-      "url": "http://127.0.0.1:8005",
-      "api": "predict",
-      "model": "laya-manifold-calibrated",
-      "runs": "Mac, com.manifold.laya (manifold_laya install)",
-      "notes": "Manifold's calibrated Laya: firewall/anomaly and schema questions (/v1/predict). Fronted by NexusHub since 2026-10-09 (owner: Laya is part of NexusHub)."
-    },
     "laya-nexushub": {
       "url": "http://127.0.0.1:8010",
       "api": "systemone",

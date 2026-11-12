@@ -19,7 +19,7 @@ This fits the owner's existing decision for Manifold — *"train the models sepa
 
 | Model | Role today | Where it runs | Trainable weights on disk? | Existing training method (repo) |
 |---|---|---|---|---|
-| **Laya** | Typed decisions; Manifold anti-slop Gate 3 (live, :8005); NexusHub referee (:8010) | Mac (MPS) | **Yes** — `/Volumes/Extreme SSD/manifold_models/laya/model.safetensors` (645 MB) | `manifold_laya/training/train_rlcd.py`, `calibrate_temperature.py` |
+| **Laya** | Typed decisions; NexusHub referee (:8010); Manifold's Gate 3 copy (:8005) retired 12 Nov 2026 (LY-10) | Mac (MPS) | **Yes** — `/Volumes/Extreme SSD/manifold_models/laya/model.safetensors` (645 MB) | `manifold_laya/training/train_rlcd.py`, `calibrate_temperature.py` |
 | **Laguna** `laguna-s-2.1` | Manifold Tier-1 supervisor; NexusHub agent | LM Studio, Mac | No — only GGUF (Q4) | `manifold_laguna/training/train_mlx_lora.py` (MLX LoRA r16/α32) |
 | **Ornith** `ornith-1.5:35b` (MoE) | Manifold Tier-2 quant reasoning; NexusHub agent | Ollama, 419c | No — only GGUF (Q4) | `manifold_ornith/training/train_qlora.py` (QLoRA r32/α64) |
 | **Qwen** `qwen3.8:27b` | Manifold Tier-4 validator; NexusHub agent | Ollama, 419c | No — only GGUF | `manifold_qwen` (QLoRA, adversarial data) |
