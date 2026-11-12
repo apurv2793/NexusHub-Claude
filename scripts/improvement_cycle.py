@@ -17,7 +17,6 @@ TRACKS = [
     ("L1 Laya referee (Think Tank)", "nexushub.decide", 200, "real review replies, Kolibri-labelled under the owner's rule, owner spot-check ≥ 95%"),
     ("L3 validator head (Manifold)", "manifold.supervisor_check", 200, "checker verdicts on Manifold proposals with outcomes"),
     ("L4 tool-call pre-check (Laya)", "manifold.supervisor_check", 300, "maker/checker pairs (2+ weeks of traffic)"),
-    ("L5 decision-gate head (Laya)", "manifold.laya", 500, "council snapshots + Laya answers + later outcomes"),
     ("Greyspace coding adapter (Laguna)", "greyspace.unity_code", 100, "rounds that compiled and passed Play-mode checks"),
     ("Strategy preference (Ornith)", "manifold.strategy_generation", 300, "strategies Manifold marked BACKTESTED (out-of-sample only)"),
 ]

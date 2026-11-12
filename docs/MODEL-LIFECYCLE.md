@@ -37,10 +37,8 @@ The gap register records why each version was trained, and the exam board shows 
 
 ## 4. Laya in NexusHub
 
-- `config/model-registry.json → layaEndpoints` lists every Laya instance NexusHub fronts:
-  - `laya-manifold`, Manifold's calibrated Laya, :8005;
-  - `laya-nexushub`, the referee, :8010.
-- **`manifold.laya` service** (live 2026-10-09): Manifold's council sends its `/v1/predict` body to NexusHub. NexusHub forwards it to the deployment's active Laya version, records the call (30 days, material for L5), and replies with provenance. Upgrading the council's Laya to a NexusHub-trained head is a deployment edit.
+- `config/model-registry.json → layaEndpoints` lists the Laya instance NexusHub fronts: `laya-nexushub`, the referee, :8010.
+- `manifold.laya` (Manifold's council Laya, :8005, live 9 Oct) was retired 12 Nov 2026: the owner removed Laya from Manifold after it failed the LY-10 bar twice.
 - Think Tank's referee (L1) follows the same path: stock Laya → trained head v2 → … each promoted by exam and shadow.
 - Shadow referee candidates are listed in `trainer/shadow.json`; the head server (:8011) scores each one beside the live head and every debate turn records their answers (`refereeShadow[].shadow`), never used for decisions.
 

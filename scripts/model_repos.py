@@ -18,7 +18,7 @@ OWNER = "apurv2793"
 # repo → (registry model ids, trained-run folders under trainer/runs, source note)
 MODELS = {
     "laya": (["laya-english@7b928d82"], ["nexushub.referee.endorse"],
-             "convaiinnovations/laya @ 7b928d82 (ModernBERT-large); NexusHub trains decision heads on it. Also fronts Manifold's calibrated Laya (layaEndpoints.laya-manifold)."),
+             "convaiinnovations/laya @ 7b928d82 (ModernBERT-large); NexusHub trains decision heads on it."),
     "ettin": ([], ["nexushub.referee.endorse.ettin-encoder-400m"], "jhu-clsp/ettin-encoder-400m / -1b (Hugging Face); fully fine-tuned per use case."),
     "ornith": (["ornith-1.5:35b"], [], "Ollama ornith-1.5:35b (MoE, Q4_K_M) on 419c."),
     "qwen": (["qwen3.8:27b", "qwen3.8-fixed:27b"], [], "Ollama qwen3.8:27b (Q4_K_M) on 419c; called in raw ChatML mode."),

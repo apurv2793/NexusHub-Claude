@@ -57,7 +57,6 @@ export function testServer(port: number): TestServer {
           KIMI_BASE_URL: 'http://127.0.0.1:1/v1', // ...nor the real Kimi cloud endpoint
           LAYA_BASE_URL: 'http://127.0.0.1:1', // referee unreachable → honest "unavailable" paths
           LAYA_HEADS_URL: 'http://127.0.0.1:1', // trained heads (shadow) unreachable unless a test stubs them
-          LAYA_URL_LAYA_MANIFOLD: 'http://127.0.0.1:1', // Manifold's Laya behind manifold.laya: unreachable unless stubbed
           GEMINI_API_KEY: '',
           // Pin every setting the project's own .env could supply, so a developer's
           // local config (e.g. local-only mode pointing at a real GPU box) can

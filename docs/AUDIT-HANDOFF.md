@@ -307,4 +307,5 @@ the US$10M threshold.
 
 | # | Item | State |
 |---|---|---|
+| LY-10 | Manifold's Laya (`manifold.laya`, :8005) PASSed every heartbeat and flipped its verdict when keys were reordered | Closed 12 Nov: two fine-tune rounds failed the strict bar (key-order flips 1.2%, then 2.2% / 5.3% on the fresh holdout2); owner removed Laya from Manifold. NexusHub's `manifold.laya` service, its `laya-manifold` endpoint and the `kind: laya` forwarder are gone; NexusHub's own referee Laya (:8010) is unchanged |
 | SS-01 | New product SIDESHOW (Unity 6 game toolkit): maker-checker pair like Greyspace — `sideshow.unity_code` (Laguna S 2.1, Ornith fallback) and `sideshow.code_review` (Ornith, Laguna fallback; greyspace.code_review schema, APPROVE needs passing checks) | ✅ Registry entries 7 Nov (owner-written). Open: service keys for the Sideshow caller (owner mints) |
