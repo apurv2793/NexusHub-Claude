@@ -18,7 +18,7 @@ import {
 import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 import { localComplete } from '../services/brain.ts';
-import { assertModelAllowed, deployments, loadSchema, modelRegistry, pinDeployment, resolveDeployment, type ServiceCard } from '../modelRegistry.ts';
+import { assertModelAllowed, deployments, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
 import { compileGreyspace, projectScripts } from '../greyspace/compile.ts';
 import { unityRulesBroken } from '../exams/scoring.ts';
 import type { ContentJob, OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
@@ -266,7 +266,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
 
   inFlight.set(id, (inFlight.get(id) ?? 0) + 1); // nothing awaits between the wait loop and here, so the slot is ours
   try {
-    const text = await localComplete(provider, r.model, system || 'You are a helpful assistant.', prompt, {
+    const text = await localComplete(provider, r.model, system || 'You are a helpful assistant.', withMode(r.model, r.modeTag, prompt), {
       timeoutMs: deadlineSeconds * 1000,
       temperature: typeof opts.temperature === 'number' ? opts.temperature : undefined,
       json: opts.json === true,

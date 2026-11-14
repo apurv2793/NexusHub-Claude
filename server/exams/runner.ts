@@ -4,7 +4,7 @@ import { ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
 import { localComplete } from '../services/brain.ts';
 import { layaHead, layaYesNo } from '../services/layaReferee.ts';
-import { activeWindow, assertModelAllowed, loadSchema, modelRegistry } from '../modelRegistry.ts';
+import { activeWindow, assertModelAllowed, hasMode, loadSchema, modelRegistry, withMode } from '../modelRegistry.ts';
 import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
 import { uid } from '../util.ts';
 import { compileGreyspace } from '../greyspace/compile.ts';
@@ -18,7 +18,7 @@ import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, scoreRecipe, summa
 // the old 02:00–05:00 rule on 2026-10-08): a run that reaches one stops and says so.
 
 export type ExamTarget =
-  | { kind: 'model'; provider: string; model: string }
+  | { kind: 'model'; provider: string; model: string; modeTag?: string }
   | { kind: 'laya' }
   | { kind: 'laya-head' }
   | { kind: 'service' };
@@ -72,7 +72,7 @@ export function examCases(def: ExamDef): Array<Record<string, any>> {
 }
 
 export function targetLabel(t: ExamTarget): string {
-  if (t.kind === 'model') return `${t.model} @ ${t.provider}`;
+  if (t.kind === 'model') return `${t.model} @ ${t.provider}${t.modeTag ? ` · mode ${t.modeTag}` : ''}`;
   if (t.kind === 'laya') return 'laya-english@7b928d82 (stock referee)';
   if (t.kind === 'laya-head') return 'Laya head (newest passed version)';
   return 'Think Tank service';
@@ -99,6 +99,7 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
     if (!state.providers.some((p) => p.id === target.provider)) throw new Error(`Unknown provider "${target.provider}".`);
     assertModelAllowed(target.model, useCase); // role locks: koinon can't sit an exam for another job
     if (modelRegistry().models[target.model]?.status === 'retired') throw new Error(`${target.model} is retired from NexusHub use.`);
+    if (target.modeTag !== undefined && !hasMode(target.model, target.modeTag)) throw new Error(`"${target.modeTag}" is not one of ${target.model}'s prompt modes (models.modes in config/model-registry.json).`);
   }
   const cases = examCases(def);
   if (!cases.length) throw new Error(`Exam "${useCase}" has no cases on this machine (${def.rowsFile ?? 'cases'} missing).`);
@@ -204,6 +205,8 @@ async function execute(run: ExamRun) {
 
 async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>): Promise<any> {
   const started = Date.now();
+  const mode = target.kind === 'model' ? target.modeTag : undefined;
+  if (mode && target.kind === 'model') c = { ...c, prompt: withMode(target.model, mode, c.prompt) }; // the same mode the deployment would send
   if ((def.kind === 'strategy-format' || def.kind === 'recipe-format') && target.kind === 'model') {
     const provider = state.providers.find((p) => p.id === target.provider)!;
     const meta: { loadMs?: number; tokens?: number } = {};
@@ -301,7 +304,7 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
         const text = await localComplete(
           provider, target.model,
           'You judge one reply in a review. Answer with exactly one word: YES or NO.',
-          `Question: ${def.question}\n\n${c.state}\n\nAnswer YES or NO.`,
+          withMode(target.model, mode, `Question: ${def.question}\n\n${c.state}\n\nAnswer YES or NO.`),
           { timeoutMs: 180_000, temperature: 0 },
         );
         got = parseYesNo(text);

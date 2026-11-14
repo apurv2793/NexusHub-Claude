@@ -67,7 +67,7 @@ export function Models() {
       <TableCell className="whitespace-normal text-xs text-muted-foreground max-w-[22rem]">
         {d.roleLock && <div className="mb-1 flex items-center gap-1 text-foreground"><Lock className="size-3" /> Locked to {d.roleLock.join(', ')}</div>}
         {d.layer_plan && <div>Planned layer: {d.layer_plan}</div>}
-        {d.candidates?.map((c, i) => <div key={i}>Candidate ({c.stage}): {c.model}{c.notes ? ` — ${c.notes}` : ''}</div>)}
+        {d.candidates?.map((c, i) => <div key={i}>Candidate ({c.stage}): {c.model}{c.modeTag ? ` · mode ${c.modeTag}` : ''}{c.notes ? ` — ${c.notes}` : ''}</div>)}
         {d.fallbacks && d.fallbacks.length > 0 && <div>Fallback: {d.fallbacks.map((f) => f.model).join(' → ')}</div>}
         {d.notes && <div>{d.notes}</div>}
       </TableCell>

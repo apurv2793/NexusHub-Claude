@@ -21,6 +21,9 @@ export interface ModelRegistry {
     turnMaxTokens?: number;
     /** OpenAI-style servers (vLLM): send chat_template_kwargs.enable_thinking=false — reasoning models that otherwise think in prose and never answer. */
     noThinking?: boolean;
+    /** Prompt modes the model itself reads (docs/models/). syntax has {mode} and {prompt}, e.g. "{REASON:{mode}} {prompt}";
+     *  instructPrefix: a prefix that turns any listed mode into its instruct twin ("i" → ixlogic). */
+    modes?: { syntax: string; list: string[]; instructPrefix?: string; source?: string };
   }>;
   useCases: Record<string, { product: string; description: string; kind?: string }>;
   /** Laya instances NexusHub fronts (api: predict | systemone). URL overridable per name: LAYA_URL_<NAME> (tests). */
@@ -136,6 +139,23 @@ export interface DeploymentTarget {
   provider: string;
   model: string;
   layer?: string;
+  /** One of the model's own prompt modes (models[model].modes), sent only when this target serves,
+   *  so a fallback to another model never gets it. */
+  modeTag?: string;
+}
+
+/** Whether `mode` is one of the model's documented prompt modes. */
+export function hasMode(model: string, mode: string): boolean {
+  const m = modelRegistry().models[model]?.modes;
+  if (!m) return false;
+  const base = m.instructPrefix && mode.startsWith(m.instructPrefix) ? mode.slice(m.instructPrefix.length) : mode;
+  return m.list.includes(mode) || m.list.includes(base);
+}
+
+/** Write a target's prompt mode into the prompt with the model's own syntax; no mode, or one the model doesn't list, leaves it as it is. */
+export function withMode(model: string, modeTag: string | undefined, prompt: string): string {
+  if (!modeTag || !hasMode(model, modeTag)) return prompt;
+  return modelRegistry().models[model]!.modes!.syntax.replace('{mode}', modeTag).replace('{prompt}', () => prompt);
 }
 
 export interface Deployment {
@@ -218,6 +238,7 @@ export interface Resolution {
   usedFallback: boolean;
   /** Why the primary was skipped, when a fallback served. */
   reason?: string;
+  modeTag?: string;
 }
 
 function usable(t: DeploymentTarget, providers: ProviderView[]): string | null {
@@ -240,9 +261,9 @@ export function resolveDeployment(key: string, providers: ProviderView[]): Resol
   if (!d) throw new Error(`Unknown deployment "${key}" — add it to config/model-registry.json`);
   if (!d.primary) throw new Error(`Deployment "${key}" is ${d.stage} and has no model yet`);
   const why = usable(d.primary, providers);
-  if (!why) return { key, provider: d.primary.provider, model: d.primary.model, usedFallback: false };
+  if (!why) return { key, provider: d.primary.provider, model: d.primary.model, usedFallback: false, modeTag: d.primary.modeTag };
   for (const f of d.fallbacks ?? []) {
-    if (!usable(f, providers)) return { key, provider: f.provider, model: f.model, usedFallback: true, reason: why };
+    if (!usable(f, providers)) return { key, provider: f.provider, model: f.model, usedFallback: true, reason: why, modeTag: f.modeTag };
   }
   throw new Error(`Deployment "${key}": ${why}, and no fallback is usable`);
 }
@@ -258,7 +279,7 @@ export function pinDeployment(key: string, model: string, providers: ProviderVie
   if (!t) return null;
   const why = usable(t, providers);
   if (why) throw new Error(`Deployment "${key}": pinned model ${model} cannot serve (${why})`);
-  return { key, provider: t.provider, model: t.model, usedFallback: false, reason: 'pinned by caller' };
+  return { key, provider: t.provider, model: t.model, usedFallback: false, reason: 'pinned by caller', modeTag: t.modeTag };
 }
 
 /** Which seat deployment a template agent's (provider, model) default maps to. */
