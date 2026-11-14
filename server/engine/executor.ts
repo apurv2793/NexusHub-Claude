@@ -6,7 +6,7 @@ import { openAiBaseUrl } from '../services/providerService.ts';
 import { kimiComplete } from '../services/kimiCli.ts';
 import { localBrain, stripThinking } from '../services/brain.ts';
 import { uid } from '../util.ts';
-import { assertModelAllowed, modelRegistry, resolveDeployment } from '../modelRegistry.ts';
+import { assertModelAllowed, modelRegistry, resolveDeployment, withMode } from '../modelRegistry.ts';
 
 const DEFAULT_TIMEOUT_MS = 120000;
 /**
@@ -83,11 +83,13 @@ export async function executeAgentTurn(
   const startTime = Date.now();
   // Seats with a deployment key are resolved at run time (primary → logged fallback).
   let resolvedModel: string | undefined;
+  let resolvedMode: string | undefined;
   let providerId = agent.providerId;
   if (agent.deployment) {
     const r = resolveDeployment(agent.deployment, state.providers);
     providerId = r.provider;
     resolvedModel = r.model;
+    resolvedMode = r.modeTag;
     if (r.usedFallback) {
       workflow.logs.push({
         id: uid('log'),
@@ -160,13 +162,13 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
 3. Conclude with 2 to 3 concise, high-impact bulleted assertions.
 4. Keep response under 280 words, dense, professional, and free of fluff.`}${hitlInstruction}`;
 
-  const userPrompt = opts.contextOverride === ''
+  const userPrompt = withMode(resolvedModel ?? '', resolvedMode, opts.contextOverride === ''
     ? `Give your independent proposal for: ${workflow.taskDescription}`
     : opts.contextOverride
     ? opts.contextOverride
     : previousTurnsContext.length > 0
     ? `Here are the latest arguments in this debate:\n${previousTurnsContext}\n\nDeliver your structured argument for Round ${currentRoundNumber}.`
-    : `Open the structured debate with your initial thesis and core technical assertions.`;
+    : `Open the structured debate with your initial thesis and core technical assertions.`);
 
   let responseText = '';
   let tokenCount = 350;

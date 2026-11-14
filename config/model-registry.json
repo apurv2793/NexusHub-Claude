@@ -31,6 +31,95 @@
       "notes": "419c Ollama. Manifold quant reasoning + strategy generation; panel seat.",
       "turnMaxTokensNote": "no cap set: reasoning model, longest real turn 7,740 tokens (p99 7,579) — keeps the 16,384 default"
     },
+    "qwen3.8-heretic:27b": {
+      "label": "Qwen3.8 27B Heretic · Turbo Brilliance (DavidAU)",
+      "family": "Qwen-3.5",
+      "status": "candidate",
+      "license": "Apache-2.0",
+      "promptFormat": "chatml-raw",
+      "notes": "419c Ollama, candidate for qwen3.8:27b (owner, 15 Nov). DavidAU community fine-tune, refusals removed (Heretic), file ...-NEO-Q6_K.gguf (22.1 GB, sha256 566a923e...). Reads a prompt mode `{REASON:<mode>}` (docs/models/qwen3.8-heretic.md); each deployment target picks its mode with modeTag. Serves nothing until it passes the exams, a week of shadow and the owner.",
+      "modes": {
+        "syntax": "{REASON:{mode}} {prompt}",
+        "list": [
+          "omni",
+          "deeptree",
+          "hyper",
+          "socrates",
+          "logic",
+          "off",
+          "help",
+          "einstein",
+          "spoon",
+          "xultra",
+          "ultra",
+          "high",
+          "medium",
+          "low",
+          "holodeck",
+          "prompt",
+          "pkd",
+          "musk",
+          "joker",
+          "vader",
+          "quinn",
+          "joe",
+          "neo",
+          "curie",
+          "brainstorm",
+          "comedy",
+          "business",
+          "story",
+          "teacher",
+          "007",
+          "coder",
+          "stark",
+          "matlock",
+          "house",
+          "xhigh",
+          "xomni",
+          "xdeeptree",
+          "xhyper",
+          "xsocrates",
+          "xlogic",
+          "xeinstein",
+          "xspoon",
+          "xhelp",
+          "xbrainstorm",
+          "xcomedy",
+          "xbusiness",
+          "xstory",
+          "xteacher",
+          "x007",
+          "xcoder",
+          "agi-teacher-coder",
+          "agi-teacher-business",
+          "agi-teacher-007",
+          "agi-brainstorm-007",
+          "agi-brainstorm-business",
+          "agi-brainstorm-coder",
+          "agi-brainstorm-comedy",
+          "agi-brainstorm-house",
+          "agi-brainstorm-matlock",
+          "agi-brainstorm-prompt",
+          "agi-brainstorm-stark",
+          "agi-brainstorm-story",
+          "agi-musk-brainstorm",
+          "agi-musk-business",
+          "agi-musk-curie",
+          "agi-pkd-house",
+          "agi-pkd-neo",
+          "agi-house-comedy",
+          "agi-pkd-comedy",
+          "agi-stark-comedy",
+          "agi-vader-comedy",
+          "agi-pkd-vader-comedy",
+          "agi-stark-musk-curie",
+          "agi-stark-musk-coder"
+        ],
+        "instructPrefix": "i",
+        "source": "https://huggingface.co/DavidAU/Qwen3.8-27B-Ultimate-Heretic-Uncensored-Turbo-Brilliance-50x-AGI-NEO-GGUF (help menu, Turbo Brilliance V2)"
+      }
+    },
     "qwen3.8:27b": {
       "label": "Qwen3.8 27B",
       "family": "Qwen-3.5",
@@ -203,7 +292,16 @@
         }
       ],
       "stage": "live",
-      "notes": "Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
+      "notes": "Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12).",
+      "candidates": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8-heretic:27b",
+          "modeTag": "xdeeptree",
+          "stage": "exam",
+          "notes": "proposed mode, to be exam-tested against no mode: debate seat: branching reasoning + xhigh"
+        }
+      ]
     },
     "seat.qwen-base": {
       "primary": {
@@ -299,7 +397,16 @@
       ],
       "stage": "live",
       "layer_plan": "LoRA supervisor-json (MLX LoRA r16), trained on 419c",
-      "notes": "Owner, 2026-10-08: Qwen3.8 primary (supervisor exam 96%, every tool call right, ~18 s), Laguna backup (fastest; gaps tracked in docs/GAP-REGISTER.md). Gemma 4 added 2026-10-09 as a pinnable second family for the heartbeat council's seat 2 (seats must be different models)."
+      "notes": "Owner, 2026-10-08: Qwen3.8 primary (supervisor exam 96%, every tool call right, ~18 s), Laguna backup (fastest; gaps tracked in docs/GAP-REGISTER.md). Gemma 4 added 2026-10-09 as a pinnable second family for the heartbeat council's seat 2 (seats must be different models).",
+      "candidates": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8-heretic:27b",
+          "modeTag": "medium",
+          "stage": "exam",
+          "notes": "proposed mode, to be exam-tested against no mode: tool calls: the card advises medium or xhigh to start"
+        }
+      ]
     },
     "manifold.quant_reasoning": {
       "useCase": "manifold.quant_reasoning",
@@ -323,7 +430,16 @@
         "model": "qwen3.8:27b"
       },
       "fallbacks": [],
-      "stage": "live"
+      "stage": "live",
+      "candidates": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8-heretic:27b",
+          "modeTag": "xlogic",
+          "stage": "exam",
+          "notes": "proposed mode, to be exam-tested against no mode: checker: first-principles reasoning + xhigh"
+        }
+      ]
     },
     "manifold.strategy_generation": {
       "useCase": "manifold.strategy_generation",
@@ -342,7 +458,16 @@
         }
       ],
       "stage": "live",
-      "notes": "Owner 2026-10-07: Ornith via NexusHub, replacing Manifold's koinon default. Becomes live when Manifold calls NexusHub. Owner 2026-10-11 (via manifold-claude): the strategy factory pins ornith-1.5:35b, gemma4:31b and qwen3.8:27b, ~10 ideas each per night at 01:40 UTC; gemma4 added as second fallback so it can be pinned."
+      "notes": "Owner 2026-10-07: Ornith via NexusHub, replacing Manifold's koinon default. Becomes live when Manifold calls NexusHub. Owner 2026-10-11 (via manifold-claude): the strategy factory pins ornith-1.5:35b, gemma4:31b and qwen3.8:27b, ~10 ideas each per night at 01:40 UTC; gemma4 added as second fallback so it can be pinned.",
+      "candidates": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8-heretic:27b",
+          "modeTag": "xbusiness",
+          "stage": "exam",
+          "notes": "proposed mode, to be exam-tested against no mode: strategy ideas + xhigh"
+        }
+      ]
     },
     "yuga.manas.signal": {
       "useCase": "yuga.manas.signal",
@@ -399,7 +524,16 @@
         }
       ],
       "stage": "live",
-      "notes": "Checker for Manifold's maker-checker tool loop (owner, 2026-10-08). The caller pins the model that did NOT make the call."
+      "notes": "Checker for Manifold's maker-checker tool loop (owner, 2026-10-08). The caller pins the model that did NOT make the call.",
+      "candidates": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8-heretic:27b",
+          "modeTag": "xlogic",
+          "stage": "exam",
+          "notes": "proposed mode, to be exam-tested against no mode: checker: first-principles reasoning + xhigh"
+        }
+      ]
     },
     "greyspace.code_review": {
       "useCase": "greyspace.unity_code",
@@ -452,7 +586,16 @@
         }
       ],
       "stage": "live",
-      "notes": "Owner 25 Oct (CineForge E1): Ornith → Qwen → Laguna. During a content window Ornith/Qwen are unloaded; the scheduler (E6) answers their asks 'unavailable' so Laguna serves."
+      "notes": "Owner 25 Oct (CineForge E1): Ornith → Qwen → Laguna. During a content window Ornith/Qwen are unloaded; the scheduler (E6) answers their asks 'unavailable' so Laguna serves.",
+      "candidates": [
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8-heretic:27b",
+          "modeTag": "xstory",
+          "stage": "exam",
+          "notes": "proposed mode, to be exam-tested against no mode: screenplay backup: story construct + xhigh"
+        }
+      ]
     },
     "sideshow.unity_code": {
       "useCase": "sideshow.unity_code",

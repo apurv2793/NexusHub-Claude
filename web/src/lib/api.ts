@@ -415,7 +415,7 @@ export interface ModelPlatform {
     roleLock: string[] | null;
     notes?: string;
     layer_plan?: string;
-    candidates?: Array<{ provider: string; model: string; stage: string; notes?: string }>;
+    candidates?: Array<{ provider: string; model: string; modeTag?: string; stage: string; notes?: string }>;
   }>;
   trainedLayers: Array<{ useCase: string; version: string; bytes?: number; dataQuality?: string; status?: string; gate?: { passed: boolean } | null }>;
 }

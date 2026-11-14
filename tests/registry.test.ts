@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assertModelAllowed } from '../server/modelRegistry.ts';
+import { assertModelAllowed, hasMode, withMode } from '../server/modelRegistry.ts';
 
 // Role locks (config/model-registry.json): a live model reserved for one job is
 // never quietly reused for another. Owner, 2026-10-07: "qwen3-koinon-t1 is not
@@ -93,4 +93,19 @@ test('chatml-raw prompt: Qwen layout, system optional, ends at the assistant tur
   const { chatmlPrompt } = await import('../server/services/brain.ts');
   assert.equal(chatmlPrompt('S', 'U'), '<|im_start|>system\nS<|im_end|>\n<|im_start|>user\nU<|im_end|>\n<|im_start|>assistant\n');
   assert.equal(chatmlPrompt('', 'U'), '<|im_start|>user\nU<|im_end|>\n<|im_start|>assistant\n');
+});
+
+test('registry: a target\'s prompt mode is written in the model\'s own syntax; none, an unlisted one, or a model without modes changes nothing', () => {
+  const m = 'qwen3.8-heretic:27b';
+  assert.equal(withMode(m, 'xlogic', 'Check this.'), '{REASON:xlogic} Check this.');
+  assert.equal(withMode(m, 'ixlogic', 'Check this.'), '{REASON:ixlogic} Check this.', 'instruct twin');
+  assert.equal(withMode(m, 'agi-musk-curie', 'Cost $1 & $&.'), '{REASON:agi-musk-curie} Cost $1 & $&.', 'prompt text kept literally');
+  assert.equal(withMode(m, undefined, 'p'), 'p');
+  for (const bad of ['', 'nonsense', 'x}{REASON:off', 'ii' + 'xlogic']) assert.equal(withMode(m, bad, 'p'), 'p', bad);
+  assert.equal(withMode('qwen3.8:27b', 'xlogic', 'p'), 'p', 'a model without listed modes never gets a tag');
+  for (const [k, d] of Object.entries(deployments())) {
+    for (const t of [d.primary, ...(d.fallbacks ?? []), ...(d.candidates ?? [])]) {
+      if (t?.modeTag) assert.ok(hasMode(t.model, t.modeTag), `${k}: ${t.model} has no mode "${t.modeTag}"`);
+    }
+  }
 });
