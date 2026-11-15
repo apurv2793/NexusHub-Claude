@@ -378,6 +378,96 @@ test('heartbeat exam: exact fields, status by breaches, catalogue action, breach
   assert.deepEqual(scoreChecker(chk, { verdict: 'CHALLENGE', must_fail: ['declared'], must_not_fail: ['sleeve'] }).problems, [], '"sleeve" inside the list is not the sleeve rule');
 });
 
+test('Greyspace per-folder rules (15 Nov): one positive and one negative case each', async () => {
+  const { unityRulesBroken } = await import('../server/exams/scoring.ts');
+  const at = (dir: string, code: string) => unityRulesBroken(code, `Assets/Scripts/${dir}/X.cs`);
+  // Core / Formats / Bots: plain C#, no MonoBehaviour, Physics or scene objects; UnityEngine itself is fine.
+  const plain = 'using UnityEngine; public class Deck { public string Save() => JsonUtility.ToJson(this); }';
+  const scene = 'using UnityEngine; public class Bot { void Go() { var g = GameObject.Find("P"); Physics.Raycast(default, default); } }';
+  for (const d of ['Formats', 'Bots']) {
+    assert.deepEqual(at(d, scene), ['plain C# in Formats/Bots (no MonoBehaviour, Physics or scene objects)'], d);
+    assert.deepEqual(at(d, plain), [], `${d}: JsonUtility is allowed`);
+  }
+  assert.deepEqual(at('Core', 'public class C { void P() { Physics.Raycast(default, default); } }'), ['scene-free core (plain, seeded C#)'], 'Core: Physics too');
+  assert.deepEqual(at('Core', plain), []);
+  assert.deepEqual(at('Bots', 'public class B { float t = Time.deltaTime; }'), [], 'Bots may use Time (only Core is seeded)');
+  // Saved data: List, never Dictionary.
+  const savedDict = 'using System; using System.Collections.Generic; [Serializable] public class RunSave { [SerializeField] private Dictionary<string, int> best; }';
+  assert.deepEqual(at('Formats', savedDict), ['saved data uses List, not Dictionary']);
+  assert.deepEqual(at('Formats', 'using System; using System.Collections.Generic; [Serializable] public class RunSave { [SerializeField] private List<int> best; Dictionary<string, int> index; }'), [], 'List saved; private unserialized lookup is fine');
+  assert.deepEqual(at('Core', 'public class Cache { [SerializeField] Dictionary<string, int> d; }'), [], 'not a save type: left alone');
+  // Screens / Ship: CharacterController allowed, no Rigidbody yet, Shader.Find tolerated.
+  assert.deepEqual(at('Bases/Ship', 'class S : UnityEngine.MonoBehaviour { UnityEngine.Rigidbody rb; }'), ['no Rigidbody in Screens/Ship yet (CharacterController)']);
+  assert.deepEqual(at('Bases/Screens', 'class S : UnityEngine.MonoBehaviour { UnityEngine.CharacterController cc; void A() { var s = UnityEngine.Shader.Find("X"); } }'), []);
+  assert.deepEqual(unityRulesBroken('class S { void A() { var s = Shader.Find("X"); } }', 'Assets/Scripts/Bases/Horde/S.cs'), ['Shader.Find'], 'still flagged outside Screens/Ship');
+  // TopDown / Horde: no Instantiate/Destroy or new Material in Update / FixedUpdate / LateUpdate.
+  const spawnPerFrame = 'class H : MonoBehaviour { public GameObject p; void Update() { if (true) { Destroy(Instantiate(p), 1f); } } }';
+  const spawnOnce = 'class H : MonoBehaviour { public GameObject p; void Start() { Instantiate(p); } void Update() { Move(); } void Move() {} void OnDisable() { Destroy(gameObject); } }';
+  assert.deepEqual(at('Bases/Horde', spawnPerFrame), ['no Instantiate/Destroy per frame (pool with ObjectPool)']);
+  assert.deepEqual(at('Bases/TopDown', spawnOnce), []);
+  assert.deepEqual(at('Bases/TopDown', 'class M : MonoBehaviour { Renderer r; void LateUpdate() => r.material = new Material(r.material); }'), ['no new Material per frame']);
+  assert.deepEqual(at('Bases/TopDown', 'class M : MonoBehaviour { Material m; void Awake() { m = new Material(Shader.Find("X")); } }'), ['Shader.Find'], 'new Material outside per-frame code is fine');
+  assert.deepEqual(at('Bases/Vehicles', spawnPerFrame), [], 'per-frame spawn rule is TopDown/Horde only');
+  // CloseCamera / Vehicles: Rigidbody, CharacterController, Cinemachine, Physics.*NonAlloc — no stricter rule fires.
+  const physical = 'using Unity.Cinemachine; class V : MonoBehaviour { Rigidbody rb; CharacterController cc; CinemachineCamera cam; RaycastHit[] h = new RaycastHit[4]; void FixedUpdate() { Physics.RaycastNonAlloc(transform.position, Vector3.down, h); } }';
+  for (const d of ['Bases/CloseCamera', 'Bases/Vehicles']) assert.deepEqual(at(d, physical), [], d);
+  assert.deepEqual(at('Bases/Ship', physical), ['no Rigidbody in Screens/Ship yet (CharacterController)'], 'same code is stricter in Ship');
+  // Editor: UnityEditor allowed; scenes built only by Editor/SceneBuilder.cs.
+  const builds = 'using UnityEditor; using UnityEditor.SceneManagement; static class B { static void Go() { var s = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene); EditorSceneManager.SaveScene(s, "a.unity"); } }';
+  assert.deepEqual(unityRulesBroken(builds, 'Assets/Scripts/Editor/LevelTool.cs'), ['scenes are built only by Editor/SceneBuilder.cs']);
+  assert.deepEqual(unityRulesBroken(builds, 'Assets/Scripts/Editor/SceneBuilder.cs'), [], 'SceneBuilder may build scenes; UnityEditor is fine in Editor/');
+  // All folders: device reads only in InputBridge (already live).
+  assert.deepEqual(at('Bases/Vehicles', 'class K { bool A() => Keyboard.current.wKey.isPressed; }'), ['raw UnityEngine.Input']);
+});
+
+test('Greyspace play-check: new Unity CLI names, --project-path on every command, old-name fallback, test argument order', async () => {
+  const { editorCommand, runTestsOnGate, parseTestReport } = await import('../server/greyspace/playcheck.ts');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const calls: string[][] = [];
+  // A fake `unity`: nothing real runs. Unknown to it: the names in `unknown`. `unity test` writes `report` to --output.
+  const fake = (unknown: string[], report: string | null, runTests = '') => async (_cmd: string, args: string[]) => {
+    calls.push(args);
+    if (args[1] === 'test') {
+      if (report !== null) fs.writeFileSync(args[args.indexOf('--output') + 1], report);
+      return { code: report === null ? 6 : 0, out: '' };
+    }
+    const name = args.slice(args.indexOf('--result-only') + 1).join(' ');
+    if (unknown.some((u) => name.startsWith(u))) return { code: 1, out: `Error: Unknown command '${name}'.` };
+    return { code: 0, out: name.startsWith('run_tests') ? runTests : '{"status":"completed"}' };
+  };
+  const gate = '/gate/greyspace';
+  const r = await editorCommand(fake([], null), 'unity', gate, 'script recompile_status');
+  assert.equal(r.out, '{"status":"completed"}');
+  assert.deepEqual(calls.pop(), ['--non-interactive', 'command', '--project-path', gate, '--result-only', 'script', 'recompile_status']);
+
+  // Fallback: the new name is unknown → retried once with the old flat name, which is then kept.
+  calls.length = 0;
+  const exec = fake(['editor.playmode'], null);
+  assert.equal((await editorCommand(exec, 'unity', gate, 'editor.playmode stop')).code, 0);
+  assert.deepEqual(calls.map((a) => a.slice(5)), [['editor.playmode', 'stop'], ['editor_stop']]);
+  assert.ok(calls.every((a) => a[2] === '--project-path' && a[3] === gate), '--project-path on every call');
+  await editorCommand(exec, 'unity', gate, 'editor.playmode stop');
+  assert.deepEqual(calls.pop()!.slice(5), ['editor_stop'], 'the old name is remembered, not re-probed');
+
+  // Tests: `unity test <project> --mode … --filter … --timeout 600 --output <xml>`; counts from the NUnit report.
+  const exam = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nx-exam-')), 'exam.json');
+  fs.writeFileSync(exam, JSON.stringify({ cases: [{ id: 't1', behaviour: { mode: 'tests', runTests: { mode: 'EditMode', filter: 'SkillTreeTests' }, expect: '6 passed, 0 failed' } }] }));
+  calls.length = 0;
+  const ok = await runTestsOnGate(fake([], '<?xml version="1.0"?><test-run id="2" testcasecount="6" result="Passed" total="6" passed="6" failed="0" skipped="0">'), 'unity', gate, exam, 't1');
+  assert.deepEqual(calls[0].slice(0, 9), ['--non-interactive', 'test', gate, '--mode', 'EditMode', '--filter', 'SkillTreeTests', '--timeout', '600']);
+  assert.equal(calls[0][9], '--output');
+  assert.equal(calls.length, 1, 'no fallback when a report is written');
+  assert.deepEqual([ok.score, ok.status, ok.steps], [4, 'pass', ['6 passed, 0 failed']]);
+  // No report (e.g. the CLI refuses the open gate project) → once more in the open Editor via the old `command run_tests`.
+  calls.length = 0;
+  const fb = await runTestsOnGate(fake([], null, '{"Summary":{"Total":6,"Passed":4,"Failed":2}}'), 'unity', gate, exam, 't1');
+  assert.deepEqual(calls[1], ['--non-interactive', 'command', '--project-path', gate, '--timeout', '600', '--result-only', 'run_tests', '--mode', 'EditMode', '--filter', 'SkillTreeTests']);
+  assert.deepEqual([fb.score, fb.status], [2, 'fail']);
+  assert.equal(parseTestReport('<test-run total="0" passed="0" failed="0">')?.total, 0);
+  assert.equal(parseTestReport('not xml'), null);
+});
+
 test('Greyspace behaviour score: 4 all pass, 2 partial without exceptions, 0 exception or nothing passes', async () => {
   const { behaviourScore } = await import('../server/greyspace/playcheck.ts');
   assert.equal(behaviourScore('pass', ['ok', 'PASS']), 4);
