@@ -1,6 +1,8 @@
 import fs from 'fs';
+import net from 'net';
 import path from 'path';
 import { ROOT_DIR } from './config.ts';
+import { CAP_REACHED, capReached } from './cloudSpend.ts';
 
 // ---------------------------------------------------------------
 // Model registry + role locks (docs/MODEL-PLATFORM.md §6).
@@ -12,6 +14,8 @@ export interface ModelRegistry {
   /** The model register's curated facts (docs/STRATEGY.md §6a); live facts come from the machines. */
   models: Record<string, {
     label?: string; roleLock?: string[]; owner_note?: string;
+    /** Role-locked, but may still sit any exam (W6 cloud trial models). manifold.* exams stay refused on cloud by assertLocalOnly. */
+    allowExams?: boolean;
     family?: string; status?: 'live' | 'candidate' | 'reserved' | 'utility' | 'rejected' | 'watch' | 'retired';
     license?: string; notes?: string; verdict?: string;
     /** 'chatml-raw': call Ollama in raw mode with Qwen's chat layout (skips its tool-call reader). */
@@ -32,6 +36,8 @@ export interface ModelRegistry {
   hosts?: Record<string, HostFacts>;
   /** Use-case service cards (docs/SERVICES.md). */
   services?: Record<string, ServiceCard>;
+  /** Use cases that may never reach a cloud provider, on top of every manifold.* one (that rule is in code, not here). */
+  localOnlyUseCases?: string[];
 }
 
 export interface ServiceCard {
@@ -105,7 +111,7 @@ export function modelRegistry(): ModelRegistry {
     const { mtimeMs } = fs.statSync(REGISTRY_PATH);
     if (!cache || cache.mtimeMs !== mtimeMs) {
       const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
-      cache = { mtimeMs, data: { models: raw.models ?? {}, useCases: raw.useCases ?? {}, hosts: raw.hosts ?? {}, services: raw.services ?? {}, layaEndpoints: raw.layaEndpoints ?? {} } };
+      cache = { mtimeMs, data: { models: raw.models ?? {}, useCases: raw.useCases ?? {}, hosts: raw.hosts ?? {}, services: raw.services ?? {}, layaEndpoints: raw.layaEndpoints ?? {}, localOnlyUseCases: raw.localOnlyUseCases ?? [] } };
     }
     return cache.data;
   } catch {
@@ -118,17 +124,56 @@ function baseName(modelId: string): string {
   return modelId.trim().toLowerCase().split(':')[0];
 }
 
-/** Throws when `modelId` is role-locked and `useCase` is not one of its jobs. */
-export function assertModelAllowed(modelId: string | undefined, useCase: string): void {
+/** Throws when `modelId` is role-locked and `useCase` is not one of its jobs (an exam is allowed when the model has allowExams). */
+export function assertModelAllowed(modelId: string | undefined, useCase: string, opts: { exam?: boolean } = {}): void {
   if (!modelId) return;
   const entry = Object.entries(modelRegistry().models).find(([id]) => baseName(id) === baseName(modelId));
   if (!entry) return;
   const [id, m] = entry;
-  if (m.roleLock && !m.roleLock.includes(useCase)) {
+  if (m.roleLock && !m.roleLock.includes(useCase) && !(opts.exam && m.allowExams)) {
     throw new Error(
       `Model "${modelId}" is role-locked to ${m.roleLock.join(', ')} (${m.label ?? id}) and may not be used for "${useCase}". Pick another model for this agent.`,
     );
   }
+}
+
+// ---------------------------------------------------------------
+// Local-only rule (Manifold requirement 5, owner 15 Nov): Manifold data never leaves the owner's machines.
+// Every manifold.* use case, service, deployment, seat and exam refuses a cloud provider. The prefix rule is
+// code, so a wrong edit of the registry can't switch it off; localOnlyUseCases can only add to it.
+// ---------------------------------------------------------------
+
+/** Loopback, private LAN, the tailnet, and .local / .ts.net names. Everything else counts as the internet. */
+function isLocalHost(raw: string): boolean {
+  const host = raw.toLowerCase().replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host === '::1' || host.endsWith('.local') || host.endsWith('.ts.net')) return true;
+  if (net.isIP(host) !== 4) return false;
+  const [a, b] = host.split('.').map(Number);
+  return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+}
+
+/** A cloud provider: flagged cloud, Kimi/Gemini, a cloud network route, or any host off the owner's machines (fails closed on a bad URL). */
+export function isCloudProvider(p: Pick<ProviderView, 'cloud' | 'type' | 'baseUrl' | 'networkRoute'>): boolean {
+  if (p.cloud === true) return true;
+  if (p.type === 'simulation') return false;
+  if (p.type === 'kimi' || p.type === 'gemini' || p.networkRoute === 'cloud_internet') return true;
+  if (!p.baseUrl) return false;
+  try {
+    return !isLocalHost(new URL(p.baseUrl).hostname);
+  } catch {
+    return true;
+  }
+}
+
+export function isLocalOnlyUseCase(useCase: string | undefined): boolean {
+  if (!useCase) return false;
+  return useCase.toLowerCase().startsWith('manifold.') || (modelRegistry().localOnlyUseCases ?? []).includes(useCase);
+}
+
+/** Throws when a local-only use case (every manifold.*) is about to reach a cloud provider. */
+export function assertLocalOnly(useCase: string | undefined, provider: Pick<ProviderView, 'id' | 'cloud' | 'type' | 'baseUrl' | 'networkRoute'> | undefined): void {
+  if (!provider || !isLocalOnlyUseCase(useCase) || !isCloudProvider(provider)) return;
+  throw new Error(`"${useCase}" is local-only (Manifold data never leaves the owner's machines) and may not use cloud provider "${provider.id}".`);
 }
 
 // ---------------------------------------------------------------
@@ -229,6 +274,11 @@ export interface ProviderView {
   status: string;
   enabled?: boolean;
   availableModels?: string[];
+  type?: string;
+  baseUrl?: string;
+  cloud?: boolean;
+  networkRoute?: string;
+  dailyTokenCap?: number;
 }
 
 export interface Resolution {
@@ -241,29 +291,37 @@ export interface Resolution {
   modeTag?: string;
 }
 
-function usable(t: DeploymentTarget, providers: ProviderView[]): string | null {
+function usable(t: DeploymentTarget, providers: ProviderView[], localOnly = false): string | null {
   const p = providers.find((x) => x.id === t.provider);
   if (!p) return `provider ${t.provider} does not exist`;
   if (p.enabled === false) return `provider ${t.provider} is disabled`;
   if (p.status === 'offline') return `provider ${t.provider} is offline`;
+  if (localOnly && isCloudProvider(p)) return `provider ${t.provider} is a cloud provider and this use case is local-only`;
+  if (isCloudProvider(p) && capReached(p)) return `provider ${t.provider}: ${CAP_REACHED}`;
   // Unknown model lists (e.g. Kimi via CLI) are not treated as "missing".
   if ((p.availableModels?.length ?? 0) > 0 && !p.availableModels!.includes(t.model)) return `${t.model} is not installed on ${t.provider}`;
   return null;
 }
 
+/** Local-only when the key, its use case, or the caller's use case (e.g. the service id) is. */
+const localOnlyDeployment = (key: string, d: Deployment | undefined, useCase?: string) =>
+  isLocalOnlyUseCase(key) || isLocalOnlyUseCase(d?.useCase) || isLocalOnlyUseCase(useCase);
+
 /**
  * Resolve a deployment key to the model that should serve it right now:
  * the primary if usable, else the first usable fallback. Throws (loudly) when
  * nothing can serve it — never silently picks an arbitrary model.
+ * A local-only deployment (manifold.*) treats every cloud target as unusable, fallbacks included.
  */
-export function resolveDeployment(key: string, providers: ProviderView[]): Resolution {
+export function resolveDeployment(key: string, providers: ProviderView[], useCase?: string): Resolution {
   const d = deployments()[key];
   if (!d) throw new Error(`Unknown deployment "${key}" — add it to config/model-registry.json`);
   if (!d.primary) throw new Error(`Deployment "${key}" is ${d.stage} and has no model yet`);
-  const why = usable(d.primary, providers);
+  const localOnly = localOnlyDeployment(key, d, useCase);
+  const why = usable(d.primary, providers, localOnly);
   if (!why) return { key, provider: d.primary.provider, model: d.primary.model, usedFallback: false, modeTag: d.primary.modeTag };
   for (const f of d.fallbacks ?? []) {
-    if (!usable(f, providers)) return { key, provider: f.provider, model: f.model, usedFallback: true, reason: why, modeTag: f.modeTag };
+    if (!usable(f, providers, localOnly)) return { key, provider: f.provider, model: f.model, usedFallback: true, reason: why, modeTag: f.modeTag };
   }
   throw new Error(`Deployment "${key}": ${why}, and no fallback is usable`);
 }
@@ -273,11 +331,11 @@ export function resolveDeployment(key: string, providers: ProviderView[]): Resol
  * Returns null when `model` is not one of them; throws when it is listed but cannot serve now —
  * a pinned call never falls back, so two roles can never end up on the same model silently.
  */
-export function pinDeployment(key: string, model: string, providers: ProviderView[]): Resolution | null {
+export function pinDeployment(key: string, model: string, providers: ProviderView[], useCase?: string): Resolution | null {
   const d = deployments()[key];
   const t = [d?.primary, ...(d?.fallbacks ?? [])].find((x) => x?.model === model);
   if (!t) return null;
-  const why = usable(t, providers);
+  const why = usable(t, providers, localOnlyDeployment(key, d, useCase));
   if (why) throw new Error(`Deployment "${key}": pinned model ${model} cannot serve (${why})`);
   return { key, provider: t.provider, model: t.model, usedFallback: false, reason: 'pinned by caller', modeTag: t.modeTag };
 }

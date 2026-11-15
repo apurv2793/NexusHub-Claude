@@ -3,11 +3,13 @@ import { state } from '../state.ts';
 import { pick, uid } from '../util.ts';
 import { assertProviderUrl } from '../net.ts';
 import { redactProvider, refreshProvider, refreshAllProviders } from '../services/providerService.ts';
+import { isCloudProvider } from '../modelRegistry.ts';
+import { cloudUsageReport } from '../cloudSpend.ts';
 
 /** Fields a caller may set on a provider. id, status, and measured resources are server-owned. */
 const PROVIDER_EDITABLE = [
   'name', 'type', 'baseUrl', 'apiKey', 'enabled', 'defaultModel', 'availableModels',
-  'tailscaleNodeId', 'networkRoute',
+  'tailscaleNodeId', 'networkRoute', 'dailyTokenCap',
 ] as const satisfies readonly (keyof ModelProvider)[];
 import type { ModelProvider } from '../../shared/types.ts';
 
@@ -19,6 +21,11 @@ export function registerProviderRoutes(app: Express) {
 // Providers API
 app.get('/api/v1/providers', (req: Request, res: Response) => {
   res.json({ providers: state.providers.map(redactProvider) });
+});
+
+// W6: tokens the cloud providers used (today against each daily cap, plus the kept days). Counts only, never keys.
+app.get('/api/v1/providers/cloud-usage', (req: Request, res: Response) => {
+  res.json(cloudUsageReport(state.providers.filter((p) => p.cloud === true || (isCloudProvider(p) && p.dailyTokenCap !== undefined))));
 });
 
 app.post('/api/v1/providers/:id/test', async (req: Request, res: Response) => {
@@ -66,6 +73,10 @@ app.put('/api/v1/providers/:id', (req: Request, res: Response) => {
   // Keys are never sent to the client, so an edit form posts an empty key
   // when it was not changed: treat empty as "keep the stored key".
   if (!updates.apiKey) delete updates.apiKey;
+  if (updates.dailyTokenCap !== undefined && !(Number.isInteger(updates.dailyTokenCap) && updates.dailyTokenCap >= 0)) {
+    res.status(400).json({ error: 'dailyTokenCap must be a whole number of tokens (0 or more).' });
+    return;
+  }
   if (updates.baseUrl !== undefined) {
     try {
       updates.baseUrl = assertProviderUrl(updates.baseUrl);

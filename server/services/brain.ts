@@ -2,8 +2,9 @@ import { config } from '../config.ts';
 import { state } from '../state.ts';
 import type { ModelProvider } from '../../shared/types.ts';
 import { kimiComplete, type KimiCompleteOpts } from './kimiCli.ts';
-import { openAiBaseUrl } from './providerService.ts';
-import { modelRegistry } from '../modelRegistry.ts';
+import { keyFor, openAiBaseUrl } from './providerService.ts';
+import { assertLocalOnly, isCloudProvider, modelRegistry } from '../modelRegistry.ts';
+import { assertUnderCap, recordCloudUsage } from '../cloudSpend.ts';
 
 // ---------------------------------------------------------------
 // The "brain": the model behind every non-agent LLM job — writing the
@@ -26,6 +27,8 @@ export function localBrain(): { provider: ModelProvider; model: string } {
   if (provider.type === 'kimi' || provider.type === 'simulation' || provider.type === 'gemini') {
     throw new Error(`LOCAL_BRAIN_PROVIDER "${provider.id}" is a ${provider.type} provider; local-only mode needs an Ollama, LM Studio or OpenAI-compatible one.`);
   }
+  // W6: the brain stays on the owner's machines; the cloud trial reaches Think Tank only through seats.
+  if (isCloudProvider(provider)) throw new Error(`LOCAL_BRAIN_PROVIDER "${provider.id}" is a cloud provider; the brain must be a local model.`);
   const model = config.localBrain.model || provider.defaultModel;
   if (!model) throw new Error(`No LOCAL_BRAIN_MODEL set and provider "${provider.id}" has no default model.`);
   return { provider, model };
@@ -64,8 +67,17 @@ export async function localComplete(
   model: string,
   system: string,
   user: string,
-  opts: KimiCompleteOpts & { temperature?: number; json?: boolean; schema?: Record<string, unknown>; maxTokens?: number; think?: boolean; meta?: { loadMs?: number; tokens?: number } } = {},
+  opts: KimiCompleteOpts & { temperature?: number; json?: boolean; schema?: Record<string, unknown>; maxTokens?: number; think?: boolean; meta?: { loadMs?: number; tokens?: number };
+    /** The job this call serves. Required for a cloud provider: manifold.* (local-only) use cases are refused there. */
+    useCase?: string } = {},
 ): Promise<string> {
+  const cloud = isCloudProvider(provider);
+  if (cloud) {
+    // Fail closed: a cloud call that doesn't say what it is for is never made.
+    if (!opts.useCase) throw new Error(`${provider.name} is a cloud provider; a call to it must name its use case.`);
+    assertLocalOnly(opts.useCase, provider);
+    assertUnderCap(provider);
+  }
   const signal = withTimeout(opts.timeoutMs ?? 120_000, opts.signal);
   const temperature = opts.temperature ?? 0.2;
   const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: user }];
@@ -104,7 +116,8 @@ export async function localComplete(
     }
   } else {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (provider.apiKey) headers.Authorization = `Bearer ${provider.apiKey}`;
+    const key = keyFor(provider);
+    if (key) headers.Authorization = `Bearer ${key}`;
     const res = await fetch(`${openAiBaseUrl(provider.baseUrl)}/chat/completions`, {
       method: 'POST',
       headers,
@@ -116,6 +129,7 @@ export async function localComplete(
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
     const data: any = await res.json();
+    if (cloud) recordCloudUsage(provider.id, model, data?.usage);
     const msg = data?.choices?.[0]?.message;
     // A JSON answer must be the answer itself: never hand back the model's reasoning in its place
     // (Laguna once spent its whole budget thinking and the reasoning came back as "the reply", 2026-10-08).

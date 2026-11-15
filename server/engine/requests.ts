@@ -242,6 +242,7 @@ function startRun(request: OrchestratorRequest, api: PublishedApi, template: Wor
     currentRound: 1,
     dryRun: opts?.dryRun === true ? true : undefined,
     templateId: template.templateId || template.id,
+    useCase: typeof request.customParameters?.useCase === 'string' ? request.customParameters.useCase : undefined,
     humanInLoop: false, // gateway callers are async — clarification pauses are UI-driven only
     logs: [
       {

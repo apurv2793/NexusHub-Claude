@@ -50,6 +50,8 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_ALERT_STATE_FILE: `${db}.alert-state.json`,
           NEXUSHUB_BACKUP_LOG: `${db}.backup.log`,
           NEXUSHUB_DEPLOYMENT_OVERRIDES: `${db}.deployment-overrides.json`, // promotions never touch the real data/
+          NEXUSHUB_PROVIDER_KEYS_DIR: `${db}.keys`, // a test never reads a real provider key file (W6)
+          NEXUSHUB_CLOUD_USAGE: `${db}.cloud-usage.json`, // ...nor writes the real cloud token ledger
           NEXUSHUB_ADMIN_TOKEN: TOKEN,
           PERSIST_INTERVAL_MS: '300',
           KIMI_API_KEY: KIMI_KEY,

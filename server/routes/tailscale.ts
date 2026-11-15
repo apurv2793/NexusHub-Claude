@@ -4,6 +4,8 @@ import type { TailscaleNode } from '../../shared/types.ts';
 import { keyFor, openAiBaseUrl, redactProvider } from '../services/providerService.ts';
 import { uid } from '../util.ts';
 import { assertIp } from '../net.ts';
+import { isCloudProvider } from '../modelRegistry.ts';
+import { assertUnderCap, recordCloudUsage } from '../cloudSpend.ts';
 
 // -------------------------------------------------------------
 // Real telemetry helpers — nothing here is invented. If a metric
@@ -384,6 +386,8 @@ app.post('/api/v1/system/benchmark', async (req: Request, res: Response) => {
     }
 
     // OpenAI-compatible (LM Studio, custom, kimi): timed chat completion.
+    const cloud = isCloudProvider(provider);
+    if (cloud) assertUnderCap(provider); // a cloud benchmark spends tokens too (W6)
     const key = keyFor(provider);
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (key) headers['Authorization'] = `Bearer ${key}`;
@@ -403,6 +407,7 @@ app.post('/api/v1/system/benchmark', async (req: Request, res: Response) => {
     clearTimeout(timeout);
     if (!r.ok) throw new Error(`chat/completions returned ${r.status}`);
     const data = await r.json();
+    if (cloud) recordCloudUsage(provider.id, model || '?', data?.usage);
     const latencyMs = Date.now() - start;
     const completionTokens = data?.usage?.completion_tokens;
     const tps = completionTokens ? Math.round((completionTokens / (latencyMs / 1000)) * 10) / 10 : null;

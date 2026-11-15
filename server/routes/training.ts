@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { ROOT_DIR } from '../config.ts';
 import { REFEREE_CONFIRMS } from '../engine/converge.ts';
-import { deployments, promoteDeployment, rollbackDeployment } from '../modelRegistry.ts';
+import { assertLocalOnly, deployments, promoteDeployment, rollbackDeployment } from '../modelRegistry.ts';
 import { state } from '../state.ts';
 import { calendarSnapshot } from './services.ts';
 
@@ -114,6 +114,10 @@ export function registerTrainingRoutes(app: Express) {
       return;
     }
     try {
+      const key = String(req.params.key);
+      const p = state.providers.find((x) => x.id === provider);
+      assertLocalOnly(key, p); // W6: a cloud provider can never be promoted into a manifold.* deployment
+      assertLocalOnly(deployments()[key]?.useCase, p);
       res.json({ key: req.params.key, deployment: promoteDeployment(String(req.params.key), { provider, model }, state.providers.map((p) => p.id)) });
     } catch (e) {
       res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
