@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { KeyRound, Plus } from 'lucide-react';
-import { api, type ServiceOverview } from '@/lib/api';
+import { api, type FleetLoad, type ServiceOverview } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -11,13 +11,27 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { errorText, useStudio } from '../lib/data';
 import { Confirm, InlineError } from '../components/dialogs';
-import { CopyButton, Measured, PageHeader, Pill } from '../components/bits';
-import { ago, duration, type Tone } from '../lib/words';
+import { CopyButton, Measured, Named, PageHeader, Pill } from '../components/bits';
+import { ago, duration, machineName, type Tone } from '../lib/words';
 
 // Use-case services (docs/SERVICES.md): what each one does, what serves it right
 // now, its rules, how it's used, and who may call it.
 
 const stageTone: Record<string, Tone> = { live: 'good', canary: 'attention', shadow: 'live', planned: 'neutral' };
+const stageWord: Record<string, string> = { live: 'In use', canary: 'Trying out', shadow: 'Shadow test', planned: 'Planned' };
+
+/**
+ * UI audit H5: the model a service names is not always in memory. Shows what the machines report right now
+ * (GET /api/v1/fleet/load): loaded, not loaded (it loads on the first call, which is slower), or "—" when no
+ * machine could be asked.
+ */
+function LoadedNow({ model, loaded }: { model?: string; loaded: Set<string> | null }) {
+  if (!model) return null;
+  if (!loaded) return <Measured value={null} reason="Couldn't ask the machines what is loaded" />;
+  return loaded.has(model)
+    ? <Pill tone="good" label="In memory now" />
+    : <Pill tone="neutral" label="Not loaded: first call loads it (slower)" />;
+}
 const kindWords: Record<string, string> = {
   model: 'One answer from a model',
   decision: 'A yes / no decision',
@@ -28,11 +42,21 @@ export function Services() {
   const { providers } = useStudio();
   const [data, setData] = useState<ServiceOverview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [fleet, setFleet] = useState<FleetLoad | null>(null);
   const load = () => api.servicesOverview().then((d) => setData(d.services)).catch((e) => setError(errorText(e)));
   useEffect(() => {
     void load();
+    api.fleetLoad().then(setFleet, () => setFleet(null));
   }, []);
-  const names = Object.fromEntries(providers.map((p) => [p.id, p.name]));
+  const names = Object.fromEntries(providers.map((p) => [p.id, machineName[p.id] ?? p.name]));
+  // Models any machine reports loaded right now; null when no machine could be asked.
+  const asked = fleet?.machines.filter((m) => m.loaded !== null) ?? [];
+  const loaded = asked.length ? new Set(asked.flatMap((m) => m.loaded!.map((x) => x.model))) : null;
+  // A link from Today (/services#manifold.supervisor) scrolls to that service once the cards exist.
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (data && id) document.getElementById(id)?.scrollIntoView({ block: 'start' });
+  }, [data]);
 
   if (error) return <InlineError>{error}</InlineError>;
   if (!data) return <div className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64" /></div>;
@@ -45,27 +69,25 @@ export function Services() {
       />
       <div className="space-y-6">
         {data.map((s) => (
-          <ServiceCard key={s.id} s={s} names={names} onChange={() => void load()} />
+          <ServiceCard key={s.id} s={s} names={names} loaded={loaded} onChange={() => void load()} />
         ))}
       </div>
     </>
   );
 }
 
-function ServiceCard({ s, names, onChange }: { s: ServiceOverview; names: Record<string, string>; onChange: () => void }) {
+function ServiceCard({ s, names, loaded, onChange }: { s: ServiceOverview; names: Record<string, string>; loaded: Set<string> | null; onChange: () => void }) {
   const u = s.usage ?? {};
   const n = (k: string) => (u[k] as number | null | undefined) ?? null;
   return (
-    <Card>
+    <Card id={s.id} className="scroll-mt-20">
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
-          {s.label}
-          <Pill tone={stageTone[s.stage] ?? 'neutral'} label={s.stage} />
+          <Named name={s.label} id={s.id} />
+          <Pill tone={stageTone[s.stage] ?? 'neutral'} label={stageWord[s.stage] ?? s.stage} />
           <Pill tone={s.available ? 'good' : 'bad'} label={s.available ? 'Ready' : 'Not ready'} />
         </CardTitle>
-        <CardDescription>
-          <span className="font-mono text-xs">{s.id}</span> · {kindWords[s.kind] ?? s.kind}
-        </CardDescription>
+        <CardDescription>{kindWords[s.kind] ?? s.kind}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5 text-sm">
         {s.problem && <InlineError>{s.problem}</InlineError>}
@@ -74,15 +96,19 @@ function ServiceCard({ s, names, onChange }: { s: ServiceOverview; names: Record
           <section>
             <h3 className="mb-1 font-medium">Served by, right now</h3>
             {s.kind === 'model' && s.servedBy?.model ? (
-              <p>
-                <span className="font-mono text-xs">{s.servedBy.model}</span> on {names[s.servedBy.provider ?? ''] ?? s.servedBy.provider}
-                {s.servedBy.usedFallback && <span className="text-amber-700 dark:text-amber-300"> — backup model ({s.servedBy.reason})</span>}
-              </p>
+              <div className="space-y-1">
+                <p>
+                  <Named name={s.servedBy.modelLabel ?? s.servedBy.model} id={s.servedBy.model} /> on {names[s.servedBy.provider ?? ''] ?? s.servedBy.provider}
+                  {s.servedBy.usedFallback && <span className="text-amber-700 dark:text-amber-300"> — backup model ({s.servedBy.reason})</span>}
+                </p>
+                <LoadedNow model={s.servedBy.model} loaded={loaded} />
+              </div>
             ) : s.servedBy?.panel ? (
               <ul className="space-y-0.5">
                 {s.servedBy.panel.map((a) => (
-                  <li key={a.name}>
-                    {a.name} <span className="text-muted-foreground">· <span className="font-mono text-xs">{a.model}</span></span>
+                  <li key={a.name} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span>{a.name} <span className="text-muted-foreground">· <Named name={a.modelLabel ?? a.model} id={a.model} /></span></span>
+                    <LoadedNow model={a.model} loaded={loaded} />
                   </li>
                 ))}
               </ul>
@@ -230,7 +256,7 @@ function NewKey({ service, onCreated }: { service: string; onCreated: () => void
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New key for {service}</DialogTitle>
+          <DialogTitle>New caller key</DialogTitle>
           <DialogDescription>Each caller gets its own key, so one can be revoked without affecting the others.</DialogDescription>
         </DialogHeader>
         {key ? (

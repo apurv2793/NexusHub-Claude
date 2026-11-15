@@ -47,10 +47,23 @@ test('O2: production serves the Control Room build', () => {
   assert.match(JSON.parse(read('package.json')).scripts.build, /--prefix web/);
 });
 
-test('Studio: mounted at /studio, Control Room keeps /', () => {
+test('W7: Studio is the app at /, the old Control Room at /legacy, old /studio links redirect', () => {
   const main = read('web/src/main.tsx');
-  assert.match(main, /path="\/studio\/\*"/);
-  assert.match(main, /path="\*" element={<App \/>}/);
+  assert.match(main, /path="\/legacy\/\*" element={<LegacyApp \/>}/);
+  assert.match(main, /path="\/studio\/\*" element={<OldStudioLink \/>}/);
+  assert.match(main, /path="\*" element={<StudioApp \/>}/);
+  // D2: both apps are separate downloads, and the page has a light loading screen and the right title from the start.
+  assert.match(main, /lazy\(\(\) => import\('\.\/studio\/StudioApp\.tsx'\)\)/);
+  assert.match(main, /lazy\(\(\) => import\('\.\/LegacyApp\.tsx'\)\)/);
+  const html = read('web/index.html');
+  assert.match(html, /<html lang="en" class="studio">/);
+  assert.match(html, /<title>NexusHub · Today<\/title>/);
+  assert.match(html, /class="nx-boot"/);
+  // No Studio link still points at the old /studio address.
+  const studioDir = 'web/src/studio';
+  const files = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(d, e.name)) : [path.join(d, e.name)]));
+  const stale = files(studioDir).filter((f) => /(to=|navigate\()\{?["'`]\/studio/.test(read(f)));
+  assert.deepEqual(stale, []);
 });
 
 test('UI kit: no Tailwind v4-only syntax (this project builds with Tailwind v3)', () => {
@@ -85,7 +98,7 @@ test('Studio: Models page is routed', () => {
 test('Studio: Services page is routed and in the menu', () => {
   const app = read('web/src/studio/StudioApp.tsx');
   assert.match(app, /path="services" element={<Services \/>}/);
-  assert.match(app, /to: '\/studio\/services'/);
+  assert.match(app, /to: '\/services'/);
 });
 
 test('N12 cap: debate turns leave room for reasoning models (Ornith needed up to 7,740 tokens)', async () => {

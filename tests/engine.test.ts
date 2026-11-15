@@ -210,6 +210,6 @@ test('Express 5: a POST with no body gets a 400 with a reason (not a 500), and a
   const res = await fetch(BASE + '/api/v1/orchestrator/batches', { method: 'POST', headers: ADMIN });
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /required/);
-  const ui = await fetch(BASE + '/studio/debates/some-id');
+  const ui = await fetch(BASE + '/runs/some-id');
   assert.notEqual(ui.status, 404);
 });

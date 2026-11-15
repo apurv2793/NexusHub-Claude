@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
+import { modelRegistry } from '../modelRegistry.ts';
 
 export interface TimingRow { at: string; service: string; model: string | null; provider: string | null; outcome: string; latencyMs: number; think?: boolean | null; callerRef?: string | null }
 export interface WindowStats { calls: number; ok: number; failures: Record<string, number>; p50Ms: number | null; p95Ms: number | null }
@@ -76,6 +77,16 @@ function build(now: number, busy: Record<string, unknown>) {
     machines: state.providers.filter((p) => p.enabled !== false).map((p) => ({ id: p.id, name: p.name, status: p.status, latencyMs: p.latencyMs ?? null })),
     busy,
     backup: lastBackup(),
+    // Friendly names for the ids above (UI audit T1): the screen shows these, with the id on hover.
+    names: names(),
+  };
+}
+
+function names() {
+  const reg = modelRegistry();
+  return {
+    services: Object.fromEntries(Object.entries(reg.services ?? {}).map(([id, c]) => [id, c.label])),
+    models: Object.fromEntries(Object.entries(reg.models).filter(([, m]) => m.label).map(([id, m]) => [id, m.label!])),
   };
 }
 

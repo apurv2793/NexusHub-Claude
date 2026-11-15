@@ -6,6 +6,7 @@ import { assertLocalOnly, assertModelAllowed, deployments, isCloudProvider, mode
 import { keyFor, openAiBaseUrl } from '../services/providerService.ts';
 import { acquireSlot, DRAIN_RETRY_AFTER_S, draining, logTiming, releaseSlot, type TimingUsage } from './services.ts';
 import { qwenCodeUsage } from '../services/qwenUsage.ts';
+import { beginCall, endCall } from '../services/activeWork.ts';
 
 // -------------------------------------------------------------
 // OpenAI-compatible doorway for the owner's Qwen Code CLI (docs/QWEN-CODE.md):
@@ -124,6 +125,7 @@ async function chatCompletions(req: Request, res: Response): Promise<void> {
     }
   });
   await acquireSlot(LOCAL_CHAT, card.concurrency ?? 1);
+  const active = beginCall(LOCAL_CHAT, r.provider, r.model); // Today page: what each machine is doing now
   const started = Date.now();
   const timer = setTimeout(() => {
     timedOut = true;
@@ -200,6 +202,7 @@ async function chatCompletions(req: Request, res: Response): Promise<void> {
     throw new GatewayError(timedOut ? 504 : 502, message, 'api_error');
   } finally {
     clearTimeout(timer);
+    endCall(active);
     releaseSlot(LOCAL_CHAT);
   }
 }

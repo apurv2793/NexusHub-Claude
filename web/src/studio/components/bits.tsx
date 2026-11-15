@@ -71,10 +71,10 @@ export function Score({ value, source, size = 'md' }: { value?: number | null; s
 
 export function PageHeader({ title, summary, actions }: { title: string; summary?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
+    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {summary && <p className="mt-1 text-[15px] text-muted-foreground">{summary}</p>}
+        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
+        {summary && <p className="mt-1.5 max-w-3xl text-[15px] leading-relaxed text-muted-foreground">{summary}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -107,5 +107,48 @@ export function Stat({ label, children, hint }: { label: string; children: React
       <div className="mt-0.5 text-lg font-semibold tabular-nums truncate">{children}</div>
       {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
     </div>
+  );
+}
+
+/** A friendly name with the technical id on hover or keyboard focus (UI audit T1: ids only in details). */
+export function Named({ name, id, className }: { name: ReactNode; id?: string | null; className?: string }) {
+  if (!id || id === name) return <span className={className}>{name}</span>;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} className={cn('cursor-help decoration-dotted underline-offset-4 hover:underline focus-visible:underline', className)}>{name}</span>
+      </TooltipTrigger>
+      <TooltipContent className="font-mono text-xs">{id}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Where a number came from, as a small dotted label with the long explanation on hover (honesty principle). */
+export function Source({ short, long }: { short: string; long: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} className="text-xs text-muted-foreground underline decoration-dotted underline-offset-4 cursor-help">{short}</span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs">{long}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** A titled block on a page: heading, optional one-line explanation, optional action on the right. */
+export function Section({ id, title, icon, summary, action, children, className }: {
+  id: string; title: string; icon?: ReactNode; summary?: ReactNode; action?: ReactNode; children: ReactNode; className?: string;
+}) {
+  return (
+    <section aria-labelledby={id} className={className}>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div className="min-w-0">
+          <h2 id={id} className="flex items-center gap-2 text-lg font-semibold tracking-tight">{icon}{title}</h2>
+          {summary && <p className="mt-0.5 text-sm text-muted-foreground">{summary}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
   );
 }

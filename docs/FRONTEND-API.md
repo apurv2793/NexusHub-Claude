@@ -38,12 +38,13 @@ Fresh sample data: `npm run ui:fixtures` (full, gitignored, `web/prototypes/_fix
 
 All paths below are under `/api/v1` (that is what `nx` prefixes).
 
-### Home
+### Today (home, `/`; W7)
 | Block | Calls |
 |---|---|
-| Status sentence, setup card | `GET /system/health`, `GET /system/monitor` (GPU memory, models loaded, warnings), `GET /providers` |
+| Machines now · Needs you · Recent results | `GET /today` → `{machines[{providerId, label, state, loaded, windowNow, work[]}], elsewhere[], needsYou[], recent[]}`: facts only, worded in `words.ts`. Work = live service and coding-tool calls (with machine and model), running debates (rounds), exams (cases done of total, or waiting) |
+| Needs you actions | `POST /today/reviewed {kind: 'debate'\|'exam', id}` (mark seen) · `POST /exams/:useCase/runs {target}` (run again) · `PUT /providers/:id {enabled: true}` (switch on, through Confirm) |
+| Machine count (same on Today, Fleet, Live) | `GET /providers` + `GET /system/health` (`localOnly`) → `countMachines()` in `shared/machines.ts` |
 | Ask the panel | `GET /templates` → `POST /templates/:id/instantiate {title, taskDescription, autoStart, dryRun}` → open the new debate |
-| Needs you · Running now · Recent answers | `GET /workflows` (filter by `status`: `awaiting_input`, `running`, `completed`; hide ids starting `wf-exec-`) |
 
 ### Debates (tabs: List · Queue · Batches)
 | Block | Calls |

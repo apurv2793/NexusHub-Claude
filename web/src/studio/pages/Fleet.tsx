@@ -11,16 +11,16 @@ import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { activeProviders, errorText, realProviders, useStudio } from '../lib/data';
-import { ago, duration, nodeState, providerState } from '../lib/words';
+import { errorText, realProviders, useMachineCount, useStudio } from '../lib/data';
+import { ago, duration, machinesSentence, machineWord, nodeState, switchedOffWhy } from '../lib/words';
 import { Confirm, InlineError } from '../components/dialogs';
-import { Measured, PageHeader, Pill } from '../components/bits';
+import { Measured, Named, PageHeader, Pill } from '../components/bits';
 
 export function Fleet() {
   const { providers, refresh, loaded, health } = useStudio();
   const fleet = realProviders(providers);
-  const active = activeProviders(providers, health?.localOnly);
-  const online = active.filter((p) => p.status === 'online').length;
+  const count = useMachineCount();
+  const rowOf = Object.fromEntries(count.rows.map((r) => [r.id, r]));
   const [checking, setChecking] = useState(false);
 
   const checkAll = async () => {
@@ -40,7 +40,7 @@ export function Fleet() {
     <>
       <PageHeader
         title="Fleet"
-        summary={loaded ? `${online} of ${active.length} model providers are online${health?.localOnly ? ' (local models only — Kimi is switched off)' : ''}. Numbers shown are measured; "—" means not measured.` : 'Loading…'}
+        summary={loaded ? `${machinesSentence(count)}${count.switchedOff.length ? ` · switched off on purpose: ${count.switchedOff.map((r) => r.name).join(', ')}` : ''}. Numbers shown are measured; "—" means not measured.` : 'Loading…'}
         actions={
           <>
             <Button variant="outline" onClick={() => void checkAll()} disabled={checking}>
@@ -68,14 +68,15 @@ export function Fleet() {
             </TableHeader>
             <TableBody>
               {fleet.map((p) => {
-                const off = health?.localOnly && p.type === 'kimi';
-                const st = off ? { label: 'Switched off', tone: 'neutral' as const } : providerState[p.status] ?? { label: p.status, tone: 'neutral' as const };
+                const row = rowOf[p.id];
+                const off = row?.state === 'switched_off';
+                const st = row ? machineWord[row.state] : { label: p.status, tone: 'neutral' as const };
                 return (
                   <TableRow key={p.id} className={off ? 'opacity-60' : undefined}>
                     <TableCell className="whitespace-normal min-w-[12rem]">
                       <div className="font-medium">{p.name}</div>
                       <div className="text-xs text-muted-foreground">{p.type}{p.hasApiKey ? ' · key stored' : ''}</div>
-                      {off ? <div className="mt-1 max-w-sm text-xs text-muted-foreground">Not used: this NexusHub runs local models only. Its seats run on {health?.brain}.</div>
+                      {off ? <div className="mt-1 max-w-sm text-xs text-muted-foreground">{switchedOffWhy(row.offBecause)}{row.offBecause === 'local_only' && health?.brain ? ` Its seats run on ${health.brain}.` : ''}</div>
                         : p.status === 'offline' && p.error && <div className="mt-1 max-w-sm text-xs text-destructive line-clamp-2">{p.error}</div>}
                     </TableCell>
                     <TableCell><Pill label={st.label} tone={st.tone} /></TableCell>
@@ -354,7 +355,7 @@ function MemoryAndLoad() {
                   <ul className="space-y-1">
                     {m.loaded.map((x) => (
                       <li key={x.model} className="flex justify-between gap-2">
-                        <span className="truncate font-mono text-xs">{x.model}</span>
+                        <Named className="truncate" name={x.label ?? x.model} id={x.label ? x.model : null} />
                         <span className="shrink-0 text-xs text-muted-foreground">
                           {x.gb != null ? `${x.gb} GB` : ''}{x.unloadsAt ? ` · unloads ${until(x.unloadsAt)}` : ''}
                         </span>

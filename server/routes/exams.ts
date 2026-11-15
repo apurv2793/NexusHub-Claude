@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from '../http.ts';
 import { state } from '../state.ts';
 import { deployments, modelRegistry } from '../modelRegistry.ts';
+import { headlineFor } from '../exams/headline.ts';
 import { enqueueExam, examCases, leaderboard, loadExams, type ExamTarget } from '../exams/runner.ts';
 
 // Exam board + model register (docs/STRATEGY.md phase 1, §6a). Admin routes (/api).
@@ -11,15 +12,7 @@ import { enqueueExam, examCases, leaderboard, loadExams, type ExamTarget } from 
 
 /** One headline number per exam kind, for tables. */
 function headline(useCase: string, s: Record<string, any> | null): { name: string; value: number | null } {
-  const kind = loadExams().find((e) => e.useCase === useCase)?.kind;
-  if (kind === 'strategy-format' || kind === 'recipe-format') return { name: 'passes Manifold checks', value: s?.passAll ?? null };
-  if (kind === 'yes-no') return { name: 'accuracy', value: s?.accuracy ?? null };
-  if (kind === 'manifold-supervisor') return { name: 'passes Manifold checks', value: s?.passAll ?? null };
-  if (kind === 'heartbeat') return { name: 'passes heartbeat checks', value: s?.passAll ?? null };
-  if (kind === 'checker') return { name: 'passes checker cases', value: s?.passAll ?? null };
-  if (kind === 'label') return { name: 'balanced accuracy', value: s?.balancedAccuracy ?? null };
-  if (kind === 'code-static') return { name: 'compiles + passes house rules & spec', value: s?.passAll ?? null };
-  return { name: 'signed off', value: s?.signedOff ?? null };
+  return headlineFor(loadExams().find((e) => e.useCase === useCase)?.kind, s);
 }
 
 /** What a machine reports about its models (measured; null = could not ask). */
