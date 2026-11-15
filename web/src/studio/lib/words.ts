@@ -114,3 +114,11 @@ export function duration(ms?: number | null): string {
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+/** Hand-off desk task states (Token Plan desk; Kimi CLI lane later). */
+export const deskState: Record<string, { label: string; tone: Tone }> = {
+  ready: { label: 'Ready for you to run', tone: 'attention' },
+  handed_off: { label: 'Running in your terminal', tone: 'live' },
+  done: { label: 'Answer collected', tone: 'good' },
+  abandoned: { label: 'Abandoned', tone: 'neutral' },
+};

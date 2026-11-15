@@ -53,6 +53,7 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_PROVIDER_KEYS_DIR: `${db}.keys`, // a test never reads a real provider key file (W6)
           NEXUSHUB_CLOUD_USAGE: `${db}.cloud-usage.json`, // ...nor writes the real cloud token ledger
           NEXUSHUB_QWEN_DIR: `${db}.qwen`, // ...nor reads the owner's real ~/.qwen (Qwen Code usage)
+          NEXUSHUB_DESK_DIR: `${db}.desk`, // ...nor writes hand-off desk task folders into the real data/
           NEXUSHUB_ADMIN_TOKEN: TOKEN,
           PERSIST_INTERVAL_MS: '300',
           KIMI_API_KEY: KIMI_KEY,
