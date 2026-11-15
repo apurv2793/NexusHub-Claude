@@ -71,7 +71,7 @@ export function RunDetail() {
               void load();
             });
           }
-          es.onerror = () => { es?.close(); };
+          es.onerror = () => { es?.close(); es = null; }; // the next load() reopens it while the run is live
         }
       } catch (e) {
         if (!stopped) setError(errorText(e, 'Could not load this debate'));

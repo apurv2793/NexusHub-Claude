@@ -145,8 +145,12 @@ const convergeDriver: ProtocolDriver = {
         .filter((p) => p.support !== undefined)
         .map((p) => ({ id: p.id, text: p.text, support: p.support! }));
     }
-    // No point drafting again once the panel has ratified the current draft.
-    if (!round.ratification?.ratified) await converge.coordinate(workflow, round, signal);
+    // No point drafting again once the panel has ratified the current draft. Nor after a review round that ends the
+    // debate (the round limit, or sign-off stopped improving): a redraft nobody reviews would replace the points the
+    // panel and the referee just checked, and drop their "unconfirmed" caveats (study 2, 15 Nov). The answer stays
+    // the draft the panel voted on.
+    const ends = round.roundNumber > 1 && (round.roundNumber >= workflow.maxRounds || converge.stagnation(workflow) !== null);
+    if (!round.ratification?.ratified && !ends) await converge.coordinate(workflow, round, signal);
   },
   scoringDigest: (workflow, round) => converge.scoringDigest(workflow, round),
   roundScore: (_workflow, round) => converge.refereeRoundScore(round),

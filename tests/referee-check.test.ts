@@ -59,3 +59,21 @@ test('point shadow: candidates are recorded per point beside the stock check, ne
   assert.equal(draft.points[0].support, 0.9); // the stock check still sets support
   assert.equal(rat.ratified, true);
 });
+
+// Study 2 (15 Nov): the review format asks for "I1: <choice> — <reason>", but the ledger only counted "I1: OBJECT"
+// right after the colon, so repeat objections never froze an issue. The choice is what counts, not a passing mention.
+test('converge parser: an issue objection is read from the choice the format asks for', async () => {
+  const { parseReview, REVIEW_FORMAT } = await import('../server/engine/converge.ts');
+  assert.match(REVIEW_FORMAT, /I1: <your choice> — <one-line reason>.*OBJECT/);
+  const review = [
+    'VOTE: AMEND', 'SCORE: 60', 'P1: OBJECT: not this', // a point objection is not an issue objection
+    'I1: OBJECT — the budget is still unknown',
+    '- **I2**: Object — same as before',
+    'I3 (hosting): disagree — neither option works',
+    'I4: Option A — no objection to the rest',
+    'I5: Keep the draft — fine',
+    '**I6:** **OBJECT**: still blocked',
+    'I7: OBJECTIVE first — not an objection',
+  ].join('\n');
+  assert.deepEqual(parseReview(review).objections, ['I1', 'I2', 'I3', 'I6']);
+});

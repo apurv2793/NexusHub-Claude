@@ -5,7 +5,7 @@ import { config } from '../config.ts';
 import { keyFor, openAiBaseUrl } from '../services/providerService.ts';
 import { assertUnderCap, recordCloudUsage } from '../cloudSpend.ts';
 import { kimiComplete } from '../services/kimiCli.ts';
-import { localBrain, stripThinking } from '../services/brain.ts';
+import { chatmlPrompt, localBrain, stripThinking } from '../services/brain.ts';
 import { uid } from '../util.ts';
 import { assertLocalOnly, assertModelAllowed, isCloudProvider, modelRegistry, resolveDeployment, withMode } from '../modelRegistry.ts';
 
@@ -211,7 +211,31 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
       responseText = '[DRY-RUN] ' + generateSyntheticArgument(agent, workflow, currentRoundNumber);
       tokenCount = Math.round(responseText.length / 4);
     }
-    // 1. OLLAMA Integration
+    // 1a. OLLAMA raw mode (Qwen, `promptFormat: chatml-raw`): the same path as every other Qwen call (brain.ts).
+    //     Ollama's own Qwen tool-call reader can crash (HTTP 500 "EOF") on a reply containing <tool_call> (study 2, 15 Nov).
+    else if (provider.type === 'ollama' && modelRegistry().models[modelId]?.promptFormat === 'chatml-raw') {
+      const res = await fetchWithRetry(`${provider.baseUrl}/api/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: modelId,
+          prompt: chatmlPrompt(systemInstructions, userPrompt),
+          raw: true,
+          stream: false,
+          options: { temperature: agent.temperature, num_predict: turnMaxTokens(modelId) },
+        }),
+      }, timeoutMs, maxRetries, opts.signal);
+      if (!res.ok) throw new Error(`Ollama returned status ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
+      const data = await res.json();
+      responseText = data?.response || '';
+      // Raw mode returns the reasoning inline; a think block that never closed means the budget ran out mid-thought.
+      if (/<think>/i.test(responseText) && !/<\/think>/i.test(responseText)) {
+        throw new Error(`used its whole answer budget (${turnMaxTokens(modelId)} tokens) reasoning and gave no answer`);
+      }
+      tokenCount = data?.eval_count || Math.round(responseText.length / 4);
+      if (typeof data?.load_duration === 'number') loadMs = Math.round(data.load_duration / 1e6);
+    }
+    // 1b. OLLAMA chat API (every other model)
     else if (provider.type === 'ollama') {
       const res = await fetchWithRetry(`${provider.baseUrl}/api/chat`, {
         method: 'POST',

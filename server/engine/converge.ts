@@ -108,7 +108,7 @@ VOTE: ENDORSE | AMEND | OBJECT
 SCORE: <0-100 — how ready you are to sign this draft as the final answer>
 P1: AGREE | AMEND: <exact replacement text> | OBJECT: <reason>
 (one line for every point P#)
-I1: <your choice> — <one-line reason>
+I1: <your choice> — <one-line reason>   (write OBJECT as your choice if you reject every option)
 (one line for every open issue I#)
 NEW_ARGUMENT: <a genuinely new consideration, or "none">
 Rules: OBJECT only with a reason that is not already in the draft or the ledger. Issues marked "recorded dissent" are closed — do not re-debate them.`;
@@ -117,12 +117,19 @@ Rules: OBJECT only with a reason that is not already in the draft or the ledger.
 // Parsing (lenient: models drift; anything unparseable is "no vote")
 // ---------------------------------------------------------------
 
+/**
+ * An issue line whose choice is an objection. The format asks for "I2: <choice> — <reason>", so the choice comes first:
+ * "I2: OBJECT — …", "I2: OBJECT: …", "- **I2**: Object — …", "I2 (budget): disagree — …". A reason that only mentions
+ * the word ("I2: Option A — no objection") is not one. Before 15 Nov only "I2: OBJECT" right after the colon counted, and
+ * the format never offered OBJECT for issues, so issues never froze (study 2).
+ */
+const ISSUE_OBJECTION = /^[ \t>*_-]*(I\d+)\b[^\n:—–]{0,80}?[ \t]*[:—–-]+[ \t*_"'`]*(?:OBJECT(?:S|ION)?|DISAGREE)\b/gim;
+
 export function parseReview(text: string): { vote: RatificationVote['vote']; score: number | null; objections: string[] } {
   const voteMatch = text.match(/^\s*\**\s*VOTE\s*\**\s*:\s*\**\s*(ENDORSE|AMEND|OBJECT)/im);
   const scoreMatch = text.match(/^\s*\**\s*SCORE\s*\**\s*:\s*\**\s*(\d{1,3})/im);
   const score = scoreMatch ? Math.max(0, Math.min(100, parseInt(scoreMatch[1], 10))) : null;
-  // Issue lines that object: "I2: OBJECT: …" or "I2: … OBJECT …"
-  const objections = [...text.matchAll(/^\s*\**\s*(I\d+)\s*\**\s*:\s*\**\s*OBJECT\b/gim)].map((m) => m[1].toUpperCase());
+  const objections = [...text.matchAll(ISSUE_OBJECTION)].map((m) => m[1].toUpperCase());
   return { vote: voteMatch ? (voteMatch[1].toLowerCase() as RatificationVote['vote']) : 'none', score, objections };
 }
 
@@ -305,8 +312,10 @@ Rules:
       writtenBy: brainLabel(),
     };
     next.changed = !prev || draftFingerprint(next) !== draftFingerprint(prev);
-    if (!next.changed) next.version = prev!.version; // identical text is not a new version
-    workflow.draft = next;
+    // Identical text is not a new version, and the draft keeps the exact words the panel and the referee checked
+    // (a re-cased or re-spaced copy used to replace them and drop the "unconfirmed" caveats; study 2, 15 Nov).
+    if (next.changed) workflow.draft = next;
+    else prev!.changed = false;
     workflow.logs.push({
       id: uid('log'),
       timestamp: new Date().toISOString(),
@@ -344,13 +353,18 @@ export function stopDecision(workflow: Workflow): { stop: boolean; consensus: bo
   if (reviews.length >= 1 && workflow.draft && !workflow.draft.changed) {
     return { stop: true, consensus: false, reason: 'The draft stopped changing — further rounds could not move it.' };
   }
-  if (reviews.length >= 2) {
-    const prevMean = reviews[reviews.length - 2].ratification!.mean;
-    if (last?.mean != null && prevMean != null && last.mean - prevMean < STAGNATION_DELTA) {
-      return { stop: true, consensus: false, reason: `Sign-off scores stopped improving (${prevMean} → ${last.mean}).` };
-    }
-  }
+  const stalled = stagnation(workflow);
+  if (stalled) return { stop: true, consensus: false, reason: stalled };
   return { stop: false, consensus: false, reason: '' };
+}
+
+/** The stagnation stop on its own: why sign-off stopped improving, or null. Known before the coordinator runs. */
+export function stagnation(workflow: Workflow): string | null {
+  const reviews = workflow.rounds.filter((r) => r.ratification);
+  if (reviews.length < 2) return null;
+  const last = reviews[reviews.length - 1].ratification!.mean;
+  const prevMean = reviews[reviews.length - 2].ratification!.mean;
+  return last != null && prevMean != null && last - prevMean < STAGNATION_DELTA ? `Sign-off scores stopped improving (${prevMean} → ${last}).` : null;
 }
 
 /** Points of the final draft the referee could not confirm (from the last review). */

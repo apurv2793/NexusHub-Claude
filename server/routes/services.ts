@@ -465,7 +465,11 @@ function contentEnvelope(job: ContentJob) {
   };
 }
 
-/** Engines that may never make publishable output (licence: MiniMax H3 excludes US/EU/UK/South Korea; owner 25 Oct). */
+/**
+ * Engines that may never make publishable output. Since the owner's 27 Oct engine decision LTX-2.5 is the only video
+ * engine and no draft-only engine remains (AUDIT-HANDOFF); MiniMax H3 ("h3", licence excludes US/EU/UK/South Korea)
+ * was removed then and stays refused for publish, so an old caller asking for it gets a clear answer.
+ */
 export const DRAFT_ONLY_ENGINES = new Set(['h3']);
 
 function runContent(req: Request, res: Response, id: string) {
@@ -476,7 +480,7 @@ function runContent(req: Request, res: Response, id: string) {
   if (typeof (input as Record<string, unknown>).prompt !== 'string' || !(input as Record<string, unknown>).prompt) throw new GatewayError(400, 'input.prompt (text) is required.');
   if (options.purpose !== undefined && options.purpose !== 'draft' && options.purpose !== 'publish') throw new GatewayError(400, 'options.purpose must be "draft" or "publish".');
   if (options.purpose === 'publish' && DRAFT_ONLY_ENGINES.has(String(options.engine))) {
-    throw new GatewayError(400, `Engine "${options.engine}" is draft-only (its licence does not cover worldwide publishing); use engine "kandinsky" or "auto" for purpose "publish".`, 'invalid_request_error');
+    throw new GatewayError(400, `Engine "${options.engine}" is draft-only (its licence does not cover worldwide publishing); leave options.engine unset (or "auto": LTX-2.5) for purpose "publish".`, 'invalid_request_error');
   }
   for (const f of Array.isArray(input.refFileIds) ? (input.refFileIds as unknown[]) : []) {
     if (typeof f !== 'string' || !fileFor(f, caller)) throw new GatewayError(400, `Reference file "${String(f)}" not found for this caller (upload it with POST /v1/files).`);
