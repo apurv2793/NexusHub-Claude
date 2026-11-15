@@ -22,6 +22,7 @@ import { assertLocalOnly, assertModelAllowed, deployments, loadSchema, modelRegi
 import { compileGreyspace, projectScripts } from '../greyspace/compile.ts';
 import { unityRulesBroken } from '../exams/scoring.ts';
 import type { ContentJob, OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
+import { beginCall, endCall } from '../services/activeWork.ts';
 import { cancelJob, createJob, fileFor, jobFor, putFile, queuePosition, resultFile, UPLOAD_MAX_BYTES, UPLOAD_MIME } from '../services/content.ts';
 import { uid } from '../util.ts';
 import { expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
@@ -290,6 +291,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   });
 
   inFlight.set(id, (inFlight.get(id) ?? 0) + 1); // nothing awaits between the wait loop and here, so the slot is ours
+  const active = beginCall(id, r.provider, r.model); // Today page: what each machine is doing now
   try {
     const text = await localComplete(provider, r.model, system || 'You are a helpful assistant.', withMode(r.model, r.modeTag, prompt), {
       useCase: id,
@@ -347,6 +349,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       error: timedOut ? `No answer within the service time limit (${deadlineSeconds} s).` : e instanceof Error ? e.message : String(e),
     });
   } finally {
+    endCall(active);
     inFlight.set(id, Math.max(0, (inFlight.get(id) ?? 1) - 1));
   }
 }
@@ -621,7 +624,8 @@ export function registerServiceRoutes(app: Express) {
       let usage: Record<string, unknown> | null = null;
       if (c.kind === 'model' && c.deployment) {
         try {
-          servedBy = { ...resolveDeployment(c.deployment, state.providers, id) };
+          const r = resolveDeployment(c.deployment, state.providers, id);
+          servedBy = { ...r, modelLabel: modelRegistry().models[r.model]?.label ?? null };
         } catch (e) {
           problem = e instanceof Error ? e.message : String(e);
         }
@@ -644,7 +648,7 @@ export function registerServiceRoutes(app: Express) {
           } catch {
             /* seat unusable right now — show its configured model */
           }
-          return { name: a.name, deployment: a.deployment ?? null, model };
+          return { name: a.name, deployment: a.deployment ?? null, model, modelLabel: modelRegistry().models[model]?.label ?? null };
         }) } : null;
         usage = api ? { runs: api.totalRequests, succeeded: api.successfulRequests, failed: api.failedRequests, avgLatencyMs: api.avgLatencyMs || null, apiKeyPrefix: api.apiKeyPrefix ?? null } : null;
       }

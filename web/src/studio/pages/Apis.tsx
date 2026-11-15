@@ -28,7 +28,7 @@ export function Apis() {
         <div className="space-y-4">{[0, 1].map((i) => <Skeleton key={i} className="h-56" />)}</div>
       ) : apis.length === 0 ? (
         <p className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-          Nothing published yet. <Link to="/studio/runs?show=done" className="underline">Pick a finished debate</Link> to publish.
+          Nothing published yet. <Link to="/runs?show=done" className="underline">Pick a finished debate</Link> to publish.
         </p>
       ) : (
         <div className="space-y-4">

@@ -1,3 +1,5 @@
+import type { MachineCount, MachineState } from '../../../../shared/machines.ts';
+
 // Plain-language vocabulary for Studio (design doc §1, principle 3).
 // One place, so every screen says the same thing for the same state.
 
@@ -101,7 +103,25 @@ export function ago(iso?: string | null): string {
   if (s < 60) return 'just now';
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return new Date(iso).toLocaleDateString();
+  return dateUae(iso);
+}
+
+// Dates the UAE way, everywhere (UI audit D3): 15 Nov 2026, in UAE time.
+const UAE_DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Dubai' });
+const UAE_TIME = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Dubai' });
+
+/** "15 Nov 2026" ("—" when there is no date). */
+export function dateUae(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : UAE_DATE.format(d);
+}
+
+/** "15 Nov 2026, 18:50" (UAE time). */
+export function dateTimeUae(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : `${UAE_DATE.format(d)}, ${UAE_TIME.format(d)}`;
 }
 
 export function duration(ms?: number | null): string {
@@ -114,6 +134,88 @@ export function duration(ms?: number | null): string {
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+// ---------------------------------------------------------------- machines (one count everywhere, UI audit H2)
+
+
+export const machineWord: Record<MachineState, { label: string; tone: Tone }> = {
+  online: { label: 'Online', tone: 'good' },
+  struggling: { label: 'Struggling', tone: 'attention' },
+  down: { label: 'Down', tone: 'bad' },
+  not_checked: { label: 'Not checked yet', tone: 'neutral' },
+  switched_off: { label: 'Switched off', tone: 'neutral' },
+};
+
+/** "3 of 3 machines online" — the one sentence every screen uses. */
+export function machinesSentence(c: MachineCount): string {
+  const head = `${c.online} of ${c.counted} ${c.counted === 1 ? 'machine' : 'machines'} online`;
+  const down = c.down.length ? ` · not answering: ${c.down.map((r) => machineName[r.id] ?? r.name).join(', ')}` : '';
+  return head + down;
+}
+
+/** Why a machine is switched off, in words. */
+export function switchedOffWhy(offBecause?: 'local_only' | 'disabled'): string {
+  return offBecause === 'local_only'
+    ? 'Switched off on purpose: this NexusHub runs local models only.'
+    : 'Switched off in its settings. Not counted as a failure.';
+}
+
+/** Everyday names for the three machines (the registry name stays in the tooltip). */
+export const machineName: Record<string, string> = {
+  'ollama-419c': '419c · big GPU box',
+  'ollama-macbook': 'Mac · Ollama',
+  'lmstudio-macbook': 'Mac · LM Studio',
+};
+
+// ---------------------------------------------------------------- Today page
+
+/** Short exam names for one-line results ("Validator exam · Qwen3.8 27B · 90% right"). */
+export const examShort: Record<string, string> = {
+  'greyspace.unity_code': 'Greyspace C# exam',
+  'manifold.heartbeat_assess': 'Heartbeat exam',
+  'manifold.strategy_generation': 'Strategy format exam',
+  'manifold.supervisor': 'Supervisor exam',
+  'manifold.supervisor_check': 'Checker exam',
+  'manifold.validator': 'Validator exam',
+  'nexushub.decide': 'Think Tank sign-off exam',
+  'nexushub.referee.endorse': 'Referee exam',
+};
+export const examName = (useCase: string, title?: string) => examShort[useCase] ?? title ?? useCase;
+
+/** What an exam's headline number means, in words ("90% right"). */
+export const metricWord: Record<string, string> = {
+  accuracy: 'right',
+  'balanced accuracy': 'right (balanced across answers)',
+  'passes Manifold checks': 'passed the checks',
+  'passes heartbeat checks': 'passed the checks',
+  'passes checker cases': 'judged right',
+  'compiles + passes house rules & spec': 'compiled and followed the rules',
+  'signed off': 'signed off',
+};
+
+/** Why a service call failed, in words (timing-log outcomes). */
+export const failWord: Record<string, string> = {
+  unavailable: 'no machine free',
+  timeout: 'took too long',
+  error: 'error',
+  bad_json: 'bad answer format',
+  inconsistent: 'answer contradicted itself',
+  refused: 'refused (not allowed there)',
+  cancelled: 'caller hung up',
+};
+
+export const workWord: Record<string, string> = {
+  service: 'Service call',
+  doorway: 'Coding tool',
+  debate: 'Debate',
+  exam: 'Exam',
+};
+
+/** The two coding tools that reach NexusHub through a service ("doorway"). */
+export const doorwayName: Record<string, string> = {
+  'claude.assist': 'Claude Code',
+  'local.chat': 'Qwen Code',
+};
 
 /** Hand-off desk task states (Token Plan desk; Kimi CLI lane later). */
 export const deskState: Record<string, { label: string; tone: Tone }> = {

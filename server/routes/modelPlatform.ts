@@ -38,7 +38,7 @@ function trainedLayers() {
 }
 
 /** What a machine has in memory right now (measured; null = could not ask). */
-async function loadedOn(baseUrl: string, type: string): Promise<Array<{ model: string; gb: number | null; unloadsAt: string | null }> | null> {
+export async function loadedOn(baseUrl: string, type: string): Promise<Array<{ model: string; gb: number | null; unloadsAt: string | null }> | null> {
   try {
     if (type === 'ollama') {
       const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/api/ps`, { signal: AbortSignal.timeout(3000) });
@@ -101,7 +101,7 @@ export function registerModelPlatformRoutes(app: Express) {
         return {
           providerId, ...facts,
           online: p?.status === 'online',
-          loaded,
+          loaded: loaded?.map((m) => ({ ...m, label: modelRegistry().models[m.model]?.label ?? null })) ?? null,
           loadedGb: loaded && known.length === loaded.length ? Math.round(known.reduce((n, m) => n + m.gb!, 0) * 10) / 10 : null,
           windowNow: activeWindow(facts),
         };

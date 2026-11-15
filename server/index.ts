@@ -32,6 +32,8 @@ import { liveMetrics, prometheusText } from './services/liveMetrics.ts';
 import { startContentWorker } from './services/content.ts';
 import { registerExamRoutes } from './routes/exams.ts';
 import { registerTrainingRoutes } from './routes/training.ts';
+import { registerTodayRoutes } from './routes/today.ts';
+import { studioRedirect } from '../shared/paths.ts';
 import { registerDeskRoutes } from './routes/desk.ts';
 
 // S1: the management API is unauthenticated without a token, so it may only
@@ -137,6 +139,7 @@ app.post('/api/v1/system/drain', (req: Request, res: Response) => {
 });
 registerExamRoutes(app);
 registerTrainingRoutes(app);
+registerTodayRoutes(app); // Today page (W7)
 registerDeskRoutes(app);
 // Live dashboard (owner 25 Oct): Studio "Live" screen + Prometheus text for any monitoring tool. Admin (loopback ok).
 const busyNow = () => ({ serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), draining: draining() });
@@ -224,7 +227,13 @@ async function setupServer() {
   });
   app.use('/proto', express.static(protoPath));
 
-  // The built app (npm run build → web/dist). The old prototype UI (root src/) is archived in archive/legacy-prototype/.
+  // W7 (15 Nov 2026): Studio moved from /studio to /, so old links and bookmarks redirect to the same page there.
+  app.get(['/studio', '/studio/{*rest}'], (req: Request, res: Response) => {
+    res.redirect(302, studioRedirect(req.originalUrl));
+  });
+
+  // The built app (npm run build → web/dist): Studio at /, the old Control Room at /legacy.
+  // The old prototype UI (root src/) is archived in archive/legacy-prototype/.
   const distPath = path.resolve(ROOT_DIR, 'web', 'dist');
   app.use(express.static(distPath));
   app.get('/{*splat}', (_req: Request, res: Response) => { // Express 5: wildcards are named

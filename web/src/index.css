@@ -158,3 +158,9 @@ html.studio body {
   font-size: 15px;
   font-feature-settings: normal;
 }
+/* Studio keyboard focus uses its own accent (the Control Room's cyan ring above is for /legacy). */
+html.studio :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid hsl(var(--ring)) !important;
+  outline-offset: 2px;
+  border-radius: 4px;
+}

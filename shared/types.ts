@@ -297,6 +297,8 @@ export interface Workflow {
   id: string;
   /** Owner's verdict on the final answer (training signal, docs/TRAINING-PLAN.md): 👍/👎 + optional note. */
   ownerRating?: { value: 'up' | 'down'; note?: string; at: string };
+  /** Today page: the owner has seen this failed debate, so it leaves "Needs you" (POST /api/v1/today/reviewed). */
+  reviewedAt?: string;
   title: string;
   taskDescription: string;
   protocol: DebateProtocol;

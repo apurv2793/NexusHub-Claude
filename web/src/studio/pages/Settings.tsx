@@ -86,7 +86,7 @@ export function Settings() {
             <CardTitle className="text-base">About</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1 text-sm">
-            <p>NexusHub Studio — the Claude-designed interface. The original Control Room is still available at <a className="underline" href="/">/</a>.</p>
+            <p>NexusHub — the Claude-designed interface. The old Control Room is still available at <a className="underline" href="/legacy">/legacy</a> until you retire it.</p>
             <p className="text-muted-foreground">
               Server version {health?.version ?? '—'} · last saved {ago(health?.persistence.lastPersistAt)}
               {health?.persistence.lastPersistError ? ` · saving error: ${health.persistence.lastPersistError}` : ''}
