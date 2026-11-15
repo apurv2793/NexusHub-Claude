@@ -820,7 +820,7 @@
       "concurrency": 1,
       "retainDays": 30,
       "dataRule": "Local models only. Call text kept 30 days so the owner can check what Claude handed off, then deleted; no training use. Callers never send secrets.",
-      "notes": "Caller: Claude Code through the MCP bridge (docs/CLAUDE-CODE-BRIDGE.md), key file data/service-keys/claude-assist.key. One call at a time so hand-offs never crowd out product calls. options.maxTokens may shorten an answer."
+      "notes": "Caller: Claude Code through the MCP bridge (docs/CLAUDE-CODE-BRIDGE.md), key file data/service-keys/claude.assist.key. One call at a time so hand-offs never crowd out product calls. options.maxTokens may shorten an answer."
     }
   },
   "layaEndpoints": {

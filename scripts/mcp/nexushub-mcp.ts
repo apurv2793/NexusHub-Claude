@@ -3,7 +3,7 @@
 //   nexushub_ask     one answer from the claude.assist service (local models only)
 //   nexushub_status  is NexusHub up, and what each machine has loaded
 // Run: node --experimental-strip-types scripts/mcp/nexushub-mcp.ts
-// The key is read from data/service-keys/claude-assist.key on every call (a rotated key needs no restart) and is
+// The key is read from data/service-keys/claude.assist.key on every call (a rotated key needs no restart) and is
 // never printed. NEXUSHUB_URL and NEXUSHUB_KEY_DIR override the defaults (tests point them at a test server).
 // The machine view is an admin route: open on this Mac (no admin token set, loopback is trusted); where a token is set,
 // NEXUSHUB_ADMIN_TOKEN is sent for that one read-only call, as scripts/rotate-service-key.py does.
@@ -17,7 +17,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const SERVICE = 'claude.assist';
 const VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18'];
 const base = () => (process.env.NEXUSHUB_URL || 'http://127.0.0.1:3200').replace(/\/+$/, '');
-export const keyFile = () => path.join(process.env.NEXUSHUB_KEY_DIR || path.join(ROOT, 'data', 'service-keys'), 'claude-assist.key');
+export const keyFile = () => path.join(process.env.NEXUSHUB_KEY_DIR || path.join(ROOT, 'data', 'service-keys'), 'claude.assist.key');
 
 /** The models claude.assist may be pinned to, read from the registry (so the tool list never drifts from it). */
 function serviceModels(): string[] {

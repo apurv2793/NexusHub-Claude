@@ -18,11 +18,11 @@ On the NexusHub Mac, from the repo folder. The key goes straight into the file a
 ```bash
 umask 077 && curl -s -X POST http://127.0.0.1:3200/api/v1/services/claude.assist/keys \
   -H 'Content-Type: application/json' -d '{"caller":"claude-code"}' \
-  | python3 -c 'import json,sys; print(json.load(sys.stdin)["apiKey"])' > data/service-keys/claude-assist.key \
-  && chmod 600 data/service-keys/claude-assist.key
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["apiKey"])' > data/service-keys/claude.assist.key \
+  && chmod 600 data/service-keys/claude.assist.key
 ```
 
-The connector reads the file on every call, so a new key works without restarting anything. Note: `scripts/rotate-service-key.py claude.assist claude-code` writes `data/service-keys/claude.assist.key` (with a dot); after a rotation, move that file to `claude-assist.key`.
+The connector reads the file on every call, so a new key works without restarting anything. `scripts/rotate-service-key.py claude.assist claude-code` rotates it in place.
 
 ## Register it with Claude Code (owner, after the deploy)
 

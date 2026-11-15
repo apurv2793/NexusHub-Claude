@@ -49,7 +49,7 @@ before(async () => {
   }
   const made = await call(BASE, 'POST', '/api/v1/services/claude.assist/keys', { caller: 'claude-code' });
   assert.equal(made.status, 201, made.text);
-  fs.writeFileSync(path.join(keyDir, 'claude-assist.key'), made.body.apiKey + '\n', { mode: 0o600 });
+  fs.writeFileSync(path.join(keyDir, 'claude.assist.key'), made.body.apiKey + '\n', { mode: 0o600 });
 
   mcp = spawn(process.execPath, ['--experimental-strip-types', 'scripts/mcp/nexushub-mcp.ts'], {
     env: { ...process.env, NEXUSHUB_URL: BASE, NEXUSHUB_KEY_DIR: keyDir, NEXUSHUB_ADMIN_TOKEN: TOKEN },
@@ -108,12 +108,12 @@ test('MCP bridge: handshake, then nexushub_ask reaches the local model with prov
   assert.match(s.content[0].text, /\[lmstudio-macbook\]: online, loaded: poolside\/laguna-s-2\.1/);
 
   // Clear errors: no key file, and a bad call never echoes the key.
-  const file = path.join(keyDir, 'claude-assist.key');
+  const file = path.join(keyDir, 'claude.assist.key');
   const key = fs.readFileSync(file, 'utf8').trim();
   fs.renameSync(file, file + '.off');
   const missing = await tool('nexushub_ask', { prompt: 'hi' });
   assert.equal(missing.isError, true);
-  assert.match(missing.content[0].text, /No NexusHub key: .*claude-assist\.key is missing/);
+  assert.match(missing.content[0].text, /No NexusHub key: .*claude\.assist\.key is missing/);
   fs.writeFileSync(file, 'nx_live_wrong\n');
   const wrong = await tool('nexushub_ask', { prompt: 'hi' });
   assert.match(wrong.content[0].text, /refused the key/);
