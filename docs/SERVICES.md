@@ -20,6 +20,7 @@
 
 Request options for model services:
 - `options.model` pins one of the service's own models. A pinned call **never falls back**: if that model can't serve, the reply is 503 with the reason; a model the service doesn't list is a 400.
+- `options.maxTokens` (whole number) shortens the answer; it can never go above the card's own `maxTokens`.
 - `options.json: true` returns `result.json` and forces the card's schema. `options.schema` (a JSON-schema object, under 20 KB) replaces the card's schema for that call, e.g. a heartbeat schema.
 - `provenance.model` and `provenance.provider` always name the model that actually answered. The caller checks maker ≠ checker with them.
 - Multi-turn: put the whole loop transcript (including `<tool_response>` blocks) in `input.prompt`. Assistant turns sent in `input.messages` are not passed on.

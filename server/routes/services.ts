@@ -256,6 +256,9 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   const deadlineSeconds = Math.min(Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
   if (opts.think !== undefined && typeof opts.think !== 'boolean') throw new GatewayError(400, 'options.think must be true or false.');
   const think: boolean | undefined = opts.think ?? c.defaultThink;
+  // A caller may ask for a shorter answer than the card allows, never a longer one (like deadlineSeconds).
+  const askedTokens = Number(opts.maxTokens);
+  const maxTokens = Number.isInteger(askedTokens) && askedTokens > 0 ? Math.min(askedTokens, c.maxTokens ?? askedTokens) : c.maxTokens;
   const requestId = uid('req');
   const started = Date.now();
   const meta: { loadMs?: number; tokens?: number } = {};
@@ -270,7 +273,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       timeoutMs: deadlineSeconds * 1000,
       temperature: typeof opts.temperature === 'number' ? opts.temperature : undefined,
       json: opts.json === true,
-      maxTokens: c.maxTokens,
+      maxTokens,
       // Caller's choice of reasoning (owner 2026-10-15: Ornith thinking on/off comparison). Unset = the model's default.
       think,
       // The card's answer format is enforced at generation time, not just checked afterwards.

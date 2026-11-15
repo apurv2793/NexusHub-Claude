@@ -242,6 +242,10 @@
     "sideshow.unity_code": {
       "product": "SIDESHOW",
       "description": "Write Unity 6 C# / content data to a brief for the Sideshow game toolkit (owner 2026-11-07); Claude orchestrates"
+    },
+    "claude.assist": {
+      "product": "CLAUDE CODE",
+      "description": "Heavy work Claude Code hands to local models (roadmap W1, Nov 2026): bulk drafting, long-log summaries, test scaffolds, first-pass reviews; Claude reviews every answer"
     }
   },
   "deployments": {
@@ -626,6 +630,25 @@
       ],
       "stage": "live",
       "notes": "Sideshow checker: Ornith reviews Laguna's drafts; pin to Laguna when Ornith drafted."
+    },
+    "claude.assist": {
+      "useCase": "claude.assist",
+      "primary": {
+        "provider": "lmstudio-macbook",
+        "model": "poolside/laguna-s-2.1"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "ornith-1.5:35b"
+        },
+        {
+          "provider": "ollama-419c",
+          "model": "qwen3.8:27b"
+        }
+      ],
+      "stage": "live",
+      "notes": "Claude Code bridge (scripts/mcp/nexushub-mcp.ts). Laguna on the Mac first, so 419c's live product calls are left alone; Ornith, then Qwen if the Mac is down. The caller may pin any of the three (options.model)."
     }
   },
   "hosts": {
@@ -787,6 +810,17 @@
       "approveRequiresPassingChecks": true,
       "keepNegatives": true,
       "notes": "checks[] (rule, observed, limit, pass) then APPROVE/CHALLENGE; APPROVE with a failing check is refused. Same contract as greyspace.code_review."
+    },
+    "claude.assist": {
+      "label": "Claude Code hand-off",
+      "kind": "model",
+      "deployment": "claude.assist",
+      "deadlineSeconds": 600,
+      "stage": "live",
+      "concurrency": 1,
+      "retainDays": 30,
+      "dataRule": "Local models only. Call text kept 30 days so the owner can check what Claude handed off, then deleted; no training use. Callers never send secrets.",
+      "notes": "Caller: Claude Code through the MCP bridge (docs/CLAUDE-CODE-BRIDGE.md), key file data/service-keys/claude-assist.key. One call at a time so hand-offs never crowd out product calls. options.maxTokens may shorten an answer."
     }
   },
   "layaEndpoints": {
