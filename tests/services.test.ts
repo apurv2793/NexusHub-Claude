@@ -107,6 +107,10 @@ test('model service: Ornith missing → the listed fallback serves, named with i
   assert.equal(r.body.provenance.usedFallback, true);
   assert.equal(bodies.at(-1).raw, true, 'Qwen goes through Ollama raw mode (its tool-call reader crashes)');
   assert.ok(r.body.provenance.reason);
+  assert.ok(bodies.at(-1).prompt.endsWith('<|im_start|>assistant\n'), 'thinking unset: the model\'s default');
+  // Study 2 (15 Nov): think:false used to be ignored in raw mode.
+  assert.equal((await svc({ ...ask, options: { ...ask.options, think: false } }, key)).body.status, 'ok');
+  assert.ok(bodies.at(-1).prompt.endsWith('<|im_start|>assistant\n<think>\n\n</think>\n\n'), 'thinking off: the empty think block');
 
   models = ['gemma4:31b']; // second fallback (owner 2026-10-11: the strategy factory pins Gemma too)
   await call(BASE, 'POST', '/api/v1/providers/ollama-419c/test');

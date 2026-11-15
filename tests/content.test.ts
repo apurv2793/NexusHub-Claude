@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { testServer, TOKEN } from './helpers.ts';
 
@@ -67,7 +69,10 @@ test('jobs: 202 queued → done, result file streamed with its sha256, same call
 test('licence gate and input checks: publish refuses the draft-only engine (MiniMax H3)', async () => {
   const r = await submit({ prompt: 'x' }, { purpose: 'publish', engine: 'h3' });
   assert.equal(r.status, 400);
-  assert.match((await r.json()).error.message, /draft-only/);
+  const msg = (await r.json()).error.message;
+  assert.match(msg, /draft-only/);
+  assert.match(msg, /LTX-2\.5/, 'points to the current engine (owner 27 Oct)');
+  assert.doesNotMatch(msg, /kandinsky/i, 'not a removed one');
   assert.equal((await submit({}, {})).status, 400, 'prompt required');
   assert.equal((await submit({ prompt: 'x' }, { purpose: 'final' })).status, 400, 'purpose draft|publish');
 });
@@ -84,4 +89,21 @@ test('waiting for a window, cancel, and engine failure are all reported honestly
   const e = await (await submit({ prompt: 'EMPTY' }, { callerRef: 'cf:empty' })).json();
   const empty = await until(e.statusUrl, (b) => b.status === 'failed' || b.status === 'done');
   assert.deepEqual([empty.status, empty.error?.type], ['failed', 'empty_result'], 'an engine that returns no file is not "done"');
+});
+
+// Study 2 (15 Nov): an engine's file name went straight into the result path, so "../" could write outside the job folder.
+test('result files: an engine\'s file name is cut to a plain name; ".." or an empty name fails the job', async () => {
+  const content = path.join(path.dirname(srv.db), 'content');
+  const j = await (await submit({ prompt: 'x', fakeName: '../../escape.mp4' }, { callerRef: 'cf:name-1' })).json();
+  const done = await until(j.statusUrl, (b) => b.status === 'done' || b.status === 'failed');
+  assert.equal(done.status, 'done');
+  assert.equal(done.result.files[0].name, 'escape.mp4');
+  assert.ok(fs.existsSync(path.join(content, 'results', j.jobId, 'escape.mp4')), 'written inside the job folder');
+  assert.ok(!fs.existsSync(path.join(content, 'escape.mp4')), 'never outside it');
+  assert.equal((await call('GET', `${j.statusUrl}/files/escape.mp4`, key)).status, 200);
+  for (const [n, fakeName] of ['..', '', 'clips/..', '/'].entries()) {
+    const b = await (await submit({ prompt: 'x', fakeName }, { callerRef: `cf:name-bad-${n}` })).json();
+    const bad = await until(b.statusUrl, (x) => x.status === 'done' || x.status === 'failed');
+    assert.deepEqual([bad.status, bad.error?.type], ['failed', 'bad_result_name'], JSON.stringify(fakeName));
+  }
 });

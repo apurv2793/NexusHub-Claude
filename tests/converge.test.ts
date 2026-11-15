@@ -9,22 +9,26 @@ import { call, layaStub, openAiStub, simAgent, testServer, waitForWorkflow, type
 // coordinator and the judge; the task text tells it which scenario to act out.
 
 let driftRound = 0;
-const draft = (answer: string, issueStatus = 'open') =>
+let rewrites = 0;
+const draft = (answer: string, issueStatus = 'open', point = 'Shared point') =>
   JSON.stringify({
     summary: 'Coordinated verdict',
     answer,
-    points: [{ id: 'P1', text: 'Shared point' }],
+    points: [{ id: 'P1', text: point }],
     issues: [{ id: 'I1', question: 'Contested choice?', status: issueStatus }],
     nextSteps: ['Do the next thing'],
     assumptions: [],
   });
 
 function script(body: string): string {
-  const task = (['HAPPY', 'STUCK', 'DRIFT', 'QUESTIONS', 'SNEAKY'].find((k) => body.includes(`SCENARIO-${k}`)) ?? 'HAPPY') as string;
+  const task = (['HAPPY', 'STUCK', 'DRIFT', 'QUESTIONS', 'SNEAKY', 'REWRITE', 'RECASE'].find((k) => body.includes(`SCENARIO-${k}`)) ?? 'HAPPY') as string;
   if (body.includes('consensus measurement instrument')) return '80';
   if (body.includes('neutral coordinator')) {
     if (task === 'HAPPY') return draft('The agreed answer.', 'resolved');
     if (task === 'DRIFT') return draft(`Revised answer ${++driftRound}.`);
+    // Rewrites its point every time; RECASE only changes the letter case (the same text, as far as the fingerprint goes).
+    if (task === 'REWRITE') return draft('Rewritten answer.', 'open', `Point version ${++rewrites}`);
+    if (task === 'RECASE') return draft('The same answer every time.', 'open', ++rewrites % 2 ? 'Shared point' : 'SHARED POINT');
     return draft('The same answer every time.');
   }
   if (body.includes('PROPOSAL ROUND')) return 'My proposal.\nPOSITION: Do X\nCONFIDENCE: 80\nKEY_POINTS:\n- a\n- b';
@@ -32,8 +36,9 @@ function script(body: string): string {
     if (task === 'HAPPY') return 'VOTE: ENDORSE\nSCORE: 92\nP1: AGREE\nNEW_ARGUMENT: none';
     // Claims full agreement, but the reply itself raises a blocking problem.
     if (task === 'SNEAKY') return 'VOTE: ENDORSE\nSCORE: 95\nP1: AMEND: unclear\nNEW_ARGUMENT: this is a blocking problem we have not solved';
+    if (task === 'REWRITE' || task === 'RECASE') return 'VOTE: AMEND\nSCORE: 60\nP1: AMEND: tighter wording\nI1: AGREE — fine\nNEW_ARGUMENT: none';
     if (task === 'DRIFT') return `VOTE: OBJECT\nSCORE: ${50 + driftRound}\nP1: AGREE\nI1: OBJECT: same reason as before\nNEW_ARGUMENT: none`;
-    return 'VOTE: OBJECT\nSCORE: 50\nP1: AGREE\nI1: OBJECT: same reason as before\nNEW_ARGUMENT: none';
+    return 'VOTE: OBJECT\nSCORE: 50\nP1: AGREE\nI1: Option B — same reason as before\nNEW_ARGUMENT: none';
   }
   // Delphi turns for the QUESTIONS scenario: the agent always asks the same thing.
   return '**Position:** hold.\n- point one\n- point two\nQUESTIONS_FOR_OPERATOR:\n- What is the monthly budget for this project?';
@@ -169,6 +174,48 @@ test('converge anti-loop: repeated objections freeze as recorded dissent; stagna
   const r = done.consensusReport;
   assert.ok(r.unresolvedDissents.some((d: string) => /recorded dissent/i.test(d)));
   assert.match(r.stopReason, /stopped improving/i);
+  // Study 2 (15 Nov): no redraft after the review round that stops the debate — the answer is the draft the panel scored.
+  assert.equal(done.draft.version, done.rounds.at(-1).draftVersion);
+  assert.equal(r.synthesisedSolution, `Revised answer ${driftRound}.`);
+  assert.equal(driftRound, done.rounds.length - 1, 'one coordinator call per round except the last');
+});
+
+// Study 2 (15 Nov): the coordinator used to redraft after the final review too, so the report showed points nobody had
+// reviewed, and points the referee could not confirm lost their caveat (matched by exact text).
+test('converge: the last review round is not redrafted — unconfirmed points keep their caveat', async () => {
+  rewrites = 0;
+  const done = await waitForWorkflow(BASE, await run('REWRITE', { maxRounds: 2 }), ['completed', 'failed']);
+  assert.equal(done.status, 'completed');
+  assert.equal(rewrites, 1, 'the coordinator drafts after the proposals only');
+  const r = done.consensusReport;
+  assert.equal(r.status, 'partial');
+  assert.match(r.stopReason, /2-round limit/);
+  assert.deepEqual(r.keyAgreements, ['Point version 1 (the referee could not confirm every reviewer accepts this)']);
+  assert.equal(done.draft.version, done.rounds[1].draftVersion);
+});
+
+test('converge: a fixed-point stop keeps the exact words the panel checked', async () => {
+  rewrites = 0;
+  const done = await waitForWorkflow(BASE, await run('RECASE'), ['completed', 'failed']);
+  assert.equal(done.status, 'completed');
+  assert.match(done.consensusReport.stopReason, /stopped changing/i);
+  assert.deepEqual(done.consensusReport.keyAgreements, ['Shared point (the referee could not confirm every reviewer accepts this)']);
+});
+
+// Study 2 (15 Nov): debate turns on a raw-mode model (Qwen) went through /api/chat, where Ollama's Qwen tool-call
+// reader can crash; they now take the same raw path as every other Qwen call, with the turn's own options.
+test('executor: a Qwen seat on Ollama takes raw mode, with its temperature, turn cap and token count', async () => {
+  const before = stub.bodies.length;
+  const qwen = [1, 2].map((n) => simAgent(n, { providerId: 'ollama-macbook', modelId: 'qwen3.8:27b', temperature: 0.4 }));
+  const done = await waitForWorkflow(BASE, await run('QUESTIONS', { protocol: 'dialectic', maxRounds: 1, humanInLoop: false, agents: qwen }), ['completed', 'failed']);
+  assert.equal(done.status, 'completed', JSON.stringify(done.logs?.slice(-3)));
+  const sent = stub.bodies.slice(before).map((b) => JSON.parse(b)).find((b) => b.model === 'qwen3.8:27b');
+  assert.ok(sent, 'the Qwen turn reached the stub');
+  assert.equal(sent.raw, true);
+  assert.equal(sent.messages, undefined, 'not the chat API');
+  assert.match(sent.prompt, /^<\|im_start\|>system\n[\s\S]*<\|im_start\|>assistant\n$/);
+  assert.deepEqual(sent.options, { temperature: 0.4, num_predict: 6144 });
+  assert.equal(done.rounds[0].turns[0].tokenCount, 3, 'eval_count from the raw reply');
 });
 
 test('questions: a declined question is never asked again', async () => {

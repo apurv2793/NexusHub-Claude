@@ -56,9 +56,15 @@ export function stripThinking(text: string): string {
   return text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 }
 
-/** Qwen's chat layout, for Ollama raw mode (no template, no tool-call reader). */
-export function chatmlPrompt(system: string, user: string): string {
-  return `${system ? `<|im_start|>system\n${system}<|im_end|>\n` : ''}<|im_start|>user\n${user}<|im_end|>\n<|im_start|>assistant\n`;
+/** Caller text can never open or close a turn: literal chat-template markers become plain text (study 2, 15 Nov). */
+const defuseChatml = (text: string) => text.replace(/<\|im_(start|end)\|>/g, '<im_$1>');
+
+/**
+ * Qwen's chat layout, for Ollama raw mode (no template, no tool-call reader). `think === false` adds the vendor's
+ * non-thinking form, an empty think block (docs/models/prompt-controls.md); unset keeps the model's default.
+ */
+export function chatmlPrompt(system: string, user: string, think?: boolean): string {
+  return `${system ? `<|im_start|>system\n${defuseChatml(system)}<|im_end|>\n` : ''}<|im_start|>user\n${defuseChatml(user)}<|im_end|>\n<|im_start|>assistant\n${think === false ? '<think>\n\n</think>\n\n' : ''}`;
 }
 
 /** One completion on a local provider (Ollama native API or OpenAI-compatible). */
@@ -88,7 +94,7 @@ export async function localComplete(
     const res = await fetch(`${provider.baseUrl.replace(/\/+$/, '')}/api/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, prompt: chatmlPrompt(system, user), raw: true, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}) }),
+      body: JSON.stringify({ model, prompt: chatmlPrompt(system, user, opts.think), raw: true, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}) }),
       signal,
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);

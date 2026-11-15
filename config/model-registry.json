@@ -882,7 +882,7 @@
       "stage": "planned",
       "deadlineSeconds": 7200,
       "dataRule": "Prompts, reference files and clips kept 30 days on the Mac, then deleted. Local engines only.",
-      "notes": "Owner 25 Oct: content service for CineForge. Engines: Kandinsky 6.0 (MIT) for publish, MiniMax H3 draft-only (licence excludes US/EU/UK/South Korea). Renders only in content windows (E6, not built yet): until then jobs wait with the reason shown."
+      "notes": "Owner 25 Oct: content service for CineForge. Engine: LTX-2.5 only (owner's engine decision 27 Oct; Kandinsky and MiniMax H3 removed). Renders only in content windows (E6, not built yet): until then jobs wait with the reason shown."
     },
     "nexushub.screenplay": {
       "label": "Screenplay writer (CineForge)",

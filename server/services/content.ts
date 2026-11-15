@@ -4,9 +4,9 @@
  *   50 MB cap) and download results; everything kept 30 days in <db dir>/content/.
  * - E2 async jobs: 202 + statusUrl; queued → waiting_window → running → done | failed | cancelled; idempotent by
  *   options.callerRef; stable ids; persisted, so a restart keeps queued jobs and marks running ones failed.
- * Engines (MiniMax H3, Kandinsky, FLUX, Gemma vision) plug in as executors, one job at a time per service; the
- * content-window scheduler (E6) decides when a job may run. Until an engine is set up, its jobs wait honestly with
- * window.reason saying so — nothing is faked. Tests register a fake engine (NEXUSHUB_CONTENT_FAKE=1).
+ * Engines (LTX-2.5 for video since the 27 Oct engine decision, FLUX, Gemma vision) plug in as executors, one job at
+ * a time per service; the content-window scheduler (E6) decides when a job may run. Until an engine is set up, its
+ * jobs wait honestly with window.reason saying so — nothing is faked. Tests register a fake engine (NEXUSHUB_CONTENT_FAKE=1).
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -149,11 +149,20 @@ async function execute(job: ContentJob, run: Executor): Promise<void> {
       job.error = { type: 'empty_result', message: 'The engine finished but returned no usable file (none, or an empty one).' };
       return;
     }
-    const files: ContentResultFile[] = out.files.map((f) => {
-      const p = resultPath(job.id, f.name);
+    // An engine names its files; only a plain file name is kept, so a name can never write outside this job's folder.
+    const names = out.files.map((f) => path.basename(f.name));
+    const bad = out.files.find((_f, i) => !names[i] || names[i] === '.' || names[i] === '..' || names.indexOf(names[i]) !== i);
+    if (bad) {
+      job.status = 'failed';
+      job.error = { type: 'bad_result_name', message: `The engine returned a file name NexusHub will not use ("${bad.name}").` };
+      return;
+    }
+    const files: ContentResultFile[] = out.files.map((f, i) => {
+      const name = names[i];
+      const p = resultPath(job.id, name);
       fs.mkdirSync(path.dirname(p), { recursive: true });
       fs.writeFileSync(p, f.bytes);
-      return { name: f.name, mime: f.mime, bytes: f.bytes.length, sha256: crypto.createHash('sha256').update(f.bytes).digest('hex') };
+      return { name, mime: f.mime, bytes: f.bytes.length, sha256: crypto.createHash('sha256').update(f.bytes).digest('hex') };
     });
     job.result = { files, provenance: out.provenance };
     job.status = 'done';
@@ -210,6 +219,6 @@ function registerFakeEngines(): void {
     await new Promise((r, j) => { const t = setTimeout(r, Number(job.options.fakeDelayMs ?? 50)); signal.addEventListener('abort', () => { clearTimeout(t); j(new Error('cancelled')); }); });
     if (job.input.prompt === 'FAIL') throw new Error('fake engine failure');
     if (job.input.prompt === 'EMPTY') return { files: [], provenance: { engine: 'fake', simulated: true } };
-    return { files: [{ name: 'clip.mp4', mime: 'video/mp4', bytes: Buffer.from(`FAKE CLIP for ${job.id}`) }], provenance: { engine: 'fake', simulated: true } };
+    return { files: [{ name: typeof job.input.fakeName === 'string' ? job.input.fakeName : 'clip.mp4', mime: 'video/mp4', bytes: Buffer.from(`FAKE CLIP for ${job.id}`) }], provenance: { engine: 'fake', simulated: true } };
   }, (job) => (job.input.prompt === 'WAIT' ? { reason: 'test window closed', nextStart: '2030-01-01T00:00:00Z' } : null));
 }

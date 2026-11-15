@@ -31,14 +31,15 @@ Round 2+ REVIEW     each agent sees ONLY the draft (no peer essays) and replies:
                        VOTE: ENDORSE | AMEND | OBJECT
                        SCORE: <0-100, readiness to sign this as the final answer>
                        P#: AGREE | AMEND: <replacement> | OBJECT: <reason>
-                       I#: <choice> — <reason>
+                       I#: <choice> — <reason>   (OBJECT as the choice = rejects every option)
                        NEW_ARGUMENT: <new consideration | none>
             │
             ▼
          COORDINATE  apply amendments, resolve issues by majority, freeze
                      repeat objections as recorded dissent → next draft
             │
-            └── repeat until a stop rule fires
+            └── repeat until a stop rule fires (no redraft after the review round that hits the
+                cap or stagnates: the answer is the draft the panel voted on)
 ```
 
 ## Stop rules (checked by the server after every review round)
@@ -54,7 +55,7 @@ Round 2+ REVIEW     each agent sees ONLY the draft (no peer essays) and replies:
 
 1. **One shared text.** After round 1 agents never see each other's essays, only the draft — nothing to echo or re-argue.
 2. **Short, structured replies.** Per-point verdicts instead of essays.
-3. **Issue ledger.** Every OBJECT on an issue is counted. At 2 objections the issue is frozen as *recorded dissent* and is shown to agents as "do not re-debate".
+3. **Issue ledger.** Every OBJECT (or DISAGREE) given as the choice on an issue is counted. At 2 objections the issue is frozen as *recorded dissent* and is shown to agents as "do not re-debate".
 4. **Questions asked once.** Operator questions are allowed only in round 1 and are de-duplicated. A declined question becomes an explicit assumption; agents are told not to ask it again.
 5. **Hard caps.** `maxRounds` and per-turn timeouts still apply.
 
