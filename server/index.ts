@@ -24,6 +24,7 @@ import { registerGatewayRoutes } from './routes/gateway.ts';
 import { registerCatalogRoutes } from './routes/catalog.ts';
 import { registerModelPlatformRoutes } from './routes/modelPlatform.ts';
 import { draining, registerServiceRoutes, serviceCallsInFlight, startDrain } from './routes/services.ts';
+import { LOCAL_CHAT_BODY_LIMIT, registerLocalChatRoutes } from './routes/localChat.ts';
 import { debatesInFlight } from './engine/orchestrator.ts';
 import { resumeAfterRestart } from './engine/requests.ts';
 import { examsInFlight } from './exams/runner.ts';
@@ -59,6 +60,8 @@ configureHttpClient();
 
 const app = express();
 
+// The Qwen Code doorway carries a coding agent's whole history (docs/QWEN-CODE.md); every other route keeps 1 MB.
+app.use('/v1/chat/completions', express.json({ limit: LOCAL_CHAT_BODY_LIMIT }));
 app.use(express.json({ limit: '1mb' }));
 // Express 5 leaves req.body undefined when a request has no JSON body (4 gave {}); keep {} so handlers that
 // destructure it answer 400 with a reason, not 500.
@@ -123,6 +126,7 @@ registerGatewayRoutes(app);
 registerCatalogRoutes(app);
 registerModelPlatformRoutes(app);
 registerServiceRoutes(app);
+registerLocalChatRoutes(app);
 startContentWorker();
 // NH-4: scripts/deploy.sh drains before restarting (admin; body { seconds }, default 120, max 600).
 app.post('/api/v1/system/drain', (req: Request, res: Response) => {
@@ -147,14 +151,17 @@ app.use(['/api', '/v1'], (_req: Request, res: Response) => {
 
 // Last-resort error handler: malformed JSON bodies and thrown route errors
 // return a JSON error instead of an HTML stack trace.
-app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
+app.use((err: any, req: Request, res: Response, next: NextFunction) => {
   if (res.headersSent) {
     next(err);
     return;
   }
   const status = typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
   if (status >= 500) console.error('[http]', err);
-  res.status(status).json({ error: status >= 500 ? 'Internal server error' : err.message || 'Bad request' });
+  const message = status >= 500 ? 'Internal server error' : err.message || 'Bad request';
+  // OpenAI clients (Qwen Code) read {error:{message,type}}; e.g. a body over the 10 MB limit.
+  if (req.originalUrl.split('?')[0] === '/v1/chat/completions') return void res.status(status).json({ error: { message, type: status >= 500 ? 'api_error' : 'invalid_request_error', code: null } });
+  res.status(status).json({ error: message });
 });
 
 /** Gateway keys published in the public repo's old seed data — never valid. */

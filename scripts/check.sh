@@ -3,7 +3,7 @@
 # Run by .githooks/pre-push before every push, and by scripts/deploy.sh before any restart.
 cd "$(dirname "$0")/.." || exit 1
 export PATH="$HOME/.hermes/node/bin:$PATH"
-# One run at a time: two runs share the test servers' fixed ports (3985-3999) and fail each other (20 Oct: a deploy's
+# One run at a time: two runs share the test servers' fixed ports (3984-3999) and fail each other (20 Oct: a deploy's
 # tests collided with a manual check). mkdir is atomic; a lock older than 15 min is left over from a killed run.
 LOCK=/tmp/nexushub-check.lock
 for i in $(seq 1 90); do
