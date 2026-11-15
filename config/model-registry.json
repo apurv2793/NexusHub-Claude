@@ -34,10 +34,10 @@
     "qwen3.8-heretic:27b": {
       "label": "Qwen3.8 27B Heretic · Turbo Brilliance (DavidAU)",
       "family": "Qwen-3.5",
-      "status": "candidate",
+      "status": "rejected",
       "license": "Apache-2.0",
       "promptFormat": "chatml-raw",
-      "notes": "419c Ollama, candidate for qwen3.8:27b (owner, 15 Nov). DavidAU community fine-tune, refusals removed (Heretic), file ...-NEO-Q6_K.gguf (22.1 GB, sha256 566a923e...). Reads a prompt mode `{REASON:<mode>}` (docs/models/qwen3.8-heretic.md); each deployment target picks its mode with modeTag. Serves nothing until it passes the exams, a week of shadow and the owner.",
+      "notes": "Rejected 15 Nov 2026 (owner): exams vs qwen3.8:27b, same raw ChatML path: validator 85% vs 90%, supervisor 91% vs 96% (96% with mode medium), supervisor_check 100% = 100%, strategy 100% vs 83%, heartbeat and referee equal, Greyspace code 33% vs 42%; 2.5-4x slower. Modes did not help (xlogic worse on validator, xbusiness worse on strategy). Removed from 419c Ollama; catalog kept in docs/models/qwen3.8-heretic.md for reference.",
       "modes": {
         "syntax": "{REASON:{mode}} {prompt}",
         "list": [
@@ -288,7 +288,9 @@
       "description": "OpenAI-compatible doorway (POST /v1/chat/completions) so the owner's Qwen Code CLI can code on the local models; the caller picks the model, every call is timed and logged without its text (docs/QWEN-CODE.md)"
     }
   },
-  "localOnlyUseCases": ["local.chat"],
+  "localOnlyUseCases": [
+    "local.chat"
+  ],
   "deployments": {
     "seat.laguna": {
       "primary": {
@@ -373,13 +375,6 @@
       "stage": "live",
       "notes": "Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12).",
       "candidates": [
-        {
-          "provider": "ollama-419c",
-          "model": "qwen3.8-heretic:27b",
-          "modeTag": "xdeeptree",
-          "stage": "exam",
-          "notes": "proposed mode, to be exam-tested against no mode: debate seat: branching reasoning + xhigh"
-        },
         {
           "provider": "alibaba-intl",
           "model": "qwen3-max",
@@ -544,16 +539,7 @@
       ],
       "stage": "live",
       "layer_plan": "LoRA supervisor-json (MLX LoRA r16), trained on 419c",
-      "notes": "Owner, 2026-10-08: Qwen3.8 primary (supervisor exam 96%, every tool call right, ~18 s), Laguna backup (fastest; gaps tracked in docs/GAP-REGISTER.md). Gemma 4 added 2026-10-09 as a pinnable second family for the heartbeat council's seat 2 (seats must be different models).",
-      "candidates": [
-        {
-          "provider": "ollama-419c",
-          "model": "qwen3.8-heretic:27b",
-          "modeTag": "medium",
-          "stage": "exam",
-          "notes": "proposed mode, to be exam-tested against no mode: tool calls: the card advises medium or xhigh to start"
-        }
-      ]
+      "notes": "Owner, 2026-10-08: Qwen3.8 primary (supervisor exam 96%, every tool call right, ~18 s), Laguna backup (fastest; gaps tracked in docs/GAP-REGISTER.md). Gemma 4 added 2026-10-09 as a pinnable second family for the heartbeat council's seat 2 (seats must be different models)."
     },
     "manifold.quant_reasoning": {
       "useCase": "manifold.quant_reasoning",
@@ -577,16 +563,7 @@
         "model": "qwen3.8:27b"
       },
       "fallbacks": [],
-      "stage": "live",
-      "candidates": [
-        {
-          "provider": "ollama-419c",
-          "model": "qwen3.8-heretic:27b",
-          "modeTag": "xlogic",
-          "stage": "exam",
-          "notes": "proposed mode, to be exam-tested against no mode: checker: first-principles reasoning + xhigh"
-        }
-      ]
+      "stage": "live"
     },
     "manifold.strategy_generation": {
       "useCase": "manifold.strategy_generation",
@@ -605,16 +582,7 @@
         }
       ],
       "stage": "live",
-      "notes": "Owner 2026-10-07: Ornith via NexusHub, replacing Manifold's koinon default. Becomes live when Manifold calls NexusHub. Owner 2026-10-11 (via manifold-claude): the strategy factory pins ornith-1.5:35b, gemma4:31b and qwen3.8:27b, ~10 ideas each per night at 01:40 UTC; gemma4 added as second fallback so it can be pinned.",
-      "candidates": [
-        {
-          "provider": "ollama-419c",
-          "model": "qwen3.8-heretic:27b",
-          "modeTag": "xbusiness",
-          "stage": "exam",
-          "notes": "proposed mode, to be exam-tested against no mode: strategy ideas + xhigh"
-        }
-      ]
+      "notes": "Owner 2026-10-07: Ornith via NexusHub, replacing Manifold's koinon default. Becomes live when Manifold calls NexusHub. Owner 2026-10-11 (via manifold-claude): the strategy factory pins ornith-1.5:35b, gemma4:31b and qwen3.8:27b, ~10 ideas each per night at 01:40 UTC; gemma4 added as second fallback so it can be pinned."
     },
     "yuga.manas.signal": {
       "useCase": "yuga.manas.signal",
@@ -671,16 +639,7 @@
         }
       ],
       "stage": "live",
-      "notes": "Checker for Manifold's maker-checker tool loop (owner, 2026-10-08). The caller pins the model that did NOT make the call.",
-      "candidates": [
-        {
-          "provider": "ollama-419c",
-          "model": "qwen3.8-heretic:27b",
-          "modeTag": "xlogic",
-          "stage": "exam",
-          "notes": "proposed mode, to be exam-tested against no mode: checker: first-principles reasoning + xhigh"
-        }
-      ]
+      "notes": "Checker for Manifold's maker-checker tool loop (owner, 2026-10-08). The caller pins the model that did NOT make the call."
     },
     "greyspace.code_review": {
       "useCase": "greyspace.unity_code",
@@ -733,16 +692,7 @@
         }
       ],
       "stage": "live",
-      "notes": "Owner 25 Oct (CineForge E1): Ornith → Qwen → Laguna. During a content window Ornith/Qwen are unloaded; the scheduler (E6) answers their asks 'unavailable' so Laguna serves.",
-      "candidates": [
-        {
-          "provider": "ollama-419c",
-          "model": "qwen3.8-heretic:27b",
-          "modeTag": "xstory",
-          "stage": "exam",
-          "notes": "proposed mode, to be exam-tested against no mode: screenplay backup: story construct + xhigh"
-        }
-      ]
+      "notes": "Owner 25 Oct (CineForge E1): Ornith → Qwen → Laguna. During a content window Ornith/Qwen are unloaded; the scheduler (E6) answers their asks 'unavailable' so Laguna serves."
     },
     "sideshow.unity_code": {
       "useCase": "sideshow.unity_code",
