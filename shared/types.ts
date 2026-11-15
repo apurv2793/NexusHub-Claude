@@ -297,6 +297,8 @@ export interface Workflow {
   id: string;
   /** Owner's verdict on the final answer (training signal, docs/TRAINING-PLAN.md): 👍/👎 + optional note. */
   ownerRating?: { value: 'up' | 'down'; note?: string; at: string };
+  /** Today page: the owner has seen this failed debate, so it leaves "Needs you" (POST /api/v1/today/reviewed). */
+  reviewedAt?: string;
   title: string;
   taskDescription: string;
   protocol: DebateProtocol;
@@ -691,4 +693,29 @@ export interface ServiceKey {
   keyPrefix: string;
   createdAt: string;
   lastUsedAt?: string;
+}
+
+/**
+ * A hand-off desk task (docs/TOKEN-PLAN-DESK.md): NexusHub prepares it, the owner runs it by hand in an
+ * interactive tool (Qwen Code on the Token Plan; Kimi CLI later), and NexusHub collects RESULT.md.
+ * NexusHub never runs the tool or calls its API.
+ */
+export interface DeskTask {
+  id: string;
+  /** A lane in config/desk-lanes.json: "token-plan" now, "kimi-cli" later. */
+  lane: string;
+  title: string;
+  prompt: string;
+  /** Suggested model, one of the lane's models. */
+  model: string;
+  /** Input files copied into the task folder. */
+  files: Array<{ name: string; bytes: number }>;
+  status: 'ready' | 'handed_off' | 'done' | 'abandoned';
+  createdAt: string;
+  handedOffAt: string | null;
+  doneAt: string | null;
+  abandonedAt: string | null;
+  createdBy: { kind: 'owner' } | { kind: 'service'; name: string; ref?: string };
+  /** RESULT.md as collected (size-limited). */
+  result: { text: string; bytes: number; truncated: boolean; collectedAt: string } | null;
 }

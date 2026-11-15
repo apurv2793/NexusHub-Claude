@@ -1,12 +1,37 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NexusHub Control Room</title>
+    <title>NexusHub · Today</title>
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Before anything paints: the old Control Room keeps its own dark look, and Studio follows the saved theme,
+      // so neither flashes the wrong colours (UI audit D2).
+      (function () {
+        var html = document.documentElement;
+        if (location.pathname === '/legacy' || location.pathname.indexOf('/legacy/') === 0) { html.className = ''; return; }
+        try {
+          var t = localStorage.getItem('nexushub-studio-theme');
+          if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) html.classList.add('dark');
+        } catch (e) { /* storage blocked: light */ }
+      })();
+    </script>
+    <style>
+      /* The first thing on screen while the app's code downloads: light (or dark, if chosen), never a black page. */
+      html.studio body { margin: 0; background: #faf9f7; color: #1a1f2e; }
+      html.studio.dark body { background: #111522; color: #eef0f4; }
+      .nx-boot { min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 12px;
+        font: 15px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #5b6270; }
+      html.dark .nx-boot { color: #a3aab8; }
+      .nx-boot-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px;
+        background: #4f46e5; color: #fff; font-weight: 600; font-size: 12px; animation: nx-boot 1.4s ease-in-out infinite; }
+      @keyframes nx-boot { 50% { opacity: .55; } }
+      @media (prefers-reduced-motion: reduce) { .nx-boot-mark { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="nx-boot" role="status"><span class="nx-boot-mark">NX</span><span>Loading NexusHub…</span></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

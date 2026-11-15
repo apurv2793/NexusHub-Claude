@@ -50,6 +50,8 @@ export interface ExamRun {
   cases: any[];
   summary: Record<string, unknown> | null;
   error?: string | null;
+  /** Today page: the owner has seen this stopped or failed run, so it leaves "Needs you". */
+  reviewedAt?: string;
 }
 
 const EXAMS_DIR = path.join(ROOT_DIR, 'exams');

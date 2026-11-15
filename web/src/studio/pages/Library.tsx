@@ -15,7 +15,7 @@ export function Library() {
     <>
       <PageHeader
         title="Panels"
-        summary="Ready-made groups of agents, each set up for a kind of question. Edit or create panels in the Control Room."
+        summary="Ready-made groups of agents, each set up for a kind of question. Edit or create panels in the old Control Room (/legacy) for now."
       />
       {!loaded ? (
         <div className="grid gap-4 md:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-48" />)}</div>
@@ -52,7 +52,7 @@ export function Library() {
                   )}
                 </CardContent>
                 <CardFooter>
-                  <Button asChild variant="outline" size="sm"><Link to={`/studio?panel=${encodeURIComponent(t.id)}`}>Use this panel</Link></Button>
+                  <Button asChild variant="outline" size="sm"><Link to={`/?panel=${encodeURIComponent(t.id)}`}>Use this panel</Link></Button>
                 </CardFooter>
               </Card>
             );

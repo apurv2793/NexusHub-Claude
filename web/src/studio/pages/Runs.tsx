@@ -54,7 +54,7 @@ export function Runs() {
         <div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
       ) : shown.length === 0 ? (
         <p className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-          {q ? 'No debate matches that search.' : 'Nothing here yet.'} <Link to="/studio" className="underline">Ask a new question</Link>
+          {q ? 'No debate matches that search.' : 'Nothing here yet.'} <Link to="/?panel=" className="underline">Ask a new question</Link>
         </p>
       ) : (
         <div className="rounded-lg border bg-card">
@@ -73,7 +73,7 @@ export function Runs() {
                 return (
                   <TableRow key={w.id} className="cursor-pointer">
                     <TableCell className="max-w-0 w-full whitespace-normal">
-                      <Link to={`/studio/runs/${w.id}`} className="block truncate font-medium hover:underline">{w.title}</Link>
+                      <Link to={`/runs/${w.id}`} className="block truncate font-medium hover:underline">{w.title}</Link>
                       <span className="text-xs text-muted-foreground">{w.agents.length} agents · {w.maxRounds} rounds{w.dryRun ? ' · practice' : ''}</span>
                     </TableCell>
                     <TableCell><Pill label={st.label} tone={st.tone} /></TableCell>

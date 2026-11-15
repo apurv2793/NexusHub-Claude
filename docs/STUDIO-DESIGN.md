@@ -1,6 +1,6 @@
 # NexusHub Studio — Claude-designed UI
 
-**Where:** `web/src/studio/`, served at **`/studio`** · **Status:** v0.1 · **Owner decision (2026-10-07):** keep the 53 shadcn components; build a separate Claude-designed UI alongside the existing Control Room.
+**Where:** `web/src/studio/`, served at **`/`** since W7 (15 Nov 2026; old `/studio/*` links redirect, the Control Room moved to `/legacy`) · **Status:** v0.1 · **Owner decision (2026-10-07):** keep the 53 shadcn components; build a separate Claude-designed UI alongside the existing Control Room.
 
 The Control Room (`/`) stays exactly as it is. Studio is a second, independent take on the same backend — same API, different idea of who the user is and what they came to do.
 

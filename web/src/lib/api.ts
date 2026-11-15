@@ -338,7 +338,7 @@ function login(): Promise<boolean> {
   return loginInFlight;
 }
 
-async function req<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+export async function req<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json' },
     ...init,
@@ -361,7 +361,7 @@ export interface FleetLoad {
     maxLoadedModels?: number;
     notes?: string;
     online: boolean;
-    loaded: Array<{ model: string; gb: number | null; unloadsAt: string | null }> | null;
+    loaded: Array<{ model: string; label?: string | null; gb: number | null; unloadsAt: string | null }> | null;
     loadedGb: number | null;
     windowNow: { name: string; from: string; to: string; tz: string } | null;
   }>;
@@ -380,7 +380,7 @@ export interface ServiceOverview {
   verificationSpec?: string;
   notes?: string;
   available: boolean;
-  servedBy: { provider?: string; model?: string; usedFallback?: boolean; reason?: string; api?: string; panel?: Array<{ name: string; deployment: string | null; model: string }> } | null;
+  servedBy: { provider?: string; model?: string; modelLabel?: string | null; usedFallback?: boolean; reason?: string; api?: string; panel?: Array<{ name: string; deployment: string | null; model: string; modelLabel?: string | null }> } | null;
   problem: string | null;
   usage: Record<string, number | string | null> | null;
   keys: Array<{ id: string; service: string; caller: string; keyPrefix: string; createdAt: string; lastUsedAt?: string }>;
@@ -430,9 +430,58 @@ export interface LiveMetrics {
   machines: Array<{ id: string; name: string; status: string; latencyMs: number | null }>;
   busy: { serviceCalls: number; debates: number; exams: number; draining: boolean };
   backup: { at: string | null; line: string | null };
+  /** Friendly names for service and model ids. */
+  names?: { services: Record<string, string>; models: Record<string, string> };
+}
+
+/** Today page (GET /api/v1/today): machines now, what needs the owner, latest results. Facts only; words.ts words them. */
+export interface TodayWork {
+  kind: 'service' | 'doorway' | 'debate' | 'exam';
+  id: string;
+  title: string;
+  ref?: string;
+  model?: string | null;
+  modelLabel?: string | null;
+  startedAt?: string | null;
+  progress?: { done: number; total: number; unit: 'case' | 'round' };
+  waiting?: boolean;
+  viaService?: boolean;
+}
+export interface TodayMachine {
+  providerId: string;
+  label: string;
+  memoryGb: number | null;
+  state: 'online' | 'struggling' | 'down' | 'not_checked' | 'switched_off';
+  loaded: Array<{ model: string; label: string | null; gb: number | null; unloadsAt: string | null }> | null;
+  windowNow: { name: string; from: string; to: string; tz: string } | null;
+  work: TodayWork[];
+}
+export type TodayNeed =
+  | { kind: 'debate_question'; key: string; at: string; workflowId: string; title: string; questions: number }
+  | { kind: 'exam_stopped'; key: string; at: string | null; runId: string; useCase: string; examTitle: string; target: ExamTarget; modelLabel: string | null; status: string; done: number; total: number; error: string | null }
+  | { kind: 'candidate_ready'; key: string; at: string | null; model: string; modelLabel: string; exams: number }
+  | { kind: 'failed_debate'; key: string; at: string; workflowId: string; title: string; error: string | null; viaService: boolean }
+  | { kind: 'provider_off'; key: string; at: null; providerId: string; name: string; hasKey: boolean; keyFile: string | null }
+  | { kind: 'missing_key'; key: string; at: null; serviceId: string; label: string };
+export type TodayRecent =
+  | { kind: 'exam'; key: string; at: string; runId: string; useCase: string; examTitle: string; model: string | null; modelLabel: string | null; targetLabel: string; metric: string; value: number | null; cases: number; errors: number }
+  | { kind: 'debate'; key: string; at: string; workflowId: string; title: string; status: string; verdict: string | null; score: number | null; scoringSource: string | null; viaService: boolean; dryRun: boolean }
+  | { kind: 'service_failures'; key: string; at: string; service: string; label: string; calls: number; failed: number; byOutcome: Record<string, number> };
+export interface Today {
+  generatedAt: string;
+  localOnly: boolean;
+  machines: TodayMachine[];
+  elsewhere: TodayWork[];
+  needsYou: TodayNeed[];
+  recent: TodayRecent[];
 }
 
 export const api = {
+  today: () => req<Today>('/api/v1/today'),
+  markSeen: (kind: 'debate' | 'exam', id: string) =>
+    req<{ id: string; reviewedAt: string }>('/api/v1/today/reviewed', { method: 'POST', body: JSON.stringify({ kind, id }) }),
+  setProviderEnabled: (id: string, enabled: boolean) =>
+    req<{ provider: Provider }>(`/api/v1/providers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
   liveMetrics: () => req<LiveMetrics>('/api/v1/metrics/live'),
   modelPlatform: () => req<ModelPlatform>('/api/v1/model-platform'),
   fleetLoad: () => req<FleetLoad>('/api/v1/fleet/load'),

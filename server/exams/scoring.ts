@@ -245,28 +245,64 @@ export function parseYesNo(text: string): boolean | null {
 // Path-scoped rules need the draft's project path (Assets/...); without one they are skipped.
 // Old Unity APIs (rb.velocity, FindObjectsOfType…) are caught by the compiler instead (CS0618 → compile.obsolete).
 
-interface UnityRule { name: string; re: RegExp; scope?: RegExp; exempt?: (path: string, code: string) => boolean }
+// Per-folder rules (Greyspace session 15 Nov), keyed by path under Assets/Scripts/. Not checked here: asmdefs (the lint
+// only sees .cs files), unique file names (greyspace.check compares against the project: "file name clash"), C# 9
+// (the compile gate runs with -langversion:9.0), calls reached from Update through other methods (only the bodies of
+// Update/FixedUpdate/LateUpdate are read).
+
+interface UnityRule { name: string; re: RegExp; scope?: RegExp; exempt?: (path: string, code: string) => boolean; in?: (code: string) => string }
+const under = (...dirs: string[]) => new RegExp(`^Assets/Scripts/(${dirs.join('|')})/`);
+// Scene objects and physics: not in the plain-C# folders.
+const SCENE = String.raw`MonoBehaviour|GameObject|Transform|FindObject\w*|FindFirstObjectByType|FindAnyObjectByType|Instantiate|Physics2?\.\w+`;
+const SAVE_FILE = /\[\s*(System\.)?Serializable\s*[\],]|\bclass\s+\w*Save\w*/;
+
+/** The bodies of Update / FixedUpdate / LateUpdate (brace-matched), joined — the per-frame code. */
+export function frameCode(code: string): string {
+  const out: string[] = [];
+  for (const m of code.matchAll(/\bvoid\s+(Update|FixedUpdate|LateUpdate)\s*\(\s*\)\s*(=>[^;]*;|\{)/g)) {
+    if (m[2] !== '{') { out.push(m[2]); continue; }
+    let depth = 1, i = m.index! + m[0].length;
+    for (; i < code.length && depth > 0; i++) depth += code[i] === '{' ? 1 : code[i] === '}' ? -1 : 0;
+    out.push(code.slice(m.index! + m[0].length, i));
+  }
+  return out.join('\n');
+}
+
 const UNITY_RULES: UnityRule[] = [
   { name: 'namespace', re: /\bnamespace\s+\w/ },
-  { name: 'Shader.Find', re: /Shader\.Find\(/ },
+  // Screens and Ship tolerate Shader.Find (Greyspace 15 Nov).
+  { name: 'Shader.Find', re: /Shader\.Find\(/, exempt: (p) => under('Bases/Screens', 'Bases/Ship').test(p) },
   // v2: only InputBridge reads devices (old Input or Input System `Keyboard.current` & co.); the rest go through InputRouter.
   {
     name: 'raw UnityEngine.Input', re: /\bInput\.(Get\w+|mousePosition|mouseScrollDelta|touch\w*|anyKey\w*|inputString)\b|UnityEngine\.Input\.|\b(Keyboard|Mouse|Gamepad|Touchscreen|Pointer|Joystick|Pen)\.current\b/,
     exempt: (p) => p === 'Assets/Scripts/Bases/Screens/InputBridge.cs',
   },
   {
-    name: 'scene-free core (plain, seeded C#)', scope: /^Assets\/Scripts\/Core\//,
-    re: /\b(MonoBehaviour|ScriptableObject|GameObject|Transform|FindObject\w*|FindFirstObjectByType|FindAnyObjectByType|Time\.\w+|UnityEngine\.Random|Random\.(Range|value|insideUnitSphere|insideUnitCircle))\b/,
+    name: 'scene-free core (plain, seeded C#)', scope: under('Core'),
+    re: new RegExp(String.raw`\b(${SCENE}|ScriptableObject|Time\.\w+|UnityEngine\.Random|Random\.(Range|value|insideUnitSphere|insideUnitCircle))\b`),
   },
+  // Formats and Bots are plain C# like Core (UnityEngine itself is fine: JsonUtility), but may use Time and Random.
+  { name: 'plain C# in Formats/Bots (no MonoBehaviour, Physics or scene objects)', scope: under('Formats', 'Bots'), re: new RegExp(String.raw`\b(${SCENE})\b`) },
   { name: 'public Dictionary (JsonUtility drops it)', scope: /^Assets\/Scripts\//, re: /public\s+Dictionary</ },
+  // Saved data uses List: a [SerializeField] Dictionary in a [Serializable] type or a *Save* class is silently dropped.
+  // (public ones are caught by the rule above; private, unserialized lookups are fine.)
+  {
+    name: 'saved data uses List, not Dictionary', scope: under('Core', 'Formats', 'Bots'),
+    re: /\[\s*SerializeField\b[^\]]*\]\s*(\[[^\]]*\]\s*)*((private|protected|internal|readonly)\s+)*(System\.Collections\.Generic\.)?Dictionary\s*</,
+    exempt: (_p, c) => !SAVE_FILE.test(c),
+  },
+  { name: 'no Rigidbody in Screens/Ship yet (CharacterController)', scope: under('Bases/Screens', 'Bases/Ship'), re: /\bRigidbody(2D)?\b/ },
+  { name: 'no Instantiate/Destroy per frame (pool with ObjectPool)', scope: under('Bases/TopDown', 'Bases/Horde'), in: frameCode, re: /\b(Instantiate|Destroy(Immediate)?)\s*[<(]/ },
+  { name: 'no new Material per frame', scope: under('Bases/TopDown', 'Bases/Horde'), in: frameCode, re: /\bnew\s+Material\s*\(/ },
   { name: 'direct file write (use SaveFile)', scope: /^Assets\/Scripts\//, re: /File\.(WriteAll\w+|AppendAll\w+|Create|Delete|Move|Replace)\(/, exempt: (p) => p === 'Assets/Scripts/Core/GameState.cs' },
   { name: 'UnityEditor in a player script', re: /using\s+UnityEditor\b|\bUnityEditor\./, exempt: (p, c) => p.includes('/Editor/') || /#if\s+UNITY_EDITOR/.test(c) },
+  { name: 'scenes are built only by Editor/SceneBuilder.cs', scope: /^Assets\//, re: /\bEditorSceneManager\.(NewScene|SaveScenes?)\s*\(/, exempt: (p) => p === 'Assets/Scripts/Editor/SceneBuilder.cs' },
   { name: 'allocating Physics *All query (use NonAlloc)', re: /Physics2?\.\w+All\(/ },
 ];
 
 /** House-rule breaks in one file. `filePath` (Assets/...) turns on the path-scoped rules. */
 export function unityRulesBroken(code: string, filePath = ''): string[] {
-  const broken = UNITY_RULES.filter((r) => (!r.scope || r.scope.test(filePath)) && !r.exempt?.(filePath, code) && r.re.test(code)).map((r) => r.name);
+  const broken = UNITY_RULES.filter((r) => (!r.scope || r.scope.test(filePath)) && !r.exempt?.(filePath, code) && r.re.test(r.in ? r.in(code) : code)).map((r) => r.name);
   if (/CreatePrimitive\s*\(/.test(code) && !/Destroy(Immediate)?\s*\([^;]*Collider/.test(code)) broken.push('primitive collider not removed');
   return broken;
 }

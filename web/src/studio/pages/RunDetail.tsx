@@ -88,7 +88,7 @@ export function RunDetail() {
 
   if (!wf) {
     return error ? (
-      <Alert variant="destructive"><AlertTitle>Couldn't open this debate</AlertTitle><AlertDescription>{error} <Link className="underline" to="/studio/runs">Back to all debates</Link></AlertDescription></Alert>
+      <Alert variant="destructive"><AlertTitle>Couldn't open this debate</AlertTitle><AlertDescription>{error} <Link className="underline" to="/runs">Back to all debates</Link></AlertDescription></Alert>
     ) : (
       <div className="space-y-4"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-40 w-full" /><Skeleton className="h-64 w-full" /></div>
     );
@@ -102,7 +102,7 @@ export function RunDetail() {
   return (
     <div className="space-y-6">
       <div>
-        <Link to="/studio/runs" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> All debates</Link>
+        <Link to="/runs" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> All debates</Link>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight">{wf.title}</h1>
@@ -521,7 +521,7 @@ function PublishButton({ workflow }: { workflow: Workflow }) {
           </form>
         </DialogContent>
       </Dialog>
-      <KeyOnceDialog apiKey={key} apiName={name} onClose={() => { setKey(null); navigate('/studio/apis'); }} />
+      <KeyOnceDialog apiKey={key} apiName={name} onClose={() => { setKey(null); navigate('/apis'); }} />
     </>
   );
 }

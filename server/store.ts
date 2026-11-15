@@ -26,6 +26,7 @@ const COLLECTION_MAP: Array<[CollectionName, () => Array<{ id: string }>]> = [
   ['exam_runs', () => state.examRuns],
   ['content_jobs', () => state.contentJobs],
   ['content_files', () => state.contentFiles],
+  ['desk_tasks', () => state.deskTasks],
 ];
 
 /** Per collection: row id → hash of the row as last written. */
