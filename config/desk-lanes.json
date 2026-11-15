@@ -1,0 +1,27 @@
+{
+  "_doc": "Lanes for the hand-off desk (docs/TOKEN-PLAN-DESK.md). NexusHub never runs these tools or calls their APIs: it writes TASK.md, shows the owner the command below, and reads RESULT.md back. `command` runs inside the task folder; {model} becomes modelPrefix + the task's model, shell-quoted. `usageProvider` is the provider id Qwen Code records in its session files (GET /api/v1/usage/qwen-code). Add a `kimi-cli` lane here later (same fields).",
+  "lanes": {
+    "token-plan": {
+      "label": "Token Plan (Qwen Code)",
+      "tool": "Qwen Code",
+      "plan": "Token Plan Standard",
+      "monthlyCredits": 25000,
+      "rule": "For interactive use only within compatible AI coding and agent tools. Not permitted for automated scripts or application backends.",
+      "command": "qwen -m {model} -i \"$(cat TASK.md)\"",
+      "modelPrefix": "token-plan/",
+      "usageProvider": "token-plan",
+      "defaultModel": "qwen3.8-max",
+      "models": [
+        "qwen4-max-preview",
+        "qwen3.8-max",
+        "qwen3.7-max",
+        "qwen3.8-flash",
+        "deepseek-v4-pro",
+        "deepseek-v4.1-flash",
+        "glm-5.3",
+        "qwen3.7-plus"
+      ],
+      "_models_doc": "Text models from the Token Plan's own /models list (15 Nov 2026). Image/video/voice models (wan2.7-image, qwen-image-3.0-pro, wan3.0-video, qwen-audio-*) are on the plan too but Qwen Code is a text/code tool."
+    }
+  }
+}

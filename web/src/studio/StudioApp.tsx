@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'sonner';
-import { Activity, Boxes, Cpu, Handshake, Home as HomeIcon, Library as LibraryIcon, MessagesSquare, Plug, Server, Settings as SettingsIcon, TriangleAlert } from 'lucide-react';
+import { Activity, Boxes, ClipboardList, Cpu, Handshake, Home as HomeIcon, Library as LibraryIcon, MessagesSquare, Plug, Server, Settings as SettingsIcon, TriangleAlert } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -34,6 +34,7 @@ import { Services } from './pages/Services';
 import { Live } from './pages/Live';
 import { Apis } from './pages/Apis';
 import { Settings } from './pages/Settings';
+import { TokenPlanDesk } from './pages/TokenPlanDesk';
 
 const NAV = [
   { to: '/studio', label: 'Home', icon: HomeIcon, end: true },
@@ -44,6 +45,7 @@ const NAV = [
   { to: '/studio/services', label: 'Services', icon: Handshake },
   { to: '/studio/models', label: 'Models', icon: Cpu },
   { to: '/studio/fleet', label: 'Fleet', icon: Server },
+  { to: '/studio/token-plan', label: 'Token Plan desk', icon: ClipboardList },
   { to: '/studio/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
@@ -83,6 +85,7 @@ export default function StudioApp() {
             <Route path="services" element={<Services />} />
                   <Route path="live" element={<Live />} />
                   <Route path="fleet" element={<Fleet />} />
+                  <Route path="token-plan" element={<TokenPlanDesk />} />
                   <Route path="settings" element={<Settings />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
