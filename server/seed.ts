@@ -121,6 +121,23 @@ export const defaultProviders: ModelProvider[] = [
     networkRoute: 'local_loopback',
   },
   {
+    // W6 narrow trial (docs/ALIBABA-TRIAL.md): Alibaba Cloud Model Studio, international (Singapore), pay-as-you-go,
+    // OpenAI-compatible. Off until the owner puts a pay-as-you-go key in data/provider-keys/ and switches it on.
+    // Think Tank seats, planning and non-Manifold exams only: every manifold.* use refuses it (assertLocalOnly).
+    id: 'alibaba-intl',
+    name: 'Alibaba Cloud Model Studio (Singapore) · trial',
+    type: 'custom_openai',
+    baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+    apiKeyFile: 'data/provider-keys/alibaba-modelstudio.key',
+    cloud: true,
+    dailyTokenCap: 200_000,
+    enabled: false,
+    status: 'untested',
+    availableModels: [],
+    defaultModel: '',
+    networkRoute: 'cloud_internet',
+  },
+  {
     id: 'simulation-dryrun',
     name: 'Dry-Run Simulator (explicit opt-in)',
     type: 'simulation',

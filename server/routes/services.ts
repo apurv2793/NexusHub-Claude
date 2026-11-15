@@ -18,7 +18,7 @@ import {
 import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 import { localComplete } from '../services/brain.ts';
-import { assertModelAllowed, deployments, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
+import { assertLocalOnly, assertModelAllowed, deployments, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
 import { compileGreyspace, projectScripts } from '../greyspace/compile.ts';
 import { unityRulesBroken } from '../exams/scoring.ts';
 import type { ContentJob, OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
@@ -73,13 +73,13 @@ function authorise(req: Request, id: string, api?: PublishedApi): string {
   throw new GatewayError(401, presented ? 'Invalid key for this service.' : 'Missing key. Send it as "x-api-key" or "Authorization: Bearer <key>".', 'authentication_error');
 }
 
-function isAvailable(c: ServiceCard): boolean {
+function isAvailable(id: string, c: ServiceCard): boolean {
   if (c.kind === 'check') return true; // no model; the reply says when the compiler isn't on this machine
   if (c.kind === 'content') return true; // accepts jobs at once; a job waits (waiting_window + reason) until its engine runs
   if (c.kind === 'workflow') return !!c.api && !!findApiBySlug(c.api);
   if (c.kind === 'model' && c.deployment) {
     try {
-      resolveDeployment(c.deployment, state.providers);
+      resolveDeployment(c.deployment, state.providers, id);
       return true;
     } catch {
       return false;
@@ -174,7 +174,7 @@ async function runWorkflow(req: Request, res: Response, id: string, c: ServiceCa
 
   const { request, done } = dispatchApiRequest(api, {
     taskTitle: question.slice(0, 120),
-    customParameters: { task: question + context, callerRef: opts.callerRef },
+    customParameters: { task: question + context, callerRef: opts.callerRef, useCase: id }, // useCase: manifold.* keeps every seat local
     callerIp: req.ip,
   });
   // Time limit: past it the run is stopped and reported as failed — never left hanging.
@@ -244,7 +244,8 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   }
   let r;
   try {
-    r = pin ? pinDeployment(c.deployment!, pin, state.providers) : resolveDeployment(c.deployment!, state.providers);
+    // The service id counts too: a manifold.* service stays local even if its card points at a non-manifold deployment.
+    r = pin ? pinDeployment(c.deployment!, pin, state.providers, id) : resolveDeployment(c.deployment!, state.providers, id);
   } catch (e) {
     // Logged too: an unreachable machine is part of a model's real availability (the benchmark counts it).
     logTiming({ service: id, model: pin, provider: null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: 'unavailable', latencyMs: 0, deadlineSeconds: c.deadlineSeconds ?? null });
@@ -253,6 +254,12 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   if (!r) throw new GatewayError(400, `options.model "${pin}" is not one of this service's models.`);
   assertModelAllowed(r.model, id); // role locks: e.g. koinon can never serve this
   const provider = state.providers.find((p) => p.id === r.provider)!;
+  try {
+    assertLocalOnly(id, provider); // W6: Manifold data never reaches a cloud provider (resolution already skips them)
+    assertLocalOnly(c.deployment, provider);
+  } catch (e) {
+    throw new GatewayError(403, e instanceof Error ? e.message : String(e), 'permission_error');
+  }
   const deadlineSeconds = Math.min(Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
   if (opts.think !== undefined && typeof opts.think !== 'boolean') throw new GatewayError(400, 'options.think must be true or false.');
   const think: boolean | undefined = opts.think ?? c.defaultThink;
@@ -270,6 +277,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   inFlight.set(id, (inFlight.get(id) ?? 0) + 1); // nothing awaits between the wait loop and here, so the slot is ours
   try {
     const text = await localComplete(provider, r.model, system || 'You are a helpful assistant.', withMode(r.model, r.modeTag, prompt), {
+      useCase: id,
       timeoutMs: deadlineSeconds * 1000,
       temperature: typeof opts.temperature === 'number' ? opts.temperature : undefined,
       json: opts.json === true,
@@ -467,7 +475,7 @@ export function registerServiceRoutes(app: Express) {
 
   app.get('/v1/services', (_req: Request, res: Response) => {
     const services = Object.entries(modelRegistry().services ?? {}).map(([id, c]) => ({
-      id, label: c.label, kind: c.kind, stage: c.stage, deadlineSeconds: c.deadlineSeconds, dataRule: c.dataRule, available: isAvailable(c),
+      id, label: c.label, kind: c.kind, stage: c.stage, deadlineSeconds: c.deadlineSeconds, dataRule: c.dataRule, available: isAvailable(id, c),
     }));
     res.json({ services });
   });
@@ -594,7 +602,7 @@ export function registerServiceRoutes(app: Express) {
       let usage: Record<string, unknown> | null = null;
       if (c.kind === 'model' && c.deployment) {
         try {
-          servedBy = { ...resolveDeployment(c.deployment, state.providers) };
+          servedBy = { ...resolveDeployment(c.deployment, state.providers, id) };
         } catch (e) {
           problem = e instanceof Error ? e.message : String(e);
         }
@@ -622,7 +630,7 @@ export function registerServiceRoutes(app: Express) {
         usage = api ? { runs: api.totalRequests, succeeded: api.successfulRequests, failed: api.failedRequests, avgLatencyMs: api.avgLatencyMs || null, apiKeyPrefix: api.apiKeyPrefix ?? null } : null;
       }
       const keys = state.serviceKeys.filter((k) => k.service === id).map(({ keyHash: _h, ...k }) => k);
-      return { id, ...c, available: isAvailable(c), servedBy, problem, usage, keys };
+      return { id, ...c, available: isAvailable(id, c), servedBy, problem, usage, keys };
     });
     res.json({ services: out });
   });

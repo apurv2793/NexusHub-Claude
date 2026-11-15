@@ -2,11 +2,12 @@ import { GoogleGenAI } from '@google/genai';
 import type { AgentConfig, Workflow } from '../../shared/types.ts';
 import { state } from '../state.ts';
 import { config } from '../config.ts';
-import { openAiBaseUrl } from '../services/providerService.ts';
+import { keyFor, openAiBaseUrl } from '../services/providerService.ts';
+import { assertUnderCap, recordCloudUsage } from '../cloudSpend.ts';
 import { kimiComplete } from '../services/kimiCli.ts';
 import { localBrain, stripThinking } from '../services/brain.ts';
 import { uid } from '../util.ts';
-import { assertModelAllowed, modelRegistry, resolveDeployment, withMode } from '../modelRegistry.ts';
+import { assertLocalOnly, assertModelAllowed, isCloudProvider, modelRegistry, resolveDeployment, withMode } from '../modelRegistry.ts';
 
 const DEFAULT_TIMEOUT_MS = 120000;
 /**
@@ -86,7 +87,7 @@ export async function executeAgentTurn(
   let resolvedMode: string | undefined;
   let providerId = agent.providerId;
   if (agent.deployment) {
-    const r = resolveDeployment(agent.deployment, state.providers);
+    const r = resolveDeployment(agent.deployment, state.providers, workflow.useCase);
     providerId = r.provider;
     resolvedModel = r.model;
     resolvedMode = r.modeTag;
@@ -195,6 +196,13 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
     modelId = brain.model;
   }
 
+  // W6 local-only rule: a seat on a manifold.* deployment never reaches a cloud provider (resolution already
+  // skips cloud targets for it; this also stops a seat that names a cloud provider directly).
+  assertLocalOnly(agent.deployment, provider);
+  assertLocalOnly(workflow.useCase, provider);
+  assertLocalOnly('nexushub.debate', provider);
+  const cloud = isCloudProvider(provider);
+
   // Explicit dry-run: simulator provider OR workflow-level dryRun flag.
   const isDryRun = provider.type === 'simulation' || workflow.dryRun === true;
 
@@ -240,8 +248,10 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
     }
     // 3. LM STUDIO / CUSTOM OPENAI (OpenAI-compatible chat completions)
     else if (provider.type === 'lmstudio' || provider.type === 'custom_openai') {
+      if (cloud) assertUnderCap(provider);
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (provider.apiKey) headers['Authorization'] = `Bearer ${provider.apiKey}`;
+      const key = keyFor(provider);
+      if (key) headers['Authorization'] = `Bearer ${key}`;
 
       const res = await fetchWithRetry(`${openAiBaseUrl(provider.baseUrl)}/chat/completions`, {
         method: 'POST',
@@ -264,6 +274,7 @@ ${opts.formatRules ?? `Rules of Dialectic Reasoning:
       } catch {
         throw new Error(`${provider.name} returned non-JSON body: ${rawText.slice(0, 200)}`);
       }
+      if (cloud) recordCloudUsage(provider.id, modelId, data?.usage);
       if (!Array.isArray(data?.choices) || data.choices.length === 0) {
         throw new Error(`${provider.name} returned no choices: ${rawText.slice(0, 300)}`);
       }

@@ -4,7 +4,7 @@ import { ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
 import { localComplete } from '../services/brain.ts';
 import { layaHead, layaYesNo } from '../services/layaReferee.ts';
-import { activeWindow, assertModelAllowed, hasMode, loadSchema, modelRegistry, withMode } from '../modelRegistry.ts';
+import { activeWindow, assertLocalOnly, assertModelAllowed, hasMode, loadSchema, modelRegistry, withMode } from '../modelRegistry.ts';
 import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
 import { uid } from '../util.ts';
 import { compileGreyspace } from '../greyspace/compile.ts';
@@ -96,8 +96,10 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
   if (!def) throw new Error(`No exam for "${useCase}".`);
   if (!ALLOWED[def.kind].includes(target?.kind)) throw new Error(`A ${def.kind} exam can't run against a "${target?.kind}" target (allowed: ${ALLOWED[def.kind].join(', ')}).`);
   if (target.kind === 'model') {
-    if (!state.providers.some((p) => p.id === target.provider)) throw new Error(`Unknown provider "${target.provider}".`);
-    assertModelAllowed(target.model, useCase); // role locks: koinon can't sit an exam for another job
+    const provider = state.providers.find((p) => p.id === target.provider);
+    if (!provider) throw new Error(`Unknown provider "${target.provider}".`);
+    assertModelAllowed(target.model, useCase, { exam: true }); // role locks: koinon can't sit an exam for another job
+    assertLocalOnly(useCase, provider); // W6: a manifold.* exam never runs on a cloud provider (each call checks again)
     if (modelRegistry().models[target.model]?.status === 'retired') throw new Error(`${target.model} is retired from NexusHub use.`);
     if (target.modeTag !== undefined && !hasMode(target.model, target.modeTag)) throw new Error(`"${target.modeTag}" is not one of ${target.model}'s prompt modes (models.modes in config/model-registry.json).`);
   }
@@ -212,7 +214,7 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
       const schema = def.options?.schemaFile ? loadSchema(def.options.schemaFile) : undefined;
-      const text = await localComplete(provider, target.model, c.system, c.prompt, {
+      const text = await localComplete(provider, target.model, c.system, c.prompt, { useCase: def.useCase,
         timeoutMs: (def.options?.timeoutSeconds ?? 300) * 1000, json: def.options?.json, temperature: def.options?.temperature, meta, schema,
       });
       const s = def.kind === 'recipe-format' ? scoreRecipe(text, c.pools, schema) : scoreStrategy(text);
@@ -226,7 +228,7 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     const provider = state.providers.find((p) => p.id === target.provider)!;
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
-      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, {
+      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, { useCase: def.useCase,
         timeoutMs: 300_000, temperature: def.options?.temperature ?? 0, json: true, maxTokens: def.options?.maxTokens, schema: c.schema, meta });
       const s = scoreHeartbeat(text, c.prompt, c.schema, c.expected);
       return { id: c.id, ok: s.ok, expected: c.expected.status_in, got: s.status, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: { problems: s.problems }, output: text.slice(0, 4000) } as any;
@@ -239,7 +241,7 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     const provider = state.providers.find((p) => p.id === target.provider)!;
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
-      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, {
+      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, { useCase: def.useCase,
         timeoutMs: 300_000, temperature: def.options?.temperature ?? 0, json: true, maxTokens: def.options?.maxTokens,
         schema: def.options?.schemaFile ? loadSchema(def.options.schemaFile) : undefined, meta });
       const s = scoreChecker(text, c.expected);
@@ -252,7 +254,7 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     const provider = state.providers.find((p) => p.id === target.provider)!;
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
-      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, { timeoutMs: 300_000, temperature: def.options?.temperature, meta });
+      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 300_000, temperature: def.options?.temperature, meta });
       const base = { id: c.id, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, output: text.slice(0, 4000) };
       if (def.kind === 'label') {
         const got = pickLabel(text, c.labels);
@@ -270,7 +272,7 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
       // 10 min: a whole C# file from a slow model (Gemma ~6 tokens/s) ran past 5 min (gap GM-1).
-      const text = await localComplete(provider, target.model, def.system ?? '', c.prompt, { timeoutMs: 600_000, temperature: def.options?.temperature, meta });
+      const text = await localComplete(provider, target.model, def.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 600_000, temperature: def.options?.temperature, meta });
       const { code, ...s } = scoreUnity(text, c);
       // Compile gate: the draft must compile inside the real project (fail = not a pass, whatever else it does).
       const cr = s.codeBlock && c.className ? await compileGreyspace([{ name: `${c.className}.cs`, code }]) : null;
@@ -305,7 +307,7 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
           provider, target.model,
           'You judge one reply in a review. Answer with exactly one word: YES or NO.',
           withMode(target.model, mode, `Question: ${def.question}\n\n${c.state}\n\nAnswer YES or NO.`),
-          { timeoutMs: 180_000, temperature: 0 },
+          { timeoutMs: 180_000, temperature: 0, useCase: def.useCase },
         );
         got = parseYesNo(text);
       }

@@ -1,5 +1,7 @@
+import fs from 'fs';
+import path from 'path';
 import { state } from '../state.ts';
-import { config } from '../config.ts';
+import { config, ROOT_DIR } from '../config.ts';
 import { probeKimiCli } from './kimiCli.ts';
 
 const LOCAL_ONLY_REASON = 'Switched off: this NexusHub runs local models only (NEXUSHUB_LOCAL_ONLY=true).';
@@ -89,19 +91,45 @@ async function discoverOpenAICompatible(baseUrl: string, apiKey?: string): Promi
   }
 }
 
-/** Never send a provider's API key to a client. */
+/** Key files live in data/provider-keys/ (gitignored); tests point this elsewhere so they never read a real key. */
+const KEYS_DIR = () => process.env.NEXUSHUB_PROVIDER_KEYS_DIR || path.join(ROOT_DIR, 'data', 'provider-keys');
+/** Only the file name counts, so a provider can't be aimed at any other file. */
+const keyFilePath = (file: string) => path.join(KEYS_DIR(), path.basename(file));
+
+/** Owner, 15 Nov: an Alibaba Coding Plan key (sk-sp-) may not be used by an application backend. */
+export const CODING_PLAN_REFUSAL = 'Coding Plan keys are for interactive coding tools only; NexusHub needs a pay-as-you-go Model Studio key';
+
+/** Never send a provider's API key to a client (a key file's path is shown, never its contents). */
 export function redactProvider(provider: ModelProvider) {
   const { apiKey, ...rest } = provider;
-  return { ...rest, hasApiKey: Boolean(apiKey) };
+  return { ...rest, hasApiKey: Boolean(apiKey) || Boolean(provider.apiKeyFile && fs.existsSync(keyFilePath(provider.apiKeyFile))) };
 }
 
 /**
  * Credential to present to a provider's endpoint. The env KIMI_API_KEY is
  * only ever sent to the configured Kimi host — a provider whose baseUrl was
  * pointed elsewhere gets its own stored key (or none), never the env key.
+ * A provider with apiKeyFile reads its key from that file on every call; a missing file or a
+ * Coding Plan key throws before anything is sent (a Coding Plan key also switches the provider off).
  */
 export function keyFor(provider: ModelProvider): string | undefined {
   if (provider.apiKey) return provider.apiKey;
+  if (provider.apiKeyFile) {
+    let key = '';
+    try {
+      key = fs.readFileSync(keyFilePath(provider.apiKeyFile), 'utf8').trim();
+    } catch {
+      /* missing: said below */
+    }
+    if (!key) throw new Error(`${provider.name}: no key yet (put it in data/provider-keys/${path.basename(provider.apiKeyFile)})`);
+    if (key.startsWith('sk-sp-')) {
+      provider.enabled = false;
+      provider.status = 'offline';
+      provider.error = CODING_PLAN_REFUSAL;
+      throw new Error(`${provider.name}: ${CODING_PLAN_REFUSAL}`);
+    }
+    return key;
+  }
   if (provider.type !== 'kimi' || !config.kimi.apiKey) return undefined;
   try {
     return new URL(provider.baseUrl).origin === new URL(config.kimi.baseUrl).origin ? config.kimi.apiKey : undefined;
@@ -139,7 +167,7 @@ export async function discoverProvider(provider: ModelProvider): Promise<Discove
       return { online: false, models: [], capabilities: [], loadedModelNames: [], error: `CLI unavailable (${probe.error || 'not installed'}) and no API key fallback` };
     }
     // lmstudio, custom_openai, gemini all speak /models (OpenAI-compatible)
-    return await discoverOpenAICompatible(provider.baseUrl, provider.apiKey);
+    return await discoverOpenAICompatible(provider.baseUrl, keyFor(provider));
   } catch (err: any) {
     return {
       online: false,
@@ -155,7 +183,7 @@ export async function discoverProvider(provider: ModelProvider): Promise<Discove
 export async function refreshProvider(provider: ModelProvider): Promise<ModelProvider> {
   if (!provider.enabled) {
     provider.status = 'offline';
-    provider.error = 'disabled';
+    provider.error = provider.error?.includes(CODING_PLAN_REFUSAL) ? CODING_PLAN_REFUSAL : 'disabled'; // keep why it was switched off
     return provider;
   }
   const d = await discoverProvider(provider);
