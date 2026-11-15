@@ -18,6 +18,8 @@
 | `manifold.supervisor` (maker) | Qwen3.8 → Laguna | Next tool-loop step as text: one `<tool_call>` or a final answer | 2 at once (then 429), 120 s, text kept 30 days |
 | `manifold.supervisor_check` (checker) | Laguna → Qwen3.8 | `{"checks":[{"rule","observed","limit","pass"}],"verdict":"APPROVE"\|"CHALLENGE","reason":"…","corrected_call":null\|{name,arguments}}`; an APPROVE with a failing check is refused (`status: failed`), forced with `options.json: true` | 2 at once, 120 s, text kept 30 days |
 
+**Built (2026-11-15): `local.chat`**, the OpenAI-compatible door for the owner's Qwen Code CLI (`POST /v1/chat/completions`, pass-through to Laguna / Ornith / Qwen 3.8, local only, 2 at once, 600 s, call text never kept). docs/QWEN-CODE.md.
+
 Request options for model services:
 - `options.model` pins one of the service's own models. A pinned call **never falls back**: if that model can't serve, the reply is 503 with the reason; a model the service doesn't list is a 400.
 - `options.maxTokens` (whole number) shortens the answer; it can never go above the card's own `maxTokens`.

@@ -211,6 +211,21 @@ export const draining = (now = Date.now()) => now < drainUntil;
 
 export const serviceCallsInFlight = () => [...inFlight.values()].reduce((a, b) => a + b, 0);
 
+/** Take one of `id`'s `limit` call slots: waits up to 30 s for a free one, then 429. Returns the wait (ms).
+ *  The caller must releaseSlot(id) when the call ends. Counts toward serviceCallsInFlight (deploy drain, exams yield). */
+export async function acquireSlot(id: string, limit: number): Promise<number> {
+  const queuedAt = Date.now();
+  while ((inFlight.get(id) ?? 0) >= limit) {
+    if (Date.now() - queuedAt > 30_000) throw new GatewayError(429, `Service "${id}" is busy (${limit} call(s) running for 30 s). Retry shortly.`, 'rate_limit_error');
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  inFlight.set(id, (inFlight.get(id) ?? 0) + 1); // nothing awaits between the check and here, so the slot is ours
+  return Date.now() - queuedAt;
+}
+export function releaseSlot(id: string): void {
+  inFlight.set(id, Math.max(0, (inFlight.get(id) ?? 1) - 1));
+}
+
 /** Live service calls running right now (exams yield to them: live first, docs/OPERATING-MODEL.md). */
 export function liveCallsInFlight(): number {
   let n = 0;
@@ -401,7 +416,11 @@ export function rotateTimingLog(file = TIMINGS_FILE(), maxBytes = TIMING_LOG_MAX
     return null;
   }
 }
-function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean; outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error'; latencyMs: number; reason?: string; think?: boolean | null; deadlineSeconds: number }) {
+/** Token counts a provider reported (OpenAI `usage`), numbers only; null when it sent none. */
+export interface TimingUsage { promptTokens: number | null; completionTokens: number | null; totalTokens: number | null }
+export function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean;
+  outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error' | 'refused' | 'cancelled'; latencyMs: number; reason?: string; think?: boolean | null; deadlineSeconds: number;
+  stream?: boolean; usage?: TimingUsage | null }) {
   // NH-3: async (one small O_APPEND write per call stays whole), never blocks the reply.
   fs.promises.appendFile(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n')
     .then(() => { if (++timingWrites % 200 === 0) rotateTimingLog(); })

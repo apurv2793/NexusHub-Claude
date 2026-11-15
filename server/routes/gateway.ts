@@ -14,13 +14,14 @@ import {
 } from '../services/apiGateway.ts';
 import type { OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
+import { localChatCaller, localChatModelList } from './localChat.ts';
 
 // -------------------------------------------------------------
 // External-facing gateway (the "published" surface of NexusHub):
 //   POST /v1/run/:slug                    async invocation (or ?wait=true)
 //   GET  /v1/run/:slug/requests/:id       status/result polling
 //   POST /v1/messages                     Anthropic Messages API compatible
-//   GET  /v1/models                       Anthropic-style model listing
+//   GET  /v1/models                       Anthropic-style model listing (OpenAI-style for a local.chat key)
 // Auth (x-api-key / Bearer), rate limits, and concurrency caps are
 // enforced for real by the gateway service.
 // -------------------------------------------------------------
@@ -238,6 +239,11 @@ export function registerGatewayRoutes(app: Express) {
         assertNotThrottled(req);
       } catch (err) {
         gatewayError(res, err, true);
+        return;
+      }
+      // Qwen Code (docs/QWEN-CODE.md): a local.chat key sees the models it may ask for, OpenAI-style.
+      if (localChatCaller(anyKey)) {
+        res.json(localChatModelList());
         return;
       }
       authed = state.publishedApis.some((a) => keyMatches(a, anyKey));
