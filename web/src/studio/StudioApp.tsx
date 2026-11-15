@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router';
 import { ThemeProvider, useTheme } from 'next-themes';
 import { Toaster } from 'sonner';
-import { Activity, Boxes, Cpu, Handshake, Library as LibraryIcon, MessagesSquare, Moon, Plug, Server, Settings as SettingsIcon, Sun, Sunrise, TriangleAlert } from 'lucide-react';
+import { Activity, Boxes, ClipboardList, Cpu, Handshake, Library as LibraryIcon, MessagesSquare, Moon, Plug, Server, Settings as SettingsIcon, Sun, Sunrise, TriangleAlert } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -40,6 +40,7 @@ const Services = page(() => import('./pages/Services'), 'Services');
 const Live = page(() => import('./pages/Live'), 'Live');
 const Apis = page(() => import('./pages/Apis'), 'Apis');
 const Settings = page(() => import('./pages/Settings'), 'Settings');
+const TokenPlanDesk = page(() => import('./pages/TokenPlanDesk'), 'TokenPlanDesk');
 
 // W7: Studio is the app at / (old /studio links redirect). One entry per line, so parallel additions merge cleanly.
 const NAV = [
@@ -51,6 +52,7 @@ const NAV = [
   { to: '/services', label: 'Services', icon: Handshake },
   { to: '/models', label: 'Models', icon: Cpu },
   { to: '/fleet', label: 'Fleet', icon: Server },
+  { to: '/token-plan', label: 'Token Plan desk', icon: ClipboardList },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
@@ -83,6 +85,7 @@ export default function StudioApp() {
                     <Route path="services" element={<Services />} />
                     <Route path="live" element={<Live />} />
                     <Route path="fleet" element={<Fleet />} />
+                    <Route path="token-plan" element={<TokenPlanDesk />} />
                     <Route path="settings" element={<Settings />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>

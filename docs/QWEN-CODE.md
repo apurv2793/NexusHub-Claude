@@ -90,6 +90,8 @@ Your Qwen Code **Token Plan** (Token Plan Standard, 25,000 credits a month) is f
 Qwen Code. NexusHub never calls the Token Plan: it has no provider, key or route for it, this door reaches local
 models only, and the usage view only reads what Qwen Code itself wrote on disk. (The same rule as the Alibaba
 Coding Plan keys that NexusHub refuses, docs/ALIBABA-TRIAL.md.)
+To line up jobs for it, use the Studio **Token Plan desk** (docs/TOKEN-PLAN-DESK.md): NexusHub writes the task and
+collects the answer file, you run it by hand.
 
 ## 4. Where to see usage
 

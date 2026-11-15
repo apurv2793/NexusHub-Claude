@@ -216,3 +216,11 @@ export const doorwayName: Record<string, string> = {
   'claude.assist': 'Claude Code',
   'local.chat': 'Qwen Code',
 };
+
+/** Hand-off desk task states (Token Plan desk; Kimi CLI lane later). */
+export const deskState: Record<string, { label: string; tone: Tone }> = {
+  ready: { label: 'Ready for you to run', tone: 'attention' },
+  handed_off: { label: 'Running in your terminal', tone: 'live' },
+  done: { label: 'Answer collected', tone: 'good' },
+  abandoned: { label: 'Abandoned', tone: 'neutral' },
+};

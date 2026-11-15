@@ -34,6 +34,7 @@ import { registerExamRoutes } from './routes/exams.ts';
 import { registerTrainingRoutes } from './routes/training.ts';
 import { registerTodayRoutes } from './routes/today.ts';
 import { studioRedirect } from '../shared/paths.ts';
+import { registerDeskRoutes } from './routes/desk.ts';
 
 // S1: the management API is unauthenticated without a token, so it may only
 // be exposed beyond this machine when one is configured.
@@ -139,6 +140,7 @@ app.post('/api/v1/system/drain', (req: Request, res: Response) => {
 registerExamRoutes(app);
 registerTrainingRoutes(app);
 registerTodayRoutes(app); // Today page (W7)
+registerDeskRoutes(app);
 // Live dashboard (owner 25 Oct): Studio "Live" screen + Prometheus text for any monitoring tool. Admin (loopback ok).
 const busyNow = () => ({ serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), draining: draining() });
 app.get('/api/v1/metrics/live', (_req: Request, res: Response) => { res.json(liveMetrics(busyNow())); });

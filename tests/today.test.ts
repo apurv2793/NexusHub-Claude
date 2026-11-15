@@ -8,7 +8,7 @@ import { call, testServer } from './helpers.ts';
 
 // W7 phase 1 (docs/UI-AUDIT-2026-11.md): one machine count everywhere (H2), the Today page (D4, H1, H3), and Studio
 // moving from /studio to / (D1).
-const srv = testServer(3983);
+const srv = testServer(3982);
 before(() => srv.start());
 after(() => srv.stop());
 

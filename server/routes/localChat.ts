@@ -222,9 +222,12 @@ export function registerLocalChatRoutes(app: Express) {
   });
 
   // ---- admin: the owner's own Qwen Code usage (read-only; numbers and model names only) ----
-  app.get('/api/v1/usage/qwen-code', async (_req: Request, res: Response) => {
+  // ?days=1..62 (default 30); the Token Plan desk asks for 31 so the whole calendar month is in.
+  app.get('/api/v1/usage/qwen-code', async (req: Request, res: Response) => {
+    const days = Number(req.query.days ?? 30);
+    if (!Number.isInteger(days) || days < 1 || days > 62) return void res.status(400).json({ error: 'days must be a whole number from 1 to 62' });
     try {
-      res.json(await qwenCodeUsage());
+      res.json(await qwenCodeUsage(undefined, new Date(), days));
     } catch (e) {
       res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
     }

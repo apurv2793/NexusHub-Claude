@@ -338,7 +338,7 @@ function login(): Promise<boolean> {
   return loginInFlight;
 }
 
-async function req<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+export async function req<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json' },
     ...init,
