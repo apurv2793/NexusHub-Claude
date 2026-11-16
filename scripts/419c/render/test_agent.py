@@ -19,6 +19,9 @@ sys.path.insert(0, str(HERE))
 import agent  # noqa: E402
 
 # ---------------------------------------------------------------- pure helpers
+if 'NXR_MANIFOLD_MARKERS' not in os.environ and 'NXR_MEM_FLOOR_MB' not in os.environ:  # owner 17 Nov defaults
+    assert [str(m) for m in agent.MANIFOLD_MARKERS] == ['/var/tmp/manifold-gpu-job'], 'leading flag must not block windows'
+    assert agent.MEM_FLOOR_MB == 24000, 'memory guard floor is 24 GB'
 assert agent.mem_available_mb('MemTotal: 1 kB\nMemAvailable:   9437184 kB\n') == 9216
 assert agent.mem_available_mb('nothing') is None
 log = ('nexushub-render-drop: IN= OUT=enP7s7 SRC=192.168.1.176 DST=18.239.50.1 LEN=60 PROTO=TCP SPT=40000 DPT=443\n'
@@ -89,12 +92,12 @@ with tempfile.TemporaryDirectory() as tmp:
     etc, state = t / 'etc', t / 'state'
     etc.mkdir()
     (etc / 'token').write_text('s3cret-token\n')
-    leading = t / 'manifold-419c-leading'
+    gpu_job = t / 'manifold-gpu-job'
     port, comfy_port = free_port(), free_port()
     drops = t / 'drops.log'
     drops.write_text('2020-01-01T00:00:00+0000 h kernel: nexushub-render-drop: DST=8.8.8.8 PROTO=UDP DPT=53\n')  # before the window: not counted
     env = {**os.environ, 'NXR_DROPS_LOG': str(drops), 'NXR_PORT': str(port), 'NXR_TOKEN_FILE': str(etc / 'token'), 'NXR_ETC': str(etc), 'NXR_STATE': str(state),
-           'NXR_MARKER': str(t / 'gpu-window'), 'NXR_MANIFOLD_MARKERS': f'{leading}:{t / "manifold-gpu-job"}',
+           'NXR_MARKER': str(t / 'gpu-window'), 'NXR_MANIFOLD_MARKERS': str(gpu_job),
            'NXR_ROOT_K6': str(root), 'NXR_ROOT_H3': str(root)}
     subprocess.run([sys.executable, str(HERE / 'agent.py'), '--write-baseline', str(etc)], env=env, check=True, capture_output=True)
     assert 'ignored.mp4' not in (etc / 'inventory-quick.tsv').read_text()
@@ -122,11 +125,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 time.sleep(0.1)
         assert call('GET', '/health', token=None)[0] == 401, 'no token → 401'
         assert call('GET', '/health', token='wrong')[0] == 401, 'wrong token → 401'
-        # Manifold marker → refused
-        leading.write_text('x')
+        # Manifold GPU-job marker → refused
+        gpu_job.write_text('x')
         code, b = call('POST', '/window/open', {'install': 'k6'})
         assert code == 409 and 'Manifold' in b['error'], b
-        leading.unlink()
+        gpu_job.unlink()
         # a file added after approval → refused, file named (T6)
         (root / 'models' / 'dummy.bin').write_bytes(b'?')
         code, b = call('POST', '/window/open', {'install': 'k6'})
