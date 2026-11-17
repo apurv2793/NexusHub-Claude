@@ -46,8 +46,10 @@ ETC = Path(E('NXR_ETC', '/etc/nexushub'))
 STATE = Path(E('NXR_STATE', '/var/lib/nexushub-render'))
 MARKER = Path(E('NXR_MARKER', '/var/tmp/nexushub-gpu-window'))
 DROPS_LOG = Path(E('NXR_DROPS_LOG', '/var/log/nexushub-render/drops.log'))  # root-written: only the fence's lines
-MANIFOLD_MARKERS = [Path(p) for p in E('NXR_MANIFOLD_MARKERS', '/var/tmp/manifold-419c-leading:/var/tmp/manifold-gpu-job').split(':')]
-MEM_FLOOR_MB = 8192
+# Owner 17 Nov: windows are allowed while Manifold leads on 419c (the leading flag no longer blocks); only a Manifold GPU job
+# does. Memory floor raised from 8 GB to 24 GB to keep Manifold's leader safe during a window (5-condition rule).
+MANIFOLD_MARKERS = [Path(p) for p in E('NXR_MANIFOLD_MARKERS', '/var/tmp/manifold-gpu-job').split(':')]
+MEM_FLOOR_MB = int(E('NXR_MEM_FLOOR_MB', '24000'))
 ROOTS = {'k6': E('NXR_ROOT_K6', '/home/admin/ai-video-k6/ComfyUI'), 'h3': E('NXR_ROOT_H3', '/home/admin/ai-video/ComfyUI')}
 PORTS = {'k6': 8189, 'h3': 8188}
 # ComfyUI 0.33 (H3 install) has no --offline / --disable-partner-nodes; --disable-api-nodes is its equivalent.
