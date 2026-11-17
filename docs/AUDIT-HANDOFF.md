@@ -334,3 +334,12 @@ the US$10M threshold.
 Still open after study 2:
 - **TR-1(b) Ettin referee promotion:** not promoted. Judge the shadow week's raw p on real debates first (docs/GAP-REGISTER.md TR-1).
 - **CineForge E5 LTX executor:** not built. `nexushub.content_video` jobs keep waiting with the reason shown until it is.
+
+## 419c Manifold → NexusHub route (owner 17 Nov: "Tunnel + admin lock", "separate keys")
+- Since 419c leads Manifold, its asks failed (ENOENT: hub config pointed at the Mac's key files; nothing on 419c:3200).
+- Now: launchd `com.nexushub.419c-tunnel` (Mac) keeps `ssh -N -R 127.0.0.1:3200:127.0.0.1:3201 419c`; launchd
+  `com.nexushub.hub-gate` serves `scripts/hub-gate.py` on 127.0.0.1:3201. Only POST /v1/services/manifold.{strategy_generation,learning}
+  and GET /api/v1/system/health pass; all else 403. Reason: tunnelled requests arrive as loopback, and NexusHub trusts loopback
+  admin calls while NEXUSHUB_ADMIN_TOKEN is unset. The gate was chosen over setting the token because ~13 local scripts call /api without one.
+- Keys: caller `manifold-419c` (skey-a2514bd2…, skey-5bfc2854…) in 419c `~/.config/nexushub-keys/` (700/600). Mac keys untouched.
+- Limit: Manifold's asks from 419c stop while the Mac sleeps or the tunnel is down. Open: set the admin token later if NexusHub ever leaves loopback.
