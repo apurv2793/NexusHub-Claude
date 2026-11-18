@@ -223,26 +223,42 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   - After the answer: "✎ Fix capture" or "↻ Redo".
 - **Fallback:** "⧉ Copy" for pasting into the owner's own terminal.
 
-## Pending discussion
-- **Toolbelt and connector library** (owner asked to discuss, 19 Nov).
-- **Draft direction:** a Settings → Toolbelt Library listing every connector (MCP), tool and skill.
-  - Each item shows a health light (tested at startup and daily), which AIs support it, its permission level, and that its keys live in a file.
-  - Adding anything new needs the owner's OK.
-- **Making sure the right tools are used:**
-  - only the task's toolbelt is plugged in;
-  - recipes fix tools to their stages;
-  - skills say when to use which tool;
-  - a check runs before sending;
-  - a gate pauses "Ask me" items;
-  - a tool log is reviewed afterwards.
-- **Limit:** the CLI decides its own tool calls; we control what is available, not each call.
-- **To design with:** New project (toolbelt picker) and the Settings page.
+## New project (FINAL; mockup: docs/superpowers/specs/mockups/new-project-final.html)
+- **Opened from:** "＋" next to PROJECTS in the side rail, Home, or "↗ Move to… → New project" on a chat (the chat becomes thread 1).
+- **Linked Mondrian board (P2), five blocks in order:** 1 Brief → 2 Team → 3 Toolbelt → 4 Space & rules → 5 Start.
+  - Linked by arrows; "Next ▸" follows the links, "◂" goes back, and any block can be clicked.
+  - The current block grows to fit its editor; the others shrink to a summary. Colours: white = current, cyan = done, amber = partly done.
+- **Brief:** name *, goal *, done looks like, deadline (optional). Every chat in the project gets it as background.
+- **Team:** default AIs (cloud and/or local) and default run type for new chats, plus machines (Mac, 419c with floor and quiet hours). Each chat can override.
+- **Toolbelt, two modes:**
+  - **Everything on, called when needed (default for new projects):** every approved Library item is available; AIs see a short menu and load an item only when needed. "Ask me" items still pause; "Off" items stay off; per-project exceptions are allowed.
+  - **Pick for this project:** only ticked items are plugged in.
+- **Space & rules:** folder *, starting files, always-on rules (locked), project rules.
+- **Start:** review, then "Create project ▸" opens thread 1 with the launcher prefilled.
+
+## Toolbelt Library (FINAL; mockup: docs/superpowers/specs/mockups/toolbelt-library.html)
+- **Lives in Settings → Toolbelt Library,** with four screens: Library · Inbox · Scouting · Creator Lab.
+- **Scouting (cloud models on a schedule):**
+  - Claude weekly, Gemini weekly, Alibaba monthly (paste-only, so the owner presses Enter), Kimi off while local-only.
+  - A local model on 419c deduplicates and summarises after each run.
+  - A monthly deep sweep runs all scouts together.
+  - Scouts use their own subscriptions, never pay-as-you-go keys.
+- **Trusted sources per provider:** a list per provider (Anthropic, Google, Alibaba, Moonshot) plus shared sources. Each source is tagged trusted (normal checks) or known (extra checks); anything else gets the strictest checks. The starting list is the owner's to edit, and adding a source needs the owner's OK.
+- **Scout level E2:** finds are installed and tested in a sandbox, then wait in the Inbox for the owner.
+- **Inbox:** every find or Lab creation arrives with its sandbox results. Actions: Approve / Decline / Later / To Lab. Approved items start as "Ask me" and can move up to Auto after clean use. Unused or failing items are retired to Trash with the owner's OK.
+- **Creator Lab (NexusHub's own workshop):**
+  - Four experiment types: Combine, Synthesize, Adapt, Improve.
+  - Stages: Idea → Build → Test → Review → Ready for you, which lands in the Inbox.
+  - Roles: Claude builds; Gemini reviews; Alibaba gives a second opinion (as a paste turn); local models write tests and run them repeatedly.
+  - Ideas come from tool-log gaps, repeated steps, owner requests and scout finds.
+  - Self-written skills are versioned, improved from feedback, and can be rolled back.
+- **Guards that never switch off:** sandbox only (no keys, no project files, no account access, no 419c for unvetted items); nothing new joins without the owner's OK; new items start as "Ask me"; always-on rules apply; every change is logged and can be undone; the Lab keeps the 419c 24 GB floor and quiet hours.
 
 ## Next
 - Workspace pages, in order:
   1. ~~Existing standalone chat~~ (final)
-  2. New project (initiation, including the toolbelt)
+  2. ~~New project (initiation, including the toolbelt)~~ (final)
   3. Existing project (history and workspace window)
-  4. Toolbelt Library
+  4. ~~Toolbelt Library~~ (final, done early)
 - Then the Product template, then Models, Machines and Settings.
 - Then mobile, reusing the compact patterns.

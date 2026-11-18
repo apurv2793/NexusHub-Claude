@@ -1,0 +1,194 @@
+<!doctype html><html><head><meta charset="utf-8"><title>New Project Board</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--am:#ffd15a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:var(--tx);font-size:13px;padding:16px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--ln);padding:5px 10px;cursor:pointer}
+button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy);margin-bottom:4px}
+.lead{color:var(--dim);max-width:1100px;margin-bottom:10px;line-height:1.5}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.bar>span{color:var(--dim);width:110px}
+.rec{color:#000;background:var(--cy);font-size:10px;padding:1px 5px;margin-left:5px}
+.info{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:10px 0;max-width:1440px}
+.info div{border:1px solid var(--ln);padding:8px 10px;line-height:1.45}.info b{color:var(--cy)}
+.wrap{position:relative}
+/* the 1440x900 screen */
+.frame{width:1440px;height:900px;position:relative;overflow:hidden;border:1px solid #234;transform-origin:top left;
+ background:radial-gradient(ellipse at 50% 20%,#0f2840,#03050a 70%);display:grid;grid-template-rows:minmax(0,1fr)}
+.app{display:grid;height:900px;min-width:0}
+.rail{border-right:1px solid var(--ln);background:rgba(0,20,26,.5);display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;color:#6fc4cc;font-size:16px}
+.rail .lg{font-family:Unbounded;color:var(--cy)}
+.tree{border-right:1px solid var(--ln);background:rgba(0,16,22,.45);padding:10px;overflow:hidden}
+.tree h4{font-size:10px;letter-spacing:.12em;color:var(--dim);margin:12px 0 6px}
+.tree .it{padding:5px 8px;color:#bfe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tree .it.on{background:rgba(0,255,240,.1);box-shadow:inset 2px 0 0 var(--cy);color:var(--cy)}
+.main{display:grid;grid-template-rows:44px minmax(0,1fr) auto 58px;min-width:0;min-height:0}
+.top{display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--ln);background:rgba(0,20,26,.5)}
+.chip{border:1px solid var(--ln);padding:3px 8px;font-size:12px}.mv{margin-left:auto;color:#ff9cf7;border-color:var(--mg)}
+.body{display:grid;min-height:0;min-width:0}
+.view{overflow:hidden;padding:16px 18px;min-width:0;position:relative}
+.composer{display:flex;gap:10px;align-items:center;padding:10px 16px;border-top:1px solid var(--ln);background:rgba(0,20,26,.5)}
+.composer .in{flex:1;border:1px solid var(--ln);padding:9px 12px;color:var(--dim)}
+.panel{border-left:1px solid var(--ln);background:rgba(0,16,22,.5);padding:10px;overflow:hidden;min-width:0}
+.card{border:1px solid var(--ln);padding:8px;margin-bottom:8px;font-size:12px}.card b{color:var(--cy)}
+.slim{display:flex;flex-direction:column;align-items:center;gap:14px;font-size:16px;color:#6fc4cc}
+/* terminal */
+.term{flex:1;display:flex;flex-direction:column;background:#020608;border:1px solid var(--am);box-shadow:0 0 0 1px rgba(255,209,90,.25),0 0 18px rgba(255,209,90,.15);min-height:0;min-width:0;position:relative}
+.term .th{display:flex;gap:8px;align-items:center;padding:4px 8px;border-bottom:1px solid rgba(255,209,90,.3);font-size:11px;color:var(--am)}
+.term .th span{margin-left:auto;color:var(--dim)}
+.term .tb{flex:1;padding:8px 10px;font:12px/17px "JetBrains Mono",monospace;color:#cfe;overflow:hidden}
+.inl{background:rgba(255,209,90,.14);color:#ffe9a8}.key{border:1px solid var(--am);padding:0 5px;color:var(--am)}
+.ok{color:#5affc0}.dim{color:var(--dim)}
+.btn{display:inline-block;border:1px solid var(--am);color:var(--am);padding:5px 10px;margin-top:6px}
+.meas{position:absolute;right:6px;bottom:6px;background:#ff3df2;color:#000;font:600 11px "JetBrains Mono";padding:2px 6px;z-index:5;pointer-events:none}
+.vmeas{position:absolute;right:6px;top:4px;background:rgba(0,255,240,.85);color:#000;font:600 10px "JetBrains Mono";padding:1px 5px;z-index:5}
+/* units */
+.u{border-top:3px solid;padding:8px 10px;background:rgba(0,20,26,.55);min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.u .uh{font-size:11px;margin-bottom:5px;white-space:nowrap}.u.act{outline:1px dashed var(--am)}
+.q{color:#ff9cf7;margin-bottom:10px}
+/* notebook */
+.nb .cell{border-left:2px solid var(--ln);padding:8px 12px;margin-bottom:10px;background:rgba(0,20,26,.4)}
+.nb .cell.k{border-left-color:#ffd15a}.nb h5{font-size:11px;color:var(--dim);margin-bottom:4px;font-weight:500}
+/* mondrian */
+.mon{display:grid;gap:7px;background:#000;border:7px solid #000;min-height:0}
+.mon .u{border-top-width:6px}
+.rl{font-size:10px;letter-spacing:.14em;color:var(--dim);margin:6px 0 4px}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:12px;height:100%}
+.lane{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.lane .lh{font-size:12px;padding:4px 0;border-bottom:1px solid var(--ln)}
+.stg{display:flex;gap:10px;align-items:stretch;height:100%}
+.stg .arr{align-self:center;color:var(--dim)}
+.drawer{border-top:1px solid var(--am);display:grid;grid-template-rows:28px minmax(0,1fr);background:#020608}
+.drawer .dt{display:flex;gap:14px;align-items:center;padding:0 12px;font-size:11px;border-bottom:1px solid var(--ln)}
+.tabs{display:flex;gap:12px;font-size:11px;padding:4px 2px 8px}
+</style>
+<style>
+.mr2{display:flex;flex-direction:column;background:#000;gap:7px;padding:7px}
+.mb{transition:flex .35s ease,background .25s;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9fc4cc;background:#0d2230;min-height:58px;overflow:hidden}
+.mb b{font-size:13px}.mb.on{background:#e8fffd;color:#2c4a55}.mb.done{background:#00fff0;color:#03343a}
+.ed{padding:18px 22px;overflow:hidden;min-width:0}
+.ed h2{font-family:Unbounded;font-weight:300;font-size:17px;color:var(--cy);margin-bottom:4px}.ed .sub{color:var(--dim);margin-bottom:14px}
+.fr{display:grid;grid-template-columns:170px 1fr;gap:12px;padding:9px 0;border-bottom:1px solid var(--ln);align-items:start}
+.fr>b{color:var(--cy);font-weight:500}.fr>b em{color:var(--mg);font-style:normal}
+.inp{border:1px solid var(--ln);padding:7px 10px;background:rgba(0,20,26,.6)}
+.opt{display:inline-block;border:1px solid var(--ln);padding:3px 9px;margin:0 6px 6px 0}.opt.on{border-color:var(--cy);color:var(--cy)}
+.sg{color:#ff9a5a;font-size:11px}
+.tb2{width:100%;border-collapse:collapse;font-size:12px}.tb2 td,.tb2 th{border-bottom:1px solid var(--ln);padding:6px 7px;text-align:left}.tb2 th{color:var(--dim);font-weight:500;font-size:10px;letter-spacing:.1em}
+.lt{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.seg span{border:1px solid var(--ln);padding:2px 7px;font-size:11px}.seg span.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.seg span.ask.on{border-color:var(--am);color:var(--am);background:rgba(255,209,90,.08)}
+.tm{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#000;padding:6px;margin-bottom:8px}
+.tm div{background:#0d2230;padding:8px;font-size:12px;border-top:4px solid;min-height:52px}.tm div.on{background:#163444}.tm div.off{opacity:.4}
+.go{background:var(--cy);color:#000;padding:9px 16px;display:inline-block;font-weight:600}
+.mbd{display:grid;gap:7px;background:#000;padding:7px;height:100%}
+.blk{background:#0d2230;padding:12px 14px;overflow:hidden;cursor:pointer;border-top:5px solid #234}
+.blk.full{border-top-color:var(--cy)}.blk.part{border-top-color:var(--am)}.blk h3{font-size:12px;letter-spacing:.1em;color:var(--dim);font-weight:500;margin-bottom:6px}
+.blk.sel{outline:2px solid var(--cy)}
+.ban{border:1px solid var(--mg);background:rgba(255,61,242,.07);padding:8px 12px;margin-bottom:10px}
+.big{border:1px solid var(--cy);background:rgba(0,20,26,.7);padding:14px;min-height:150px;font-size:14px;line-height:1.5}
+</style>
+<style>
+.bd{display:flex;flex-direction:column;gap:7px;background:#000;padding:7px;height:100%}
+.row{display:flex;gap:7px;min-height:0;transition:flex .35s}
+.bk{position:relative;background:#0d2230;border-top:5px solid #234;min-width:0;min-height:0;overflow:hidden;transition:flex .35s;cursor:pointer;display:flex;flex-direction:column}
+.bk .bh{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:12px;letter-spacing:.08em;color:var(--dim)}
+.bk .bh .n{width:20px;height:20px;display:grid;place-items:center;background:#000;color:var(--tx);font-size:11px}
+.bk.done{border-top-color:var(--cy)}.bk.done .n{background:var(--cy);color:#000}
+.bk.part{border-top-color:var(--am)}.bk.part .n{background:var(--am);color:#000}
+.bk.cur{background:#0a1820;border-top-color:#e8fffd;outline:2px solid #e8fffd;outline-offset:-2px;cursor:default}.bk.cur .n{background:#e8fffd;color:#000}
+.bk .sm{padding:0 12px 10px;font-size:12px;line-height:1.45}
+.bk .ed{padding:4px 18px 12px;overflow:hidden;flex:1}
+.lk{position:absolute;z-index:3;background:#000;color:var(--cy);font-size:13px;width:22px;height:22px;display:grid;place-items:center;border:1px solid var(--cy)}
+.nav{display:flex;gap:8px;align-items:center;padding:8px 18px;border-top:1px solid var(--ln)}
+.nav .nx{margin-left:auto;background:#e8fffd;color:#000;padding:6px 14px;font-weight:600}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.mode div{border:1px solid var(--ln);padding:9px 11px;line-height:1.4;cursor:pointer}.mode div.on{border-color:var(--cy);background:rgba(0,255,240,.07)}.mode b{color:var(--cy)}
+.grp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}.grp div{border:1px solid var(--ln);padding:8px 10px;font-size:12px}.grp div b{font-size:18px;color:var(--cy);display:block}
+.lrn{border:1px solid #ff9a5a;background:rgba(255,154,90,.07);padding:8px 11px;font-size:12px;line-height:1.5}
+.tabsx{display:flex;gap:6px;margin-bottom:10px}
+.lane2{display:flex;gap:6px;align-items:stretch;margin:6px 0 14px;flex-wrap:wrap}.lane2>div{flex:1;min-width:150px;border:1px solid var(--ln);padding:8px 10px;font-size:12px;line-height:1.45}.lane2>div b{display:block;color:var(--cy);font-size:11px;letter-spacing:.08em;margin-bottom:3px}
+.lane2>div.you{border-color:var(--mg)}.lane2>div.you b{color:#ff9cf7}.lane2 i{align-self:center;color:var(--dim);font-style:normal}
+.sec{max-width:1440px}.sec h3{font-family:Unbounded;font-weight:300;color:var(--cy);font-size:15px;margin:14px 0 4px}
+.lv{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.lv div{border:1px solid var(--ln);padding:10px 12px;line-height:1.5}.lv div.on{border-color:var(--cy);background:rgba(0,255,240,.05)}.lv b{color:var(--cy)}
+.cardx{border:1px solid var(--ln);padding:10px 12px;line-height:1.5;margin-top:8px}
+</style></head><body>
+<h1>New project · linked board</h1>
+<p class="lead">P2 as you chose it: one Mondrian board with 5 blocks linked in order (1 → 2 → 3 → 4 → 5). The block you're working on grows to fit its editor, and the others shrink to a summary but stay visible. "Next ▸" moves along the links, and you can still click any block. Cyan = done, amber = partly done, white = current.</p>
+<div class="tabsx" id="tabs"></div><div id="ctl"></div>
+<div id="board"><div class="wrap" id="wrap"><div class="frame" id="frame"></div></div></div>
+<div id="evo" class="sec"></div>
+<script>
+const C={claude:'#ff9a5a',alibaba:'#ffd15a',gemini:'#6fb6ff',kimi:'#3fe0d0',q38:'#5affc0',ornith:'#5affc0',gemma:'#5affc0',mac:'#9be7ff'};
+const P=['Brief','Team','Toolbelt','Space & rules','Start'];
+let S={tab:'board',cur:2,tm:'all',fit:true,lvl:2};
+const state=i=>i===S.cur?'cur':i<S.cur?'done':i===3?'part':'';
+const SUM=['<b>Seed study v2</b><br><span class="dim">Pick best seed count for Stage 2</span>',
+ '<span style="color:#ff9a5a">☁ Claude</span> · <span style="color:#ffd15a">☁ Alibaba</span> · <span style="color:#5affc0">⌂ Qwen 3.8</span><br><span class="dim">Debate · Mac, 419c</span>',
+ ()=>S.tm==='all'?'<b>Everything on</b><br><span class="dim">called when needed · 2 Ask me · 1 Off</span>':'<b>6 picked</b><br><span class="dim">2 Ask me</span>',
+ '~/projects/seed-study<br><span class="dim">1 project rule · files: 1</span>','<span class="dim">Review and create</span>'];
+function brief(){return `<div class="fr"><b>Name <em>*</em></b><div class="inp">Seed study v2</div></div><div class="fr"><b>Goal <em>*</em></b><div class="inp">Pick the best seed count for Stage 2 blind ratings</div></div>
+ <div class="fr"><b>Done looks like</b><div class="inp">A signed-off seed plan and a filled rating sheet</div></div><div class="fr"><b>Deadline</b><div class="inp dim">— (optional)</div></div>`}
+const TEAM=[['claude','☁ Claude',1],['alibaba','☁ Alibaba · paste',1],['gemini','☁ Gemini',0],['kimi','☁ Kimi · off',-1],['q38','⌂ Qwen 3.8',1],['ornith','⌂ Ornith',0],['gemma','⌂ Gemma 4',0],['mac','⌂ Mac',0]];
+function team(){return `<div class="tm">${TEAM.map(([k,l,on])=>`<div class="${on>0?'on':on<0?'off':''}" style="border-top-color:${C[k]}"><b style="color:${C[k]}">${l}</b><br><span class="dim">${on>0?'✓ in team':on<0?'unavailable':'＋ add'}</span></div>`).join('')}</div>
+ <div class="fr"><b>Default run type <em>*</em></b><div>${['Single','Duel','Debate','Ask all','Recipe'].map(x=>`<span class="opt ${x==='Debate'?'on':''}">${x}</span>`).join('')}</div></div>
+ <div class="fr"><b>Machines</b><div><span class="opt on">⌂ Mac</span><span class="opt on">⌂ 419c · floor 24 GB · quiet hours on</span></div></div>`}
+const TB=[['g','GitHub','connector','Ask me',1],['g','Obsidian vault','connector','Auto',1],['g','NexusHub ask','connector','Auto',1],['a','Built-in browser','tool','Ask me',1],['g','Python runner','tool','Auto',1],['g','brainstorming','skill','Auto',1],['r','TradingView','connector','Off',0]];
+const LT={g:'#5affc0',a:'#ffd15a',r:'#ff5a7a'};
+function toolbelt(){const all=S.tm==='all';return `<div class="mode">
+ <div class="${all?'on':''}" onclick="S.tm='all';render()"><b>${all?'●':'○'} Everything on, called when needed</b><br><span class="dim">Every approved item in the Library is available. AIs see a short menu and load an item only when the task needs it. Ask me items still pause for you; Off items stay off.</span></div>
+ <div class="${!all?'on':''}" onclick="S.tm='pick';render()"><b>${!all?'●':'○'} Pick for this project</b><br><span class="dim">Only the ticked items are plugged in. Tighter and more predictable, and the right choice for risky projects.</span></div></div>
+ ${all?`<div class="grp"><div><b>14</b>connectors · all approved</div><div><b>9</b>tools</div><div><b>23</b>skills · 2 written by Claude</div></div>
+ <div class="fr"><b>Exceptions here</b><div><span class="opt">GitHub · Ask me</span><span class="opt">Browser · Ask me</span><span class="opt">TradingView · Off</span> <span class="dim">＋ add exception</span></div></div>
+ <div class="fr"><b>New Library items</b><div><span class="opt on">join automatically once you've approved them</span><span class="opt">ask per project</span></div></div>`
+ :`<table class="tb2"><tr><th></th><th>HEALTH</th><th>ITEM</th><th>KIND</th><th>PERMISSION</th></tr>${TB.map(([h,n,k,p,on])=>`<tr style="${on?'':'opacity:.55'}"><td>${on?'☑':'☐'}</td><td><span class="lt" style="background:${LT[h]}"></span></td><td>${n}</td><td class="dim">${k}</td><td class="seg">${['Auto','Ask me','Off'].map(x=>`<span class="${x==='Ask me'?'ask ':''}${x===p?'on':''}">${x}</span>`).join('')}</td></tr>`).join('')}</table>`}
+ <div class="lrn" style="margin-top:8px">✦ <b>Library is learning:</b> Scout found 3 new items this week (waiting for your OK) · Claude drafted 1 new skill, "seed-plan check" (on trial) · <span style="color:var(--cy);cursor:pointer" onclick="S.tab='evo';render()">see how this works ▸</span></div>`}
+function space(){return `<div class="fr"><b>Folder <em>*</em></b><div class="inp">~/projects/seed-study</div></div><div class="fr"><b>Files to start with</b><div class="inp dim">＋ drop files · stage1-results.csv</div></div>
+ <div class="fr"><b>Always-on rules 🔒</b><div class="dim">Paper money only · No paid APIs without scope · Keys in files only · Never touch YUGA models · Downloads need your OK</div></div>
+ <div class="fr"><b>Project rules</b><div><div class="inp" style="margin-bottom:5px">Blind ratings: raters never see which seed made which clip</div><span class="dim">＋ add rule</span></div></div>`}
+function start(){return `${P.slice(0,4).map((p,i)=>`<div class="fr"><b>${i+1} · ${p}</b><div>${typeof SUM[i]==='function'?SUM[i]():SUM[i]} <span class="dim" style="cursor:pointer" onclick="S.cur=${i};render()">✎</span></div></div>`).join('')}
+ <div style="margin-top:14px"><span class="go">Create project ▸</span><span class="dim" style="margin-left:10px">opens thread 1 with the Debate launcher prefilled</span></div>`}
+const ED=[brief,team,toolbelt,space,start];
+// fitted sizes: how big each block grows when current (row flex, block flex, row height share)
+const FIT=[{rh:[3.2,1],g:[3.2,1,1]},{rh:[3.2,1],g:[1,3.2,1]},{rh:[4.6,1],g:[1,1,4.2]},{rh:[1,3.4],g:[3.4,1]},{rh:[1,3],g:[1,2.6]}];
+function blk(i){const st=state(i),cur=st==='cur',sm=typeof SUM[i]==='function'?SUM[i]():SUM[i];
+ return `<div class="bk ${st}" style="flex:${(i<3?FIT[S.cur].g[i]:FIT[S.cur].g[i-3])}" ${cur?'':`onclick="S.cur=${i};render()"`}>
+ <div class="bh"><span class="n">${i+1}</span>${P[i].toUpperCase()}${cur?'<span style="margin-left:auto;color:#e8fffd">editing</span>':st==='done'?'<span style="margin-left:auto;color:var(--cy)">✓</span>':st==='part'?'<span style="margin-left:auto;color:var(--am)">½</span>':''}</div>
+ ${cur?`<div class="ed">${ED[i]()}</div><div class="nav">${i?`<span class="dim" style="cursor:pointer" onclick="S.cur=${i-1};render()">◂ ${i} ${P[i-1]}</span>`:''}${i<4?`<span class="nx" style="cursor:pointer" onclick="S.cur=${i+1};render()">Next ▸ ${i+2} ${P[i+1]}</span>`:''}</div>`:`<div class="sm">${sm}</div>`}</div>`}
+function board(){const f=FIT[S.cur];
+ return `<div class="bd" style="position:relative"><div class="row" style="flex:${f.rh[0]}">${[0,1,2].map(blk).join('')}</div><div class="row" style="flex:${f.rh[1]}">${[3,4].map(blk).join('')}</div><div id="links"></div></div>`}
+function links(){// draw → badges between linked blocks, from real positions
+ const bd=document.querySelector('.bd');if(!bd)return;const bs=[...bd.querySelectorAll('.bk')],o=bd.getBoundingClientRect(),sc=o.width/bd.offsetWidth;const R=b=>{const r=b.getBoundingClientRect();return{l:(r.left-o.left)/sc,t:(r.top-o.top)/sc,w:r.width/sc,h:r.height/sc}};
+ const p=[];for(let i=0;i<4;i++){const a=R(bs[i]),b=R(bs[i+1]);if(i===2){p.push(`<div class="lk" style="left:${b.l+14}px;top:${b.t-15}px">↙</div>`)}else{p.push(`<div class="lk" style="left:${a.l+a.w-8}px;top:${a.t+12}px">→</div>`)}}
+ document.getElementById('links').innerHTML=p.join('')}
+function tree(){return `<div class="tree"><div class="chip" style="text-align:center">＋ New chat</div><h4>CHATS</h4><div class="it">Stage 2 seed count</div><div class="it">CineForge cut review</div><div class="it dim">See more…</div>
+ <h4>PROJECTS <span style="float:right;color:var(--cy)">＋</span></h4><div class="it on">✦ New project…</div><div class="it">▸ Manifold</div><div class="it">▸ Studio v2</div><h4>PRODUCTS</h4><div class="it">▸ CineForge</div><div class="it">▸ Greyspace</div></div>`}
+function frame(){return `<div class="app" style="grid-template-columns:56px 250px minmax(0,1fr)"><div class="rail"><span class="lg">N</span><span>⌂</span><span style="color:var(--cy)">✦</span><span>▦</span><span>⚙</span></div>${tree()}
+ <div class="main" style="grid-template-rows:44px minmax(0,1fr)"><div class="top"><b>New project · Seed study v2</b><span class="chip">${S.cur+1} of 5 · ${P[S.cur]}</span><span class="chip" style="margin-left:auto">✕ Cancel</span></div><div class="body" style="min-height:0">${board()}</div></div></div>`}
+function fit(){const f=document.getElementById('frame'),w=document.getElementById('wrap');const sc=S.fit?Math.min(1,(innerWidth-34)/1440):1;f.style.transform=`scale(${sc})`;w.style.height=900*sc+'px'}
+const LV=[['E1 · Suggest only','Scout searches and lists new items. Nothing is downloaded until you say so.','Safest, but slowest to learn.'],
+ ['E2 · Test in a sandbox, then ask','Scout downloads a candidate into a locked test box with no keys, no network to your accounts and no access to project files. It checks it, then shows you a card with the results. Nothing joins the toolbelt without your OK.','Learns fast; you still decide.'],
+ ['E3 · Auto-add from trusted sources','Items from a short trusted list (official MCP registry, Anthropic skills) join automatically as "Ask me". Everything else follows E2.','Fastest. A bad update from a trusted source could slip in.']];
+function evo(){return `<h3>How the toolbelt keeps learning</h3><p class="lead">Two loops run in the background. You stay the gate for anything new: that matches your standing rule that new items need your OK, and that downloads need your approval.</p>
+ <div class="cardx"><b style="color:var(--cy)">Loop 1 · Finding new tools, connectors and skills</b></div>
+ <div class="lane2"><div><b>1 · SCOUT</b>Searches daily: the official MCP registry, Anthropic and community skills, GitHub, release notes for the tools you already use.</div><i>➜</i>
+ <div><b>2 · SHORTLIST</b>Keeps only items that match your projects or fill a gap seen in the tool log, e.g. "AIs kept failing to read PDFs".</div><i>➜</i>
+ <div><b>3 · CHECK</b>Source and owner, licence, what permissions and keys it wants, security scan, then a test run in the sandbox.</div><i>➜</i>
+ <div class="you"><b>4 · YOU OK</b>A card in the Library: what it does, test results, risks. Approve, decline or "later".</div><i>➜</i>
+ <div><b>5 · TRIAL</b>Starts as "Ask me". Every call is logged.</div><i>➜</i>
+ <div><b>6 · PROMOTE / RETIRE</b>After clean use it's offered for Auto. If it's unused for 30 days or keeps failing, it goes to Trash, with your OK.</div></div>
+ <div class="cardx"><b style="color:#ff9a5a">Loop 2 · Skills NexusHub writes itself</b></div>
+ <div class="lane2"><div><b>1 · NOTICE</b>Spots the same steps repeated across chats, e.g. "check the seed plan against the window and memory floor", done 3 times.</div><i>➜</i>
+ <div><b>2 · DRAFT</b>Claude writes a skill: when to use it, the steps, which tools it calls.</div><i>➜</i>
+ <div><b>3 · TEST</b>Replays it on the past cases where those steps were done by hand, and compares the results.</div><i>➜</i>
+ <div class="you"><b>4 · YOU OK</b>A card with the skill, a test score (shown as "—" if not measured) and a diff against the hand-done version.</div><i>➜</i>
+ <div><b>5 · TRIAL</b>Used with a "✦ new skill" tag; your 👍/👎 on results is logged.</div><i>➜</i>
+ <div><b>6 · IMPROVE</b>Claude revises it from feedback, as a new version you approve. Every version is kept, so you can roll back.</div></div>
+ <h3>How free should the Scout be?</h3><div class="lv">${LV.map((l,i)=>`<div class="${S.lvl===i+1?'on':''}" style="cursor:pointer" onclick="S.lvl=${i+1};render()"><b>${l[0]}</b>${i===1?'<span class="rec">MY PICK</span>':''}<br>${l[1]}<br><span class="dim">${l[2]}</span></div>`).join('')}</div>
+ <div class="cardx"><b style="color:var(--cy)">Guards that never switch off:</b> nothing new runs outside the sandbox before you OK it · the sandbox gets no keys, no project files and no 419c · items only ever join as "Ask me" first · always-on rules (paper money, no paid APIs, YUGA untouched) apply to new items too · every add, change and retire is in a log you can undo.</div>
+ <div class="cardx"><b style="color:var(--cy)">Where this shows up:</b> the toolbelt block (a "Library is learning" line), Home (a "3 new to review" badge), and the full Toolbelt Library page, which we'll design next after projects.</div>`}
+function render(){document.getElementById('tabs').innerHTML=[['board','Linked board (new project)'],['evo','Self-learning toolbelt']].map(([k,l])=>`<button class="${S.tab===k?'on':''}" onclick="S.tab='${k}';render()">${l}</button>`).join('');
+ const b=S.tab==='board';document.getElementById('board').style.display=b?'':'none';document.getElementById('evo').style.display=b?'none':'';
+ document.getElementById('ctl').innerHTML=b?`<div class="bar"><span>Current block</span>${P.map((p,i)=>`<button class="${S.cur===i?'on':''}" onclick="S.cur=${i};render()">${i+1} · ${p}</button>`).join('')}${S.cur===2?`<span style="width:auto;margin-left:14px">Toolbelt mode</span><button class="${S.tm==='all'?'on':''}" onclick="S.tm='all';render()">Everything on</button><button class="${S.tm==='pick'?'on':''}" onclick="S.tm='pick';render()">Pick</button>`:''}<span style="width:auto;margin-left:14px">Size</span><button class="${S.fit?'on':''}" onclick="S.fit=true;render()">Fit</button><button class="${!S.fit?'on':''}" onclick="S.fit=false;render()">1:1</button></div>`:'';
+ if(b){document.getElementById('frame').innerHTML=frame();fit();requestAnimationFrame(links)}else document.getElementById('evo').innerHTML=evo()}
+addEventListener('resize',render);document.fonts.ready.then(render);render();
+</script></body></html>
