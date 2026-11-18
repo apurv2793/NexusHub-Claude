@@ -196,6 +196,33 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   - A banner in the chat offers Undo for 10 minutes.
   - Nothing is deleted.
 
+## Existing chat (FINAL; mockup: docs/superpowers/specs/mockups/existing-chat-final.html)
+- **Run panel:** E2 growing cards that shrink to the E4 slim strip.
+- **Changing a run:** the old run row is replaced by a hover "Change this run" window: a large Mondrian plus the R2a rail (Compose / Roles / Apply).
+- **View per run type:**
+  - Single → Notebook (kept answers ★).
+  - Duel → Lanes.
+  - Debate and Ask all → Mondrian blocks.
+  - Recipe → set for each recipe.
+- **Terminal placement (paste-only AIs such as Alibaba):**
+  - Single: inline, in the answer cell.
+  - Duel: inline, in Alibaba's lane (newest turn card only).
+  - Debate and Ask all: fixed tile. Tiles never resize; the current round is drawn taller so the terminal stays readable.
+  - Recipe: chosen when the recipe is set up. Claude suggests a placement from the recipe's structure; the owner accepts or changes it.
+- **Recipe setup must fill a "Chat view" section before Save:** one turn is, default view, other views on offer, result shown as, terminal placement.
+- **Sessions:** one session per paste-only AI per chat, continuing across entries, rounds and questions. Older entries keep the captured answer and a "⌨ turn N" link back into the session.
+- **Paste flow:**
+  1. NexusHub builds the prompt (question + run-type rules + what the other AIs said).
+  2. The prompt shows in the AI's own spot.
+  3. "⤓ Paste" types it into Qwen Code's input line, in the terminal in that spot. It is not sent.
+  4. The owner presses Enter. Always.
+  5. The answer is captured back into the spot, and the terminal folds away.
+- **Editing:**
+  - Before paste: "✎ Edit" (this turn only; "↺ Reset" restores the original).
+  - After paste, before Enter: edit in the terminal line, or "↺ re-paste".
+  - After the answer: "✎ Fix capture" or "↻ Redo".
+- **Fallback:** "⧉ Copy" for pasting into the owner's own terminal.
+
 ## Pending discussion
 - **Toolbelt and connector library** (owner asked to discuss, 19 Nov).
 - **Draft direction:** a Settings → Toolbelt Library listing every connector (MCP), tool and skill.
@@ -213,7 +240,7 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
 
 ## Next
 - Workspace pages, in order:
-  1. Existing standalone chat
+  1. ~~Existing standalone chat~~ (final)
   2. New project (initiation, including the toolbelt)
   3. Existing project (history and workspace window)
   4. Toolbelt Library
