@@ -251,6 +251,47 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   4. **A chat moved in** via "↗ Move to…".
 - **Planned threads** show in order with "needs" arrows; the next ready one offers "▶ Start", which opens the New chat launcher filled in from the card.
 
+## Product template (FINAL; mockup: docs/superpowers/specs/mockups/product-template.html)
+- **A product workspace is the product's control room.** It shows:
+  - what NexusHub serves the product;
+  - how that is going;
+  - what the product has asked for;
+  - the projects done for it.
+- **Products:** Manifold, Greyspace, CineForge, SIDESHOW. YUGA is never shown.
+- **Each product has its own template:** modules and their placement, plus its AIs, toolbelt, recipes and rules. Changing a template changes only that product; old versions are kept for undo.
+- **Core modules (in every product; can be moved, not removed):**
+  - Overview
+  - Use cases served
+  - Live calls & health
+  - Projects
+  - Rules & toolbelt
+  - History
+- **Optional modules:** Exams & scores, Requests from the product, Code (opens the product's own session only), Machines & tenancy, Service keys, Pipeline, Gallery, Recipes. New modules can come from the Creator Lab.
+- **Editing: PT2 free Mondrian grid.** Drag modules onto a 12-column grid; they snap to grid lines and resize from the corner.
+  - **The owner places each use case** as its own tile (or groups them) wherever they want.
+  - No automatic layout: Claude does not draft it.
+- **Clicking a module grows it;** the others shrink to a side column.
+- **Code is never changed from NexusHub.** The Code module opens the product's own session.
+- **Service keys** are minted by the owner, stored hashed, and never shown.
+- **Making a product (linked steps):**
+  1. Name & purpose
+  2. Use cases (written to the registry, with model and fallback)
+  3. Template (PT2 grid)
+  4. Toolbelt, recipes & rules (inherited by projects inside)
+  5. Keys & create
+  - Started from "Formalize as product" on a project, or ＋ next to PRODUCTS.
+  - A formalized project becomes the product's first project.
+
+## Instruction guide on every page (owner rule)
+- **Every NexusHub page has a "? Guide" button.** It plays a step-by-step walkthrough of that page's functions, in the order you would use them.
+- **Same format as the project walkthrough mockup:**
+  - a "📍 you are here" map;
+  - one step per screen;
+  - a pink outline on the thing to click;
+  - "YOU DO / THEN YOU SEE";
+  - ◀ ▶ and arrow keys.
+- **Built from the page's real controls.** When a page changes, its guide is updated in the same change; a guide step pointing at a missing control is a bug.
+
 ## Toolbelt Library (FINAL; mockup: docs/superpowers/specs/mockups/toolbelt-library.html)
 - **Lives in Settings → Toolbelt Library,** with four screens: Library · Inbox · Scouting · Creator Lab.
 - **Scouting (cloud models on a schedule):**
@@ -275,5 +316,5 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   2. ~~New project (initiation, including the toolbelt)~~ (final)
   3. ~~Existing project (history and workspace window)~~ (final)
   4. ~~Toolbelt Library~~ (final, done early)
-- Then the Product template, then Models, Machines and Settings.
+- ~~Product template~~ (final). Next: Models, Machines and Settings.
 - Then mobile, reusing the compact patterns.

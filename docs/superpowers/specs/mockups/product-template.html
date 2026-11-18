@@ -1,0 +1,215 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Product Template</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--am:#ffd15a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:var(--tx);font-size:13px;padding:16px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--ln);padding:5px 10px;cursor:pointer}
+button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy);margin-bottom:4px}
+.lead{color:var(--dim);max-width:1100px;margin-bottom:10px;line-height:1.5}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.bar>span{color:var(--dim);width:110px}
+.rec{color:#000;background:var(--cy);font-size:10px;padding:1px 5px;margin-left:5px}
+.info{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:10px 0;max-width:1440px}
+.info div{border:1px solid var(--ln);padding:8px 10px;line-height:1.45}.info b{color:var(--cy)}
+.wrap{position:relative}
+/* the 1440x900 screen */
+.frame{width:1440px;height:900px;position:relative;overflow:hidden;border:1px solid #234;transform-origin:top left;
+ background:radial-gradient(ellipse at 50% 20%,#0f2840,#03050a 70%);display:grid;grid-template-rows:minmax(0,1fr)}
+.app{display:grid;height:900px;min-width:0}
+.rail{border-right:1px solid var(--ln);background:rgba(0,20,26,.5);display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;color:#6fc4cc;font-size:16px}
+.rail .lg{font-family:Unbounded;color:var(--cy)}
+.tree{border-right:1px solid var(--ln);background:rgba(0,16,22,.45);padding:10px;overflow:hidden}
+.tree h4{font-size:10px;letter-spacing:.12em;color:var(--dim);margin:12px 0 6px}
+.tree .it{padding:5px 8px;color:#bfe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tree .it.on{background:rgba(0,255,240,.1);box-shadow:inset 2px 0 0 var(--cy);color:var(--cy)}
+.main{display:grid;grid-template-rows:44px minmax(0,1fr) auto 58px;min-width:0;min-height:0}
+.top{display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--ln);background:rgba(0,20,26,.5)}
+.chip{border:1px solid var(--ln);padding:3px 8px;font-size:12px}.mv{margin-left:auto;color:#ff9cf7;border-color:var(--mg)}
+.body{display:grid;min-height:0;min-width:0}
+.view{overflow:hidden;padding:16px 18px;min-width:0;position:relative}
+.composer{display:flex;gap:10px;align-items:center;padding:10px 16px;border-top:1px solid var(--ln);background:rgba(0,20,26,.5)}
+.composer .in{flex:1;border:1px solid var(--ln);padding:9px 12px;color:var(--dim)}
+.panel{border-left:1px solid var(--ln);background:rgba(0,16,22,.5);padding:10px;overflow:hidden;min-width:0}
+.card{border:1px solid var(--ln);padding:8px;margin-bottom:8px;font-size:12px}.card b{color:var(--cy)}
+.slim{display:flex;flex-direction:column;align-items:center;gap:14px;font-size:16px;color:#6fc4cc}
+/* terminal */
+.term{flex:1;display:flex;flex-direction:column;background:#020608;border:1px solid var(--am);box-shadow:0 0 0 1px rgba(255,209,90,.25),0 0 18px rgba(255,209,90,.15);min-height:0;min-width:0;position:relative}
+.term .th{display:flex;gap:8px;align-items:center;padding:4px 8px;border-bottom:1px solid rgba(255,209,90,.3);font-size:11px;color:var(--am)}
+.term .th span{margin-left:auto;color:var(--dim)}
+.term .tb{flex:1;padding:8px 10px;font:12px/17px "JetBrains Mono",monospace;color:#cfe;overflow:hidden}
+.inl{background:rgba(255,209,90,.14);color:#ffe9a8}.key{border:1px solid var(--am);padding:0 5px;color:var(--am)}
+.ok{color:#5affc0}.dim{color:var(--dim)}
+.btn{display:inline-block;border:1px solid var(--am);color:var(--am);padding:5px 10px;margin-top:6px}
+.meas{position:absolute;right:6px;bottom:6px;background:#ff3df2;color:#000;font:600 11px "JetBrains Mono";padding:2px 6px;z-index:5;pointer-events:none}
+.vmeas{position:absolute;right:6px;top:4px;background:rgba(0,255,240,.85);color:#000;font:600 10px "JetBrains Mono";padding:1px 5px;z-index:5}
+/* units */
+.u{border-top:3px solid;padding:8px 10px;background:rgba(0,20,26,.55);min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.u .uh{font-size:11px;margin-bottom:5px;white-space:nowrap}.u.act{outline:1px dashed var(--am)}
+.q{color:#ff9cf7;margin-bottom:10px}
+/* notebook */
+.nb .cell{border-left:2px solid var(--ln);padding:8px 12px;margin-bottom:10px;background:rgba(0,20,26,.4)}
+.nb .cell.k{border-left-color:#ffd15a}.nb h5{font-size:11px;color:var(--dim);margin-bottom:4px;font-weight:500}
+/* mondrian */
+.mon{display:grid;gap:7px;background:#000;border:7px solid #000;min-height:0}
+.mon .u{border-top-width:6px}
+.rl{font-size:10px;letter-spacing:.14em;color:var(--dim);margin:6px 0 4px}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:12px;height:100%}
+.lane{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.lane .lh{font-size:12px;padding:4px 0;border-bottom:1px solid var(--ln)}
+.stg{display:flex;gap:10px;align-items:stretch;height:100%}
+.stg .arr{align-self:center;color:var(--dim)}
+.drawer{border-top:1px solid var(--am);display:grid;grid-template-rows:28px minmax(0,1fr);background:#020608}
+.drawer .dt{display:flex;gap:14px;align-items:center;padding:0 12px;font-size:11px;border-bottom:1px solid var(--ln)}
+.tabs{display:flex;gap:12px;font-size:11px;padding:4px 2px 8px}
+</style>
+<style>
+.mr2{display:flex;flex-direction:column;background:#000;gap:7px;padding:7px}
+.mb{transition:flex .35s ease,background .25s;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9fc4cc;background:#0d2230;min-height:58px;overflow:hidden}
+.mb b{font-size:13px}.mb.on{background:#e8fffd;color:#2c4a55}.mb.done{background:#00fff0;color:#03343a}
+.ed{padding:18px 22px;overflow:hidden;min-width:0}
+.ed h2{font-family:Unbounded;font-weight:300;font-size:17px;color:var(--cy);margin-bottom:4px}.ed .sub{color:var(--dim);margin-bottom:14px}
+.fr{display:grid;grid-template-columns:170px 1fr;gap:12px;padding:9px 0;border-bottom:1px solid var(--ln);align-items:start}
+.fr>b{color:var(--cy);font-weight:500}.fr>b em{color:var(--mg);font-style:normal}
+.inp{border:1px solid var(--ln);padding:7px 10px;background:rgba(0,20,26,.6)}
+.opt{display:inline-block;border:1px solid var(--ln);padding:3px 9px;margin:0 6px 6px 0}.opt.on{border-color:var(--cy);color:var(--cy)}
+.sg{color:#ff9a5a;font-size:11px}
+.tb2{width:100%;border-collapse:collapse;font-size:12px}.tb2 td,.tb2 th{border-bottom:1px solid var(--ln);padding:6px 7px;text-align:left}.tb2 th{color:var(--dim);font-weight:500;font-size:10px;letter-spacing:.1em}
+.lt{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.seg span{border:1px solid var(--ln);padding:2px 7px;font-size:11px}.seg span.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.seg span.ask.on{border-color:var(--am);color:var(--am);background:rgba(255,209,90,.08)}
+.tm{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#000;padding:6px;margin-bottom:8px}
+.tm div{background:#0d2230;padding:8px;font-size:12px;border-top:4px solid;min-height:52px}.tm div.on{background:#163444}.tm div.off{opacity:.4}
+.go{background:var(--cy);color:#000;padding:9px 16px;display:inline-block;font-weight:600}
+.mbd{display:grid;gap:7px;background:#000;padding:7px;height:100%}
+.blk{background:#0d2230;padding:12px 14px;overflow:hidden;cursor:pointer;border-top:5px solid #234}
+.blk.full{border-top-color:var(--cy)}.blk.part{border-top-color:var(--am)}.blk h3{font-size:12px;letter-spacing:.1em;color:var(--dim);font-weight:500;margin-bottom:6px}
+.blk.sel{outline:2px solid var(--cy)}
+.ban{border:1px solid var(--mg);background:rgba(255,61,242,.07);padding:8px 12px;margin-bottom:10px}
+.big{border:1px solid var(--cy);background:rgba(0,20,26,.7);padding:14px;min-height:150px;font-size:14px;line-height:1.5}
+</style>
+<style>
+.bd{display:flex;flex-direction:column;gap:7px;background:#000;padding:7px;height:100%}
+.row{display:flex;gap:7px;min-height:0;transition:flex .35s}
+.bk{position:relative;background:#0d2230;border-top:5px solid #234;min-width:0;min-height:0;overflow:hidden;transition:flex .35s;cursor:pointer;display:flex;flex-direction:column}
+.bk .bh{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:12px;letter-spacing:.08em;color:var(--dim)}
+.bk .bh .n{width:20px;height:20px;display:grid;place-items:center;background:#000;color:var(--tx);font-size:11px}
+.bk.done{border-top-color:var(--cy)}.bk.done .n{background:var(--cy);color:#000}
+.bk.part{border-top-color:var(--am)}.bk.part .n{background:var(--am);color:#000}
+.bk.cur{background:#0a1820;border-top-color:#e8fffd;outline:2px solid #e8fffd;outline-offset:-2px;cursor:default}.bk.cur .n{background:#e8fffd;color:#000}
+.bk .sm{padding:0 12px 10px;font-size:12px;line-height:1.45}
+.bk .ed{padding:4px 18px 12px;overflow:hidden;flex:1}
+.lk{position:absolute;z-index:3;background:#000;color:var(--cy);font-size:13px;width:22px;height:22px;display:grid;place-items:center;border:1px solid var(--cy)}
+.nav{display:flex;gap:8px;align-items:center;padding:8px 18px;border-top:1px solid var(--ln)}
+.nav .nx{margin-left:auto;background:#e8fffd;color:#000;padding:6px 14px;font-weight:600}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.mode div{border:1px solid var(--ln);padding:9px 11px;line-height:1.4;cursor:pointer}.mode div.on{border-color:var(--cy);background:rgba(0,255,240,.07)}.mode b{color:var(--cy)}
+.grp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}.grp div{border:1px solid var(--ln);padding:8px 10px;font-size:12px}.grp div b{font-size:18px;color:var(--cy);display:block}
+.lrn{border:1px solid #ff9a5a;background:rgba(255,154,90,.07);padding:8px 11px;font-size:12px;line-height:1.5}
+.tabsx{display:flex;gap:6px;margin-bottom:10px}
+.lane2{display:flex;gap:6px;align-items:stretch;margin:6px 0 14px;flex-wrap:wrap}.lane2>div{flex:1;min-width:150px;border:1px solid var(--ln);padding:8px 10px;font-size:12px;line-height:1.45}.lane2>div b{display:block;color:var(--cy);font-size:11px;letter-spacing:.08em;margin-bottom:3px}
+.lane2>div.you{border-color:var(--mg)}.lane2>div.you b{color:#ff9cf7}.lane2 i{align-self:center;color:var(--dim);font-style:normal}
+.sec{max-width:1440px}.sec h3{font-family:Unbounded;font-weight:300;color:var(--cy);font-size:15px;margin:14px 0 4px}
+.lv{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.lv div{border:1px solid var(--ln);padding:10px 12px;line-height:1.5}.lv div.on{border-color:var(--cy);background:rgba(0,255,240,.05)}.lv b{color:var(--cy)}
+.cardx{border:1px solid var(--ln);padding:10px 12px;line-height:1.5;margin-top:8px}
+</style>
+<style>
+.sub2{display:flex;gap:0;border-bottom:1px solid var(--ln);padding:0 18px}.sub2 span{padding:10px 16px;cursor:pointer;color:var(--dim)}.sub2 span.on{color:var(--cy);box-shadow:inset 0 -2px 0 var(--cy)}
+.sub2 .bdg{background:var(--mg);color:#000;font-size:10px;padding:0 5px;margin-left:5px}
+.pg{padding:14px 18px;overflow:hidden;height:100%}
+.cad span{border:1px solid var(--ln);padding:2px 7px;font-size:11px;margin-right:3px}.cad span.on{border-color:var(--cy);color:var(--cy)}
+.tr{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;background:#000;padding:7px;margin-top:10px}
+.tr>div{background:#0d2230;padding:10px 12px;border-top:5px solid;font-size:12px;line-height:1.55}
+.tr h5{font-size:12px;margin-bottom:4px}.tr .t1{color:#5affc0}.tr .t2{color:var(--am)}
+.ib{display:grid;grid-template-columns:1.3fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:7px;background:#000;padding:7px;height:calc(100% - 40px)}
+.ib>div{background:#0d2230;padding:12px 14px;border-top:5px solid;font-size:12px;line-height:1.5;overflow:hidden;display:flex;flex-direction:column}
+.ib .meta{color:var(--dim);font-size:11px;margin:3px 0 6px}.ib .chk{margin:6px 0}.ib .acts{margin-top:auto}
+.lab{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;background:#000;padding:7px;height:330px}
+.lab>div{background:#0a1820;padding:8px;display:flex;flex-direction:column;gap:6px;min-height:0}
+.lab h6{font-size:10px;letter-spacing:.12em;color:var(--dim);font-weight:500}
+.it2{background:#0d2230;border-left:4px solid;padding:6px 8px;font-size:11.5px;line-height:1.4;cursor:pointer}.it2.sel{outline:1px solid #e8fffd}
+.det{display:grid;grid-template-columns:1fr 520px;gap:12px;margin-top:10px;height:calc(100% - 400px)}
+.who{display:grid;grid-template-columns:110px 1fr;gap:4px 10px;font-size:12px;line-height:1.45}
+</style>
+<style>
+.pm{display:grid;gap:7px;background:#000;padding:7px;height:100%}
+.md{background:#0d2230;border-top:5px solid;padding:9px 12px;overflow:hidden;cursor:pointer;min-height:0;min-width:0;font-size:12px;line-height:1.5}
+.md h4{font-size:11px;letter-spacing:.1em;font-weight:500;margin-bottom:5px;display:flex;gap:6px}.md h4 .lk2{margin-left:auto;color:var(--dim);font-weight:400;letter-spacing:0}
+.md.big{cursor:default;background:#0a1820;outline:2px solid #e8fffd;outline-offset:-2px}
+.md table{width:100%;border-collapse:collapse}.md td{padding:3px 4px;border-bottom:1px solid rgba(0,255,240,.08)}
+.pill{font-size:10px;padding:0 5px;border:1px solid}.lib{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;max-width:1440px}
+.lib div{border:1px solid var(--ln);border-top:4px solid;padding:9px 11px;font-size:12px;line-height:1.45}.lib b{display:block;font-size:13px}
+.lib .core{color:#000;background:var(--cy);font-size:9px;padding:0 4px;margin-left:4px}
+.cv{display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:repeat(8,1fr);gap:7px;background:#000;padding:7px;height:100%;position:relative;
+ background-image:linear-gradient(rgba(0,255,240,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,240,.06) 1px,transparent 1px);background-size:calc(100%/12) calc(100%/8)}
+.cv .md{position:relative}.cv .md::after{content:"⤡";position:absolute;right:4px;bottom:2px;color:var(--cy)}
+.pal div{border:1px solid var(--ln);border-left:4px solid;padding:5px 8px;margin-bottom:5px;font-size:12px;cursor:grab}
+.steps5{display:flex;gap:6px;flex-wrap:wrap;max-width:1440px;margin-top:8px}.steps5>div{flex:1;min-width:200px;border:1px solid var(--ln);padding:10px 12px;line-height:1.5}.steps5 b{color:var(--cy);display:block;font-size:11px;letter-spacing:.08em}.steps5 i{align-self:center;color:var(--dim);font-style:normal}
+</style></head><body>
+<h1>Product template</h1>
+<p class="lead" id="lead"></p>
+<div class="tabsx" id="tabs"></div><div id="ctl"></div><div class="info" id="info"></div>
+<div class="wrap" id="wrap"><div class="frame" id="frame"></div></div><div id="extra" class="sec"></div>
+<script>
+const PC={manifold:'#9be7ff',greyspace:'#b9a6ff',cineforge:'#ff9a5a',sideshow:'#5affc0'};
+const M={
+ over:['OVERVIEW','#00fff0',p=>`<b>${PR[p].n}</b> · ${PR[p].what}<br><span class="dim">Status: ${PR[p].st}</span>`],
+ uses:['USE CASES SERVED','#00fff0',p=>`<table>${PR[p].uses.map(u=>`<tr><td>${u[0]}</td><td class="dim">${u[1]}</td><td><span class="pill" style="color:${u[2]==='live'?'#5affc0':'#ffd15a'}">${u[2]}</span></td></tr>`).join('')}</table>`],
+ health:['LIVE CALLS & HEALTH','#00fff0',p=>`Calls today <b>—</b> · errors <b>—</b> · p50 <b>—</b><br><span class="dim">source: NexusHub call log · "—" until measured</span>`],
+ proj:['PROJECTS','#00fff0',p=>PR[p].proj.map(x=>`▸ ${x}`).join('<br>')+'<br><span class="dim">＋ New project (takes this product\'s toolbelt and rules)</span>'],
+ rules:['RULES & TOOLBELT','#00fff0',p=>`${PR[p].rules}<br><span class="dim">Toolbelt: Everything on · moving a chat in needs a rules tick</span>`],
+ hist:['HISTORY','#00fff0',p=>`<span class="dim">Decisions, calls, changes: same as a project's History</span>`],
+ exams:['EXAMS & SCORES','#6fb6ff',p=>`Per use case: model scores with source<br><span class="dim">${p==='greyspace'?'Gemma best static scorer, slow (≈6 tokens/s)':'scores shown with source, "—" if not run'}</span>`],
+ req:['REQUESTS FROM THE PRODUCT','#ffd15a',p=>(PR[p].req||['—']).map(x=>`○ ${x}`).join('<br>')],
+ code:['CODE · PRODUCT\'S OWN SESSION','#ff3df2',p=>`Code changes happen only in ${PR[p].n}'s own session.<br><span class="btn gh" style="font-size:11px;margin-top:4px">⌨ Open ${PR[p].n} session ↗</span> <span class="dim">read-only view here</span>`],
+ mach:['MACHINES & TENANCY','#9be7ff',p=>`${PR[p].ten}<br><span class="dim">~25–30 GB serving budget per model · floor 24 GB · quiet hours</span>`],
+ keys:['SERVICE KEYS','#ff5a7a',p=>`${p==='sideshow'?'<span style="color:#ffd15a">⧗ Open: you mint the Sideshow caller key</span>':'1 key · stored hashed'}<br><span class="dim">never shown; minted by you</span>`],
+ pipe:['PIPELINE','#ff9a5a',p=>`<div style="display:flex;gap:6px;align-items:center;margin-top:4px">${['Script','Keyframes','Video (2-stage)','Quality check','Review ★'].map((s,i)=>`${i?'<span class="dim">➜</span>':''}<span style="border:1px solid var(--ln);padding:5px 8px">${s}</span>`).join('')}</div><span class="dim">stages from the product's recipe</span>`],
+ gal:['GALLERY','#ff9a5a',p=>`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:4px">${'1234'.split('').map(()=>'<div style="height:44px;background:#1a2a33"></div>').join('')}</div><span class="dim">latest outputs · rate ★</span>`],
+ rec:['RECIPES','#5affc0',p=>`${p==='sideshow'||p==='greyspace'?'Maker → checker pair (APPROVE needs passing checks)':'Product recipes'}<br><span class="dim">each with its Chat view section</span>`]};
+const PR={
+ cineforge:{n:'CineForge',what:'video generation product',st:'serving · requests open',uses:[['video quality check','local','planned'],['two-stage video','local','planned']],proj:['Checkpoint-4 re-validation','Character sheets'],rules:'Owner rates outputs before release',ten:'419c · scheduled windows',req:['End keyframe','Quality check','Two-stage video','Character sheets'],
+  L:['pipe pipe pipe pipe pipe pipe pipe pipe gal gal gal gal','pipe pipe pipe pipe pipe pipe pipe pipe gal gal gal gal','uses uses uses uses req req req req gal gal gal gal','uses uses uses uses req req req req health health health health','proj proj proj proj proj proj rules rules health health health health','proj proj proj proj proj proj rules rules code code code code']},
+ greyspace:{n:'Greyspace',what:'game product · plan-only use',st:'serving · lowest priority on 419c',uses:[['greyspace.code_review','Ornith · Laguna fallback','live'],['planning','local','live']],proj:['Live gate check'],rules:'Per-folder rules · maker-checker',ten:'419c · lowest-priority tenant, behind Manifold',
+  L:['uses uses uses uses uses uses rules rules rules rules rules rules','uses uses uses uses uses uses rules rules rules rules rules rules','exams exams exams exams rec rec rec rec code code code code','exams exams exams exams rec rec rec rec code code code code','proj proj proj proj proj proj health health health health health health','proj proj proj proj proj proj health health health health health health']},
+ manifold:{n:'Manifold',what:'MANIFOLD OS · strategy work (paper money only)',st:'serving · waiting on strategy generation',uses:[['manifold.strategy_generation','Ornith (owner decision)','planned'],['live calls','local','live']],proj:['Next steps'],rules:'Paper money only · no investment advice',ten:'419c · top priority (live calls)',req:['Strategy generation (waiting)'],
+  L:['uses uses uses uses uses uses health health health health health health','uses uses uses uses uses uses health health health health health health','req req req req mach mach mach mach exams exams exams exams','req req req req mach mach mach mach exams exams exams exams','proj proj proj proj proj proj rules rules rules rules rules rules','proj proj proj proj proj proj rules rules rules rules rules rules']},
+ sideshow:{n:'SIDESHOW',what:'Unity 6 game toolkit',st:'registry entries ready · key open',uses:[['sideshow.unity_code','Laguna S 2.1 · Ornith fallback','planned'],['sideshow.code_review','Ornith · Laguna fallback','planned']],proj:['—'],rules:'APPROVE needs passing checks',ten:'419c',
+  L:['uses uses uses uses uses uses uses keys keys keys keys keys','uses uses uses uses uses uses uses keys keys keys keys keys','rec rec rec rec rec rec code code code code code code','rec rec rec rec rec rec code code code code code code','proj proj proj proj proj proj health health health health health health','proj proj proj proj proj proj health health health health health health']}};
+let S={tab:'see',p:'cineforge',big:null,ed:'PT2',fit:true};
+function mods(p){return [...new Set(PR[p].L.join(' ').split(' '))]}
+function mosaic(p){const ms=mods(p);
+ if(S.big&&ms.includes(S.big)){const rest=ms.filter(m=>m!==S.big);return `<div class="pm" style="grid-template-columns:2.2fr 1fr;grid-template-rows:repeat(${rest.length},1fr)"><div class="md big" style="grid-row:1/-1;border-top-color:${M[S.big][1]}"><h4 style="color:${M[S.big][1]}">${M[S.big][0]}<span class="lk2" onclick="S.big=null;render()" style="cursor:pointer">✕ shrink</span></h4><div style="font-size:14px">${M[S.big][2](p)}</div></div>${rest.map(m=>`<div class="md" style="border-top-color:${M[m][1]}" onclick="S.big='${m}';render()"><h4 style="color:${M[m][1]}">${M[m][0]}</h4></div>`).join('')}</div>`}
+ return `<div class="pm" style="grid-template-columns:repeat(12,1fr);grid-template-rows:repeat(6,1fr);grid-template-areas:${PR[p].L.map(r=>`'${r}'`).join(' ')}">${ms.map(m=>`<div class="md" style="grid-area:${m};border-top-color:${M[m][1]}" onclick="S.big='${m}';render()"><h4 style="color:${M[m][1]}">${M[m][0]}<span class="lk2">⤢</span></h4>${M[m][2](p)}</div>`).join('')}</div>`}
+function tree(){return `<div class="tree"><div class="chip" style="text-align:center">＋ New chat</div><h4>CHATS</h4><div class="it">Stage 2 seed count</div><div class="it dim">See more…</div><h4>PROJECTS</h4><div class="it">▸ Seed study v2</div>
+ <h4>PRODUCTS <span style="float:right;color:var(--cy)">＋</span></h4>${Object.entries(PR).map(([k,v])=>`<div class="it ${S.tab==='see'&&S.p===k?'on':''}" onclick="S.p='${k}';S.big=null;S.tab='see';render()" style="cursor:pointer"><span style="color:${PC[k]}">■</span> ${v.n}</div>`).join('')}<div class="it dim">YUGA · not shown</div></div>`}
+function editor(){const p=S.p,ms=mods(p);
+ const center=S.ed==='PT1'?`<div style="padding:12px"><div class="dim" style="margin-bottom:8px">Pick a preset layout, then choose a module for each slot</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">${['Studio · big left + 4','Ops · 2×3 even','Lab · wide top + 3'].map((n,i)=>`<div class="cardx" style="margin:0;${i===0?'border-color:var(--cy)':''}"><div style="display:grid;grid-template-columns:${i===1?'1fr 1fr 1fr':'2fr 1fr'};grid-template-rows:${i===2?'1.4fr 1fr':'1fr 1fr'};gap:3px;height:90px;background:#000;padding:3px">${[...Array(i===1?6:i===2?4:3)].map((_,j)=>`<div style="background:#0d2230;${i===0&&j===0?'grid-row:span 2':''}${i===2&&j===0?'grid-column:span 2':''}"></div>`).join('')}</div>${n}</div>`).join('')}</div>
+  <table class="tb2" style="margin-top:12px">${['Slot 1 (big)','Slot 2','Slot 3','Slot 4','Slot 5'].map((s,i)=>`<tr><td>${s}</td><td><span class="opt on">${M[ms[i]||'hist'][0]} ▾</span></td></tr>`).join('')}</table></div>`
+  :`<div class="cv" style="grid-template-rows:repeat(6,1fr);grid-template-areas:${PR[p].L.map(r=>`'${r}'`).join(' ')}">${ms.map(m=>`<div class="md" style="grid-area:${m};border-top-color:${M[m][1]};cursor:move"><h4 style="color:${M[m][1]}">${M[m][0]}<span class="lk2">✕</span></h4></div>`).join('')}</div>`;
+ const left=`<div style="padding:10px;border-right:1px solid var(--ln);overflow:hidden"><div class="dim" style="font-size:10px;letter-spacing:.1em;margin-bottom:6px">MODULES · drag onto the grid</div><div class="pal">${Object.entries(M).map(([k,v])=>`<div style="border-left-color:${v[1]};${ms.includes(k)?'opacity:.4':''}">${v[0].toLowerCase()}${CORE.includes(k)?' <span class="dim">· core</span>':''}</div>`).join('')}</div></div>`;
+ const right=`<div style="padding:12px;border-left:1px solid var(--ln);overflow:hidden;font-size:12px">${S.ed==='PT3'?`<div class="sugg" style="margin-bottom:10px"><b style="color:#ff9a5a">✦ Claude drafted this layout</b><br>from ${PR[p].n}'s use cases, requests and recipes. Drag to change, ✕ to remove.<div class="acts" style="margin-top:6px"><span class="btn pri" style="font-size:11px">✓ Accept</span><span class="btn gh" style="font-size:11px">↻ Redraft</span></div></div>`:''}
+ <div class="fr" style="grid-template-columns:90px 1fr"><b>AIs</b><div>${p==='sideshow'?'⌂ Laguna · ⌂ Ornith':'☁ Claude · ⌂ Ornith · ⌂ Qwen 3.8'}</div></div><div class="fr" style="grid-template-columns:90px 1fr"><b>Toolbelt</b><div>Everything on · 1 Ask me</div></div><div class="fr" style="grid-template-columns:90px 1fr"><b>Recipes</b><div>${M.rec[2](p).split('<br>')[0]}</div></div><div class="fr" style="grid-template-columns:90px 1fr"><b>Rules</b><div>${PR[p].rules}</div></div>
+ <div style="margin-top:10px"><span class="go">Save template ▸</span></div><div class="dim" style="margin-top:6px">Saving updates only ${PR[p].n}'s workspace</div></div>`;
+ return `<div style="display:grid;grid-template-columns:210px minmax(0,1fr) 300px;height:100%">${left}<div style="min-width:0;min-height:0">${center}</div>${right}</div>`}
+const CORE=['over','uses','health','proj','rules','hist'];
+function frame(){const ed=S.tab==='edit';return `<div class="app" style="grid-template-columns:56px 250px minmax(0,1fr)"><div class="rail"><span class="lg">N</span><span>⌂</span><span style="color:var(--cy)">✦</span><span>▦</span><span>⚙</span></div>${tree()}
+ <div class="main" style="grid-template-rows:44px minmax(0,1fr)"><div class="top"><span style="color:${PC[S.p]}">■</span><b>${PR[S.p].n}</b><span class="chip">product${ed?' · editing template':''}</span>${ed?'':`<span class="chip" style="margin-left:auto">✎ Edit template</span>`}</div><div class="body" style="min-height:0">${ed?editor():mosaic(S.p)}</div></div></div>`}
+function fit(){const f=document.getElementById('frame'),w=document.getElementById('wrap');const sc=S.fit?Math.min(1,(innerWidth-34)/1440):1;f.style.transform=`scale(${sc})`;w.style.height=900*sc+'px'}
+const TABS={see:'1 · See the 4 products',lib:'2 · Module library',edit:'3 · Editing a template',make:'4 · Making a new product'};
+const ED={PT1:['PT1 · Preset layouts','Pick one of a few fixed Mondrian layouts, then choose a module for each slot.','Simplest; every product looks tidy.','Less freedom; odd products don\'t fit a preset.'],
+ PT2:['PT2 · Free Mondrian grid','Drag modules from the list onto a 12×6 grid; they snap to grid lines and resize from the corner.','Any arrangement, and still Mondrian.','You lay it out yourself.'],
+ PT3:['PT3 · Claude drafts, you adjust','Claude drafts the layout from the product\'s use cases, requests and recipes, on the PT2 grid. You accept it or drag things around.','Fast, and fits each product. Same "Claude suggests, you decide" pattern as recipes.','You check the draft.']};
+function render(){document.getElementById('lead').innerHTML='NexusHub <b>serves models to 4 products</b> (Manifold, Greyspace, CineForge, SIDESHOW; YUGA is never shown). A product workspace is that product\'s <b>control room</b>: what NexusHub serves it, how that\'s going, what it asks for, and the projects done for it. Each product has its own <b>template</b>: which modules, where they sit, plus its AIs, toolbelt, recipes and rules. Change a template, and only that product changes. Sample data; "—" means not measured yet.';
+ document.getElementById('tabs').innerHTML=Object.entries(TABS).map(([k,l])=>`<button class="${S.tab===k?'on':''}" onclick="S.tab='${k}';render()">${l}</button>`).join('');
+ const showF=S.tab==='see'||S.tab==='edit';document.getElementById('wrap').style.display=showF?'':'none';
+ document.getElementById('ctl').innerHTML=showF?`<div class="bar"><span>Product</span>${Object.entries(PR).map(([k,v])=>`<button class="${S.p===k?'on':''}" onclick="S.p='${k}';S.big=null;render()"><span style="color:${PC[k]}">■</span> ${v.n}</button>`).join('')}
+ ${S.tab==='edit'?`<span style="width:auto;margin-left:14px">Editor</span>${Object.keys(ED).map(k=>`<button class="${S.ed===k?'on':''}" onclick="S.ed='${k}';render()">${ED[k][0]}${k==='PT2'?'<span class="rec">CHOSEN</span>':''}</button>`).join('')}`:''}<span style="width:auto;margin-left:14px">Size</span><button class="${S.fit?'on':''}" onclick="S.fit=true;render()">Fit</button><button class="${!S.fit?'on':''}" onclick="S.fit=false;render()">1:1</button></div>`:'';
+ const I=S.tab==='edit'?ED[S.ed]:null;
+ document.getElementById('info').innerHTML=S.tab==='see'?`<div><b>Same rule as everywhere:</b> click a module and it grows; the others shrink to a column on the right.</div><div><b>Different per product:</b> CineForge leads with its pipeline and gallery, Greyspace with code review and per-folder rules, Manifold with live calls and priority, SIDESHOW with its use cases and the open key.</div><div><b>Always there (core):</b> Overview, Use cases served, Live calls & health, Projects, Rules & toolbelt, History. Code is never changed from here, only through the product's own session.</div>`
+  :I?`<div><b>${I[0]}:</b> ${I[1]}</div><div><b>Good:</b> ${I[2]}<br><b>Watch out:</b> ${I[3]}</div><div><b>Always:</b> core modules can be moved but not removed · saving changes only this product · undo keeps old template versions.</div>`:'';
+ if(showF){document.getElementById('frame').innerHTML=frame();fit()}
+ document.getElementById('extra').innerHTML=S.tab==='lib'?`<h3>Module library</h3><p class="lead">Every product gets the <b>core</b> modules. The rest are picked per product. New modules can come from the Creator Lab like any other tool.</p><div class="lib">${Object.entries(M).map(([k,v])=>`<div style="border-top-color:${v[1]}"><b>${v[0].toLowerCase()}${CORE.includes(k)?'<span class="core">CORE</span>':''}</b>${{over:'What the product is, its status, your notes',uses:'Each use case NexusHub serves: model, fallback, planned or live',health:'Calls, errors and speed, from the call log, with source',proj:'Projects for this product (same project format, but with the product\'s toolbelt and rules)',rules:'Product rules and toolbelt; moving a chat in needs a rules tick',hist:'Everything that happened, like a project\'s History',exams:'Test scores per use case, each with its source',req:'What the product has asked NexusHub for, and progress on it',code:'Opens the product\'s own session; NexusHub never edits product code itself',mach:'Where it runs, its priority on 419c, memory budget',keys:'Service keys: minted by you, stored hashed, never shown',pipe:'The product\'s stages, taken from its recipe',gal:'Latest outputs to look at and rate',rec:'Product recipes, each with its Chat view section'}[k]}</div>`).join('')}</div>`
+ :S.tab==='make'?`<h3>Making a new product</h3><p class="lead">Two ways in: "Formalize as product" on a project, or ＋ next to PRODUCTS. Same linked-board style as project setup.</p>
+ <div class="steps5">${[['1 · NAME & PURPOSE','What the product is; its repo (code stays in its own sessions).'],['2 · USE CASES','What NexusHub will serve it: each with a model and a fallback, written into the registry.'],['3 · TEMPLATE','Claude drafts the module layout (PT3); you adjust it on the grid. Or start from another product\'s template.'],['4 · TOOLBELT, RECIPES, RULES','Same blocks as a project, but for the product. Any project inside inherits them.'],['5 · KEYS & CREATE','You mint its service key (never shown). Create, and the workspace opens. The project you formalized becomes its first project.']].map(s=>`<div><b>${s[0]}</b>${s[1]}</div>`).join('<i>➜</i>')}</div>`:''}
+addEventListener('resize',render);document.fonts.ready.then(render);render();
+</script></body></html>
