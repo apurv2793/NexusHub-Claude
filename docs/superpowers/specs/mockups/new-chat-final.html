@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>New chat final</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--panel:rgba(0,20,26,.45)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 20%,#0f2840,#03050a 70%) fixed;color:var(--tx);overflow:hidden;font-size:13px}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;background:repeating-linear-gradient(180deg,rgba(255,255,255,.02) 0 1px,transparent 1px 3px)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.app{display:grid;grid-template-columns:56px minmax(0,1fr);height:100vh}
+/* rail */
+.rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 0;border-right:1px solid var(--ln);background:rgba(0,20,26,.5)}
+.rail .logo{font-family:Unbounded;color:var(--cy);text-shadow:0 0 10px var(--cy);margin-bottom:10px}
+.rail a{position:relative;width:38px;height:38px;display:grid;place-items:center;color:#6fc4cc;font-size:16px;text-decoration:none}
+.rail a.on{color:var(--cy);background:rgba(0,255,240,.1);box-shadow:inset 2px 0 0 var(--cy)}
+.rail a:hover::after{content:attr(data-l);position:absolute;left:46px;white-space:nowrap;background:#06121a;border:1px solid var(--ln);padding:3px 8px;font-size:12px;color:var(--tx);z-index:30}
+.rail .sp{margin-top:auto}
+.main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(0,1fr);min-width:0}
+/* top */
+.top{display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--ln);background:rgba(0,20,26,.5)}
+.ticker{flex:1;margin-right:530px;min-width:0;overflow:hidden;height:28px;border:1px solid var(--ln);background:var(--panel);-webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.track{display:flex;width:max-content;height:100%;animation:tick 50s linear infinite}.ticker:hover .track{animation-play-state:paused}
+@keyframes tick{to{transform:translateX(-50%)}}
+.tk{display:flex;align-items:center;gap:7px;padding:0 16px;font-size:12px;white-space:nowrap;border-right:1px solid rgba(0,255,240,.12)}
+.tk i{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}.tk b{font-family:"JetBrains Mono";font-size:10px;letter-spacing:.1em}
+.clk{font-family:"JetBrains Mono";font-size:12px;color:#7fbfc8;white-space:nowrap}
+.ny{font-size:12px;padding:3px 10px;border:1px solid var(--mg);color:#ff9cf7;white-space:nowrap;box-shadow:0 0 8px rgba(255,61,242,.35)}
+/* page grid */
+.page{display:grid;min-height:0;min-width:0}
+.col{min-height:0;min-width:0;border-right:1px solid var(--ln);background:rgba(0,16,22,.35);display:flex;flex-direction:column}
+.lbl{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--cy);font-weight:600;padding:12px 14px 6px;display:flex;justify-content:space-between;align-items:center}
+.newbtn{margin:10px 12px 4px;padding:8px;border:1px solid var(--cy);color:var(--cy);text-align:center;font-weight:600;background:rgba(0,255,240,.06)}
+.newbtn:hover{background:rgba(0,255,240,.16)}
+.chatli{padding:8px 14px;border-left:2px solid transparent;cursor:pointer;display:grid;grid-template-columns:20px 1fr;gap:2px 6px}
+.chatli:hover{background:rgba(0,255,240,.05)}.chatli.on{border-left-color:var(--cy);background:rgba(0,255,240,.08)}
+.chatli .ic{color:var(--cy);font-size:13px;grid-row:span 2}.chatli small{color:var(--dim);font-size:11px}
+.search{margin:4px 12px 6px;padding:6px 9px;border:1px solid var(--ln);color:var(--dim);font-size:12px}
+/* chat area */
+.chat{display:grid;grid-template-columns:minmax(0,1fr);min-height:0;min-width:0;position:relative}
+.chead{display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--ln);background:rgba(0,20,26,.35);min-height:48px;flex-wrap:wrap}
+.chead h2{font-family:Unbounded;font-weight:500;font-size:15px}
+.hbtn{padding:4px 10px;border:1px solid var(--ln);font-size:12px;color:#9ff}.hbtn:hover{border-color:var(--cy)}
+.hbtn.on{background:rgba(0,255,240,.15);border-color:var(--cy)}
+.body{overflow:auto;padding:18px 28px;min-height:0}
+.q{max-width:760px;margin:0 auto 14px;padding:10px 14px;border-left:3px solid var(--cy);background:rgba(0,255,240,.05)}
+.bub{max-width:760px;margin:0 auto 10px;padding:10px 14px;border-left:3px solid;background:rgba(10,30,45,.45);line-height:1.55}
+.bub .who{font-size:11.5px;font-weight:600;margin-bottom:3px;display:flex;gap:8px;align-items:center}
+.tag{font-family:"JetBrains Mono";font-size:10px;padding:0 5px;border:1px solid currentColor}
+.cards{display:grid;gap:10px;max-width:1100px;margin:0 auto}
+.card{padding:12px 14px;border:1px solid var(--ln);border-top:3px solid;background:rgba(10,30,45,.45);line-height:1.55;position:relative}
+.card .who{font-weight:600;margin-bottom:6px;display:flex;gap:8px;align-items:center}
+.pickbar{display:flex;gap:8px;justify-content:center;margin:12px auto 0;max-width:760px;flex-wrap:wrap}
+.pickbar button{padding:5px 12px;border:1px solid var(--ln);font-size:12px}.pickbar button:hover{border-color:var(--mg);color:#ffb8f8}
+.round{max-width:760px;margin:14px auto 6px;font-family:"JetBrains Mono";font-size:10.5px;letter-spacing:.14em;color:var(--dim)}
+.stages{display:flex;align-items:stretch;gap:0;max-width:1100px;margin:0 auto}
+.stages .card{flex:1}.arrow{width:34px;display:grid;place-items:center;color:var(--cy)}
+.s{font-family:"JetBrains Mono";font-size:10.5px;padding:0 4px;border:1px solid currentColor;line-height:15px}
+.run{color:#5affc0}.idle{color:#6f8f99}.wait{color:#ffd15a}.off{color:#56656c}.you{color:var(--mg)}
+.writing::after{content:"▌";animation:bl 1s steps(1) infinite}@keyframes bl{50%{opacity:0}}
+/* setup parts */
+.setupbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;border-top:1px solid var(--ln);background:rgba(0,20,26,.45)}
+.modes{display:inline-flex;gap:3px;flex-wrap:wrap}
+.md{padding:4px 10px;border:1px solid rgba(0,255,240,.3);font-size:12px;color:#9ff}.md:hover{border-color:var(--cy)}
+.md.on{background:rgba(0,255,240,.2);color:#fff;border-color:var(--cy);box-shadow:0 0 8px rgba(0,255,240,.35)}
+.slot{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid;font-size:12px;white-space:nowrap}
+.slot:hover{box-shadow:0 0 8px currentColor}.slot em{font-style:normal;opacity:.65;font-size:11px}
+.sel{background:rgba(0,0,0,.4);border:1px solid var(--ln);color:var(--tx);font:inherit;font-size:12px;padding:3px 6px}
+.mix{padding:3px 8px;border:1px dashed rgba(0,255,240,.35);font-size:11.5px;color:#9fc4cc}.mix:hover{color:#fff;border-color:var(--cy)}
+.composer{display:flex;gap:10px;align-items:center;padding:10px 16px;border-top:1px solid var(--ln);background:rgba(0,20,26,.5)}
+.composer input{flex:1;background:rgba(0,0,0,.35);border:1px solid rgba(0,255,240,.35);color:var(--tx);font:inherit;padding:9px 12px;outline:none}
+.composer input:focus{border-color:var(--cy);box-shadow:0 0 10px rgba(0,255,240,.25)}
+.send{padding:9px 16px;background:var(--cy);color:#001417;font-weight:600}
+.runline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 16px 8px;font-size:12px;background:rgba(0,255,240,.04);border-top:1px dashed rgba(0,255,240,.22);color:#cfeaf0}
+.runline b.k{color:var(--cy);font-family:"JetBrains Mono";font-size:10.5px;letter-spacing:.12em}
+.ok{color:#5affc0}.warn{color:#ffd15a}
+/* run pill / popover */
+.pill{padding:5px 12px;border:1px solid var(--cy);background:rgba(0,255,240,.1);font-size:12.5px;color:#fff}
+.pill:hover{box-shadow:0 0 12px rgba(0,255,240,.4)}
+.pop{position:absolute;z-index:40;background:rgba(5,15,24,.98);border:1px solid var(--cy);box-shadow:0 0 24px rgba(0,255,240,.25);padding:12px}
+.pop h6{font-size:10.5px;letter-spacing:.14em;color:var(--cy);margin:8px 0 6px;font-weight:600}.pop h6:first-child{margin-top:0}
+/* setup panel (CC) */
+.setp .md{display:block;width:100%;text-align:left;margin-bottom:3px}
+.setp .slotrow{display:flex;align-items:center;gap:8px;margin:0 14px 6px}.setp .slotrow span.sl{width:58px;color:var(--dim);font-size:11.5px}
+/* start screen (CD) */
+.start{overflow:auto;padding:30px 40px;display:flex;flex-direction:column;align-items:center}
+.start h3{font-family:Unbounded;font-weight:500;font-size:20px;margin-bottom:4px}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;width:100%;max-width:960px;margin-top:16px}
+.tile{padding:14px;border:1px solid rgba(0,255,240,.25);background:rgba(0,0,0,.3);text-align:left;line-height:1.45;font-size:12px;color:#cfeaf0}
+.tile b{display:block;font-size:14px;color:#fff;margin:4px 0 2px}.tile .ic{font-size:22px;color:var(--cy);text-shadow:0 0 8px var(--cy)}
+.tile:hover{border-color:var(--cy)}.tile.on{border-color:var(--cy);background:rgba(0,255,240,.1);box-shadow:0 0 14px rgba(0,255,240,.3)}
+.who-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:18px}
+.tpls{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+/* model picker */
+#picker{width:340px;max-height:460px;overflow:auto;display:none}
+.pk-tabs{display:flex;gap:3px;margin-bottom:8px}
+.pk{display:grid;grid-template-columns:14px 1fr auto;gap:2px 8px;align-items:center;padding:6px 8px;cursor:pointer;border-left:2px solid transparent}
+.pk:hover{background:rgba(0,255,240,.07)}.pk.cur{border-left-color:var(--cy);background:rgba(0,255,240,.1)}
+.pk.dis{opacity:.4;cursor:not-allowed}.pk small{grid-column:2/4;color:var(--dim);font-size:11px}
+.pk .dot{width:9px;height:9px;border-radius:50%}
+.grp{font-size:10.5px;letter-spacing:.12em;color:var(--dim);margin:8px 0 3px;text-transform:uppercase}
+/* terminals drawer */
+.drawer{border-left:1px solid var(--ln);background:rgba(0,10,14,.7);display:flex;flex-direction:column;min-width:0;min-height:0}
+.dtabs{display:flex;gap:2px;padding:8px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+.dtab{padding:4px 9px;border:1px solid var(--ln);font-size:11.5px}.dtab.on{border-color:currentColor;background:rgba(255,255,255,.05)}
+.term{flex:1;padding:10px 12px;font-family:"JetBrains Mono";font-size:11.5px;line-height:1.6;color:#c9f5d8;background:#020406;overflow:auto;position:relative}
+.edge{position:absolute;inset:0;pointer-events:none;width:100%;height:100%}
+.edge polygon{fill:none;stroke:#00fff0;stroke-width:1.6;stroke-dasharray:18 160;animation:flow 2.6s linear infinite;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 4px #00fff0)}
+@keyframes flow{to{stroke-dashoffset:-60}}
+.swc{display:inline-flex;border:1px solid rgba(0,255,240,.35);font-size:11px;margin-left:auto}.swc button{padding:2px 8px;color:#8cc}.swc button.on{background:var(--cy);color:#001417}
+/* option switcher + help */
+#optbar{position:fixed;right:300px;top:6px;z-index:60;display:flex;gap:4px;align-items:center;padding:6px 8px;background:rgba(5,15,24,.95);border:1px solid var(--mg);box-shadow:0 0 16px rgba(255,61,242,.35)}
+#optbar span{font-size:11px;color:#ff9cf7;letter-spacing:.1em;margin-right:4px}
+#optbar button{padding:4px 10px;border:1px solid rgba(255,61,242,.4);font-size:12px}#optbar button.on{background:var(--mg);color:#fff}
+#help{display:none;position:fixed;right:300px;top:50px;z-index:60;width:380px;padding:12px 14px;background:rgba(5,15,24,.96);border:1px solid var(--mg);font-size:12px;line-height:1.5;color:#cfeaf0}
+#help h4{font-family:Unbounded;font-weight:500;font-size:13px;color:#ff9cf7;margin-bottom:4px}
+#help ul{padding-left:16px;margin-top:4px}#help .x{position:absolute;right:8px;top:6px;color:var(--dim)}
+
+/* ---- round 2 overrides ---- */
+.app{height:calc(100vh - 76px)}
+.ticker{margin-right:0}
+#mock{min-height:38px;flex-wrap:wrap;row-gap:4px;padding-top:4px;padding-bottom:4px;display:flex;align-items:center;gap:6px;padding:0 10px;background:#12051a;border-bottom:1px solid var(--mg);font-size:12px;overflow-x:auto;white-space:nowrap}
+#mock .g{color:#ff9cf7;letter-spacing:.1em;font-size:10.5px;margin:0 4px 0 10px}
+#mock button{padding:4px 9px;border:1px solid rgba(255,61,242,.4)}#mock button.on{background:var(--mg);color:#fff}
+#mock .note{margin-left:auto;color:#cba6d0;font-size:11.5px}
+.more{margin:4px 14px 8px;padding:6px;border:1px dashed var(--ln);color:#9ff;text-align:center;font-size:12px}.more:hover{border-color:var(--cy)}
+.chatlist{overflow:auto;min-height:0;flex:1}
+.fchips{display:flex;gap:3px;padding:0 12px 6px;flex-wrap:wrap}.fchips button{padding:2px 7px;border:1px solid var(--ln);font-size:11px}.fchips button.on{border-color:var(--cy);color:#fff;background:rgba(0,255,240,.12)}
+.chatli .live{grid-column:2;font-size:10.5px}
+/* start variants */
+.big{width:100%;max-width:860px;min-height:96px;background:rgba(0,0,0,.35);border:1px solid rgba(0,255,240,.4);color:var(--tx);font:inherit;font-size:16px;padding:14px 16px;outline:none;resize:none}
+.big:focus{border-color:var(--cy);box-shadow:0 0 16px rgba(0,255,240,.25)}
+.sugg{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:12px;align-items:center}
+.sugg .md.hint{border-color:var(--mg);color:#fff;box-shadow:0 0 10px rgba(255,61,242,.45)}
+.sec2{width:100%;max-width:960px;margin-top:18px}.sec2 h5{font-size:10.5px;letter-spacing:.14em;color:var(--cy);margin-bottom:8px;font-weight:600}
+.steps{display:flex;gap:0;width:100%;max-width:860px;margin:6px 0 18px}
+.stp{flex:1;padding:8px;border-bottom:2px solid var(--ln);color:var(--dim);font-size:12.5px}.stp.on{border-color:var(--cy);color:#fff}.stp.done{border-color:#2f9c80;color:#7affd6}
+.gal{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;width:100%;max-width:1100px}
+.gc{padding:12px;border:1px solid rgba(0,255,240,.22);background:rgba(0,0,0,.3);text-align:left;font-size:12px;color:#cfeaf0;line-height:1.45}
+.gc:hover{border-color:var(--cy)}.gc.on{border-color:var(--cy);box-shadow:0 0 14px rgba(0,255,240,.3);background:rgba(0,255,240,.08)}
+.gc b{display:block;font-size:13.5px;color:#fff;margin:6px 0 2px}.gc svg{width:100%;height:46px}
+.dock{position:sticky;bottom:0;width:100%;max-width:1100px;margin-top:16px;padding:10px;background:rgba(5,15,24,.96);border:1px solid var(--cy);display:flex;gap:10px;align-items:center}
+.dock input{flex:1;background:rgba(0,0,0,.35);border:1px solid rgba(0,255,240,.35);color:var(--tx);font:inherit;padding:8px 10px;outline:none}
+.node{cursor:pointer}.node:hover circle.r{stroke-width:3}
+/* panel variants */
+.pnl{overflow:auto;min-height:0}
+.ptabs{display:flex;border-bottom:1px solid var(--ln)}.ptabs button{flex:1;padding:8px 4px;font-size:12px;color:var(--dim);border-bottom:2px solid transparent}.ptabs button.on{color:#fff;border-color:var(--cy)}
+.prow{display:grid;grid-template-columns:10px 1fr auto;gap:2px 8px;align-items:center;padding:8px 14px;border-bottom:1px dashed rgba(0,255,240,.1)}
+.prow small{grid-column:2/4;color:var(--dim);font-size:11px}.prow .dot,.pc .dot{width:9px;height:9px;border-radius:50%}
+.act{display:flex;gap:4px;grid-column:2/4;margin-top:3px}.act button{padding:1px 6px;border:1px solid var(--ln);font-size:10.5px;color:#9fc4cc}.act button:hover{border-color:var(--cy);color:#fff}
+.pc{margin:8px 12px;padding:10px;border:1px solid var(--ln);border-left:3px solid;background:rgba(10,30,45,.45)}
+.pc .h{display:flex;align-items:center;gap:6px}.pc .role{font-family:"JetBrains Mono";font-size:10px;letter-spacing:.1em;color:var(--dim)}
+.meter{height:4px;background:rgba(255,255,255,.08);margin:6px 0 2px}.meter i{display:block;height:100%}
+.acc{border-bottom:1px solid var(--ln)}.acc>button{width:100%;text-align:left;padding:9px 14px;font-size:11px;letter-spacing:.12em;color:var(--cy);font-weight:600;display:flex}.acc>button span{margin-left:auto;color:var(--dim)}
+.sum{margin:10px 12px;padding:10px;border:1px solid var(--cy);background:rgba(0,255,240,.06);font-size:12.5px;line-height:1.55}
+.slim{display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 0}
+.slim .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600;border:2px solid;position:relative}
+.slim .av i{position:absolute;right:-3px;bottom:-3px;font-style:normal;font-size:9px;background:#03050a;border:1px solid currentColor;padding:0 2px}
+.phead{display:flex;align-items:center;gap:6px;padding:10px 14px 4px}.phead b{font-size:10.5px;letter-spacing:.14em;color:var(--cy)}
+/* usability */
+.ux{overflow:auto;padding:22px 30px}
+.ux h3{font-family:Unbounded;font-weight:500;font-size:18px;margin:6px 0 4px}
+.ux table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}
+.ux th{text-align:left;font-family:"JetBrains Mono";font-size:10.5px;letter-spacing:.08em;color:var(--cy);padding:7px 8px;border-bottom:1px solid var(--cy);position:sticky;top:0;background:#071420}
+.ux td{padding:7px 8px;border-bottom:1px dashed rgba(0,255,240,.12);vertical-align:top;line-height:1.45;color:#cfeaf0}
+.ux td:first-child{color:#fff;font-weight:600;white-space:nowrap}
+.f3{color:#5affc0}.f2{color:#ffd15a}.f1{color:#7fa9b2}
+.rec{color:#ff9cf7}
+
+/* ---- new chat round ---- */
+.vstep{display:flex;flex-direction:column;gap:4px;padding:14px 10px;border-right:1px solid var(--ln);background:rgba(0,16,22,.35)}
+.vs{display:grid;grid-template-columns:26px 1fr;gap:2px 8px;padding:9px 8px;cursor:pointer;border-left:2px solid transparent;text-align:left}
+.vs .n{grid-row:span 2;width:24px;height:24px;border-radius:50%;border:1px solid var(--ln);display:grid;place-items:center;font-family:"JetBrains Mono";font-size:11px;color:var(--dim)}
+.vs b{font-size:13px;color:#cfeaf0;font-weight:500}.vs small{color:var(--dim);font-size:11px;line-height:1.3}
+.vs.on{border-left-color:var(--cy);background:rgba(0,255,240,.08)}.vs.on .n{border-color:var(--cy);color:var(--cy);box-shadow:0 0 8px rgba(0,255,240,.4)}
+.vs.done .n{border-color:#2f9c80;color:#7affd6;background:rgba(47,156,128,.2)}
+.stage{overflow:auto;min-height:0;display:flex;flex-direction:column;align-items:center;padding:18px 30px}
+.stage h3{font-family:Unbounded;font-weight:500;font-size:18px;margin-bottom:2px;text-align:center}
+.sub{color:var(--dim);text-align:center;font-size:12.5px}
+.nav{display:flex;gap:10px;margin-top:16px;align-items:center}
+.disj{font-size:11.5px;color:#9fc4cc;padding:5px 10px;border:1px dashed rgba(0,255,240,.3);margin-top:8px}
+.mt{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;width:100%;max-width:900px;margin-top:12px}
+.mt .tile[disabled]{opacity:.35;cursor:not-allowed}
+.mt .why{font-size:11px;color:#ffb0b0;display:block;margin-top:3px}
+.roles{width:100%;max-width:700px;margin-top:12px}
+.role{display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px dashed rgba(0,255,240,.15)}
+.role span{color:var(--dim);font-size:12px;letter-spacing:.08em}
+.wcard{border:1px solid var(--cy);background:rgba(5,15,24,.85);padding:16px;display:flex;flex-direction:column;min-height:0}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}.chips span{font-size:11px;padding:2px 7px;border:1px solid #2f9c80;color:#7affd6}
+.accs{width:100%;max-width:980px}
+.ast{border:1px solid var(--ln);margin-bottom:8px;background:rgba(0,16,22,.35)}
+.ast .hd{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer}.ast .hd b{font-size:14px}.ast .hd .sm{margin-left:auto;color:#7affd6;font-size:12px}
+.ast.on{border-color:var(--cy)}.ast .bd{padding:4px 14px 14px;display:flex;flex-direction:column;align-items:center}
+.toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);padding:10px 16px;background:#062018;border:1px solid #5affc0;color:#c9ffe9;z-index:70;font-size:13px}
+/* move flows */
+.ov{position:absolute;inset:0;background:rgba(2,5,9,.72);z-index:30;display:grid;place-items:center}
+.dlg{width:min(860px,92%);max-height:92%;overflow:auto;background:rgba(5,15,24,.98);border:1px solid var(--cy);box-shadow:0 0 30px rgba(0,255,240,.25)}
+.dlg .dh{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--ln)}.dlg .dh h4{font-family:Unbounded;font-weight:500;font-size:15px}
+.dlg .db{padding:14px 16px;display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
+.dlg .df{display:flex;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid var(--ln)}
+.opt3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 16px 0}
+.o3{padding:10px;border:1px solid var(--ln);text-align:left;font-size:12px;color:#cfeaf0;line-height:1.4}.o3 b{display:block;font-size:13.5px;color:#fff}
+.o3.on{border-color:var(--cy);background:rgba(0,255,240,.1);box-shadow:0 0 10px rgba(0,255,240,.25)}
+.fld{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}.fld label{font-size:10.5px;letter-spacing:.12em;color:var(--cy)}
+.fld input,.fld select{background:rgba(0,0,0,.4);border:1px solid var(--ln);color:var(--tx);font:inherit;padding:6px 8px}
+.lst{border:1px solid var(--ln);max-height:170px;overflow:auto}.lst div{padding:6px 9px;cursor:pointer;font-size:12.5px;border-bottom:1px dashed rgba(0,255,240,.1)}.lst div.on{background:rgba(0,255,240,.12);box-shadow:inset 2px 0 0 var(--cy)}
+.lst small{color:var(--dim);margin-left:6px}
+.prevbox{border:1px dashed rgba(0,255,240,.3);padding:10px;font-size:12px;line-height:1.6;color:#cfeaf0}
+.prevbox h6{font-size:10.5px;letter-spacing:.12em;color:var(--cy);margin:6px 0 2px}.prevbox h6:first-child{margin-top:0}
+.rulebox{border:1px solid #6b58a8;background:rgba(182,155,255,.07);padding:8px 10px;font-size:12px;line-height:1.55;margin-top:8px}
+.prods{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}.prods button{padding:8px;border:1px solid var(--ln);font-size:12.5px}.prods button.on{border-color:var(--mg);background:rgba(255,61,242,.12);color:#fff}
+.sugcard{max-width:760px;margin:16px auto;padding:12px 14px;border:1px solid var(--mg);background:rgba(255,61,242,.07)}
+.sugcard b{color:#ffb8f8}.sugcard .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.droprail{position:absolute;left:0;top:0;bottom:0;width:250px;background:rgba(5,15,24,.97);border-right:1px solid var(--mg);z-index:25;padding:12px;box-shadow:10px 0 30px rgba(0,0,0,.5)}
+.droprail h6{font-size:10.5px;letter-spacing:.12em;color:var(--cy);margin:10px 0 4px}
+.dz{padding:8px 10px;border:1px dashed var(--ln);margin-bottom:5px;font-size:12.5px}.dz.hot{border:1px solid var(--mg);background:rgba(255,61,242,.15);box-shadow:0 0 12px rgba(255,61,242,.35)}
+.ghost{position:absolute;padding:8px 12px;border:1px solid var(--cy);background:rgba(0,40,50,.9);font-size:12.5px;z-index:26;transform:rotate(-3deg);box-shadow:0 8px 20px rgba(0,0,0,.6)}
+.ladder2{display:flex;align-items:center;gap:10px;justify-content:center;margin:6px 0 12px;font-size:12px;color:#9fc4cc;flex-wrap:wrap}
+.ladder2 .st{padding:5px 10px;border:1px solid var(--ln);color:#fff}
+
+/* ---- final round: tree rail + mondrian steps ---- */
+.app{height:calc(100vh - 40px)}
+#mock{min-height:40px;flex-wrap:nowrap}
+.tree{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--ln);background:rgba(0,16,22,.45)}
+.tree .tops{display:flex;gap:6px;padding:10px 10px 6px}.tree .tops button{flex:1;padding:7px;border:1px solid var(--cy);color:var(--cy);font-weight:600;background:rgba(0,255,240,.06);font-size:12px}
+.tree .tops button.on{background:rgba(0,255,240,.2);color:#fff}
+.tscroll{overflow:auto;flex:1;min-height:0;padding-bottom:10px}
+.tsec{display:flex;align-items:center;gap:6px;padding:10px 12px 4px;font-size:10.5px;letter-spacing:.14em;color:var(--cy);font-weight:600;cursor:pointer}
+.tsec span{margin-left:auto;color:var(--dim);font-weight:400;letter-spacing:0}
+.tn{display:flex;align-items:center;gap:7px;padding:5px 10px 5px calc(12px + var(--d,0)*16px);font-size:12.5px;cursor:pointer;border-left:2px solid transparent;position:relative}
+.tn:hover{background:rgba(0,255,240,.05)}.tn.on{border-left-color:var(--cy);background:rgba(0,255,240,.1)}
+.tn .ic{width:14px;text-align:center;color:var(--cy);font-size:11.5px}.tn small{margin-left:auto;color:var(--dim);font-size:10.5px;white-space:nowrap}
+.tn .tw{width:10px;color:var(--dim);font-size:10px}
+.tn[draggable=true]{cursor:grab}
+.tn.drop{outline:1px dashed rgba(255,61,242,.0)}
+body.dragging .tn.drop{outline:1px dashed rgba(255,61,242,.55);outline-offset:-2px}
+.tn.hot{background:rgba(255,61,242,.18)!important;outline:1px solid var(--mg)!important;box-shadow:0 0 12px rgba(255,61,242,.35)}
+.tn.target{background:rgba(255,61,242,.12);box-shadow:inset 2px 0 0 var(--mg)}
+.tn.ghost{color:#ff9cf7;border:1px dashed var(--mg);margin:2px 8px 2px calc(12px + var(--d,0)*16px);padding-left:8px;font-size:12px;animation:pul 1.4s ease-in-out infinite}
+@keyframes pul{50%{opacity:.55}}
+.tn.fresh::after{content:"moved";position:absolute;right:8px;font-size:9.5px;padding:0 4px;background:#5affc0;color:#03140e}
+.dz2{display:none;margin:4px 10px;padding:8px;border:1px dashed var(--mg);color:#ff9cf7;font-size:12px;text-align:center}
+body.dragging .dz2{display:block}
+.rhint{margin:6px 10px;padding:7px 9px;font-size:11.5px;line-height:1.45;color:#ffb8f8;border:1px solid rgba(255,61,242,.4);background:rgba(255,61,242,.06)}
+/* mondrian step rails */
+.mr1{display:flex;flex-direction:column;gap:2px;padding:14px 10px;border-right:1px solid var(--ln);background:rgba(0,16,22,.35)}
+.mr1 .vs .n{border-radius:0;border-width:2px}
+.mr1 .vs.on .n{background:#e8fffd;color:#03050a;border-color:#e8fffd}
+.mr1 .vs.done .n{background:#00fff0;color:#03050a;border-color:#00fff0}
+.mr2{display:flex;flex-direction:column;background:#000;gap:7px;padding:7px;border-right:1px solid var(--ln)}
+.mb{transition:flex .35s ease,background .25s;padding:12px;cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9fc4cc;background:#0d2230;min-height:0}
+.mb b{font-size:14px;color:#dffcff}.mb .k{font-family:"JetBrains Mono";font-size:10.5px;letter-spacing:.12em}
+.mb.on{background:#e8fffd;color:#2c4a55}.mb.on b{color:#03050a}
+.mb.done{background:#00fff0;color:#03343a}.mb.done b{color:#03050a}
+.fuse{display:grid;grid-template-columns:190px minmax(0,1fr);gap:7px;background:#000;padding:7px;width:100%;max-width:1000px}
+.fuse .mb{min-height:70px}
+.fuse .cv{background:#06121a;display:flex;align-items:center;justify-content:center}
+.tchips{display:flex;gap:0;margin-top:10px;border:4px solid #000;background:#000}
+.tc{padding:8px 12px;font-size:12.5px;background:#0d2230;color:#dffcff;border-right:4px solid #000;text-align:left;line-height:1.3}.tc:last-child{border-right:0}
+.tc small{display:block;color:#7fa9b2;font-size:10.5px}.tc.on{background:#e8fffd;color:#03050a}.tc.on small{color:#2c4a55}.tc[disabled]{opacity:.35;cursor:not-allowed}
+.tmenu{position:absolute;z-index:30;background:#e8fffd;border:5px solid #000;padding:0;display:flex;flex-direction:column}
+.tmenu button{padding:7px 14px;color:#03050a;text-align:left;font-size:13px;border-bottom:3px solid #000}.tmenu button:last-child{border-bottom:0}.tmenu button[disabled]{opacity:.35}
+.tmenu button.on{background:#00fff0}
+.rolem{display:grid;grid-template-columns:120px 1fr;border:4px solid #000;background:#000;gap:4px;width:100%;max-width:700px;margin-top:12px}
+.rolem > div{background:#0d2230;padding:9px 10px;font-size:12.5px;display:flex;align-items:center;gap:8px}
+.rolem .rk{font-family:"JetBrains Mono";font-size:10.5px;letter-spacing:.12em;color:#9fc4cc}
+.sw{width:14px;height:14px;border:2px solid #000;display:inline-block}
+</style></head>
+<body>
+<div id="mock"><span class="g">NEW CHAT · L3 MONDRIAN · STEP RAIL</span><button data-v="R1">R1 Square-step rail</button><button data-v="R2">R2a Mondrian rail · grows</button><button data-v="R2E">R2b Mondrian rail · equal</button><button data-v="R3">R3 Fused into the artwork</button>
+ <span class="g">MOVE (side rail)</span><button data-v="M1">M1 "Move to…"</button><button data-v="M2">M2 Drag in the rail</button><button onclick="resetData()" style="border-color:#567">↺ reset mock</button>
+ <span class="note" id="note"></span></div>
+<div class="app">
+ <nav class="rail"><div class="logo">N</div>
+  <a data-l="Home">⌂</a><a class="on" data-l="Chats, projects, products">✎</a><a data-l="Models">◎</a><a data-l="Machines">▤</a><a class="sp" data-l="Settings">⚙</a></nav>
+ <div class="main">
+  <div class="top"><div class="ticker"><div class="track" id="track"></div></div><span class="clk">Wed 19 Nov · 10:42 UAE</span><span class="ny"><b>2</b> need you ▾</span></div>
+  <div class="page" id="page"></div>
+ </div>
+</div>
+<div class="pop" id="picker"></div>
+<script>
+const M=[
+ {id:'claude',n:'Claude',k:'cloud',c:'#ff9a5a',st:'run',note:'plan 38% used',use:'38% plan'},
+ {id:'alibaba',n:'Qwen · Alibaba',k:'cloud',c:'#ffd15a',st:'idle',note:'3/50 asks · paste mode',use:'3/50 asks'},
+ {id:'gemini',n:'Gemini',k:'cloud',c:'#6fb6ff',st:'off',note:'CLI not installed · needs your OK',dis:1},
+ {id:'kimi',n:'Kimi',k:'cloud',c:'#3fe0d0',st:'off',note:'off for now (K3 later)',dis:1},
+ {id:'q38',n:'Qwen 3.8 · 27B',k:'local',w:'419c',c:'#5affc0',st:'idle',note:'419c · loaded',use:'free'},
+ {id:'ornith',n:'Ornith 1.5 · 35B',k:'local',w:'419c',c:'#5affc0',st:'run',note:'419c · busy (1 job)',use:'busy'},
+ {id:'gemma',n:'Gemma 4 · 31B',k:'local',w:'419c',c:'#5affc0',st:'idle',note:'419c · loaded',use:'free'},
+ {id:'mac',n:'Mac model',k:'local',w:'Mac',c:'#9be7ff',st:'idle',note:'Mac · memory —',use:'free'},
+ {id:'you',n:'You',k:'you',c:'#ff3df2',st:'idle',note:'you decide'}];
+const by=id=>M.find(m=>m.id===id);const ST={run:'▶',idle:'‖',wait:'⧗',off:'○'};const icn=m=>m.k==='cloud'?'☁':m.k==='local'?'⌂':'●';
+const MODES={single:{l:'Single',ic:'◉',d:'one AI',min:1,max:1},duel:{l:'Duel',ic:'⇆',d:'2 side by side',min:2,max:2},debate:{l:'Debate',ic:'⚔',d:'turns, N rounds',min:2,max:3},all:{l:'Ask all',ic:'✶',d:'3–5 at once',min:3,max:5},recipe:{l:'Recipe',ic:'⛓',d:'chain in order',min:2,max:4}};
+const ROLES={single:['AI'],duel:['A','B'],recipe:['Draft','Review','Check','Polish']};
+const MIX={'Cloud vs local':['claude','q38'],'Local only (free)':['q38','gemma'],'Cloud only':['claude','alibaba'],'All available':['claude','alibaba','q38','gemma']};
+const TPL=[['Quick duel','duel',['claude','q38']],['Seed debate','debate',['claude','alibaba']],['Ask everyone','all',['claude','alibaba','q38','gemma']],['Draft → review','recipe',['q38','claude']]];
+const PRODS={Manifold:{c:'#5affc0',rules:['paper money only','quiet hours 04:30–07:45 · 18:10–18:45','book long 419c windows first']},CineForge:{c:'#ff9cf7',rules:['419c keeps ≥ 24 GB free','blind clips: no metadata','no model downloads without your OK']},
+ Greyspace:{c:'#9be7ff',rules:['(set with Greyspace\'s own session)']},SIDESHOW:{c:'#ffd15a',rules:['(set with SIDESHOW\'s own session)']}};
+const D0={chats:[['c1','Stage 2: 8 or 12 seeds?','debate','now',1],['c2','Best upscaler for Stage 1','duel','1h'],['c3','Explain drift.json','single','3h'],['c4','Strategy exam ideas','all','yesterday'],['c5','CineForge brief draft','recipe','yesterday'],
+  ['c6','Gate health check wording','single','Mon'],['c7','419c window plan','debate','Mon'],['c8','Qwen Code setup','single','Sun'],['c9','Laguna vs Ornith on code','duel','Sun'],['c10','Stage 1 rating rubric','all','Sat'],['c11','Factory log summary','single','Sat'],['c12','Paper-mode rules recap','single','Fri'],['c13','Trailer script ideas','all','Thu'],['c14','Model registry cleanup','recipe','Wed']],
+ projects:[{id:'p1',n:'Code head-to-head',prod:null,items:['Round 1','Round 2'],w:'yesterday',run:1},{id:'p2',n:'Trailer ideas',prod:null,items:['Hook lines','Music brief'],w:'Mon'},{id:'p3',n:'419c scheduler (W5)',prod:null,items:['Status API','Reboot reload','Booked swaps'],w:'Sun'},
+  {id:'p4',n:'Last Bell · Stage 1',prod:'CineForge',items:['Re-render','Metadata strip','Rate 32 clips'],w:'today',run:1},{id:'p5',n:'Review stage1.py',prod:'CineForge',items:['Code review'],w:'today'},
+  {id:'p6',n:'Factory runs',prod:'Manifold',items:['05:30 run','History move'],w:'today'},{id:'p7',n:'Strategy exams',prod:'Manifold',items:['Exam set A'],w:'Fri'},{id:'p8',n:'Live gate check',prod:'Greyspace',items:['PR 164 check'],w:'Mon'}]};
+let D=JSON.parse(JSON.stringify(D0)),UNDO=null;
+const NOTE={R1:'3 steps (the artwork covers picking + run type); square markers echo Mondrian.',R2:'Mondrian rail: the current step\'s tile grows, the others shrink to a summary.',R2E:'Mondrian rail: all three tiles stay the same size.',R3:'Steps and artwork are one composition; no separate rail.',
+ M1:'Header button opens the dialog; the side rail previews where it will land (pink ghost).',M2:'Drag a chat or project in the side rail onto a project or product (or "new project"); the same dialog opens.'};
+let S={v:'R2',lastR:'R2',picked:['claude','alibaba'],mode:'debate',judge:'you',rounds:3,step:1,q:'',typeOpen:false,open:{chats:1,projects:1,products:1,p1:0,Manifold:0,CineForge:1,Greyspace:0,SIDESHOW:0},more:false,
+ active:'new',dlg:false,src:{k:'chat',id:'c1'},mv:'project',proj:'p1',prod:'CineForge',inProd:'new',ack:false,pname:'Stage 2 seed plan',moved:null,fresh:null,drop:null};
+const n=()=>S.picked.length;
+function okModes(){return Object.fromEntries(Object.entries(MODES).map(([k,v])=>[k,n()>=v.min&&n()<=v.max]))}
+const suggest=()=>n()===1?'single':n()===2?'duel':'all';
+function slots(){const p=S.picked;if(S.mode==='all')return p.map((id,i)=>[String(i+1),id]);if(S.mode==='debate')return [['For',p[0]],['Against',p[1]],['Judge',p[2]||S.judge]];const r=ROLES[S.mode];return p.slice(0,r.length).map((id,i)=>[r[i],id])}
+function toggle(id){let p=S.picked;p=p.includes(id)?p.filter(x=>x!==id):[...p,id].slice(-5);if(!p.length)return;S.picked=p;if(!okModes()[S.mode])S.mode=suggest();render()}
+function setMode(k){if(okModes()[k]){S.mode=k;S.typeOpen=false;render()}}
+function swapRole(i){const p=S.picked;[p[i-1],p[i]]=[p[i],p[i-1]];render()}
+function runline(){const sl=slots();const ms=sl.map(x=>by(x[1])).filter(m=>m.k!=='you');const cloud=ms.filter(m=>m.k==='cloud'),local=ms.filter(m=>m.k==='local');const mult=S.mode==='debate'?S.rounds:1;
+ return `<b class="k">YOU'LL RUN</b><span>${MODES[S.mode].ic} ${MODES[S.mode].l}</span> · ${sl.map(([r,id])=>{const m=by(id);return `<span style="color:var(--dim)">${r}:</span> <span style="color:${m.c}">${icn(m)} ${m.n}</span>`}).join(' · ')}${S.mode==='debate'?` · ${S.rounds} rounds`:''}${cloud.length?` · ☁ ≈ ${cloud.length*2.5*mult}k tokens`:''}${local.length?' · ⌂ 419c: <span class="ok">✓ memory OK</span>':''} · <span class="ok">✓ all can run</span><span style="margin-left:auto;color:var(--dim);font-size:11px">sample estimate</span>`}
+/* ---------- Mondrian launcher ---------- */
+function lab(id){const on=S.picked.includes(id);const role=on?(slots().find(s=>s[1]===id)||[''])[0]:'';const m=by(id);return role?role.toUpperCase():`${ST[m.st]} ${m.dis?m.note.split(' · ')[0]:m.use}`}
+function mondrian(maxw){const R={claude:[60,10,190,110],alibaba:[250,10,170,70],gemini:[420,10,120,70],kimi:[540,10,120,110],q38:[60,200,160,110],ornith:[220,200,180,110],gemma:[400,250,160,60],mac:[560,200,100,110]};
+ const F=[[250,80,170,40],[420,80,120,40],[60,120,190,80],[470,120,190,80],[400,200,160,50]];let g='';
+ F.forEach(([x,y,w,h],k)=>g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${['#0a1b26','#0d2230','#071520','#0b1e2a','#0a1b26'][k]}" stroke="#000" stroke-width="7"/>`);
+ g+=`<text x="72" y="152" fill="#2c6a76" font-size="10" font-family="JetBrains Mono">☁ CLOUD ▲</text><text x="72" y="170" fill="#2c6a76" font-size="10" font-family="JetBrains Mono">⌂ LOCAL ▼</text>`;
+ Object.entries(R).forEach(([id,[x,y,w,h]])=>{const m=by(id),on=S.picked.includes(id);g+=`<g ${m.dis?'':`onclick="toggle('${id}')"`} style="cursor:${m.dis?'not-allowed':'pointer'}" opacity="${m.dis?.45:1}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${on?m.c:'#0d2230'}" fill-opacity="${on?.88:1}" stroke="#000" stroke-width="7" ${on?`style="filter:drop-shadow(0 0 10px ${m.c})"`:''}/>
+  <text x="${x+12}" y="${y+24}" fill="${on?'#03050a':m.c}" font-size="13" font-weight="600">${m.n}</text><text x="${x+12}" y="${y+40}" fill="${on?'#03050a':'#7fa9b2'}" font-size="10.5">${icn(m)} ${lab(id)}</text></g>`});
+ g+=`<g onclick="S.typeOpen=!S.typeOpen;render()" style="cursor:pointer"><rect x="250" y="120" width="220" height="80" fill="#e8fffd" stroke="#000" stroke-width="7"/><text x="360" y="152" text-anchor="middle" fill="#03050a" font-size="15" font-weight="600">${MODES[S.mode].ic} ${MODES[S.mode].l} ▾</text><text x="360" y="170" text-anchor="middle" fill="#2c4a55" font-size="11">${n()} AI${n()>1?'s':''} · click to change type</text></g>`;
+ const ok=okModes();const menu=S.typeOpen?`<div class="tmenu" style="left:50%;top:62%;transform:translateX(-50%)">${Object.entries(MODES).map(([k,v])=>`<button class="${k===S.mode?'on':''}" ${ok[k]?'':'disabled'} onclick="setMode('${k}')">${v.ic} ${v.l} <small>· ${ok[k]?v.d:`needs ${v.min===v.max?v.min:v.min+'–'+v.max} AIs`}</small></button>`).join('')}</div>`:'';
+ return `<div style="position:relative;width:100%;max-width:${maxw}px"><svg viewBox="52 2 616 316" style="width:100%;height:auto">${g}</svg>${menu}</div>`}
+function typeChips(){const ok=okModes();return `<div class="tchips">${Object.entries(MODES).map(([k,v])=>`<button class="tc ${k===S.mode?'on':''}" ${ok[k]?'':'disabled'} onclick="setMode('${k}')">${v.ic} ${v.l}<small>${ok[k]?v.d:`needs ${v.min===v.max?v.min:v.min+'–'+v.max}`}</small></button>`).join('')}</div>`}
+const mixRow=()=>`<div class="who-row"><span style="color:var(--dim)">Quick picks:</span>${Object.keys(MIX).map(k=>`<button class="mix" onclick="S.picked=[...MIX['${k}']];if(!okModes()[S.mode])S.mode=suggest();render()">${k}</button>`).join('')}<span style="color:var(--dim);margin-left:8px">Templates:</span>${TPL.map((t,i)=>`<button class="mix" onclick="S.picked=[...TPL[${i}][2]];S.mode=TPL[${i}][1];render()">${MODES[t[1]].ic} ${t[0]}</button>`).join('')}</div>`;
+function roles(){const sl=slots();return `<div class="rolem">${sl.map(([r,id],i)=>{const m=by(id);return `<div class="rk">${r.toUpperCase()}</div><div><span class="sw" style="background:${m.c}"></span><span style="color:${m.c}">${icn(m)} ${m.n}</span>${r==='Judge'?`<select class="sel" style="margin-left:auto" onchange="S.judge=this.value;render()"><option value="you" ${S.judge==='you'?'selected':''}>You decide</option>${n()<3?`<option value="gemma" ${S.judge==='gemma'?'selected':''}>⌂ Gemma 4</option><option value="claude" ${S.judge==='claude'?'selected':''}>☁ Claude</option>`:''}</select>`:i>0&&S.mode!=='all'?`<button class="mix" style="margin-left:auto" onclick="swapRole(${i})">⇅ swap with ${sl[i-1][0]}</button>`:''}</div>`}).join('')}
+ ${S.mode==='debate'?`<div class="rk">ROUNDS</div><div><select class="sel" onchange="S.rounds=+this.value;render()">${[2,3,4,5].map(r=>`<option ${r===S.rounds?'selected':''}>${r}</option>`).join('')}</select></div>`:''}
+ <div class="rk">TOOLS</div><div style="color:#cfeaf0">read files · search <span style="color:var(--dim)">(fixed for chats)</span></div><div class="rk">SAVE</div><div><label><input type="checkbox"> save as a template</label></div></div>`}
+function ask(){return `<textarea id="sq" class="big" style="min-height:90px;margin-top:12px" placeholder="Your question…" oninput="S.q=this.value">${S.q}</textarea><div class="disj">Standalone chat: not in any project or product. Move it later from the side rail.</div>`}
+const STEPS=[['Compose','pick AIs and the run type'],['Roles & extras','who does what'],['Ask & start','your question']];
+const TIT=['Compose your run','Who does what?','Ask your question'];
+function sum(i){return i===1?`${MODES[S.mode].ic} ${MODES[S.mode].l} · ${S.picked.map(id=>by(id).n.split(' ')[0]).join(', ')}`:i===2?slots().map(s=>s[0]+': '+by(s[1]).n.split(' ')[0]).join(' · '):(S.q?'"'+S.q.slice(0,26)+'…"':'—')}
+function stepBody(){return S.step===1?mondrian(820)+typeChips()+mixRow():S.step===2?`<div style="max-width:420px;width:100%">${mondrian(420)}</div>`+roles():`<div style="max-width:360px;width:100%">${mondrian(360)}</div>`+ask()}
+function navb(){const i=S.step;return `<div class="nav">${i>1?`<button class="hbtn" onclick="S.step--;render()">◀ Back</button>`:''}${i<3?`<button class="send" onclick="S.step++;S.typeOpen=false;render()">Next ▶</button><button class="hbtn" onclick="S.step=3;render()">Skip to ask</button>`:`<button class="send" onclick="startChat()">Start ${MODES[S.mode].l.toLowerCase()} ➜</button>`}</div>`}
+function startChat(){const q=(document.getElementById('sq')||{}).value||'New '+MODES[S.mode].l.toLowerCase();UNDO=null;D.chats.unshift(['c'+Date.now(),q.slice(0,40),S.mode,'now',1]);S.active=D.chats[0][0];S.fresh=null;toast(`Started (mock): ${MODES[S.mode].l} · it's now first under Chats.`);S.v='M1';S.dlg=false;S.src={k:'chat',id:S.active};render()}
+function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),3000)}
+function newChatView(){const v=S.v;let rail='',stage='';
+ if(v==='R1')rail=`<div class="mr1"><div class="lbl" style="padding:0 8px 8px">New chat</div>${STEPS.map((s,i)=>`<button class="vs ${S.step===i+1?'on':S.step>i+1?'done':''}" onclick="S.step=${i+1};render()"><span class="n">${S.step>i+1?'✓':i+1}</span><b>${s[0]}</b><small>${S.step>i+1?sum(i+1):s[1]}</small></button>`).join('')}<div class="disj" style="margin-top:auto">Standalone: no project or product.</div></div>`;
+ if(v==='R2'||v==='R2E')rail=`<div class="mr2">${STEPS.map((s,i)=>`<button class="mb ${S.step===i+1?'on':S.step>i+1?'done':''}" style="flex:${v==='R2E'?1:S.step===i+1?6:1.4}" onclick="S.step=${i+1};render()"><span class="k">STEP ${i+1}${S.step>i+1?' ✓':''}</span><b>${s[0]}</b>${S.step>i+1?sum(i+1):s[1]}</button>`).join('')}</div>`;
+ if(v==='R3')stage=`<div class="stage"><h3>${TIT[S.step-1]}</h3><div class="sub">Steps are the left column of the same artwork.</div><div class="fuse" style="margin-top:12px"><div style="display:flex;flex-direction:column;gap:7px">${STEPS.map((s,i)=>`<button class="mb ${S.step===i+1?'on':S.step>i+1?'done':''}" style="flex:${[5,3,2][i]}" onclick="S.step=${i+1};render()"><span class="k">STEP ${i+1}${S.step>i+1?' ✓':''}</span><b>${s[0]}</b>${S.step>i+1?sum(i+1):s[1]}</button>`).join('')}</div><div class="cv">${mondrian(760)}</div></div>
+  ${S.step===1?typeChips()+mixRow():S.step===2?roles():ask()}${navb()}</div>`;
+ else stage=`<div class="stage"><h3>${TIT[S.step-1]}</h3><div class="sub">Step ${S.step} of 3${S.step===1?' · click blocks to add AIs · click the white block to change the run type':''}</div>${stepBody()}${navb()}</div>`;
+ return {cols:`250px ${v==='R3'?'':v==='R1'?'220px ':'210px '}minmax(0,1fr)`,h:tree()+rail+`<div class="chat" style="grid-template-rows:minmax(0,1fr) auto">${stage}<div class="runline">${runline()}</div></div>`}}
+/* ---------- side rail tree ---------- */
+const chatById=id=>D.chats.find(c=>c[0]===id),projById=id=>D.projects.find(p=>p.id===id);
+function preview(){if(!S.dlg)return null;if(S.src.k==='project')return {kind:'prod',key:S.prod,label:projById(S.src.id).n};const c=chatById(S.src.id);if(!c)return null;
+ if(S.mv==='project')return {kind:'projects',key:null,label:S.pname};if(S.mv==='existing')return {kind:'proj',key:S.proj,label:c[1]};return S.inProd==='new'?{kind:'prod',key:S.prod,label:c[1]}:{kind:'proj',key:S.inProd,label:c[1]}}
+function ghost(d,t){return `<div class="tn ghost" style="--d:${d}">↳ ${t} · will land here</div>`}
+function tree(){const pv=preview();const drag=S.v==='M2';const op=S.open;const tw=k=>`<span class="tw">${op[k]?'▾':'▸'}</span>`;
+ const chats=S.more?D.chats:D.chats.slice(0,5);
+ let h=`<div class="tree"><div class="tops"><button class="${S.v[0]==='R'?'on':''}" onclick="go(S.lastR||'R2')">+ New chat</button><button onclick="toast('New project setup is the next round')">+ New project</button></div><div class="search" style="margin:0 10px 4px">⌕ Search chats, projects, products</div>
+ ${drag&&!S.dlg?`<div class="rhint">Drag any chat ✎ or project ▦ onto a project or product. Valid drop spots outline in pink.</div>`:''}<div class="tscroll">`;
+ h+=`<div class="tsec" onclick="S.open.chats=!S.open.chats;render()">${tw('chats')} ✎ CHATS <span>${D.chats.length} standalone</span></div>`;
+ if(op.chats){h+=chats.map(c=>`<div class="tn ${S.active===c[0]&&S.v[0]==='M'?'on':''} ${pv&&S.src.id===c[0]?'target':''}" style="--d:1" draggable="true" ondragstart="dragStart(event,'chat','${c[0]}')" ondragend="dragEnd()" onclick="openChat('${c[0]}')"><span class="ic">${MODES[c[2]].ic}</span>${c[1]}<small>${c[4]?'<span class="run">▶</span> ':''}${c[3]}</small></div>`).join('');
+  if(D.chats.length>5)h+=`<button class="more" style="display:block;width:calc(100% - 28px)" onclick="S.more=!S.more;render()">${S.more?'▴ Last 5 only':`▾ See more (${D.chats.length-5})`}</button>`}
+ h+=`<div class="tsec" onclick="S.open.projects=!S.open.projects;render()">${tw('projects')} ▦ PROJECTS <span>${D.projects.filter(p=>!p.prod).length} standalone</span></div>`;
+ if(op.projects){h+=`<div class="dz2" ondragover="event.preventDefault()" ondrop="dropOn('new')">+ drop here: new project</div>`;
+  if(pv&&pv.kind==='projects')h+=ghost(1,'▦ '+pv.label+' (new project)');
+  D.projects.filter(p=>!p.prod).forEach(p=>{h+=projNode(p,1,pv)})}
+ h+=`<div class="tsec" onclick="S.open.products=!S.open.products;render()">${tw('products')} ◆ PRODUCTS <span>${Object.keys(PRODS).length}</span></div>`;
+ if(op.products)Object.keys(PRODS).forEach(k=>{const ps=D.projects.filter(p=>p.prod===k);const isT=pv&&pv.kind==='prod'&&pv.key===k;
+  h+=`<div class="tn drop ${isT?'target':''}" style="--d:1;color:${PRODS[k].c}" ondragover="dragOver(event,'prod')" ondragleave="this.classList.remove('hot')" ondrop="dropOn('prod','${k}')" onclick="S.open['${k}']=!S.open['${k}'];render()"><span class="tw">${op[k]?'▾':'▸'}</span><span class="ic" style="color:${PRODS[k].c}">◆</span>${k}<small>${ps.length} project${ps.length===1?'':'s'}</small></div>`;
+  if(op[k]||isT){if(isT)h+=ghost(2,(S.src.k==='project'?'▦ ':'▦ new project: ')+pv.label);ps.forEach(p=>h+=projNode(p,2,pv))}});
+ return h+`</div></div>`}
+function projNode(p,d,pv){const isT=pv&&pv.kind==='proj'&&pv.key===p.id;const fresh=S.fresh===p.id;const open=S.open[p.id]||isT||fresh;
+ let h=`<div class="tn drop ${isT?'target':''} ${fresh?'fresh':''} ${S.dlg&&S.src.k==='project'&&S.src.id===p.id?'target':''}" style="--d:${d}" draggable="${p.prod?'false':'true'}" ondragstart="dragStart(event,'project','${p.id}')" ondragend="dragEnd()" ondragover="dragOver(event,'proj')" ondragleave="this.classList.remove('hot')" ondrop="dropOn('proj','${p.id}')" onclick="S.open['${p.id}']=!S.open['${p.id}'];render()"><span class="tw">${open?'▾':'▸'}</span><span class="ic">▦</span>${p.n}<small>${p.run?'<span class="run">▶</span> ':''}${p.items.length} tasks</small></div>`;
+ if(open){h+=p.items.map(t=>`<div class="tn" style="--d:${d+1};font-size:12px;color:#9fc4cc"><span class="ic" style="color:var(--dim)">·</span>${t}</div>`).join('');if(isT)h+=ghost(d+1,'✎ '+pv.label+' (new task)')}return h}
+/* drag & drop */
+let DRAG=null;
+function dragStart(e,k,id){DRAG={k,id};e.dataTransfer.setData('text/plain',id);document.body.classList.add('dragging')}
+function dragEnd(){document.body.classList.remove('dragging');document.querySelectorAll('.tn.hot').forEach(x=>x.classList.remove('hot'))}
+function dragOver(e,kind){if(!DRAG)return;if(DRAG.k==='project'&&kind!=='prod')return;e.preventDefault();e.currentTarget.classList.add('hot')}
+function dropOn(kind,key){const src=DRAG||{k:'chat',id:S.active};dragEnd();DRAG=null;if(S.v!=='M2')S.v='M2';S.src=src;S.drop=kind==='proj'?projById(key).n:(key||'new project');S.ack=false;
+ if(src.k==='project'){S.mv='product';S.prod=key}else if(kind==='new'){S.mv='project';S.pname=chatById(src.id)[1]}else if(kind==='proj'){S.mv='existing';S.proj=key}else{S.mv='product';S.prod=key;S.inProd='new'}
+ S.active=src.k==='chat'?src.id:S.active;S.dlg=true;render()}
+function openChat(id){S.active=id;S.src={k:'chat',id};if(S.v[0]==='R')S.v='M1';S.dlg=false;render()}
+/* ---------- move dialog (shared by M1 + M2) ---------- */
+function dialog(){const src=S.src;const c=src.k==='chat'?chatById(src.id):null;const pj=src.k==='project'?projById(src.id):null;
+ const tabs=src.k==='chat'?[['project','▦ New project','the chat becomes task 1 of a new project'],['existing','▦+ Existing project','add it to a project you have'],['product','◆ Product','put it inside a product']]:[['product','◆ Product','the project moves inside a product']];
+ let L='',Rr='';
+ if(S.mv==='project'){L=`<div class="fld"><label>PROJECT NAME</label><input value="${S.pname}" oninput="S.pname=this.value;document.querySelectorAll('.tn.ghost').forEach(g=>g.textContent='↳ ▦ '+this.value+' (new project) · will land here')"></div><div class="fld"><label>BRING ALONG</label><div style="font-size:12.5px;line-height:1.8"><label><input type="checkbox" checked> conversation</label><br><label><input type="checkbox" checked> files</label><br><label><input type="checkbox" checked> run setup</label></div></div>`;
+  Rr=`<h6>WHAT YOU'LL GET</h6>new project <b>${S.pname}</b> under ▦ Projects, with the chat as task 1 and its own folder<h6>WHAT CHANGES</h6>the toolbelt can grow (chats are read-only)`}
+ if(S.mv==='existing'){L=`<div class="fld"><label>PICK A PROJECT</label></div><div class="lst">${D.projects.map(p=>`<div class="${S.proj===p.id?'on':''}" onclick="S.proj='${p.id}';render()">▦ ${p.n}<small>${p.items.length} tasks${p.prod?' · ◆ '+p.prod:''}</small></div>`).join('')}</div>`;
+  const p=projById(S.proj);Rr=`<h6>WHAT YOU'LL GET</h6><b>${p.n}</b> gets a new task "${c[1]}"${p.prod?`<div class="rulebox">◆ inside <b>${p.prod}</b>, so its rules apply:<br>· ${PRODS[p.prod].rules.join('<br>· ')}<br><label><input type="checkbox" ${S.ack?'checked':''} onchange="S.ack=this.checked;render()"> I understand</label></div>`:''}`}
+ if(S.mv==='product'){const P=PRODS[S.prod];const ps=D.projects.filter(p=>p.prod===S.prod);L=`<div class="fld"><label>PICK A PRODUCT</label></div><div class="prods">${Object.keys(PRODS).map(k=>`<button class="${S.prod===k?'on':''}" style="color:${PRODS[k].c}" onclick="S.prod='${k}';S.inProd='new';S.ack=false;render()">◆ ${k}</button>`).join('')}</div>
+  ${src.k==='chat'?`<div class="fld"><label>PUT IT IN</label><select onchange="S.inProd=this.value;render()"><option value="new">a new project inside ${S.prod}</option>${ps.map(p=>`<option value="${p.id}" ${S.inProd===p.id?'selected':''}>${p.n}</option>`).join('')}</select></div>`:''}
+  <div class="rulebox"><b style="color:#cbb8ff">${S.prod}'s rules apply from now on:</b><br>· ${P.rules.join('<br>· ')}<br>· code changes only through ${S.prod}'s own session<br><label style="display:block;margin-top:6px"><input type="checkbox" ${S.ack?'checked':''} onchange="S.ack=this.checked;render()"> I understand these rules apply</label></div>`;
+  Rr=`<h6>WHAT YOU'LL GET</h6>${pj?`project <b>${pj.n}</b> moves under ◆ ${S.prod}`:S.inProd==='new'?`a new project <b>${c[1]}</b> under ◆ ${S.prod}`:`a new task in <b>${projById(S.inProd).n}</b> (◆ ${S.prod})`}<br>it appears on ${S.prod}'s product card and template modules<h6>WHY</h6>products hold projects, so a chat always lands in a project there`}
+ const needAck=S.mv==='product'||(S.mv==='existing'&&projById(S.proj).prod);const can=!needAck||S.ack;
+ return `<div class="ov"><div class="dlg"><div class="dh"><h4>${pj?`Add "${pj.n}" to a product`:`Move "${c[1]}" to…`}</h4>${S.drop?`<span class="tag" style="color:#ff9cf7">dropped on ${S.drop}</span>`:`<span class="tag" style="color:var(--cy)">from the header button</span>`}<button class="hbtn" style="margin-left:auto" onclick="S.dlg=false;S.drop=null;render()">✕</button></div>
+ <div class="opt3" style="grid-template-columns:repeat(${tabs.length},1fr)">${tabs.map(t=>`<button class="o3 ${S.mv===t[0]?'on':''}" onclick="S.mv='${t[0]}';S.ack=false;render()"><b>${t[1]}</b>${t[2]}</button>`).join('')}</div>
+ <div class="db"><div>${L}</div><div class="prevbox">${Rr}<h6>IN THE SIDE RAIL</h6>the pink "will land here" line shows the exact spot<h6>THE OLD SPOT</h6>${pj?'project moves; nothing is copied':'the chat leaves ✎ Chats'} · undo for 10 min</div></div>
+ <div class="df"><span style="font-size:12px;color:var(--dim)">Nothing is deleted. Every answer and file comes along.</span><button class="hbtn" style="margin-left:auto" onclick="S.dlg=false;S.drop=null;render()">Cancel</button><button class="send" ${can?'':'style="opacity:.4;cursor:not-allowed"'} onclick="${can?'doMove()':''}">${S.mv==='project'?'Create project and move':S.mv==='existing'?'Add to '+projById(S.proj).n:'Add to '+S.prod}</button></div></div></div>`}
+function doMove(){UNDO=JSON.stringify(D);const src=S.src;let dest='',fid=null;
+ if(src.k==='project'){const p=projById(src.id);p.prod=S.prod;dest=S.prod;fid=p.id;S.open[S.prod]=1}
+ else{const c=chatById(src.id);D.chats=D.chats.filter(x=>x[0]!==c[0]);
+  if(S.mv==='project'){const id='p'+Date.now();D.projects.unshift({id,n:S.pname,prod:null,items:[c[1]],w:'now'});dest=S.pname;fid=id}
+  else if(S.mv==='existing'){const p=projById(S.proj);p.items.push(c[1]);dest=p.n;fid=p.id;if(p.prod)S.open[p.prod]=1}
+  else if(S.inProd==='new'){const id='p'+Date.now();D.projects.push({id,n:c[1],prod:S.prod,items:[c[1]],w:'now'});dest=S.prod;fid=id;S.open[S.prod]=1}
+  else{const p=projById(S.inProd);p.items.push(c[1]);dest=p.n;fid=p.id;S.open[S.prod]=1}}
+ S.fresh=fid;S.moved=dest;S.dlg=false;S.drop=null;render()}
+function undo(){if(UNDO){D=JSON.parse(UNDO);UNDO=null;S.moved=null;S.fresh=null;render()}}
+function resetData(){D=JSON.parse(JSON.stringify(D0));UNDO=null;S.moved=null;S.fresh=null;S.dlg=false;S.active='c1';S.src={k:'chat',id:'c1'};render()}
+function moveView(){const c=chatById(S.active)||D.chats[0];const banner=S.moved?`<div class="sugcard" style="border-color:#5affc0;background:rgba(90,255,192,.06)"><b style="color:#5affc0">✓ Moved to ${S.moved}</b> · it now sits there in the side rail (green "moved" tag). <span class="row"><button class="mix" onclick="undo()">↶ Undo (10 min)</button></span></div>`:'';
+ const body=c?`<div class="q"><b>You</b> · ${c[1]}</div><div class="bub" style="border-color:#ff9a5a"><div class="who" style="color:#ff9a5a">☁ Claude</div>Sample answer (mock).</div><div class="bub" style="border-color:#ffd15a"><div class="who" style="color:#ffd15a">☁ Qwen · Alibaba</div>Sample answer (mock).</div>`:'<div class="q">Pick a chat in the side rail.</div>';
+ const chat=`<div class="chat" style="grid-template-rows:auto minmax(0,1fr) auto auto;position:relative"><div class="chead"><h2>${c?c[1]:'—'}</h2>${c?`<span class="tag" style="color:var(--cy)">${MODES[c[2]].ic} ${MODES[c[2]].l} · standalone</span>`:''}<span style="margin-left:auto"></span>${c?`<button class="hbtn on" onclick="S.src={k:'chat',id:'${c[0]}'};S.mv='project';S.pname='${c[1].replace(/'/g,'')}';S.drop=null;S.ack=false;S.dlg=true;render()">↗ Move to…</button>`:''}<button class="hbtn" onclick="S.src={k:'project',id:'p1'};S.mv='product';S.prod='CineForge';S.drop=null;S.ack=false;S.dlg=true;render()" title="demo: what a project header button does">◆ (project) Add to product…</button><button class="hbtn">⌨ Terminals</button></div>
+  <div class="body">${banner}${body}</div><div class="composer"><input placeholder="Ask…"><button class="send">Send</button></div><div class="runline"><b class="k">THIS CHAT</b> standalone · 2 answers · 1 file</div>${S.dlg?dialog():''}</div>`;
+ return {cols:'270px minmax(0,1fr)',h:tree()+chat}}
+/* ---------- render ---------- */
+function go(v){S.v=v;if(v[0]==='R'){S.lastR=v;S.step=1;S.dlg=false}if(v[0]==='M'){S.dlg=false;S.drop=null;if(!chatById(S.active))S.active=D.chats[0][0]}render()}
+function render(){const p=document.getElementById('page');const r=S.v[0]==='R'?newChatView():moveView();p.style.gridTemplateColumns=r.cols;p.innerHTML=r.h;
+ document.querySelectorAll('#mock button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===S.v));document.getElementById('note').textContent=NOTE[S.v]||''}
+document.querySelectorAll('#mock button[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
+const TK=[['#5affc0','RUNNING','Debate round 3/3 · Claude'],['#ffd15a','WAITING','Alibaba paste'],['#00fff0','DONE','Duel · upscaler'],['#ff3df2','NEEDS YOU','rate 32 Stage 1 clips'],['#b69bff','NEXT','21:00 · 419c window']];
+const seq=TK.map(([c,t,x])=>`<span class="tk" style="color:${c}"><i></i><b>${t}</b><span style="color:var(--tx)">${x}</span></span>`).join('');
+document.getElementById('track').innerHTML=seq+seq;render();
+</script>
+</body></html>

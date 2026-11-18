@@ -130,6 +130,92 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   - ⌘K search stays as a keyboard shortcut only.
 - **Both side columns end level:** the activity list and the Health panel stretch to fill the page height, so no blank space is left below them.
 
+## Workspace structure (decided 19 Nov)
+- **Three workspace types:**
+  - **Chat:** standalone, fixed format.
+  - **Project:** fixed format.
+  - **Product:** a template made of modules, one per product.
+- **Moving up:**
+  - Chat → project (new or existing).
+  - Chat or project → product. A chat sent to a product always lands inside a project there.
+- **Every tool window is a live terminal** (the real Claude Code, Qwen Code, Gemini CLI or Kimi Code). Each window has a Terminal ↔ Clean switch.
+  - Local models get a chat panel instead.
+  - Terminal routes are loopback-only: never reachable through the 419c gate or tunnel.
+
+## Side rail (FINAL 19 Nov; mockup: docs/superpowers/specs/mockups/new-chat-final.html)
+- **One tree on the left of every Chat, Project and Product screen**, with three sections:
+  - **✎ Chats:** standalone chats, last 5 plus "See more".
+  - **▦ Projects:** standalone projects, each opening to show its tasks.
+  - **◆ Products:** each product opening to show its projects, then their tasks.
+- "+ New chat", "+ New project" and search sit at the top. ▶ marks anything running.
+
+## New chat (FINAL 19 Nov; same mockup)
+- **Disjoint from projects and products:** a new chat is always standalone.
+- **Launcher: L3 Mondrian.**
+  - Each AI is a block: cloud on top, local below.
+  - A picked block fills with its tool colour and shows its role.
+  - Unavailable AIs are greyed out with the reason.
+  - The white centre block shows the run type; click it to change.
+  - YUGA models are never offered.
+- **Step rail: R2a, a Mondrian column whose current tile grows** and whose other tiles shrink to a one-line summary. Three steps:
+  1. **Compose:** pick AIs and the run type.
+  2. **Roles & extras:** For/Against/Judge with swap; the judge is you or an AI; rounds; save as template.
+  3. **Ask & start.**
+  - "Skip to ask" is always available.
+- **Run types:**
+
+  | Type | AIs |
+  |---|---|
+  | Single | 1 |
+  | Duel | 2 |
+  | Debate | 2–3, with a judge |
+  | Ask all | 3–5 |
+  | Recipe | a chain of 2–4 |
+
+  Types that don't fit the number picked are greyed out with the reason.
+- **Any slot can be cloud (☁) or local (⌂).** Quick picks: Cloud vs local, Local only, Cloud only, All available.
+- **"You'll run" line** under every setup. It shows:
+  - the run type, who takes which role, and the number of rounds;
+  - the tools;
+  - for cloud models: tokens and Alibaba asks (a sample estimate);
+  - for local models: the 419c memory and quiet-hours check;
+  - any warnings.
+- **Chat toolbelt is fixed:** reading files and search.
+
+## Moving chats and projects (FINAL 19 Nov; same mockup)
+- **M1:** a "↗ Move to…" button in the chat header. A project's header has "◆ Add to product…".
+- **M2:** drag a chat or project in the side rail.
+  - Valid drop spots get a pink outline, and a "new project" drop zone appears.
+  - A project can only be dropped onto a product.
+- **Both open the same dialog,** with three choices: New project, Existing project, or Product (new project inside it, or an existing one).
+  - The dialog shows "what you'll get" and "what changes".
+  - While it is open, a pink "will land here" line in the side rail shows the exact spot.
+  - A product's rules must be ticked before moving into it, or into a project that belongs to it.
+- **After the move:**
+  - The side rail updates: the item sits in its new home with a "moved" tag.
+  - A banner in the chat offers Undo for 10 minutes.
+  - Nothing is deleted.
+
+## Pending discussion
+- **Toolbelt and connector library** (owner asked to discuss, 19 Nov).
+- **Draft direction:** a Settings → Toolbelt Library listing every connector (MCP), tool and skill.
+  - Each item shows a health light (tested at startup and daily), which AIs support it, its permission level, and that its keys live in a file.
+  - Adding anything new needs the owner's OK.
+- **Making sure the right tools are used:**
+  - only the task's toolbelt is plugged in;
+  - recipes fix tools to their stages;
+  - skills say when to use which tool;
+  - a check runs before sending;
+  - a gate pauses "Ask me" items;
+  - a tool log is reviewed afterwards.
+- **Limit:** the CLI decides its own tool calls; we control what is available, not each call.
+- **To design with:** New project (toolbelt picker) and the Settings page.
+
 ## Next
-- Page round tables: Workspace, Products, Models, Machines, Settings.
+- Workspace pages, in order:
+  1. Existing standalone chat
+  2. New project (initiation, including the toolbelt)
+  3. Existing project (history and workspace window)
+  4. Toolbelt Library
+- Then the Product template, then Models, Machines and Settings.
 - Then mobile, reusing the compact patterns.
