@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NexusHub · Home</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--claude:#ff9a5a;--ali:#ffd15a;--gem:#6fb6ff;--kimi:#3fe0d0;--mac:#9be7ff;--c419:#5affc0;--red:#ff4d6d;--vio:#b69bff}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:"Chakra Petch",system-ui,sans-serif;color:#dffcff;background:radial-gradient(ellipse at 50% 42%,#0f2840,#03050a 72%);overflow:hidden}
+body::after{content:"";position:fixed;inset:0;z-index:50;pointer-events:none;background:repeating-linear-gradient(180deg,rgba(255,255,255,.02) 0 1px,transparent 1px 3px)}
+.app{display:grid;grid-template-columns:56px 1fr;height:100vh;min-height:760px}
+.rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0;border-right:1px solid rgba(0,255,240,.18);background:rgba(0,20,26,.4);backdrop-filter:blur(10px);z-index:3}
+.rail .logo{font-family:Unbounded;font-weight:500;color:var(--cy);text-shadow:0 0 12px var(--cy);margin-bottom:10px}
+.rail a{width:38px;height:38px;display:grid;place-items:center;color:#6fc4cc;font-size:16px;position:relative;cursor:pointer;text-decoration:none}
+.rail a.on{color:var(--cy);background:rgba(0,255,240,.1);box-shadow:inset 2px 0 0 var(--cy)}
+.rail a:hover::after{content:attr(data-l);position:absolute;left:46px;white-space:nowrap;font-size:11px;padding:3px 8px;background:rgba(4,14,22,.95);border:1px solid rgba(0,255,240,.4);color:#dffcff;letter-spacing:.06em}
+.rail .sp{flex:1}
+.main{display:grid;grid-template-columns:clamp(220px,22vw,300px) 1fr clamp(220px,22vw,300px);grid-template-rows:auto 1fr;gap:14px;padding:14px 16px;min-height:0;position:relative;z-index:2}
+.top{grid-column:1/-1;display:flex;align-items:center;gap:14px}
+.top h1{font-weight:500;font-size:20px;letter-spacing:.02em}.top h1 span{color:var(--mg);text-shadow:0 0 14px rgba(255,61,242,.7)}
+.top .sub{font-size:12px;color:#7fb6be}
+.top .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.kbd{font-family:"JetBrains Mono";font-size:11px;border:1px solid rgba(0,255,240,.35);padding:3px 8px;color:#9ff;cursor:pointer;background:rgba(0,20,26,.4)}
+.kbd.m{border-color:var(--mg);color:#ff9ff5;box-shadow:0 0 12px rgba(255,61,242,.25)}
+.col{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;scrollbar-width:none}
+.col::-webkit-scrollbar{display:none}
+.panel{position:relative;padding:11px 13px;background:rgba(10,30,45,.45);backdrop-filter:blur(12px);border:1px solid rgba(0,255,240,.2);
+ clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px));flex-shrink:0}
+.lbl{font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--cy);font-weight:600;margin-bottom:7px;display:flex;justify-content:space-between;align-items:center}
+.lbl .r{color:#6fa6ae;letter-spacing:.05em;text-transform:none;font-weight:400}
+.item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;font-size:12.5px}.item+.item{border-top:1px dashed rgba(0,255,240,.13)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:0}
+.muted{color:#6fa6ae}.small{font-size:11px}
+.btn{padding:2px 9px;font-size:11px;font-weight:600;white-space:nowrap;cursor:pointer;border:0;font-family:inherit}.ok{background:var(--cy);color:#001417}.no{background:none;border:1px solid rgba(0,255,240,.35);color:#9ff}
+.bar{height:5px;background:rgba(0,255,240,.12);margin-top:4px;position:relative}.bar i{display:block;height:100%}.bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--mg);box-shadow:0 0 6px var(--mg)}
+.chips span{display:inline-block;font-size:11px;padding:2px 8px;margin:3px 4px 0 0;border:1px solid rgba(90,255,192,.35);color:#bfffe6}
+.edge{position:absolute;inset:0;pointer-events:none;width:100%;height:100%}
+.edge polygon{fill:none;stroke:var(--cy);stroke-width:1.6;stroke-dasharray:18 160;animation:flow 2.6s linear infinite;filter:drop-shadow(0 0 4px var(--cy));vector-effect:non-scaling-stroke}
+.edge.m polygon{stroke:var(--mg);filter:drop-shadow(0 0 4px var(--mg))}
+@keyframes flow{to{stroke-dashoffset:-60}}@keyframes spin{to{transform:rotate(360deg)}}@keyframes ripple{0%{r:12;opacity:.7}100%{r:80;opacity:0}}
+@keyframes pulse{0%,100%{opacity:.5}50%{opacity:1}}@keyframes flick{0%,100%{opacity:1}50%{opacity:.25}}
+.pulse{animation:pulse 1.4s infinite}
+/* core */
+.core{min-height:0;position:relative}
+.core svg{width:100%;height:100%;display:block}
+.ring{transform-origin:360px 330px;animation:spin 26s linear infinite}.ring2{transform-origin:360px 330px;animation:spin 42s linear infinite reverse}
+.rip{fill:none;stroke:var(--cy);animation:ripple 3.6s ease-out infinite}
+.b{fill:none;stroke-linecap:round;cursor:pointer}
+.b.on{stroke-width:2.6;filter:drop-shadow(0 0 5px currentColor)}.b.idle{stroke-width:1.6;opacity:.55}.b.off{stroke-width:1.3;stroke:#3d4b58!important;stroke-dasharray:3 6}
+.b.wait{stroke-width:2;stroke-dasharray:9 5;animation:pulse 1.6s infinite}.b.err{stroke-width:2;animation:flick 1.4s infinite}
+.b:hover{stroke-width:3.4;opacity:1}
+.cl{font-family:"Chakra Petch";font-size:12px;letter-spacing:.1em;fill:#e8fdff;font-weight:600}.cs{font-family:"JetBrains Mono";font-size:10px;fill:#7fb6be}
+.hemi{font-family:"JetBrains Mono";font-size:10px;letter-spacing:.25em;fill:#4f7d86}
+.hex text{font-family:"JetBrains Mono";font-size:10px;font-weight:600}
+.schemes{position:absolute;top:0;left:50%;transform:translateX(-50%);z-index:4;display:flex;gap:4px;align-items:center;font-size:11px}
+.schemes .t{font-family:"JetBrains Mono";font-size:10px;color:#5f8a93;margin-right:4px;letter-spacing:.1em;text-transform:uppercase}
+.schemes button{background:rgba(0,20,26,.5);border:1px solid rgba(255,61,242,.4);color:#ffb8f8;font-family:inherit;font-size:11px;padding:3px 8px;cursor:pointer}
+.schemes button.on{background:var(--mg);color:#fff;box-shadow:0 0 12px rgba(255,61,242,.5)}
+.core svg{padding-top:24px}
+#leftCol .panel:last-child,#rightCol .panel:last-child{flex:1 1 auto}
+#dialPanel{display:flex;flex-direction:column;min-height:0}
+#dialPanel .list{flex:1 1 120px;max-height:none}
+#leftCol,#rightCol{overflow:hidden}
+.hl-row{display:grid;grid-template-columns:1fr auto;font-size:11.5px;padding:4px 0;border-top:1px dashed rgba(0,255,240,.12)}
+.ticker{flex:1;min-width:0;overflow:hidden;position:relative;height:34px;border:1px solid rgba(0,255,240,.2);background:rgba(0,20,26,.45);
+ -webkit-mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
+.track{display:flex;width:max-content;height:100%;animation:tick 60s linear infinite}
+.ticker:hover .track{animation-play-state:paused}
+@keyframes tick{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.seq{display:flex;align-items:center;gap:0;padding-right:0}
+.tk{display:flex;align-items:center;gap:7px;padding:0 18px;font-size:13px;white-space:nowrap;border-right:1px solid rgba(0,255,240,.12);height:34px}
+.tk .lt{width:8px;height:8px;border-radius:50%;box-shadow:0 0 8px currentColor;background:currentColor}
+.tk .lt.p{animation:pulse 1.2s infinite}
+.tk .tg{font-family:"JetBrains Mono";font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.75}
+.tk b{font-weight:600}
+.tk .pb{display:inline-block;width:46px;height:4px;background:rgba(0,255,240,.15);position:relative}.tk .pb i{position:absolute;left:0;top:0;bottom:0;background:currentColor}
+.top .sub{font-family:"JetBrains Mono";font-size:11px;white-space:nowrap}
+.ny{position:relative}
+.ny .kbd.m{font-size:12px;padding:4px 10px}.ny .kbd.m b{font-size:14px;color:#fff;text-shadow:0 0 8px var(--mg)}
+.pop{position:absolute;right:0;top:calc(100% + 8px);width:640px;z-index:45;padding:12px 14px;opacity:0;pointer-events:none;transform:translateY(-6px);transition:.16s;
+ background:rgba(6,16,26,.96);backdrop-filter:blur(16px);border:1px solid rgba(255,61,242,.5);box-shadow:0 20px 50px rgba(0,0,0,.6),0 0 30px rgba(255,61,242,.12);
+ clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px))}
+.ny:hover .pop,.ny.open .pop{opacity:1;pointer-events:auto;transform:none}
+.pop::before{content:"";position:absolute;top:-10px;left:0;right:0;height:10px}
+.pop .ph{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}.pop .ph b{color:#ff9ff5;font-size:13px;letter-spacing:.06em}
+.pop table{width:100%;border-collapse:collapse;font-size:12px}
+.pop th{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:#5fb8c2;text-align:left;padding:4px 6px;border-bottom:1px solid rgba(0,255,240,.2)}
+.pop td{padding:7px 6px;border-bottom:1px dashed rgba(0,255,240,.12);vertical-align:middle}
+.pop tr:hover td{background:rgba(0,255,240,.05)}
+.pop input{accent-color:var(--mg);width:14px;height:14px;cursor:pointer}
+.pop .pf{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.pop #go{padding:5px 12px;font-size:12px;background:var(--mg);color:#fff;box-shadow:0 0 14px rgba(255,61,242,.4)}
+.pop #go:disabled{opacity:.35;box-shadow:none;cursor:default}
+.toast{position:fixed;left:50%;bottom:40px;transform:translate(-50%,20px);opacity:0;transition:.25s;z-index:70;padding:10px 16px;font-size:13px;background:rgba(6,16,26,.96);border:1px solid var(--cy);box-shadow:0 0 24px rgba(0,255,240,.25)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+/* dial */
+.dhead{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.dhead .day{margin-left:auto;font-family:"JetBrains Mono";font-size:10.5px;color:#9ff;display:flex;gap:5px;align-items:center}
+.dhead button{background:none;border:1px solid rgba(0,255,240,.35);color:#9ff;font-family:inherit;padding:0 6px;cursor:pointer}
+svg.dial{width:100%;height:auto;display:block;cursor:ns-resize}
+.lanes{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:4px}
+.lane{text-align:center;padding:4px 2px;cursor:pointer;border:1px solid rgba(0,255,240,.15);font-size:9.5px;line-height:1.2}
+.lane:hover,.lane.on{border-color:rgba(0,255,240,.6);background:rgba(0,255,240,.08)}
+.lane b{display:block;font-size:16px}
+.list{max-height:150px;overflow-y:auto;margin-top:6px;border-top:1px solid rgba(0,255,240,.15);padding-top:4px;scrollbar-width:thin;scrollbar-color:var(--cy) transparent}
+.row{display:grid;grid-template-columns:76px 8px 1fr;gap:7px;align-items:center;padding:4px 5px;font-size:11.5px;border-left:2px solid transparent}
+.row:hover,.row.hl{background:rgba(0,255,240,.08);border-left-color:var(--cy)}
+.row .tm{font-family:"JetBrains Mono";font-size:10px;color:#7fb6be}.row .d{width:8px;height:8px;border-radius:50%}
+.row.dim{opacity:.25}
+.arc{cursor:pointer;transition:opacity .15s}.arc.dim{opacity:.12}.arc.hl{filter:drop-shadow(0 0 6px currentColor)}
+/* gauges */
+.gauges{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center}
+.gauges svg{width:100%}
+/* tooltip + drawer */
+.tip{position:fixed;z-index:60;pointer-events:none;min-width:210px;max-width:290px;padding:10px 12px;font-size:12px;line-height:1.5;opacity:0;transition:opacity .12s;background:rgba(4,14,22,.95);border:1px solid rgba(0,255,240,.45);box-shadow:0 0 24px rgba(0,255,240,.15)}
+.tip h5{font-size:13px;margin-bottom:3px}.tip .k{font-family:"JetBrains Mono";font-size:9.5px;color:#6fa6ae;text-transform:uppercase;letter-spacing:.1em;margin-top:3px}
+.tip .s{display:inline-block;font-size:10px;padding:0 6px;margin-left:6px;color:#001417}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:360px;z-index:40;transform:translateX(100%);transition:transform .25s ease;padding:18px;background:rgba(6,16,26,.92);backdrop-filter:blur(16px);border-left:1px solid rgba(255,61,242,.45);box-shadow:-20px 0 40px rgba(0,0,0,.5)}
+.drawer.open{transform:none}
+.drawer h2{font-family:Unbounded;font-weight:500;font-size:16px;margin-bottom:12px;color:#ff9ff5}
+.note{position:fixed;left:72px;bottom:10px;z-index:30;font-family:"JetBrains Mono";font-size:10.5px;color:#5f8a93}
+</style></head>
+<body>
+<div class="app">
+ <nav class="rail"><div class="logo">N</div>
+  <a class="on" data-l="Home">⌂</a><a data-l="Workspace">▦</a><a data-l="Products">◫</a><a data-l="Models">◎</a><a data-l="Machines">▤</a><div class="sp"></div><a data-l="Settings">⚙</a></nav>
+ <main class="main">
+  <div class="top"><div class="ticker" id="ticker" title="hover to pause"><div class="track" id="track"><div class="seq"></div><div class="seq"></div></div></div>
+   <span class="sub" id="clock">Tue 18 Nov · 22:12 UAE</span>
+   <div class="right"><div class="ny" id="ny"><span class="kbd m" id="inboxBtn"><b>4</b> need you ▾</span>
+    <div class="pop" id="pop"><div class="ph"><b>Needs you · 4</b><span class="muted small">select what to work on, or act right here</span></div>
+     <table><thead><tr><th></th><th>What</th><th>From</th><th>Waiting</th><th>Action</th></tr></thead><tbody>
+      <tr><td><input type="checkbox" checked></td><td>Rate 30 Stage 1 clips<div class="muted small">blind, checkpoint 4 passed</div></td><td><span class="dot" style="background:var(--mg)"></span>CineForge</td><td>6h</td><td><button class="btn ok">Rate ↗</button></td></tr>
+      <tr><td><input type="checkbox"></td><td>Merge PR 167<div class="muted small">checks green</div></td><td><span class="dot" style="background:var(--cy)"></span>NexusHub</td><td>2h</td><td><button class="btn ok">Approve</button> <button class="btn no">Later</button></td></tr>
+      <tr><td><input type="checkbox"></td><td>Book 419c 21:00–21:45 tomorrow<div class="muted small">rules checked ✓ · Manifold OK</div></td><td><span class="dot" style="background:var(--c419)"></span>Manifold</td><td>40m</td><td><button class="btn ok">Approve</button> <button class="btn no">Decline</button></td></tr>
+      <tr><td><input type="checkbox" checked></td><td>Play-check failed: fix command names<div class="muted small">Unity CLI renamed a command</div></td><td><span class="dot" style="background:var(--red)"></span>Greyspace</td><td>13h</td><td><button class="btn ok">Fix ↗</button></td></tr>
+     </tbody></table>
+     <div class="pf"><span class="muted small">↗ opens in Workspace · quick yes/no stays here</span><button class="btn ok" id="go">Work on 2 selected in Workspace →</button></div></div></div></div></div>
+
+  <!-- LEFT -->
+  <section class="col" id="leftCol">
+   <div class="panel"><div class="lbl">Products today <span class="r">4</span></div>
+    <div class="item"><span><span class="dot" style="background:var(--c419)"></span>Manifold</span><span class="muted small">factory ok · 12 asks</span></div>
+    <div class="item"><span><span class="dot" style="background:var(--mg)"></span>CineForge</span><span class="muted small">your rating due</span></div>
+    <div class="item"><span><span class="dot" style="background:var(--red)"></span>Greyspace</span><span class="muted small">play-check failed</span></div>
+    <div class="item"><span><span class="dot" style="background:#3d4b58"></span>SIDESHOW</span><span class="muted small">idle</span></div></div>
+   <div class="panel" id="dialPanel">
+    <div class="dhead"><span class="lbl" style="margin:0">Activity</span><span class="day"><button data-a="-1">◀</button><span id="dl"></span><button data-a="1">▶</button></span></div>
+    <svg class="dial" id="dial" viewBox="0 0 400 400"></svg>
+    <div class="lanes" id="lanes"></div>
+    <div class="list" id="list"></div>
+   </div>
+  </section>
+
+  <!-- CORE -->
+  <section class="core"><svg viewBox="0 0 720 660" preserveAspectRatio="xMidYMid meet" id="core">
+   <line x1="40" y1="330" x2="680" y2="330" stroke="rgba(0,255,240,.12)" stroke-dasharray="2 7"/>
+   <text x="44" y="320" class="hemi">CLOUD · SUBSCRIPTIONS</text><text x="44" y="348" class="hemi">LOCAL · YOUR MACHINES</text>
+   <!-- cloud branches -->
+   <path id="bClaude" class="b on" data-t="claude" d="M360 330 C 320 250, 220 190, 120 110" style="stroke:var(--claude);color:var(--claude)"/>
+   <path class="b off" data-t="kimi" d="M360 330 C 345 240, 300 160, 280 70"/>
+   <path class="b off" data-t="gemini" d="M360 330 C 375 240, 420 160, 440 70"/>
+   <path class="b wait" data-t="alibaba" d="M360 330 C 400 250, 500 190, 600 110" style="stroke:var(--ali)"/>
+   <circle r="4" fill="#fff" style="filter:drop-shadow(0 0 7px var(--claude))"><animateMotion dur="2.4s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#bClaude"/></animateMotion></circle>
+   <!-- local: Mac -->
+   <path class="b idle" data-t="mac" d="M360 330 C 320 390, 250 430, 190 465" style="stroke:var(--mac)"/>
+   <path class="b idle" data-t="laguna" d="M190 465 C 160 505, 130 535, 100 580" style="stroke:var(--mac)"/>
+   <path class="b off" data-t="gptoss" d="M190 465 C 200 515, 215 550, 225 595"/>
+   <!-- local: 419c -->
+   <path class="b on" data-t="419c" d="M360 330 C 400 390, 470 430, 530 465" style="stroke:var(--c419);color:var(--c419)"/>
+   <path id="bQwen" class="b on" data-t="qwen" d="M530 465 C 500 510, 475 545, 450 595" style="stroke:var(--c419);color:var(--c419)"/>
+   <path class="b idle" data-t="ornith" d="M530 465 C 545 515, 555 555, 560 605" style="stroke:var(--c419)"/>
+   <path class="b idle" data-t="gemma" d="M530 465 C 580 495, 620 520, 655 560" style="stroke:var(--c419)"/>
+   <circle r="3.5" fill="#fff" style="filter:drop-shadow(0 0 7px var(--c419))"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#bQwen"/></animateMotion></circle>
+   <!-- tip hexes (S3) -->
+   <g class="hex">
+    <polygon points="120,96 132,103 132,117 120,124 108,117 108,103" fill="var(--claude)"/><text x="120" y="114" text-anchor="middle" fill="#001">▶</text>
+    <polygon points="280,56 292,63 292,77 280,84 268,77 268,63" fill="none" stroke="#3d4b58"/><text x="280" y="74" text-anchor="middle" fill="#667">○</text>
+    <polygon points="440,56 452,63 452,77 440,84 428,77 428,63" fill="none" stroke="#3d4b58"/><text x="440" y="74" text-anchor="middle" fill="#667">○</text>
+    <polygon points="600,96 612,103 612,117 600,124 588,117 588,103" fill="none" stroke="var(--ali)"/><text x="600" y="114" text-anchor="middle" fill="var(--ali)">⧗</text>
+    <polygon points="100,566 112,573 112,587 100,594 88,587 88,573" fill="none" stroke="var(--mac)"/><text x="100" y="584" text-anchor="middle" fill="var(--mac)">‖</text>
+    <polygon points="225,581 237,588 237,602 225,609 213,602 213,588" fill="none" stroke="#3d4b58"/><text x="225" y="599" text-anchor="middle" fill="#667">○</text>
+    <polygon points="450,581 462,588 462,602 450,609 438,602 438,588" fill="var(--c419)"/><text x="450" y="599" text-anchor="middle" fill="#001">▶</text>
+    <polygon points="560,591 572,598 572,612 560,619 548,612 548,598" fill="none" stroke="var(--c419)"/><text x="560" y="609" text-anchor="middle" fill="var(--c419)">‖</text>
+    <polygon points="655,546 667,553 667,567 655,574 643,567 643,553" fill="none" stroke="var(--c419)"/><text x="655" y="564" text-anchor="middle" fill="var(--c419)">‖</text></g>
+   <g id="labels"></g>
+   <!-- nucleus -->
+   <circle class="rip" cx="360" cy="330" r="12"/><circle class="rip" cx="360" cy="330" r="12" style="animation-delay:1.8s"/>
+   <g class="ring"><circle cx="360" cy="330" r="56" fill="none" stroke="var(--cy)" stroke-opacity=".5" stroke-dasharray="4 9"/></g>
+   <g class="ring2"><circle cx="360" cy="330" r="74" fill="none" stroke="var(--mg)" stroke-opacity=".35" stroke-dasharray="34 14 4 14"/></g>
+   <circle cx="360" cy="330" r="30" fill="var(--cy)" opacity=".88" style="filter:drop-shadow(0 0 18px var(--cy))"/>
+   <text x="360" y="328" text-anchor="middle" style="font-family:Unbounded;font-size:15px;fill:#001417;font-weight:500">2</text>
+   <text x="360" y="342" text-anchor="middle" style="font-family:'JetBrains Mono';font-size:9px;fill:#001417">busy</text>
+  </svg></section>
+
+  <!-- RIGHT -->
+  <section class="col" id="rightCol">
+   <div class="panel"><svg class="edge" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="0,0 94,0 100,6 100,100 6,100 0,94"/></svg>
+    <div class="lbl">Running now <span class="r">2</span></div>
+    <div class="item"><span><span class="dot" style="background:var(--claude)"></span>Claude · improve brief</span><span class="muted small">2 min</span></div>
+    <div class="item" style="display:block"><div style="display:flex;justify-content:space-between"><span><span class="dot" style="background:var(--c419)"></span>419c · factory exam</span><span class="muted small">7 / 12</span></div><div class="bar"><i style="width:58%;background:var(--c419)"></i></div></div></div>
+   <div class="panel"><svg class="edge m" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="0,0 94,0 100,6 100,100 6,100 0,94"/></svg>
+    <div class="lbl" style="color:#ff7af5">Needs you <span class="r" style="cursor:pointer" id="seeAll">4 · see all</span></div>
+    <div class="item"><span>CineForge · rate 30 clips</span><button class="btn ok">Rate ↗</button></div>
+    <div class="item"><span>Greyspace · fix play-check</span><button class="btn ok">Fix ↗</button></div>
+    <div class="item"><span>NexusHub · merge PR 167</span><span><button class="btn ok">Yes</button> <button class="btn no">Later</button></span></div></div>
+   <div class="panel"><div class="lbl">Memory <span class="r">floor ▍24 GB on 419c</span></div>
+    <div class="gauges">
+     <div class="g" data-t="memmac"><svg viewBox="0 0 120 80"><path d="M12 70 A48 48 0 0 1 108 70" fill="none" stroke="rgba(0,255,240,.12)" stroke-width="10"/><path d="M12 70 A48 48 0 0 1 82 27" fill="none" stroke="var(--mac)" stroke-width="10"/>
+      <text x="60" y="62" text-anchor="middle" style="font-family:Unbounded;font-size:14px;fill:#e8fdff">—</text><text x="60" y="75" text-anchor="middle" class="cs">free · not measured</text></svg><div class="small">Mac</div></div>
+     <div class="g" data-t="mem419"><svg viewBox="0 0 120 80"><path d="M12 70 A48 48 0 0 1 108 70" fill="none" stroke="rgba(0,255,240,.12)" stroke-width="10"/><path d="M12 70 A48 48 0 0 1 90 33" fill="none" stroke="var(--c419)" stroke-width="10"/>
+      <line x1="100" y1="47" x2="93" y2="52" stroke="var(--mg)" stroke-width="3" style="filter:drop-shadow(0 0 3px var(--mg))"/>
+      <text x="60" y="62" text-anchor="middle" style="font-family:Unbounded;font-size:14px;fill:#e8fdff">29.8</text><text x="60" y="75" text-anchor="middle" class="cs">GB free of 125</text></svg><div class="small">419c</div></div></div></div>
+   <div class="panel"><div class="lbl">Plan usage today</div>
+    <div class="item" style="display:block"><div style="display:flex;justify-content:space-between"><span><span class="dot" style="background:var(--claude)"></span>Claude</span><span class="muted small">41k · window 38%</span></div><div class="bar"><i style="width:38%;background:var(--claude)"></i><u style="left:80%"></u></div></div>
+    <div class="item" style="display:block"><div style="display:flex;justify-content:space-between"><span><span class="dot" style="background:var(--ali)"></span>Alibaba</span><span class="muted small">3 of 50 asks</span></div><div class="bar"><i style="width:6%;background:var(--ali)"></i></div></div>
+    <div class="item" style="display:block"><div style="display:flex;justify-content:space-between"><span><span class="dot" style="background:var(--kimi)"></span>Kimi · <span class="dot" style="background:var(--gem)"></span>Gemini</span><span class="muted small">—</span></div><div class="bar"></div></div>
+    <div class="item" style="display:block"><div style="display:flex;justify-content:space-between"><span><span class="dot" style="background:var(--c419)"></span>Local</span><span class="muted small">210k · free</span></div><div class="bar"><i style="width:100%;background:var(--c419);opacity:.6"></i></div></div></div>
+   <div class="panel"><div class="lbl">Health <span class="r">5 / 5 ok</span></div>
+    <div class="chips"><span>Mac awake ✓</span><span>419c ✓</span><span>tunnel ✓</span><span>gate ✓</span><span>backup 04:40 ✓</span></div>
+    <div style="margin-top:8px">
+     <div class="hl-row"><span>419c ↔ Mac tunnel</span><span class="muted small">up 31h</span></div>
+     <div class="hl-row"><span>Gate (Manifold calls)</span><span class="muted small">12 ok · 0 blocked</span></div>
+     <div class="hl-row"><span>Last backup</span><span class="muted small">04:40 · 1.2 GB</span></div>
+     <div class="hl-row"><span>Next check</span><span class="muted small">in 4 min</span></div></div></div>
+  </section>
+ </main>
+</div>
+
+<aside class="drawer" id="drawer"><h2>Inbox · 2 <span class="kbd" style="float:right" id="closeDr">esc</span></h2>
+ <div class="panel"><div class="item"><span>CineForge · rate 30 clips<br><span class="muted small">Stage 1 · checkpoint 4 passed</span></span><button class="btn ok">Open</button></div>
+ <div class="item"><span>NexusHub · merge PR 167<br><span class="muted small">checks green</span></span><span><button class="btn ok">Yes</button> <button class="btn no">Later</button></span></div></div>
+ <p class="muted small" style="margin-top:12px">Earlier today: 3 approved · 0 declined</p></aside>
+<div class="tip" id="tip"></div>
+<div class="note">mock · sample data · hover branches, gauges and arcs · scroll the dial · press I for Inbox</div>
+
+<script>
+const COL={done:'#00fff0',running:'#5affc0',failed:'#ff4d6d',needs:'#ff3df2',future:'#b69bff',quiet:'#3d4b58'};
+const WORD={done:'done',running:'running',failed:'failed',needs:'needs you',future:'coming up',quiet:'quiet hours'};
+const DAYS={
+ '17 Nov':[[4.67,4.9,'done',1,'Nightly backup','Mac → 419c','all files copied'],[5.08,7.5,'quiet',1,'Manifold quiet hours','Manifold','no heavy work'],[5.5,5.8,'done',1,'Factory run','Manifold','12 asks answered'],[8.37,11.43,'failed',0,'419c fenced (Mac lid closed)','Manifold lease','released 11:26'],[13,14,'done',1,'Stage 1 render window','NexusHub · 419c','30 rendered, 12 usable'],[14.57,14.62,'done',0,'Manifold dry test via gate','Manifold','3/3 answered'],[18.17,18.75,'quiet',1,'Manifold quiet hours','Manifold','no heavy work'],[21,21.45,'done',1,'Stage 1 re-render','NexusHub · 419c','18/18'],[23.35,23.4,'done',0,'Strip clip metadata','NexusHub','32/32 clean']],
+ '18 Nov':[[4.67,4.9,'done',1,'Nightly backup','Mac → 419c','all files copied'],[5.08,7.5,'quiet',1,'Manifold quiet hours','Manifold','no heavy work'],[5.5,5.75,'done',1,'Factory run (first via gate)','Manifold','12 asks, 0 errors'],[5.5,7,'done',1,'gemma resident block','419c','loaded and released'],[8,8.2,'done',1,'Morning report','NexusHub','sent'],[9.3,9.6,'failed',0,'Greyspace play-check','Greyspace','Unity CLI command renamed'],[10.5,10.8,'done',0,'Model exam rerun','NexusHub','0.83 pass'],[13,14,'done',1,'CineForge render window','NexusHub · 419c','24 clips'],[14.55,14.62,'done',0,'Quick Claude review','Claude','PR 167 notes'],[15.2,15.4,'failed',0,'Kimi lane test','Kimi','switched off by you'],[16,16.4,'needs',1,'Rate Stage 1 clips','You','waiting for your ratings'],[18.17,18.75,'quiet',1,'Manifold quiet hours','Manifold','no heavy work'],[21,21.45,'done',1,'Booked 419c window','NexusHub','done'],[21.6,22.4,'running',0,'Claude: improve brief','Claude','writing answer-claude.md'],[23,23.3,'future',1,'Alibaba paste (code review)','You → Qwen Code','planned']],
+ '19 Nov':[[4.67,4.9,'future',1,'Nightly backup','Mac → 419c',''],[5.08,7.5,'quiet',1,'Manifold quiet hours','Manifold',''],[5.5,5.75,'future',1,'Factory run','Manifold',''],[8,8.2,'future',1,'Morning report','NexusHub',''],[13,14,'future',1,'CineForge Stage 2 window','NexusHub · 419c','needs booking'],[18.17,18.75,'quiet',1,'Manifold quiet hours','Manifold','']]};
+const ORDER=['17 Nov','18 Nov','19 Nov'],NOW={'18 Nov':22.2};
+const NS='http://www.w3.org/2000/svg';
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+const pt=(c,r,h)=>{const a=(h%12)/12*2*Math.PI-Math.PI/2;return[c+r*Math.cos(a),c+r*Math.sin(a)]};
+const arcD=(c,r,h1,h2)=>{const[x1,y1]=pt(c,r,h1),[x2,y2]=pt(c,r,h2);return`M${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${(h2-h1)>6?1:0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`};
+const fmt=h=>{const H=Math.floor(h),M=Math.round((h-H)*60);return String(H%24).padStart(2,'0')+':'+String(M).padStart(2,'0')};
+const tip=document.getElementById('tip');
+function place(ev){tip.style.opacity=1;tip.style.left=Math.min(ev.clientX+16,innerWidth-300)+'px';tip.style.top=Math.min(ev.clientY+14,innerHeight-160)+'px'}
+function tipAct(ev,d){const[s,e,st,pl,name,who,res]=d;tip.innerHTML=`<h5>${name}<span class="s" style="background:${COL[st]}">${WORD[st]}</span></h5><div class="k">when</div>${fmt(s)}–${fmt(e)} · ${pl?'planned':'unplanned'}<div class="k">who</div>${who}${res?`<div class="k">result</div>${res}`:''}`;place(ev)}
+const hide=()=>tip.style.opacity=0;
+// ---- dial ----
+let di=1,filter=null;const svg=document.getElementById('dial'),lanes=document.getElementById('lanes'),list=document.getElementById('list'),dl=document.getElementById('dl');
+document.querySelectorAll('.dhead button').forEach(b=>b.onclick=()=>{di=Math.max(0,Math.min(2,di+ +b.dataset.a));render()});
+svg.addEventListener('wheel',e=>{e.preventDefault();di=Math.max(0,Math.min(2,di+(e.deltaY>0?1:-1)));render()},{passive:false});
+function link(i,on){document.querySelectorAll(`#dialPanel [data-i="${i}"]`).forEach(n=>n.classList.toggle('hl',on));if(on){const r=list.querySelector(`.row[data-i="${i}"]`);r&&r.scrollIntoView({block:'nearest'})}}
+function render(){
+ const key=ORDER[di],day=DAYS[key],now=NOW[key];dl.textContent=key+(di===1?' · today':di===0?' · yesterday':' · tomorrow');
+ svg.innerHTML='';const c=200,R={am:{p:104,u:90},pm:{p:152,u:138}};
+ [R.am,R.pm].forEach(r=>{el('circle',{cx:c,cy:c,r:r.p,fill:'none',stroke:'rgba(0,255,240,.10)','stroke-width':12},svg);el('circle',{cx:c,cy:c,r:r.u,fill:'none',stroke:'rgba(0,255,240,.06)','stroke-width':6},svg)});
+ for(let i=0;i<12;i++){const big=i%3===0;const[x1,y1]=pt(c,166,i),[x2,y2]=pt(c,big?176:171,i);el('line',{x1,y1,x2,y2,stroke:'rgba(0,255,240,.5)','stroke-width':big?2:1},svg);
+  if(big){const[tx,ty]=pt(c,188,i);el('text',{x:tx,y:ty+4,'text-anchor':'middle',class:'cs',style:'font-size:12px'},svg).textContent=String(i+12).padStart(2,'0');
+   const[ix,iy]=pt(c,72,i);el('text',{x:ix,y:iy+4,'text-anchor':'middle',class:'cs',style:'font-size:11px;opacity:.8'},svg).textContent=String(i).padStart(2,'0')}}
+ const lab=(t,r,col)=>{const[x,y]=pt(c,r,11.5);el('text',{x,y:y+4,'text-anchor':'middle',style:`font-family:Chakra Petch;font-size:12px;font-weight:600;letter-spacing:.14em;fill:${col}`},svg).textContent=t};
+ lab('PM',145,'#ff7af5');lab('AM',97,'#00fff0');
+ day.forEach((d,i)=>{const[s,e,st,pl]=d,am=s<12,r=am?R.am:R.pm,from=am?0:12;
+  const p=el('path',{d:arcD(c,pl?r.p:r.u,s-from,Math.max(Math.min(e,from+12)-from,s-from+.15)),fill:'none',stroke:COL[st],'stroke-width':pl?12:6,class:'arc','data-i':i,style:`color:${COL[st]}`},svg);
+  if(st==='future')p.setAttribute('stroke-opacity','.45');if(st==='quiet'){p.setAttribute('stroke-dasharray','2 3');p.setAttribute('stroke-width',pl?5:3)}
+  if(st==='running'||st==='needs')p.classList.add('pulse');if(filter&&st!==filter)p.classList.add('dim');
+  p.addEventListener('mousemove',ev=>{tipAct(ev,d);link(i,true)});p.addEventListener('mouseleave',()=>{hide();link(i,false)})});
+ if(now!==undefined){const[x,y]=pt(c,160,now-12);el('line',{x1:c,y1:c,x2:x,y2:y,stroke:'#fff','stroke-width':2.5,style:'filter:drop-shadow(0 0 5px #fff)'},svg)}
+ el('circle',{cx:c,cy:c,r:34,fill:'rgba(0,255,240,.08)',stroke:'rgba(0,255,240,.4)'},svg);
+ el('text',{x:c,y:c+2,'text-anchor':'middle',style:'font-family:Unbounded;font-size:17px;fill:#e8fdff'},svg).textContent=now!==undefined?fmt(now):key.split(' ')[0];
+ el('text',{x:c,y:c+17,'text-anchor':'middle',class:'cs'},svg).textContent=now!==undefined?'now':key.split(' ')[1];
+ const real=day.filter(d=>d[2]!=='quiet');lanes.innerHTML='';
+ ['running','done','failed','needs','future'].forEach(st=>{const n=real.filter(d=>d[2]===st).length;const L=document.createElement('div');L.className='lane'+(filter===st?' on':'');
+  L.innerHTML=`<b style="color:${COL[st]}">${n}</b>${WORD[st]}`;L.onclick=()=>{filter=filter===st?null:st;render()};lanes.appendChild(L)});
+ list.innerHTML='';day.forEach((d,i)=>{const[s,e,st,pl,name]=d;const r=document.createElement('div');r.className='row'+(filter&&st!==filter?' dim':'');r.dataset.i=i;
+  r.innerHTML=`<span class="tm">${fmt(s)}–${fmt(e)}</span><span class="d" style="background:${COL[st]}"></span><span>${name}${pl?'':' <span class="muted small">· unplanned</span>'}</span>`;
+  r.onmousemove=ev=>{tipAct(ev,d);link(i,true)};r.onmouseleave=()=>{hide();link(i,false)};list.appendChild(r)});
+}
+render();
+// ---- core hover ----
+const INFO={claude:['Claude Code','running','improve brief · 41k tokens today · window 38%','#ff9a5a'],kimi:['Kimi Code','off','switched off by you · K3 later','#3d4b58'],gemini:['Gemini CLI','not set up','install needs your OK','#3d4b58'],
+ alibaba:['Qwen Code · Alibaba Token Plan','waiting','brief on clipboard · paste only · 3 of 50 asks','#ffd15a'],mac:['Mac','idle','memory not measured yet','#9be7ff'],laguna:['laguna (Mac)','idle','last used 14:02','#9be7ff'],gptoss:['gpt-oss (Mac)','off','not loaded','#3d4b58'],
+ '419c':['419c','busy','3 models loaded · 29.8 GB free','#5affc0'],qwen:['qwen3.8:27b (419c)','running','factory exam 7/12','#5affc0'],ornith:['ornith-1.5:35b (419c)','idle','resident','#5affc0'],gemma:['gemma4:31b (419c)','idle','resident','#5affc0'],
+ memmac:['Mac memory','not measured','the Mac will report this once piece 1 is built','#9be7ff'],mem419:['419c memory','ok','29.8 GB free · floor 24 GB · lowest today 73.4 GB during render (residents out)','#5affc0']};
+document.querySelectorAll('[data-t]').forEach(n=>{n.addEventListener('mousemove',ev=>{const[a,b,c,col]=INFO[n.dataset.t];tip.innerHTML=`<h5>${a}<span class="s" style="background:${col}">${b}</span></h5>${c}`;place(ev)});n.addEventListener('mouseleave',hide)});
+// ---- branch labels (3 schemes) ----
+const POS={claude:[60,84,'big'],kimi:[246,40,'big'],gemini:[410,40,'big'],alibaba:[560,84,'big'],mac:[148,455,'big'],c419:[540,455,'big'],
+ laguna:[40,618],gptoss:[190,630],qwen:[384,632],ornith:[530,644],gemma:[612,594]};
+const SCH={
+ A:{claude:['CLAUDE','running · 38% window'],kimi:['KIMI','off'],gemini:['GEMINI','not set up'],alibaba:['QWEN · ALIBABA','waiting · 3/50 asks'],mac:['MAC','1 of 2 on · mem —'],c419:['419c','3 loaded · 29.8 GB free'],
+  laguna:['Laguna','idle · 3h'],gptoss:['GPT-OSS','off'],qwen:['Qwen 3.8 · 27B','running · 7/12'],ornith:['Ornith 1.5 · 35B','idle · resident'],gemma:['Gemma 4 · 31B','idle · resident']},
+ B:{claude:['CLAUDE','improve brief · 2 min'],kimi:['KIMI','—'],gemini:['GEMINI','—'],alibaba:['QWEN · ALIBABA','code review · your paste'],mac:['MAC','no job'],c419:['419c','factory exam'],
+  laguna:['Laguna','last: CineForge brief'],gptoss:['GPT-OSS','—'],qwen:['Qwen 3.8 · 27B','factory exam 7/12'],ornith:['Ornith 1.5 · 35B','last: strategy exam'],gemma:['Gemma 4 · 31B','Manifold morning block']},
+ C:{claude:['CLAUDE · plan','41k tok · 5h window'],kimi:['KIMI · K3','later'],gemini:['GEMINI','install pending'],alibaba:['QWEN · TOKEN PLAN','paste only · 50/day'],mac:['MAC','memory —'],c419:['419c · GB10','125 GB · 29.8 free'],
+  laguna:['Laguna','Mac · size —'],gptoss:['GPT-OSS','Mac · not loaded'],qwen:['Qwen 3.8 · 27B','~27 GB · resident'],ornith:['Ornith 1.5 · 35B','~30 GB · resident'],gemma:['Gemma 4 · 31B','~27 GB · resident']}};
+// Auto-placement: each label tries 8 spots around its anchor (outward first) and takes the first that
+// touches no branch, icon, the nucleus or another label. A dark halo keeps text readable on the glow.
+const lg=document.getElementById('labels'),coreSvg=document.getElementById('core');
+const ANCHOR={claude:[120,110,14],kimi:[280,70,14],gemini:[440,70,14],alibaba:[600,110,14],mac:[190,465,6],c419:[530,465,6],
+ laguna:[100,580,14],gptoss:[225,595,14],qwen:[450,595,14],ornith:[560,605,14],gemma:[655,560,14]};
+const CEN=[360,330],VB=[0,0,720,660],PAD=3;
+function obstacles(){const pts=[];coreSvg.querySelectorAll('path.b').forEach(p=>{const L=p.getTotalLength();for(let s=0;s<=L;s+=4){const q=p.getPointAtLength(s);pts.push([q.x,q.y])}});
+ const boxes=Object.values(ANCHOR).map(([x,y,r])=>[x-r-2,y-r-2,x+r+2,y+r+2]);boxes.push([CEN[0]-80,CEN[1]-80,CEN[0]+80,CEN[1]+80]);
+ boxes.push([30,310,260,356]);/* hemisphere captions */return{pts,boxes}}
+const hit=(b,o)=>!(b[2]<o[0]||b[0]>o[2]||b[3]<o[1]||b[1]>o[3]);
+function labels(s){lg.innerHTML='';const{pts,boxes}=obstacles(),placed=[];
+ for(const k in ANCHOR){const[ax,ay,r]=ANCHOR[k],[a,b]=SCH[s][k],big=!!POS[k][2];
+  const g=el('g',{},lg);
+  const t1=el('text',{class:big?'cl':'cs',style:(big?'':'fill:#dffcff;font-size:10.5px;')+'paint-order:stroke;stroke:#04101a;stroke-width:4px;stroke-linejoin:round'},g);t1.textContent=a;
+  const t2=el('text',{class:'cs',style:'paint-order:stroke;stroke:#04101a;stroke-width:4px;stroke-linejoin:round'},g);t2.textContent=b;
+  const w=Math.max(t1.getComputedTextLength(),t2.getComputedTextLength()),lh1=big?12:11,lh2=11,h=lh1+lh2+2;
+  const out=[ax-CEN[0],ay-CEN[1]],n=Math.hypot(...out)||1,ux=out[0]/n,uy=out[1]/n,gap=r+8;
+  const cands=[];
+  [1,1.9,2.9,4].forEach((m,mi)=>[[1,0],[-1,0],[0,-1],[0,1],[1,-1],[1,1],[-1,-1],[-1,1]].forEach(([dx,dy])=>{const G=gap*m;
+   const x0=dx>0?ax+G:dx<0?ax-G-w:ax-w/2, y0=dy<0?ay-G-h:dy>0?ay+G:ay-h/2;
+   cands.push({box:[x0-PAD,y0-PAD,x0+w+PAD,y0+h+PAD],x0,y0,score:mi*10-(dx*ux+dy*uy)/Math.hypot(dx,dy)})}));
+  cands.sort((p,q)=>p.score-q.score);
+  const ok=c=>c.box[0]>=VB[0]&&c.box[1]>=VB[1]+18&&c.box[2]<=VB[2]&&c.box[3]<=VB[3]&&!boxes.some(o=>hit(c.box,o))&&!placed.some(o=>hit(c.box,o))&&!pts.some(([x,y])=>x>c.box[0]&&x<c.box[2]&&y>c.box[1]&&y<c.box[3]);
+  let best=cands.find(ok);
+  if(!best){best=cands.map(c=>({c,n:pts.filter(([x,y])=>x>c.box[0]&&x<c.box[2]&&y>c.box[1]&&y<c.box[3]).length+placed.filter(o=>hit(c.box,o)).length*50+boxes.filter(o=>hit(c.box,o)).length*100+(c.box[0]<0||c.box[2]>720||c.box[3]>660?999:0)})).sort((p,q)=>p.n-q.n)[0].c}
+  t1.setAttribute('x',best.x0);t1.setAttribute('y',best.y0+lh1-2);t2.setAttribute('x',best.x0);t2.setAttribute('y',best.y0+lh1+lh2);
+  placed.push(best.box)}}
+labels('A');document.fonts.ready.then(()=>labels('A'));  // re-measure once the real fonts are in
+// ---- status ticker (moves right → left, pauses on hover, live-updated) ----
+const TK={exam:7,claudeMin:2,done:[['Booked 419c window','done · 0 failures','#00fff0'],['Model exam rerun','0.83 pass','#00fff0'],['Factory run','12 asks · 0 errors','#00fff0']],t:22*60+12};
+function tickerItems(){
+ const it=[];
+ it.push(`<span class="tk" style="color:#5affc0"><span class="lt"></span><span class="tg">overall</span><b style="color:#dffcff">All systems up</b><span class="muted small">5/5 health ok</span></span>`);
+ it.push(`<span class="tk" style="color:#ff3df2"><span class="lt p"></span><span class="tg">needs you</span><b style="color:#ff9ff5">4 waiting</b><span class="muted small">oldest 13h</span></span>`);
+ it.push(`<span class="tk" style="color:#ff9a5a"><span class="lt p"></span><span class="tg">running</span><b style="color:#dffcff">Claude · improve brief</b><span class="muted small">${TK.claudeMin} min</span></span>`);
+ it.push(`<span class="tk" style="color:#5affc0"><span class="lt p"></span><span class="tg">running</span><b style="color:#dffcff">419c · factory exam</b><span class="pb"><i style="width:${TK.exam/12*100}%"></i></span><span class="muted small">${TK.exam}/12</span></span>`);
+ it.push(`<span class="tk" style="color:#ffd15a"><span class="lt p"></span><span class="tg">waiting</span><b style="color:#dffcff">Alibaba · paste for code review</b></span>`);
+ TK.done.slice(0,3).forEach(([a,b,c])=>it.push(`<span class="tk" style="color:${c}"><span class="lt"></span><span class="tg">done</span><b style="color:#dffcff">${a}</b><span class="muted small">${b}</span></span>`));
+ it.push(`<span class="tk" style="color:#ff4d6d"><span class="lt"></span><span class="tg">failed</span><b style="color:#dffcff">Greyspace play-check</b><span class="muted small">09:18 · fix waiting</span></span>`);
+ it.push(`<span class="tk" style="color:#b69bff"><span class="lt"></span><span class="tg">next</span><b style="color:#dffcff">23:00 Alibaba paste · 04:40 backup</b></span>`);
+ return it.join('')}
+function drawTicker(){document.querySelectorAll('#track .seq').forEach(s=>s.innerHTML=tickerItems())}
+drawTicker();
+// live updates (sample): progress moves, minutes tick, a finished job joins "done"
+setInterval(()=>{TK.t++;TK.claudeMin++;if(TK.exam<12)TK.exam++;
+ if(TK.exam===12&&!TK.examDone){TK.examDone=1;TK.done.unshift(['419c · factory exam','12/12 · passed','#00fff0'])}
+ const h=Math.floor(TK.t/60)%24,m=TK.t%60;document.getElementById('clock').textContent=`Tue 18 Nov · ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')} UAE`;
+ drawTicker()},6000);
+// ---- needs-you hover table ----
+const ny=document.getElementById('ny'),go=document.getElementById('go'),boxesNY=[...ny.querySelectorAll('input')];
+const upd=()=>{const n=boxesNY.filter(b=>b.checked).length;go.disabled=!n;go.textContent=n?`Work on ${n} selected in Workspace →`:'Select items to work on'};
+boxesNY.forEach(b=>b.onchange=upd);upd();
+const toast=document.createElement('div');toast.className='toast';document.body.appendChild(toast);
+const say=t=>{toast.textContent=t;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),2600)};
+go.onclick=()=>{const picked=boxesNY.filter(b=>b.checked).map(b=>b.closest('tr').children[1].firstChild.textContent);say('→ Workspace opens with: '+picked.join(' · '));ny.classList.remove('open')};
+ny.querySelectorAll('td .btn').forEach(b=>b.onclick=e=>{e.stopPropagation();const what=b.closest('tr').children[1].firstChild.textContent;
+ say(b.textContent.includes('↗')?`→ Workspace: ${what}`:`${b.textContent.trim()}: ${what}`);if(!b.textContent.includes('↗'))b.closest('tr').style.opacity=.35});
+// ---- inbox drawer ----
+const dr=document.getElementById('drawer');const tog=o=>dr.classList.toggle('open',o);
+document.getElementById('inboxBtn').onclick=()=>tog(true);document.getElementById('seeAll').onclick=()=>tog(true);document.getElementById('closeDr').onclick=()=>tog(false);
+addEventListener('keydown',e=>{if(e.key==='i'||e.key==='I')tog(!dr.classList.contains('open'));if(e.key==='Escape')tog(false)});
+</script>
+</body></html>
