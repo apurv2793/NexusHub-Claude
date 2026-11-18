@@ -236,6 +236,21 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
 - **Space & rules:** folder *, starting files, always-on rules (locked), project rules.
 - **Start:** review, then "Create project ▸" opens thread 1 with the launcher prefilled.
 
+## Existing project (FINAL, to refine during use and migration; mockup: docs/superpowers/specs/mockups/existing-project-walkthrough.html)
+- **A project is a folder of chats ("threads") with a home page.** Only four places: side rail ⇄ setup board (once) ⇄ project home ⇄ a thread.
+- **Project home:** the setup board comes alive as five blocks (Progress · Threads · History · Workspace · Toolbelt & rules). Click a block and it grows.
+- **A thread is the normal Existing chat screen,** with three extras:
+  - the path at the top ("◂ Project › Thread");
+  - the project brief sent as background;
+  - a 📁 button that slides the workspace window (project folder files plus terminals working in it) in on the right.
+- **History:** every run, ◆ decision, file change, tool call and skill use, filterable and linked back to its moment. ★ decisions tick off Progress.
+- **How threads are born:**
+  1. **Planning session (thread 0):** offered at Create ("Start with a planning session", on by default). An Ask all run proposes thread cards (goal, run type, team, depends-on); the owner keeps, edits or drops each, then clicks "Add to project". "↻ Re-plan" works any time.
+  2. **"＋ New thread"** for unplanned work.
+  3. **"⤴ Spin off"** from any message, linked back to it.
+  4. **A chat moved in** via "↗ Move to…".
+- **Planned threads** show in order with "needs" arrows; the next ready one offers "▶ Start", which opens the New chat launcher filled in from the card.
+
 ## Toolbelt Library (FINAL; mockup: docs/superpowers/specs/mockups/toolbelt-library.html)
 - **Lives in Settings → Toolbelt Library,** with four screens: Library · Inbox · Scouting · Creator Lab.
 - **Scouting (cloud models on a schedule):**
@@ -258,7 +273,7 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
 - Workspace pages, in order:
   1. ~~Existing standalone chat~~ (final)
   2. ~~New project (initiation, including the toolbelt)~~ (final)
-  3. Existing project (history and workspace window)
+  3. ~~Existing project (history and workspace window)~~ (final)
   4. ~~Toolbelt Library~~ (final, done early)
 - Then the Product template, then Models, Machines and Settings.
 - Then mobile, reusing the compact patterns.
