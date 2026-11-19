@@ -1,4 +1,5 @@
 import { ROOT_DIR } from '../config.ts';
+import { ownerBookings } from './machines.ts';
 import fs from 'fs';
 import express from 'express';
 import path from 'path';
@@ -385,6 +386,7 @@ export function calendarSnapshot() {
   } catch {
     bookings = [];
   }
+  bookings = [...bookings, ...ownerBookings()]; // + windows the owner booked in the Studio (Machines)
   const now = state.providers.filter((p) => p.id === 'ollama-419c' || p.id === 'lmstudio-macbook')
     .map((p) => ({ provider: p.id, available: p.enabled !== false && p.status !== 'offline', status: p.status, enabled: p.enabled !== false }));
   return {

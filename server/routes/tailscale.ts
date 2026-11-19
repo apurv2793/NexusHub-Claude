@@ -459,7 +459,13 @@ app.post('/api/v1/system/providers/:id/unload', async (req: Request, res: Respon
     const ps = await timedGet(`${provider.baseUrl}/api/ps`, 6000);
     if (!ps.res.ok) throw new Error(`/api/ps returned ${ps.res.status}`);
     const psData = await ps.res.json();
-    const loaded: string[] = (psData.models || []).map((m: any) => m.name);
+    // Studio v2 Machines: { model } unloads just that one; no body unloads everything (as before).
+    const only = typeof req.body?.model === 'string' && req.body.model ? String(req.body.model) : null;
+    const loaded: string[] = (psData.models || []).map((m: any) => m.name).filter((n: string) => !only || n === only);
+    if (only && !loaded.length) {
+      res.status(404).json({ success: false, error: `${only} is not loaded on ${provider.name}.` });
+      return;
+    }
 
     for (const model of loaded) {
       await fetch(`${provider.baseUrl}/api/generate`, {

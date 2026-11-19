@@ -425,6 +425,16 @@ export interface ModelPlatform {
 /** Live dashboard (GET /api/v1/metrics/live): measured numbers from the timing log; null = no calls in the window. */
 export interface LiveWindow { calls: number; ok: number; failures: Record<string, number>; p50Ms: number | null; p95Ms: number | null }
 export interface LiveGroup extends LiveWindow { key: string }
+/** GET /api/v1/calendar — config/bookings.json plus windows the owner booked in the Studio. */
+export interface Calendar {
+  timezone: string;
+  now: Array<{ provider: string; available: boolean; status: string }>;
+  bookings: Array<{ what: string; provider: string; start: string; end: string; effect?: string; approvedBy?: string }>;
+  recurring: Array<{ what: string; provider: string; when: string; approxHours?: number; effect?: string }>;
+}
+/** POST /api/v1/bookings: the three checks, and the next free slot when a check fails. */
+export interface BookingResult { ok: boolean; error?: string; checks?: Array<{ id: string; ok: boolean | null; words: string }>; nextFree?: { start: string; end: string } | null }
+
 export interface LiveMetrics {
   generatedAt: string;
   hour: { total: LiveWindow; byService: LiveGroup[] };
@@ -479,6 +489,16 @@ export interface Today {
 }
 
 export const api = {
+  calendar: () => req<Calendar>('/api/v1/calendar'),
+  bookWindow: (b: { provider: string; start: string; end: string; what: string; dryRun?: boolean }) =>
+    fetch('/api/v1/bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json() as Promise<BookingResult>),
+  loadModel: (provider: string, model: string) =>
+    req<{ success: boolean; message?: string; dryRun?: boolean }>(`/api/v1/system/providers/${encodeURIComponent(provider)}/load`, { method: 'POST', body: JSON.stringify({ model }) }),
+  unloadModel: (provider: string, model?: string) =>
+    req<{ success: boolean; message?: string; dryRun?: boolean }>(`/api/v1/system/providers/${encodeURIComponent(provider)}/unload`, { method: 'POST', body: JSON.stringify(model ? { model } : {}) }),
+  pingNode: (id: string) => req<{ latencyMs?: number; status?: string; message?: string }>(`/api/v1/tailscale/nodes/${id}/ping`, { method: 'POST' }),
+  benchmarkNode: (id: string) => req<{ message?: string; dryRun?: boolean }>(`/api/v1/tailscale/nodes/${id}/benchmark`, { method: 'POST' }),
+  purgeNode: (id: string) => req<{ message?: string; dryRun?: boolean }>(`/api/v1/tailscale/nodes/${id}/purge-vram`, { method: 'POST' }),
   pocTests: () => req<{ pages: Record<string, Record<string, { result: 'pass' | 'fail'; note: string; at: string }>> }>('/api/v1/poc-tests'),
   setPocTest: (page: string, step: number, result: 'pass' | 'fail' | null, note = '') =>
     req(`/api/v1/poc-tests/${page}/${step}`, { method: 'PUT', body: JSON.stringify({ result, note }) }),

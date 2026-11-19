@@ -7,8 +7,10 @@ import { GuidePlayer } from './guide/GuidePlayer';
 import { guideFor } from './guide/registry';
 import { GuideCtx } from './frameCtx';
 import './studio2.css';
+import './studio2-app.css';
 
 const Models = lazy(() => import('./pages/Models').then((m) => ({ default: m.Models })));
+const Machines = lazy(() => import('./pages/Machines').then((m) => ({ default: m.Machines })));
 
 /**
  * NexusHub Studio v2 (spec 2026-11-18). The frame and pages reuse the owner-approved mockups' markup and classes
@@ -46,7 +48,7 @@ export default function StudioV2App() {
                 <Route path="chats/*" element={<Placeholder title="Workspace" status="Chats and projects arrive in plan 6." />} />
                 <Route path="products/*" element={<Placeholder title="Products" status="Products arrive in plan 6." />} />
                 <Route path="models/*" element={<Models />} />
-                <Route path="machines/*" element={<Placeholder title="Machines" status="Machines arrives in plan 3." />} />
+                <Route path="machines/*" element={<Machines />} />
                 <Route path="recipes/*" element={<Placeholder title="Recipe studio" status="Recipe studio arrives in plan 5." />} />
                 <Route path="settings/*" element={<Placeholder title="Settings" status="Settings arrives in plan 4." />} />
                 <Route path="*" element={<Placeholder title="Not found" status="This address is not a NexusHub page." />} />

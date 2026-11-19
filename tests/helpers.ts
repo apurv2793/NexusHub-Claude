@@ -69,6 +69,7 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_LOCAL_ONLY: 'false',
           NEXUSHUB_SIT: 'false', // a developer's .env must not switch tests into SIT mode
           NEXUSHUB_POC_FILE: `${db}.poc-tests.json`, // POC results never touch the real data/
+          NEXUSHUB_BOOKINGS_FILE: `${db}.bookings.json`, // windows booked in tests never reach the real calendar
           LOCAL_BRAIN_PROVIDER: 'ollama-macbook',
           LOCAL_BRAIN_MODEL: 'stub-model',
           ALLOWED_PROVIDER_HOSTS: '',
