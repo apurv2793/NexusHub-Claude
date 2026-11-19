@@ -338,6 +338,10 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
 - **Base: list on the left, panel on the right (SE1).** Guardrails first; locked rules are shown, never switched off here.
 - **Style switch in Settings › Appearance, both kept:** search on/off (type, then jump; also ⌘K) and the panel as rows or as Mondrian blocks.
 - Every change goes into the change log with undo.
+- **Features (FINAL 19 Nov, owner confirmed all):**
+  - MUST: 🔒 Guardrails (shown, never switchable here); 🔑 Keys (file exists / readable / last changed, values never shown, no paste box); 🎛 Owner switches shown; change log with undo; 👤 Access (admin token stored hashed); 🎨 Appearance (search on/off, rows or Mondrian, motion, density); ❓ Guides (replay any page's ? Guide, also the POC test checklist); 🔔 Notifications (Inbox and phone, alert quiet hours; phone channel address hidden like a key).
+  - SHOULD: 🗑 Trash & backups (view, restore, last backup); flip an owner switch with Confirm + log entry; ⏱ Schedules (same data as Machines); 🧰 Toolbelt Library settings; old-key reminder (90+ days); ℹ About.
+  - LATER: export / import settings.
 
 ## Recipe studio (FINAL; same mockup)
 - **What it is:** where recipes (reusable multi-AI workflows, the "Recipe" run type) are made. Not product templates.
@@ -360,6 +364,19 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   - LATER: export / share.
   - Already in the backend: templates with versions, generate-from-prompt, workflow run / pause / respond / rating / stream / promote-to-template. New: Canvas, Check, sandbox walls, publish gate, re-check badge, loop limits.
 
+## Adding new rules, features and components later (owner question, 19 Nov)
+- **One list per kind, and the screens read that list.** Nothing is typed into a screen by hand:
+  - Guardrails: one file (`shared/guardrails.ts`). Each entry has plain words, where it is enforced in code, and the test that proves it.
+  - Owner switches, Settings panels, Toolbelt tools, recipe blocks and Models/Machines actions: same pattern, one list each.
+- **A new guardrail, step by step:**
+  1. The owner says it in chat.
+  2. It gets one new entry, its code check and its test, all in one PR.
+  3. CI fails if any entry has no check or no test ("no rule without a guard").
+  4. After merge it appears in Settings › Guardrails, the change log, and the ? Guide / POC checklist automatically.
+- **Removing or weakening a guardrail:** only on the owner's word in chat, through a PR. Never from a screen.
+- **A new feature:** first it is added to its page's lineup in this spec (MUST / SHOULD / LATER, backend yes / new), with a ? Guide step and a POC test row. Then it is built.
+- **A new component:** built only from the shared components (`web/src/components/ui`) and plain words from `words.ts`, so it matches the style without a redesign.
+
 ## Manual testing in the POC period (owner rule)
 - When the POC period starts, the owner manually tests **every feature and every user journey on every page** (Home, Workspace, Products, Models, Machines, Settings, Recipe studio, then mobile).
 - Each page's "? Guide" walkthrough doubles as its test script: each step is checked as pass / fail with a note.
@@ -372,5 +389,5 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   3. ~~Existing project (history and workspace window)~~ (final)
   4. ~~Toolbelt Library~~ (final, done early)
 - ~~Product template~~ (final).
-- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: ~~Models~~ → ~~Machines~~ → ~~Recipe studio~~ (final) → Settings.
+- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: ~~Models~~ → ~~Machines~~ → ~~Recipe studio~~ → ~~Settings~~ (final). Next: ? Guide walkthroughs (also the POC test scripts), then Mobile.
 - Then mobile, reusing the compact patterns.
