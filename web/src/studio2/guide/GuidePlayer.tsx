@@ -63,9 +63,9 @@ export function GuidePlayer({ guide, onClose }: { guide: Guide; onClose: () => v
         </span>
       </div>
       <div className="nv">
-        <button onClick={() => go(i - 1)}>◀ Back</button>
-        <button onClick={() => go(i + 1)}>Next ▶</button>
-        <span className="dots">{guide.steps.map((_, n) => <span key={n} onClick={() => go(n)} className={n === i ? 'on' : rows[n + 1]?.result === 'pass' ? 'pf' : rows[n + 1]?.result === 'fail' ? 'ff' : ''} />)}</span>
+        <button onClick={() => go(i - 1)} disabled={i === 0}>◀ Back</button>
+        <button onClick={() => go(i + 1)} disabled={i === guide.steps.length - 1}>Next ▶</button>
+        <span className="dots">{guide.steps.map((_, n) => <span key={n} onClick={() => go(n)} aria-current={n === i ? 'step' : undefined} className={n === i ? 'on' : rows[n + 1]?.result === 'pass' ? 'pf' : rows[n + 1]?.result === 'fail' ? 'ff' : ''} />)}</span>
         <button onClick={onClose} style={{ marginLeft: 'auto' }}>Close (Esc)</button>
       </div>
     </aside>

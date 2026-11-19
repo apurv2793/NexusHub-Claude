@@ -130,8 +130,8 @@ export function Machines() {
   const consoleBox = (
     <div className="sp"><h3>Live console</h3>
       <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-        <span className={`tbtn ${lc === 'e' ? 'p' : ''}`} data-guide="lc-e" onClick={() => setLc('e')}>419c</span>
-        <span className={`tbtn ${lc === 'm' ? 'p' : ''}`} data-guide="lc-m" onClick={() => setLc('m')}>Mac</span>
+        <span className={`tbtn ${lc === 'e' ? 'p' : ''}`} aria-current={lc === 'e' || undefined} style={{ cursor: 'pointer' }} data-guide="lc-e" onClick={() => setLc('e')}>419c</span>
+        <span className={`tbtn ${lc === 'm' ? 'p' : ''}`} aria-current={lc === 'm' || undefined} style={{ cursor: 'pointer' }} data-guide="lc-m" onClick={() => setLc('m')}>Mac</span>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
         {tile('Calls, recent', fleet ? calls(lc) : '—')}
@@ -139,7 +139,7 @@ export function Machines() {
         {tile('Model swaps, recent', fleet ? swaps(lc) : '—')}
         {tile('Running now, all machines', running ?? '—')}
         {tile('Errors last hour, all', errorsHour ?? '—')}
-        {lc === 'e' && tile('CI runner', <>— <NotBuilt what="runner status" /></>, 'ci')}
+        {tile('CI runner (419c)', <>— <NotBuilt what="runner status" /></>, 'ci')}
         {tile('Last backup', live?.backup.at ? new Date(live.backup.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')}
       </div>
       <div className="dim" style={{ fontSize: 10, marginTop: 3 }}>live from the NexusHub call log · "—" until measured</div>
@@ -245,9 +245,14 @@ export function Machines() {
 }
 
 function BookDrawer({ close, done }: { close: () => void; done: (t: string) => void }) {
-  const [f, setF] = useState({ provider: 'ollama-419c', day: 0, from: '15:00', to: '18:00', what: 'Stage 2 training' });
-  const [res, setRes] = useState<BookingResult | null>(null);
   const [base] = useState(() => Date.now());
+  // Starts at the next whole hour + 1 (a window can't start in the past); 3 hours long, rolling to tomorrow if needed.
+  const [f, setF] = useState(() => {
+    const h = Math.floor(((base / 3600_000 + 4) % 24)) + 2, late = h + 3 > 23;
+    const pad = (n: number) => `${String(n).padStart(2, '0')}:00`;
+    return { provider: 'ollama-419c', day: late ? 1 : 0, from: pad(late ? 9 : h), to: pad(late ? 12 : h + 3), what: 'Stage 2 training' };
+  });
+  const [res, setRes] = useState<BookingResult | null>(null);
   const when = (dayOff: number, t: string) => `${new Date(base + 4 * 3600_000 + dayOff * 86_400_000).toISOString().slice(0, 10)}T${t}+04:00`;
   const body = { provider: f.provider, start: when(f.day, f.from), end: when(f.day, f.to), what: f.what };
   const key = JSON.stringify(body);

@@ -1,0 +1,101 @@
+// Recipe studio (spec 2026-11-18 "Recipe studio"): a recipe is a template's `recipe` part. One shape for Stages and
+// Canvas (they edit the same recipe), and one ✓ Check used by the server (Publish gate) and the screen (live red dots).
+
+export type BlockKind = 'ai' | 'you' | 'tool' | 'merge' | 'decision' | 'note';
+export interface Stage {
+  id: string; kind: BlockKind; name: string;
+  /** AI key from the recipes AI list ('' = not picked). */
+  ai: string; role: string; gets: string; handsOn: string;
+  /** null = not set yet; [] = "no tools needed". */
+  tools: string[] | null;
+  timeLimitMin: number;
+  /** decision blocks: the rule in plain words */
+  rule?: string;
+  x: number; y: number;
+}
+export const ARROWS = ['hands on', 'challenges', 'agrees in part', 'merges', 'yes', 'no', 'send back'] as const;
+export interface Link { from: string; to: string; kind: string; maxRounds?: number }
+export interface ChatView { turn: string; view: string; result: string; terminal: string }
+export interface RecipeBody { title: string; stages: Stage[]; links: Link[]; chatView: ChatView }
+export interface Recipe extends RecipeBody {
+  status: 'draft' | 'published';
+  /** v{published}.{draft}: published counts publishes, draft counts saves since the last one. */
+  published: number; draft: number;
+  versions: Array<{ label: string; at: string; body: RecipeBody }>;
+  tests: Array<{ at: string; label: string; rating: 'good' | 'sendback'; note?: string }>;
+  /** The AIs as they were at the last clean check (publish, or a ★ after a clean check): what "needs re-check" compares. */
+  checked?: { at: string; fp: Record<string, string> };
+  retiredAt?: string;
+}
+/** An AI a stage can use. YUGA models are never in this list. */
+export interface RecipeAi { key: string; label: string; kind: 'local' | 'subscription' | 'paid' | 'off' | 'you'; status: string; paste?: boolean; fp: string }
+export type CheckLine = { s: 'y' | 'n' | 'w'; t: string; fix?: { stage?: string; field?: string; chatview?: boolean; link?: number; name?: boolean } };
+
+export const CHAT_FIELDS: Array<[keyof ChatView, string]> = [['turn', 'One turn is'], ['view', 'Default view'], ['result', 'Result'], ['terminal', 'Terminal']];
+export const versionLabel = (r: Pick<Recipe, 'published' | 'draft'>) => (r.draft > 0 ? `v${r.published}.${r.draft} draft` : `v${r.published} · published`);
+const needsAi = (s: Stage) => s.kind === 'ai';
+const needsTools = (s: Stage) => s.kind === 'ai' || s.kind === 'tool';
+
+/** ✓ Check: ✗ must be fixed before Publish, ⚠ is for the owner to know. Guardrail lines are always there. */
+export function checkRecipe(r: RecipeBody, ais: RecipeAi[]): CheckLine[] {
+  const L: CheckLine[] = [], ok = (n: number, t: string) => n === L.length && L.push({ s: 'y', t });
+  const st = r.stages.filter((s) => s.kind !== 'note');
+  const nm = (s: Stage) => `${s.kind === 'decision' ? 'Decision' : 'Stage'} ${r.stages.indexOf(s) + 1} (${s.name || 'no name'})`;
+  const ai = (s: Stage) => ais.find((a) => a.key === s.ai);
+  if (!r.title.trim()) L.push({ s: 'n', t: 'The recipe has no name', fix: { name: true } });
+  if (!st.length) L.push({ s: 'n', t: 'The recipe has no stages yet' });
+  let n = L.length;
+  for (const s of st.filter(needsAi)) {
+    if (!s.ai) L.push({ s: 'n', t: `${nm(s)} has no AI`, fix: { stage: s.id, field: 'ai' } });
+    if (!s.role.trim()) L.push({ s: 'n', t: `${nm(s)} has no role`, fix: { stage: s.id, field: 'role' } });
+  }
+  ok(n, 'Every stage has an AI and a role');
+  n = L.length;
+  const last = st.at(-1);
+  for (const s of st) {
+    if (s !== st[0] && !r.links.some((l) => l.to === s.id && l.kind !== 'send back')) L.push({ s: 'n', t: `${nm(s)} gets nothing: draw an arrow into it`, fix: { stage: s.id } });
+    if (s !== last && !r.links.some((l) => l.from === s.id && l.kind !== 'send back')) L.push({ s: 'n', t: `${nm(s)} hands nothing on: draw an arrow out of it`, fix: { stage: s.id } });
+  }
+  ok(n, 'Nothing is a dead end: each stage gets something and hands something on');
+  n = L.length;
+  for (const s of st.filter(needsTools)) if (s.tools === null) L.push({ s: 'n', t: `${nm(s)} has no tools set`, fix: { stage: s.id, field: 'tools' } });
+  for (const s of st.filter((x) => x.kind === 'decision')) if (!s.rule?.trim()) L.push({ s: 'n', t: `${nm(s)} has no rule in plain words`, fix: { stage: s.id, field: 'rule' } });
+  r.links.forEach((l, i) => {
+    const a = r.stages.find((s) => s.id === l.from)?.name ?? '?', b = r.stages.find((s) => s.id === l.to)?.name ?? '?';
+    if (!l.kind) L.push({ s: 'n', t: `The arrow ${a} → ${b} has no meaning`, fix: { link: i } });
+    if (l.kind === 'send back' && !(Number(l.maxRounds) >= 1)) L.push({ s: 'n', t: `The loop ${a} → ${b} needs max rounds`, fix: { link: i } });
+  });
+  ok(n, 'Tools set, decisions have a rule, every arrow has a meaning, every loop has max rounds');
+  n = L.length;
+  for (const s of st.filter(needsAi).filter((x) => x.ai)) {
+    const a = ai(s);
+    if (!a) L.push({ s: 'n', t: `${nm(s)} uses an AI NexusHub doesn't know (${s.ai}), or a YUGA model`, fix: { stage: s.id, field: 'ai' } });
+    else if (a.kind === 'paid') L.push({ s: 'n', t: `${nm(s)} uses ${a.label}, a paid API`, fix: { stage: s.id, field: 'ai' } });
+  }
+  ok(n, 'Guardrails: no paid API, keys in files only, no YUGA models');
+  const used = st.filter(needsAi).map(ai).filter((a): a is RecipeAi => !!a);
+  n = L.length;
+  for (const s of st.filter(needsAi)) { const a = ai(s); if (a?.kind === 'local' && a.status !== 'live') L.push({ s: 'n', t: `${nm(s)} uses ${a.label}, which is ${a.status}`, fix: { stage: s.id, field: 'ai' } }); }
+  ok(n, 'All AIs are live or subscriptions (no retired model)');
+  L.push(used.some((a) => a.kind !== 'local') ? { s: 'w', t: 'It uses cloud AIs, so Manifold can\'t use it (Manifold data stays on your machines)' } : { s: 'y', t: 'Every AI is local, so Manifold can use it too' });
+  for (const s of st.filter(needsAi)) {
+    const a = ai(s);
+    if (a?.paste) L.push({ s: 'w', t: `${nm(s)} uses a paste-only AI: the run will pause for you` });
+    if (a?.kind === 'off') L.push({ s: 'w', t: `${nm(s)} uses ${a.label}, which is off: a local model answers instead` });
+  }
+  for (const [k, label] of CHAT_FIELDS) if (!r.chatView[k]?.trim()) L.push({ s: 'n', t: `Chat view: ${label.toLowerCase()} missing`, fix: { chatview: true } });
+  L.push({ s: 'w', t: 'Local memory (24 GB floor) is not checked here yet' });
+  return L;
+}
+
+/** Tidy: rows by distance from the first stage (send-back arrows ignored), side by side within a row. */
+export function tidy(stages: Stage[], links: Link[]): Stage[] {
+  const depth: Record<string, number> = {};
+  stages.forEach((s, i) => { depth[s.id] = i === 0 ? 0 : -1; });
+  for (let pass = 0; pass < stages.length; pass++) for (const l of links) if (l.kind !== 'send back' && depth[l.from] >= 0 && depth[l.from] + 1 > (depth[l.to] ?? 0)) depth[l.to] = Math.min(depth[l.from] + 1, stages.length);
+  let free = Math.max(0, ...Object.values(depth)) + 1;
+  for (const s of stages) if (depth[s.id] < 0) depth[s.id] = free++;
+  const rows: Record<number, Stage[]> = {};
+  for (const s of stages) (rows[depth[s.id]] ??= []).push(s);
+  return stages.map((s) => { const row = rows[depth[s.id]], i = row.indexOf(s); return { ...s, x: Math.max(10, 220 + (i - (row.length - 1) / 2) * 210), y: 20 + depth[s.id] * 120 }; });
+}

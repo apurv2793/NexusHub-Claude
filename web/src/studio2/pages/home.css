@@ -1,0 +1,24 @@
+/* Home: app-only rules on top of the generated mockup CSS (mockup-css/home-final.css, scope .s2 .m-home). */
+/* the frame's top bar and its chips sit inside the mockup's reset: give back what the reset takes away */
+.s2 .m-home .top{padding:0;border:0;background:none;min-width:0}
+.s2 .m-home .chip{padding:3px 8px}
+.s2 .m-home .tag{padding:0 5px;margin-left:6px}
+/* arcs only show a tooltip on hover: no pointer (only what does something looks clickable) */
+.s2 .m-home .arc{cursor:default}
+.s2 .m-home .btn:disabled{opacity:.5;cursor:default}
+/* the Inbox drawer is only on the page while open; it still slides in */
+.s2 .m-home .drawer.open{animation:h-slide .25s ease}
+@keyframes h-slide{from{transform:translateX(100%)}}
+.s2 .m-home .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.s2 .m-home .drawer .panel{margin-top:4px}
+/* same class names mean other things on other pages (studio2.css): undo what would leak into Home */
+.s2 .m-home .b.off{outline:none!important}
+.s2 .m-home .lanes{height:auto}
+.s2 .m-home .lane{display:block}
+.s2 .m-home .dhead .day{position:static;height:auto;background:none;border:0;margin:0 0 0 auto}
+.s2 .m-home .dhead .day span{position:static;padding:0;font-size:inherit;overflow:visible}
+.s2 .m-home .row .tm{display:block;background:none;margin:0}
+.s2 .m-home .drawer{display:block;border-top:0}
+.s2 .m-home .toast{right:auto;color:#dffcff}
+.s2 .m-home .pop{left:auto}
+.s2 .m-home .bar{display:block}

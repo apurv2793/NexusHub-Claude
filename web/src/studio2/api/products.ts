@@ -1,0 +1,20 @@
+import { req, type ExamBoard, type FleetLoad, type LiveMetrics, type ModelPlatform, type ServiceOverview } from '@/lib/api';
+
+// Products page calls (server/routes/products.ts for templates; the rest are the existing read endpoints).
+export interface Tile { m: string; x: number; y: number; w: number; h: number }
+export interface ProductLayout { tiles: Tile[] | null; versions: Array<{ at: string; modules: number }> }
+export interface Layouts { cols: number; rows: number; core: string[]; layouts: Record<string, ProductLayout> }
+
+export const productsApi = {
+  layouts: () => req<Layouts>('/api/v1/products/layouts'),
+  saveLayout: (p: string, tiles: Tile[]) => req<ProductLayout>(`/api/v1/products/${p}/layout`, { method: 'PUT', body: JSON.stringify({ tiles }) }),
+  undoLayout: (p: string) => req<ProductLayout>(`/api/v1/products/${p}/layout/undo`, { method: 'POST' }),
+  services: () => req<{ services: ServiceOverview[] }>('/api/v1/services/overview'),
+  platform: () => req<ModelPlatform>('/api/v1/model-platform'),
+  exams: () => req<ExamBoard>('/api/v1/exams'),
+  live: () => req<LiveMetrics>('/api/v1/metrics/live'),
+  fleet: () => req<FleetLoad>('/api/v1/fleet/load'),
+  /** The plaintext key comes back once, here only (the server keeps its hash). */
+  mintKey: (service: string, caller: string) =>
+    req<{ key: { id: string; keyPrefix: string }; apiKey: string }>(`/api/v1/services/${encodeURIComponent(service)}/keys`, { method: 'POST', body: JSON.stringify({ caller }) }),
+};

@@ -9,3 +9,14 @@
 .s2 .s2-guidebox{position:fixed;left:72px;right:16px;bottom:16px;z-index:50;background:#06141b;border:1px solid var(--mg);padding:12px 16px;box-shadow:0 0 30px rgba(255,61,242,.25)}
 .s2 .s2-guidebox .warn{color:#ffd15a;margin:4px 0}
 .s2 .md h4 .lk2{margin-left:auto}
+.s2.reduced *{animation:none!important;transition:none!important}
+.s2.compact{font-size:12px}.s2.compact .fr{padding:5px 0}.s2.compact .md{padding:6px 9px}
+/* only what does something looks clickable (e2e rule: a pointer that does nothing is a dud) */
+.s2 .md{cursor:default}
+.s2 .btn,.s2 .tbtn,.s2 .src{cursor:pointer}
+/* Workspace: the side rail tree (new-chat-final mockup) in the app frame */
+.s2 .m-newchat .tree{min-height:0;overflow:hidden}
+.s2 .m-newchat .tree .tn .tl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s2 .m-newchat .tree.dragging .dz2{display:block}
+.s2 .m-newchat .tree.dragging .tn.drop{outline:1px dashed rgba(255,61,242,.55);outline-offset:-2px}
+.s2 .m-newchat .send[disabled],.s2 .m-chat button[disabled]{opacity:.45;cursor:not-allowed}

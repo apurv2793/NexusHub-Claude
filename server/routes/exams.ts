@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from '../http.ts';
 import { state } from '../state.ts';
-import { deployments, modelRegistry } from '../modelRegistry.ts';
+import { deployments, modelRegistry, statusOverrides } from '../modelRegistry.ts';
 import { headlineFor } from '../exams/headline.ts';
 import { enqueueExam, examCases, leaderboard, loadExams, type ExamTarget } from '../exams/runner.ts';
 
@@ -89,7 +89,7 @@ export function registerExamRoutes(app: Express) {
         .filter((r) => (r.target.kind === 'model' && r.target.model === id) || (r.target.kind === 'laya' && id.startsWith('laya-english')))
         .map((r) => ({ useCase: r.useCase, ...headline(r.useCase, r.summary), status: r.status, finishedAt: r.finishedAt, runId: r.id }));
       return {
-        id, label: c.label ?? id, family: c.family ?? null, status: c.status ?? 'unregistered', license: c.license ?? null,
+        id, label: c.label ?? id, family: c.family ?? null, status: statusOverrides()[id] ?? c.status ?? 'unregistered', license: c.license ?? null,
         notes: c.notes ?? null, roleLock: c.roleLock ?? null, verdict: c.verdict ?? null,
         where: reported.filter((r: any) => r.model === id), usedBy, exams,
       };

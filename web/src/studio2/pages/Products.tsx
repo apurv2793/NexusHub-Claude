@@ -1,0 +1,320 @@
+import { useCallback, useEffect, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import type { ExamBoard, FleetLoad, LiveMetrics, ModelPlatform, ServiceOverview } from '@/lib/api';
+import { NotBuilt, Top } from '../frame';
+import { productsApi, type Layouts, type Tile } from '../api/products';
+import '../mockup-css/product-template.css';
+import './products.css';
+
+// Products (spec: Product template FINAL; mockup docs/superpowers/specs/mockups/product-template.html).
+// A product's control room: the mockup's Mondrian modules, filled from the services, registry, exams and call log.
+// Click a module to grow it; ✎ Edit template is the PT2 grid (drag, resize from the corner), saved per product.
+// YUGA is never a product here; code is never changed from NexusHub; service keys are stored hashed.
+
+const PR: Record<string, { n: string; c: string; what: string; re: RegExp }> = {
+  cineforge: { n: 'CineForge', c: '#ff9a5a', what: 'video generation product', re: /cineforge/i },
+  greyspace: { n: 'Greyspace', c: '#b9a6ff', what: 'game product · plan-only use', re: /greyspace/i },
+  manifold: { n: 'Manifold', c: '#9be7ff', what: 'MANIFOLD OS · strategy work (paper money only)', re: /manifold/i },
+  sideshow: { n: 'SIDESHOW', c: '#5affc0', what: 'Unity 6 game toolkit', re: /sideshow/i },
+};
+const IDS = Object.keys(PR);
+// The approved mockup's layout per product (6 rows), with a top row for the core modules it left out.
+const W = (m: string, n: number) => Array(n).fill(m).join(' ');
+const START: Record<string, string[]> = {
+  cineforge: [`${W('over', 8)} ${W('hist', 4)}`, 'pipe pipe pipe pipe pipe pipe pipe pipe gal gal gal gal', 'pipe pipe pipe pipe pipe pipe pipe pipe gal gal gal gal', 'uses uses uses uses req req req req gal gal gal gal', 'uses uses uses uses req req req req health health health health', 'proj proj proj proj proj proj rules rules health health health health', 'proj proj proj proj proj proj rules rules code code code code'],
+  greyspace: [`${W('over', 8)} ${W('hist', 4)}`, 'uses uses uses uses uses uses rules rules rules rules rules rules', 'uses uses uses uses uses uses rules rules rules rules rules rules', 'exams exams exams exams rec rec rec rec code code code code', 'exams exams exams exams rec rec rec rec code code code code', 'proj proj proj proj proj proj health health health health health health', 'proj proj proj proj proj proj health health health health health health'],
+  manifold: [`${W('over', 8)} ${W('hist', 4)}`, 'uses uses uses uses uses uses health health health health health health', 'uses uses uses uses uses uses health health health health health health', 'req req req req mach mach mach mach exams exams exams exams', 'req req req req mach mach mach mach exams exams exams exams', 'proj proj proj proj proj proj rules rules rules rules rules rules', 'proj proj proj proj proj proj rules rules rules rules rules rules'],
+  sideshow: [`${W('over', 6)} ${W('rules', 3)} ${W('hist', 3)}`, 'uses uses uses uses uses uses uses keys keys keys keys keys', 'uses uses uses uses uses uses uses keys keys keys keys keys', 'rec rec rec rec rec rec code code code code code code', 'rec rec rec rec rec rec code code code code code code', 'proj proj proj proj proj proj health health health health health health', 'proj proj proj proj proj proj health health health health health health'],
+};
+const fromAreas = (rows: string[]): Tile[] => {
+  const t: Record<string, Tile> = {};
+  rows.forEach((r, y) => r.split(' ').forEach((m, x) => {
+    const o = (t[m] ??= { m, x, y, w: 1, h: 1 });
+    o.w = Math.max(o.w, x - o.x + 1); o.h = Math.max(o.h, y - o.y + 1);
+  }));
+  return Object.values(t);
+};
+const M: Record<string, [string, string, string]> = {
+  over: ['OVERVIEW', '#00fff0', 'What the product is and its status'],
+  uses: ['USE CASES SERVED', '#00fff0', 'Each use case NexusHub serves: model, fallback, planned or live'],
+  health: ['LIVE CALLS & HEALTH', '#00fff0', 'Calls, errors and speed, from the call log'],
+  proj: ['PROJECTS', '#00fff0', 'Projects for this product'],
+  rules: ['RULES & TOOLBELT', '#00fff0', 'Product rules and toolbelt'],
+  hist: ['HISTORY', '#00fff0', 'What changed, newest first'],
+  exams: ['EXAMS & SCORES', '#6fb6ff', 'Test scores per use case, each with its source'],
+  req: ['REQUESTS FROM THE PRODUCT', '#ffd15a', 'What the product has asked NexusHub for'],
+  code: ["CODE · PRODUCT'S OWN SESSION", '#ff3df2', "Opens the product's own session; NexusHub never edits product code"],
+  mach: ['MACHINES & TENANCY', '#9be7ff', 'Where it runs and its memory rules'],
+  keys: ['SERVICE KEYS', '#ff5a7a', 'Minted by you, stored hashed, never shown'],
+  pipe: ['PIPELINE', '#ff9a5a', "The product's stages, from its recipe"],
+  gal: ['GALLERY', '#ff9a5a', 'Latest outputs to look at and rate'],
+  rec: ['RECIPES', '#5affc0', 'Product recipes'],
+};
+const CORE = ['over', 'uses', 'health', 'proj', 'rules', 'hist'];
+const COLS = 12, ROWS = 7;
+const clash = (t: Tile, all: Tile[]) => all.some((o) => o.m !== t.m && t.x < o.x + o.w && o.x < t.x + t.w && t.y < o.y + o.h && o.y < t.y + t.h);
+const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+const pct = (v: number | null) => (v === null ? '—' : v <= 1 ? `${Math.round(v * 100)}%` : String(v));
+const machine = (p?: string) => (!p ? '—' : p.includes('419c') ? '419c' : p.includes('macbook') ? 'Mac' : p);
+const dimBtn = (t: string) => <span className="btn gh" style={{ fontSize: 11, opacity: 0.45, cursor: 'default' }}>{t}</span>;
+
+type Data = { svc: ServiceOverview[]; plat: ModelPlatform | null; board: ExamBoard | null; live: LiveMetrics | null; fleet: FleetLoad | null; lay: Layouts | null; err: string };
+type Drag = { m: string; mode: 'move' | 'size' | 'add'; sx: number; sy: number; orig: Tile | null; moved: boolean };
+
+export function Products() {
+  const { pathname } = useLocation();
+  const nav = useNavigate();
+  const p = IDS.find((k) => pathname.startsWith(`/products/${k}`)) ?? 'cineforge';
+  const P = PR[p];
+  const [d, setD] = useState<Data>({ svc: [], plat: null, board: null, live: null, fleet: null, lay: null, err: '' });
+  const load = useCallback(async () => {
+    const r = await Promise.allSettled([productsApi.services(), productsApi.platform(), productsApi.exams(), productsApi.live(), productsApi.fleet(), productsApi.layouts()]);
+    const v = <T,>(x: PromiseSettledResult<T>, prev: T) => (x.status === 'fulfilled' ? x.value : prev);
+    setD((o) => ({
+      svc: v(r[0], { services: o.svc }).services, plat: v(r[1], o.plat), board: v(r[2], o.board), live: v(r[3], o.live), fleet: v(r[4], o.fleet), lay: v(r[5], o.lay),
+      err: r.some((x) => x.status === 'rejected') ? 'Some data could not be read; what is shown may be out of date.' : '',
+    }));
+  }, []);
+  useEffect(() => { const first = setTimeout(load, 0), t = setInterval(load, 30_000); return () => { clearTimeout(first); clearInterval(t); }; }, [load]);
+
+  const [big, setBig] = useState<string | null>(null);
+  const [edit, setEdit] = useState<Tile[] | null>(null); // the draft while ✎ Edit template is open
+  const [note, setNote] = useState('');
+  const [ov, setOv] = useState<null | 'mint' | 'new'>(null);
+  const [mint, setMint] = useState({ service: '', caller: '', shown: '' });
+  const [toast, setToast] = useState('');
+  const flash = (t: string) => { setToast(t); setTimeout(() => setToast(''), 8000); };
+  const pick = (k: string) => { setBig(null); setEdit(null); setOv(null); setNote(''); nav(`/products/${k}`); };
+
+  // ---------- this product's slice of the real data
+  const svc = d.svc.filter((s) => P.re.test(`${s.id} ${s.label}`));
+  const ucs = Object.entries(d.plat?.useCases ?? {}).filter(([k, u]) => P.re.test(`${k} ${u.product}`)).map(([k]) => k);
+  const deps = (d.plat?.deployments ?? []).filter((x) => !x.key.startsWith('seat.') && !x.key.startsWith('yuga.') && (ucs.includes(x.useCase ?? x.key) || P.re.test(x.key)));
+  const label = (model?: string) => (model ? d.svc.find((s) => s.servedBy?.model === model)?.servedBy?.modelLabel ?? model : '—');
+  const calls = (d.live?.day.byService ?? []).filter((g) => svc.some((s) => s.id === g.key));
+  const total = calls.reduce((n, g) => n + g.calls, 0), errs = calls.reduce((n, g) => n + Object.values(g.failures).reduce((a, b) => a + b, 0), 0);
+  const exams = (d.board?.exams ?? []).filter((e) => P.re.test(e.useCase));
+  const keys = svc.flatMap((s) => s.keys.map((k) => ({ ...k, label: s.label })));
+  const lay = d.lay?.layouts[p];
+  const tiles = lay?.tiles ?? fromAreas(START[p]);
+  const live = svc.filter((s) => s.stage === 'live').length, planned = svc.length - live;
+  const rules = [...new Set(svc.map((s) => s.dataRule.split('. ')[0].replace(/\.$/, '')))].filter((r) => !/^No model/.test(r));
+  const hosts = [...new Set(deps.map((x) => x.primary?.provider).filter((x): x is string => !!x))];
+
+  const body = (m: string, full: boolean): ReactNode => {
+    switch (m) {
+      case 'over': return <><b>{P.n}</b> · {P.what}<br /><span className="dim">Status: {svc.length ? `${live} service${live === 1 ? '' : 's'} live${planned ? ` · ${planned} planned` : ''}` : '—'}</span>
+        {full && svc.map((s) => <div key={s.id} className="gt" style={{ gridTemplateColumns: '1fr auto' }}><span>{s.label}</span><span className={s.available ? 'ok' : 'dim'}>{s.problem ? `⚠ ${s.problem}` : s.available ? '● available' : '○ not available'}</span></div>)}</>;
+      case 'uses': return <table><tbody>
+        {deps.map((x) => <tr key={x.key}><td>{x.key}</td><td className="dim">{label(x.primary?.model)}{x.fallbacks?.[0] ? ` · ${label(x.fallbacks[0].model)} fallback` : ''}</td><td><span className="pill" style={{ color: x.stage === 'live' ? '#5affc0' : '#ffd15a' }}>{x.stage}</span></td></tr>)}
+        {svc.filter((s) => s.kind !== 'model').map((s) => <tr key={s.id}><td>{s.id}</td><td className="dim">{s.label}</td><td><span className="pill" style={{ color: s.stage === 'live' ? '#5affc0' : '#ffd15a' }}>{s.stage}</span></td></tr>)}
+        {!deps.length && !svc.length && <tr><td className="dim">—</td></tr>}
+      </tbody></table>;
+      case 'health': return <>Calls today <b>{d.live ? total : '—'}</b> · errors <b>{d.live ? errs : '—'}</b> · p50 <b>{calls.length === 1 && calls[0].p50Ms !== null ? `${(calls[0].p50Ms / 1000).toFixed(1)} s` : '—'}</b><br />
+        <span className="dim">source: NexusHub call log · "—" until measured{calls.length > 1 ? ' · per use case below when grown' : ''}</span>
+        {full && calls.map((g) => <div key={g.key} className="gt" style={{ gridTemplateColumns: '1fr auto' }}><span>{d.live?.names?.services[g.key] ?? g.key}</span><span>{g.calls} calls · p50 {g.p50Ms === null ? '—' : `${(g.p50Ms / 1000).toFixed(1)} s`}</span></div>)}
+        {full && svc.filter((s) => s.usage?.keptCalls != null).map((s) => <div key={s.id} className="dim" style={{ fontSize: 12 }}>{s.label}: {String(s.usage?.keptCalls)} calls kept</div>)}</>;
+      case 'proj': return <>— <NotBuilt what="projects (they arrive with Workspace)" /><br /><span className="dim">＋ New project (takes this product's toolbelt and rules)</span></>;
+      case 'rules': return <>{full ? svc.map((s) => <div key={s.id} className="gt" style={{ gridTemplateColumns: '220px 1fr' }}><b>{s.label}</b><span>{s.dataRule}</span></div>) : rules.length ? rules.map((r) => <div key={r}>{r}</div>) : '—'}<span className="dim">Toolbelt: — <NotBuilt what="product toolbelt" /></span></>;
+      case 'hist': return <>{(lay?.versions ?? []).slice(0, full ? 20 : 2).map((v) => <div key={v.at}>Template saved {when(v.at)} <span className="dim">· {v.modules} modules</span></div>)}
+        {!lay?.versions.length && <span className="dim">Starting template (the approved mockup's), not changed yet<br /></span>}
+        <span className="dim">Decisions and calls: — <NotBuilt what="full history" /></span></>;
+      case 'exams': return <>{exams.length ? exams.slice(0, full ? 20 : 3).map((e) => {
+        const r = [...e.results].filter((x) => x.finishedAt).sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt)))[0];
+        return <div key={e.useCase}>{e.title}: <b>{r ? `${r.headline.name} ${pct(r.headline.value)}` : '—'}</b> <span className="dim">{r ? `· ${r.label} · ${when(r.finishedAt)}` : '· not run'}</span></div>;
+      }) : '—'}<span className="dim">source: NexusHub exams · "—" if not run</span></>;
+      case 'req': return <>— <NotBuilt what="requests from the product" /></>;
+      case 'code': return <>Code changes happen only in {P.n}'s own session.<br />{dimBtn(`⌨ Open ${P.n} session ↗`)} <NotBuilt what="opening the session" /></>;
+      case 'mach': return <>{hosts.length ? hosts.map((h) => { const f = d.fleet?.machines.find((x) => x.providerId === h); return <div key={h}>{machine(h)} <span className={f?.online ? 'ok' : 'dim'}>{f ? (f.online ? '● online' : '○ not answering') : '—'}</span></div>; }) : '—'}
+        <span className="dim">priority on 419c — <NotBuilt what="tenancy" /> · floor 24 GB · quiet hours</span></>;
+      case 'keys': return <>{keys.length ? `${keys.length} key${keys.length === 1 ? '' : 's'} · stored hashed` : <span style={{ color: 'var(--am)' }}>⧗ no key yet: you mint it</span>}<br />
+        {full && keys.map((k) => <div key={k.id} className="gt" style={{ gridTemplateColumns: '1fr auto' }}><span>{k.caller} <span className="dim">· {k.label}</span></span><span className="dim">made {when(k.createdAt)} · last used {when(k.lastUsedAt)}</span></div>)}
+        <span className="dim">never shown; minted by you</span><br />
+        <span className="btn gh" data-guide="mint" style={{ fontSize: 11 }} onClick={(e) => { e.stopPropagation(); setMint({ service: svc.find((s) => s.kind === 'model')?.id ?? '', caller: '', shown: '' }); setOv('mint'); }}>＋ Mint a key…</span></>;
+      case 'pipe': return <>— <NotBuilt what="pipeline (comes from the product's recipe)" /></>;
+      case 'gal': return <>— <NotBuilt what="gallery" /></>;
+      case 'rec': return <>— <NotBuilt what="product recipes" /></>;
+      default: return null;
+    }
+  };
+  const head = (m: string, extra?: ReactNode) => <h4 style={{ color: M[m][1] }}>{M[m][0]}{extra}</h4>;
+
+  // ---------- view: Mondrian mosaic; a clicked module grows, the rest shrink to a column on the right
+  const mosaic = () => {
+    const ms = tiles.map((t) => t.m);
+    if (big && ms.includes(big)) {
+      const rest = ms.filter((m) => m !== big);
+      return (
+        <div className="pm" style={{ gridTemplateColumns: '2.2fr 1fr', gridTemplateRows: `repeat(${rest.length},1fr)` }}>
+          <div className="md big" style={{ gridRow: '1/-1', borderTopColor: M[big][1], overflow: 'auto' }}>
+            {head(big, <span className="lk2" data-guide="shrink" style={{ cursor: 'pointer' }} onClick={() => setBig(null)}>✕ shrink</span>)}
+            <div style={{ fontSize: 14 }}>{body(big, true)}</div>
+          </div>
+          {rest.map((m) => <div key={m} className="md" data-guide={`md-${m}`} style={{ borderTopColor: M[m][1] }} onClick={() => setBig(m)}>{head(m)}</div>)}
+        </div>
+      );
+    }
+    return (
+      <div className="pm" style={{ gridTemplateColumns: `repeat(${COLS},1fr)`, gridTemplateRows: `repeat(${ROWS},1fr)` }}>
+        {tiles.map((t) => (
+          <div key={t.m} className="md" data-guide={`md-${t.m}`} style={{ gridColumn: `${t.x + 1} / span ${t.w}`, gridRow: `${t.y + 1} / span ${t.h}`, borderTopColor: M[t.m][1] }} onClick={() => setBig(t.m)}>
+            {head(t.m, <span className="lk2">⤢</span>)}{body(t.m, false)}
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  // ---------- edit: PT2 free grid. Drag a module to move it, its corner to resize, a palette item to add it.
+  const grid = () => document.querySelector('.m-product .cv');
+  const cellAt = (cx: number, cy: number) => {
+    const r = grid()!.getBoundingClientRect();
+    return { x: Math.floor(((cx - r.left) / r.width) * COLS), y: Math.floor(((cy - r.top) / r.height) * ROWS), cw: r.width / COLS, ch: r.height / ROWS, inside: cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom };
+  };
+  const start = (e: RPointerEvent, m: string, mode: Drag['mode']) => {
+    if (!edit) return;
+    e.preventDefault(); e.stopPropagation();
+    const g: Drag = { m, mode, sx: e.clientX, sy: e.clientY, orig: edit.find((t) => t.m === m) ?? null, moved: false };
+    const move = (ev: PointerEvent) => {
+      if (!grid()) return;
+      if (Math.abs(ev.clientX - g.sx) + Math.abs(ev.clientY - g.sy) > 4) g.moved = true;
+      if (!g.orig || g.mode === 'add') return;
+      const c = cellAt(ev.clientX, ev.clientY), dx = Math.round((ev.clientX - g.sx) / c.cw), dy = Math.round((ev.clientY - g.sy) / c.ch), o = g.orig;
+      const next = g.mode === 'move'
+        ? { ...o, x: Math.min(Math.max(0, o.x + dx), COLS - o.w), y: Math.min(Math.max(0, o.y + dy), ROWS - o.h) }
+        : { ...o, w: Math.min(Math.max(1, o.w + dx), COLS - o.x), h: Math.min(Math.max(1, o.h + dy), ROWS - o.y) };
+      setEdit((cur) => cur && cur.map((t) => (t.m === g.m ? next : t)));
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+      if (g.mode === 'add' && grid()) {
+        const c = cellAt(ev.clientX, ev.clientY);
+        if (g.moved && c.inside) place(g.m, Math.min(c.x, COLS - 1), Math.min(c.y, ROWS - 1));
+      }
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
+  /** Adds a module at a cell (dropped there) or at the first free spot (clicked), shrinking it until it fits. */
+  const place = (m: string, at?: number, row?: number) => {
+    if (!edit || edit.some((t) => t.m === m)) return;
+    for (const [w, h] of [[3, 2], [2, 2], [2, 1], [1, 1]]) {
+      const spots = at === undefined ? Array.from({ length: COLS * ROWS }, (_, i) => [i % COLS, Math.floor(i / COLS)]) : [[Math.min(at, COLS - w), Math.min(row!, ROWS - h)]];
+      for (const [x, y] of spots) {
+        const t = { m, x, y, w, h };
+        if (x + w <= COLS && y + h <= ROWS && !clash(t, edit)) { setEdit([...edit, t]); setNote(''); return; }
+      }
+    }
+    setNote(`No free space for ${M[m][0].toLowerCase()}${at === undefined ? '' : ' there'}: remove or shrink a module first.`);
+  };
+  const overlap = (edit ?? []).filter((t) => clash(t, edit ?? [])).map((t) => M[t.m][0].toLowerCase());
+  const save = async () => {
+    if (!edit) return;
+    if (overlap.length) return void setNote('Modules overlap (red outline): move one to a free spot before saving.');
+    if (JSON.stringify(edit) === JSON.stringify(tiles)) return void flash('Nothing changed, so no new version was saved.');
+    try { await productsApi.saveLayout(p, edit); setNote(''); flash(`✓ Template saved · only ${P.n} changed · the old one is kept for undo`); }
+    catch (e) { setNote(`Not saved: ${e instanceof Error ? e.message : e}`); }
+    await load();
+  };
+  const undo = async () => {
+    try { const r = await productsApi.undoLayout(p); setEdit(r.tiles ?? fromAreas(START[p])); setNote(''); flash(`↶ ${P.n} is back on its previous template`); }
+    catch (e) { setNote(`Not undone: ${e instanceof Error ? e.message : e}`); }
+    await load();
+  };
+  const editor = (draft: Tile[]) => (
+    <div style={{ display: 'grid', gridTemplateColumns: '210px minmax(0,1fr) 300px', height: '100%' }}>
+      <div style={{ padding: 10, borderRight: '1px solid var(--ln)', overflow: 'hidden' }}>
+        <div className="dim" style={{ fontSize: 10, letterSpacing: '.1em', marginBottom: 6 }}>MODULES · drag onto the grid, or click</div>
+        <div className="pal">{Object.entries(M).map(([k, v]) => {
+          const on = draft.some((t) => t.m === k);
+          return <div key={k} data-guide={`pal-${k}`} title={v[2]} style={{ borderLeftColor: v[1], opacity: on ? 0.4 : 1, cursor: on ? 'default' : 'grab', touchAction: 'none' }}
+            onPointerDown={on ? undefined : (e) => start(e, k, 'add')} onClick={on ? undefined : () => place(k)}>{v[0].toLowerCase()}{CORE.includes(k) ? <span className="dim"> · core</span> : ''}</div>;
+        })}</div>
+      </div>
+      <div style={{ minWidth: 0, minHeight: 0 }}>
+        <div className="cv" style={{ gridTemplateRows: `repeat(${ROWS},1fr)`, backgroundSize: `calc(100%/${COLS}) calc(100%/${ROWS})` }}>
+          {draft.map((t) => (
+            <div key={t.m} className={`md${clash(t, draft) ? ' bad' : ''}`} style={{ gridColumn: `${t.x + 1} / span ${t.w}`, gridRow: `${t.y + 1} / span ${t.h}`, borderTopColor: M[t.m][1], cursor: 'move', touchAction: 'none', userSelect: 'none' }}
+              onPointerDown={(e) => start(e, t.m, 'move')}>
+              {head(t.m, CORE.includes(t.m) ? <span className="lk2">core</span>
+                : <span className="lk2" data-guide={`x-${t.m}`} style={{ cursor: 'pointer' }} title="Remove" onPointerDown={(e) => e.stopPropagation()} onClick={() => setEdit(draft.filter((x) => x.m !== t.m))}>✕</span>)}
+              <span className="rs" title="Drag to resize" onPointerDown={(e) => start(e, t.m, 'size')} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{ padding: 12, borderLeft: '1px solid var(--ln)', overflow: 'hidden', fontSize: 12 }}>
+        <div className="fr" style={{ gridTemplateColumns: '90px 1fr' }}><b>AIs</b><div>{deps.length ? [...new Set(deps.map((x) => label(x.primary?.model)))].map((l) => `⌂ ${l}`).join(' · ') : '—'}</div></div>
+        <div className="fr" style={{ gridTemplateColumns: '90px 1fr' }}><b>Toolbelt</b><div>— <NotBuilt what="product toolbelt" /></div></div>
+        <div className="fr" style={{ gridTemplateColumns: '90px 1fr' }}><b>Recipes</b><div>— <NotBuilt what="product recipes" /></div></div>
+        <div className="fr" style={{ gridTemplateColumns: '90px 1fr' }}><b>Rules</b><div>{rules.length ? rules.join(' · ') : '—'}</div></div>
+        <div style={{ marginTop: 10 }}><span className="go" data-guide="save" style={{ cursor: 'pointer' }} onClick={save}>Save template ▸</span></div>
+        <div className="dim" style={{ marginTop: 6 }}>Saving updates only {P.n}'s workspace</div>
+        <div style={{ marginTop: 10 }}>
+          {lay?.versions.length ? <span className="btn gh" data-guide="undo" style={{ fontSize: 11 }} onClick={undo}>↶ Undo last save</span> : dimBtn('↶ Undo last save')}
+          <span className="dim" style={{ marginLeft: 6 }}>{lay?.versions.length ? `${lay.versions.length} saved version${lay.versions.length === 1 ? '' : 's'} kept` : 'nothing saved yet'}</span>
+        </div>
+        {(note || overlap.length > 0) && <div style={{ marginTop: 10, color: 'var(--am)' }}>{note || `${overlap.join(' and ')} overlap: move one to a free spot.`}</div>}
+        <div className="dim" style={{ marginTop: 10 }}>Core modules can be moved, not removed. Modules snap to the 12-column grid; resize from the corner ⤡.</div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="m-product" style={{ display: 'contents' }}>
+      <Top>
+        <span style={{ color: P.c }}>■</span><b>{P.n}</b><span className="chip">product{edit ? ' · editing template' : ''}</span>
+        <span style={{ flex: 1 }} />
+        {edit
+          ? <span className="chip" data-guide="leave" style={{ cursor: 'pointer' }} onClick={() => { setEdit(null); setNote(''); }}>{JSON.stringify(edit) === JSON.stringify(tiles) ? '✓ Done' : <>Leave editing <span className="dim">(unsaved changes are dropped)</span></>}</span>
+          : <span className="chip" data-guide="edit" style={{ cursor: 'pointer' }} onClick={() => { setOv(null); setBig(null); setEdit(tiles.map((t) => ({ ...t }))); }}>✎ Edit template</span>}
+      </Top>
+      <div className="body" style={{ minHeight: 0, position: 'relative', gridTemplateColumns: '250px minmax(0,1fr)' }}>
+        <div className="tree">
+          <h4>PRODUCTS <span data-guide="p-new" title="Make a product" style={{ float: 'right', color: 'var(--cy)', cursor: 'pointer' }} onClick={() => setOv('new')}>＋</span></h4>
+          {IDS.map((k) => (
+            <div key={k} className={`it ${k === p ? 'on' : ''}`} data-guide={`p-${k}`} aria-current={k === p ? 'page' : undefined} style={{ cursor: 'pointer' }} onClick={() => pick(k)}>
+              <span style={{ color: PR[k].c }}>■</span> {PR[k].n}
+            </div>
+          ))}
+          {d.err && <div className="dim" style={{ fontSize: 11, marginTop: 12, color: 'var(--am)' }}>{d.err}</div>}
+        </div>
+        <div style={{ minHeight: 0, minWidth: 0 }}>{edit ? editor(edit) : mosaic()}</div>
+        {ov && overlay()}
+        {toast && <div className="toast">{toast}</div>}
+      </div>
+    </div>
+  );
+
+  function overlay() {
+    const close = () => { setOv(null); setMint({ service: '', caller: '', shown: '' }); };
+    const X = <span className="tbtn" style={{ float: 'right' }} onClick={close}>✕</span>;
+    const inp = { background: '#03050a', border: '1px solid var(--ln)', color: 'var(--tx)', padding: '5px 7px', font: 'inherit' } as const;
+    if (ov === 'mint') {
+      const models = svc.filter((s) => s.kind === 'model');
+      return (<div className="ov dr">{X}<h3>Mint a service key · {P.n}</h3>
+        {mint.shown ? <>
+          <div className="gt"><span>⚠</span><span>Copy it now. NexusHub keeps only a scrambled (hashed) copy and can never show this key again.</span></div>
+          <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 12, border: '1px solid var(--am)', padding: 8, wordBreak: 'break-all', userSelect: 'all', marginTop: 8 }}>{mint.shown}</div>
+        </> : <>
+          <div className="kv" style={{ gridTemplateColumns: '90px 1fr', borderTop: 0 }}>
+            <div>Service</div><div><select style={inp} value={mint.service} onChange={(e) => setMint({ ...mint, service: e.target.value })}>{models.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></div>
+            <div>Who uses it</div><div><input style={{ ...inp, width: '100%' }} placeholder={`e.g. ${p}`} value={mint.caller} onChange={(e) => setMint({ ...mint, caller: e.target.value })} /></div>
+          </div>
+          <div className="gt"><span>🔒</span><span>The key is shown once, here, right after you mint it. Only its hash is stored.</span></div>
+          <div style={{ marginTop: 12 }}>
+            <button className="btn pri" data-guide="mint-ok" disabled={!mint.caller.trim() || !mint.service} style={{ fontSize: 12, marginRight: 6, opacity: mint.caller.trim() ? 1 : 0.5 }} onClick={async () => {
+              try { const r = await productsApi.mintKey(mint.service, mint.caller.trim()); setMint({ ...mint, shown: r.apiKey }); } catch (e) { flash(`Not minted: ${e instanceof Error ? e.message : e}`); }
+              await load();
+            }}>Mint key</button>
+            <span className="btn gh" style={{ fontSize: 12 }} onClick={close}>Cancel</span>
+          </div>
+        </>}
+      </div>);
+    }
+    return (<div className="ov dlg" style={{ width: 920, top: 60 }}>{X}<h3>Making a new product</h3>
+      <div className="dim">Two ways in: "Formalize as product" on a project, or ＋ next to PRODUCTS. <NotBuilt what="making a product" /></div>
+      <div className="steps5">{[['1 · NAME & PURPOSE', 'What the product is; its repo (code stays in its own sessions).'], ['2 · USE CASES', 'What NexusHub will serve it: each with a model and a fallback, written into the registry.'], ['3 · TEMPLATE', "Lay out its modules on the grid, or start from another product's template."], ['4 · TOOLBELT, RECIPES, RULES', 'Same blocks as a project, but for the product. Any project inside inherits them.'], ['5 · KEYS & CREATE', 'You mint its service key (never shown). The project you formalized becomes its first project.']]
+        .map(([t, s]) => <div key={t} style={{ opacity: 0.6 }}><b>{t}</b>{s}</div>)}</div>
+    </div>);
+  }
+}
