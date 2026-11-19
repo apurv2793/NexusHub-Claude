@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, type ExamBoard, type FleetLoad, type Health, type ModelPlatform, type RegisterModel } from '@/lib/api';
+import { api, req, type ExamBoard, type FleetLoad, type Health, type ModelPlatform, type RegisterModel } from '@/lib/api';
 import { NotBuilt, Top } from '../frame';
 import { useFrame } from '../frameCtx';
 
@@ -39,7 +39,7 @@ export function Models() {
   const [view, setView] = useState<'wall' | 'map'>('wall');
   const [sel, setSel] = useState('');
   const [ov, setOv] = useState<Ov>(null);
-  const [toast, setToast] = useState<{ text: string; undo?: string } | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo?: string; act?: { label: string; run: () => Promise<unknown> } } | null>(null);
   const [simDown, setSimDown] = useState(false); // SIT only: pretend the busiest main model stopped answering
   const [seeDown, setSeeDown] = useState(false);
   const [yugaNote, setYugaNote] = useState(false);
@@ -59,7 +59,7 @@ export function Models() {
   const backupFor = (m: RegisterModel) => m.usedBy.filter((u) => u.as !== 'primary' && !u.key.startsWith('seat.'));
   const speed = (m: RegisterModel) => fleet?.activity.find((a) => norm(a.model) === norm(m.where[0]?.model ?? m.id))?.medianMs ?? null;
   const ctx: Ctx = { board, deps, live, mainFor, backupFor, speed, load };
-  const flash = (text: string, undo?: string) => { setToast({ text, undo }); setTimeout(() => setToast(null), 12_000); };
+  const flash = (text: string, undo?: string, act?: { label: string; run: () => Promise<unknown> }) => { setToast({ text, undo, act }); setTimeout(() => setToast(null), 12_000); };
 
   // ---------- WALL (MO2)
   const detail = (m: RegisterModel) => (
@@ -164,7 +164,7 @@ export function Models() {
         )}
         {view === 'wall' ? wall : map}
         {ov && overlay()}
-        {toast && <div className="toast">{toast.text}{toast.undo && <> · <a className="src" onClick={async () => { await api.rollbackDeployment(toast.undo!); setToast(null); await load(); }}>↶ Undo</a></>}</div>}
+        {toast && <div className="toast">{toast.text}{toast.undo && <> · <a className="src" onClick={async () => { await api.rollbackDeployment(toast.undo!); setToast(null); await load(); }}>↶ Undo</a></>}{toast.act && <> · <a className="src" data-guide="toast-act" onClick={async () => { await toast.act!.run(); setToast(null); await load(); }}>{toast.act.label}</a></>}</div>}
       </div>
     </>
   );
@@ -201,18 +201,27 @@ export function Models() {
       <div className="gt"><span>⇣</span><span>From the model catalog · size — GB until the catalog lists it</span></div>
       <div className="gt"><span>▦</span><span>Goes to 419c. Checked first: 419c keeps its 24 GB floor free, and it runs outside quiet hours.</span></div>
       <div className="gt"><span>🔒</span><span>Asks you every time. Nothing downloads on its own.</span></div>
-      <div style={{ marginTop: 12 }}><span className="btn pri" data-guide="dl-ok" style={{ fontSize: 12, marginRight: 6, opacity: 0.5 }}>Yes, download</span> <NotBuilt what="the download itself (next Models step)" />{' '}
+      <div className="gt"><span>ℹ</span><span>{c?.label ?? 'This model'} has no download source in the register{/kolibri/i.test(c?.id ?? '') ? ' (it runs on vLLM, not Ollama, and was set up by hand on 419c)' : ''}, so it can't be downloaded from here.</span></div>
+      <div style={{ marginTop: 12 }}><span className="btn pri" data-guide="dl-ok" style={{ fontSize: 12, marginRight: 6, opacity: 0.5 }} title="No download source for this model">Yes, download</span> <span className="tag">no download source for this model</span>{' '}
         <span className="btn gh" style={{ fontSize: 12 }} onClick={close}>Cancel</span></div></div></>);
     if (ov === 'gate') return (<div className="ov dr">{X}<h3>{c?.label} · candidate</h3><div className="dim">Steps to go live. Each one needs the one before.</div>
       <div className="gt"><span className={c?.where.length ? 'y' : 'n'}>{c?.where.length ? '✓' : '✗'}</span><span>Downloaded</span></div>
       <div className="gt"><span className={c?.exams.length ? 'y' : 'n'}>{c?.exams.length ? '✓' : '✗'}</span><span>Exams run · {c?.exams.length ? c.exams.map((e) => `${e.useCase} ${pct(e.value)}`).join(' · ') : '—'}</span></div>
       <div className="gt"><span>③</span><span>Your OK: becomes a <b>backup</b> for the use cases you pick</span></div>
       <div className="gt"><span>④</span><span>Becomes <b>main</b> only if it beats the main on the same exams, and you OK again</span></div>
-      <span className="btn pri" data-guide="g-ok" style={{ fontSize: 12, opacity: 0.5 }}>Promote as backup…</span> <NotBuilt what="promote as backup" /></div>);
+      {c?.where.length ? <BackupPicker m={c} deps={deps} done={async (t) => { flash(t.text, undefined, t.undo); close(); await load(); }} />
+        : <><span className="btn pri" data-guide="g-ok" style={{ fontSize: 12, opacity: 0.5 }}>Promote as backup…</span> <span className="tag">needs it on a machine first</span></>}</div>);
+    const mainsAll = s ? s.usedBy.filter((u) => u.as === 'primary').map((u) => u.key) : []; // seats count too: the server refuses those
     if (ov === 'ret') return (<><div className="shade" onClick={close} /><div className="ov dlg"><h3>Retire {s!.label}?</h3>
-      <div className="gt"><span>⚠</span><span>It is main for {mainFor(s!).length} and backup for {backupFor(s!).length} use cases. {mainFor(s!).length ? 'Retire is refused while it is a main: change those first on the map.' : 'They keep their main; the next backup in line takes over.'}</span></div>
+      <div className="gt"><span>⚠</span><span>It is main for {mainsAll.length} (incl. debate seats) and backup for {backupFor(s!).length} use cases. {mainsAll.length ? `Retire is refused while it is a main (${mainsAll.join(', ')}): change those first.` : 'They keep their main; the next backup in line takes over.'}</span></div>
       <div className="gt"><span>↺</span><span>It moves to Retired. Nothing is deleted, and you can bring it back.</span></div>
-      <div style={{ marginTop: 12 }}><span className="btn pri" style={{ fontSize: 12, marginRight: 6, opacity: 0.5 }}>Retire</span> <NotBuilt what="retire" />{' '}
+      <div style={{ marginTop: 12 }}><span className="btn pri" data-guide="r-ok" style={{ fontSize: 12, marginRight: 6, opacity: mainsAll.length ? 0.5 : 1 }} onClick={async () => {
+          if (mainsAll.length) return;
+          const id = s!.id;
+          try { await req(`/api/v1/models/${encodeURIComponent(id)}/retire`, { method: 'POST' }); flash(`✓ ${s!.label} retired · nothing deleted`, undefined, { label: '↶ Bring back', run: () => req(`/api/v1/models/${encodeURIComponent(id)}/restore`, { method: 'POST' }) }); }
+          catch (e) { flash(`Not retired: ${e instanceof Error ? e.message : e}`); }
+          close(); await load();
+        }}>Retire</span>{' '}
         <span className="btn gh" data-guide="r-cancel" style={{ fontSize: 12 }} onClick={close}>Cancel</span></div></div></>);
     return null;
   }
@@ -297,4 +306,24 @@ function CompareDrawer({ a, close, ctx }: { a: RegisterModel; close: () => void;
       <div className="dim" style={{ marginTop: 10 }}>Only measured numbers; "—" until measured. YUGA models are never offered.</div>
     </div>
   );
+}
+
+/** Promote a candidate as a backup for the use cases the owner ticks (main only later, after it beats the main). */
+function BackupPicker({ m, deps, done }: { m: RegisterModel; deps: Dep[]; done: (t: { text: string; undo: { label: string; run: () => Promise<unknown> } }) => void }) {
+  const [pick, setPick] = useState<Set<string>>(new Set());
+  const [err, setErr] = useState('');
+  const t = m.where[0];
+  const open = deps.filter((d) => d.primary?.model !== t.model && !(d.fallbacks ?? []).some((f) => f.model === t.model));
+  const send = (keys: string[], remove: boolean) => Promise.all(keys.map((k) => req(`/api/v1/deployments/${encodeURIComponent(k)}/backup`, { method: 'POST', body: JSON.stringify({ provider: t.provider, model: t.model, remove }) })));
+  return (<>
+    <div style={{ margin: '8px 0', maxHeight: 220, overflow: 'auto' }}>{open.map((d) => (
+      <label className="gt" key={d.key} style={{ cursor: 'pointer' }}><input type="checkbox" checked={pick.has(d.key)} onChange={() => setPick((p) => { const n = new Set(p); if (n.has(d.key)) n.delete(d.key); else n.add(d.key); return n; })} /><span>{d.key}</span></label>))}</div>
+    {err && <div className="n" style={{ fontSize: 12 }}>{err}</div>}
+    <span className="btn pri" data-guide="g-ok" style={{ fontSize: 12, opacity: pick.size ? 1 : 0.5 }} onClick={async () => {
+      if (!pick.size) return setErr('Tick at least one use case.');
+      const keys = [...pick];
+      try { await send(keys, false); done({ text: `✓ ${m.label} is now a backup for ${keys.length} use case${keys.length > 1 ? 's' : ''}`, undo: { label: '↶ Undo', run: () => send(keys, true) } }); }
+      catch (e) { setErr(`Not promoted: ${e instanceof Error ? e.message : e}`); }
+    }}>Promote as backup ({pick.size})</span>
+  </>);
 }

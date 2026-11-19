@@ -49,7 +49,8 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_ALERTS_FILE: '/nonexistent/alerts.json', // tests never reach the owner's phone
           NEXUSHUB_ALERT_STATE_FILE: `${db}.alert-state.json`,
           NEXUSHUB_BACKUP_LOG: `${db}.backup.log`,
-          NEXUSHUB_DEPLOYMENT_OVERRIDES: `${db}.deployment-overrides.json`, // promotions never touch the real data/
+          NEXUSHUB_DEPLOYMENT_OVERRIDES: `${db}.deployment-overrides.json`,
+          NEXUSHUB_MODEL_STATUS: `${db}.model-status.json`, // retiring a model in a test never touches the real data/ // promotions never touch the real data/
           NEXUSHUB_PROVIDER_KEYS_DIR: `${db}.keys`, // a test never reads a real provider key file (W6)
           NEXUSHUB_CLOUD_USAGE: `${db}.cloud-usage.json`, // ...nor writes the real cloud token ledger
           NEXUSHUB_QWEN_DIR: `${db}.qwen`, // ...nor reads the owner's real ~/.qwen (Qwen Code usage)

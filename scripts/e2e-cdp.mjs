@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-export const BLOCK = [/\/exams\/[^/]+\/runs/, /\/models\/try/, /\/providers\/[^/]+\/(load|unload)/, /purge-vram/, /benchmark/, /\/auth\/logout/, /\/settings\//, /\/poc-tests\//, /\/deployments\//];
+export const BLOCK = [/\/exams\/[^/]+\/runs/, /\/models\/try/, /\/providers\/[^/]+\/(load|unload)/, /purge-vram/, /benchmark/, /\/auth\/logout/, /\/settings\//, /\/poc-tests\//, /\/deployments\//, /\/models\/[^/]+\/(retire|restore)/];
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const STUB = Buffer.from(JSON.stringify({ success: true, ok: true, message: 'e2e: answered locally, not sent', answer: 'e2e', ms: 1, machine: 'e2e', checks: [] })).toString('base64');
 

@@ -262,6 +262,33 @@ export function promoteDeployment(key: string, target: DeploymentTarget, knownPr
   return next;
 }
 
+/** Studio v2 Models (owner, 19 Nov): a candidate joins a deployment as its last backup; `remove` takes it out again. */
+export function setFallback(key: string, target: DeploymentTarget, remove = false, knownProviders?: string[]): Deployment {
+  const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
+  const d: Deployment | undefined = deployments()[key];
+  if (!d) throw new Error(`Unknown deployment "${key}"`);
+  if (!raw.models?.[target.model]) throw new Error(`Unknown model "${target.model}" — add it to the registry first`);
+  if (knownProviders && !knownProviders.includes(target.provider)) throw new Error(`Unknown provider "${target.provider}" — connect it first`);
+  const same = (a?: DeploymentTarget | null) => a?.provider === target.provider && a?.model === target.model;
+  if (same(d.primary)) throw new Error(`${target.model} is already the main for "${key}"`);
+  const rest = (d.fallbacks ?? []).filter((f) => !same(f));
+  if (!remove && rest.length !== (d.fallbacks ?? []).length) throw new Error(`${target.model} is already a backup for "${key}"`);
+  const next = { ...d, fallbacks: remove ? rest : [...rest, { provider: target.provider, model: target.model }] };
+  writeJsonAtomic(OVERRIDES_PATH(), { ...readOverrides(), [key]: next });
+  return next;
+}
+
+/** Owner status changes (retire / bring back), on top of the git-tracked registry, like deployment overrides. */
+const STATUS_PATH = () => process.env.NEXUSHUB_MODEL_STATUS || path.join(ROOT_DIR, 'data', 'model-status.json');
+export function statusOverrides(): Record<string, string> {
+  try { return JSON.parse(fs.readFileSync(STATUS_PATH(), 'utf8')); } catch { return {}; }
+}
+export function setStatusOverride(model: string, status: string | null): void {
+  const all = statusOverrides();
+  if (status === null) delete all[model]; else all[model] = status;
+  writeJsonAtomic(STATUS_PATH(), all);
+}
+
 /** Undo the last promotion: fallbacks[0] becomes the primary again. */
 export function rollbackDeployment(key: string, knownProviders?: string[]): Deployment {
   const back = deployments()[key]?.fallbacks?.[0];
