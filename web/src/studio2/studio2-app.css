@@ -11,3 +11,6 @@
 .s2 .md h4 .lk2{margin-left:auto}
 .s2.reduced *{animation:none!important;transition:none!important}
 .s2.compact{font-size:12px}.s2.compact .fr{padding:5px 0}.s2.compact .md{padding:6px 9px}
+/* only what does something looks clickable (e2e rule: a pointer that does nothing is a dud) */
+.s2 .md{cursor:default}
+.s2 .btn,.s2 .tbtn,.s2 .src{cursor:pointer}

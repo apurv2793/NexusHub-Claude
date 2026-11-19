@@ -13,7 +13,8 @@ const BASE = process.argv[2] || 'http://127.0.0.1:3400';
 const PAGES = (process.argv[3] || '/models,/machines,/settings,/,/chats,/products,/recipes').split(',');
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9333;
-const BLOCK = [/\/exams\/[^/]+\/runs/, /\/models\/try/, /\/providers\/[^/]+\/(load|unload)/, /purge-vram/, /benchmark/, /\/auth\/logout/];
+// Anything that starts real work or saves something is answered locally, so a test run changes nothing.
+const BLOCK = [/\/exams\/[^/]+\/runs/, /\/models\/try/, /\/providers\/[^/]+\/(load|unload)/, /purge-vram/, /benchmark/, /\/auth\/logout/, /\/settings\//, /\/poc-tests\//, /\/deployments\//];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-e2e-'));
@@ -52,7 +53,8 @@ const FIND = (scope) => `(() => {
   if (!root) return [];
   const seen = new Map();
   return [...root.querySelectorAll(SEL)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.closest('.sitbar'); })
-    .filter((e) => !(e.tagName === 'TD' && !e.textContent.trim() && !e.dataset.guide && e.parentElement.querySelectorAll('td').length > 2 && [...e.parentElement.children].indexOf(e) > 4))
+    // only what looks clickable: real controls, or anything with a pointer cursor (a pointer that does nothing is a dud)
+    .filter((e) => /^(A|BUTTON|INPUT|SELECT|LABEL)$/.test(e.tagName) || getComputedStyle(e).cursor === 'pointer')
     .map((e) => { const sig = (e.dataset.guide || '') + '|' + e.tagName + '|' + (e.textContent || e.title || '').trim().slice(0, 40); const n = seen.get(sig) || 0; seen.set(sig, n + 1); return sig + '#' + n; });
 })()`;
 const CLICK = (sig, scope) => `(() => {
@@ -60,6 +62,7 @@ const CLICK = (sig, scope) => `(() => {
   const root = ${scope ? `[...document.querySelectorAll('.ov,.menu,.s2-guidebox')].pop()` : `document.querySelector('.s2')`};
   const seen = new Map();
   const el = [...root.querySelectorAll(SEL)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.closest('.sitbar'); })
+    .filter((e) => /^(A|BUTTON|INPUT|SELECT|LABEL)$/.test(e.tagName) || getComputedStyle(e).cursor === 'pointer')
     .find((e) => { const s = (e.dataset.guide || '') + '|' + e.tagName + '|' + (e.textContent || e.title || '').trim().slice(0, 40); const n = seen.get(s) || 0; seen.set(s, n + 1); return s + '#' + n === ${JSON.stringify(sig)}; });
   if (!el) return 'missing';
   if (el.tagName === 'SELECT') return 'select';

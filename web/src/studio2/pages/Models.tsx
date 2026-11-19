@@ -95,7 +95,7 @@ export function Models() {
       </div>
       <div style={{ display: 'flex', gap: 7, minHeight: 0 }}>
         {live.map((m) => (
-          <div key={m.id} className={`md ${m.id === s?.id ? 'big' : ''}`} data-guide={`t-${short(m)}`} style={{ flex: m.id === s?.id ? 4 : 1, borderTopColor: isDown(m) ? '#ff5a7a' : LC }} onClick={() => { if (m.id !== s?.id) { setSel(m.id); setOv(null); } }}>
+          <div key={m.id} className={`md ${m.id === s?.id ? 'big' : ''}`} data-guide={`t-${short(m)}`} aria-current={m.id === s?.id || undefined} style={{ cursor: m.id === s?.id ? 'default' : 'pointer', flex: m.id === s?.id ? 4 : 1, borderTopColor: isDown(m) ? '#ff5a7a' : LC }} onClick={() => { if (m.id !== s?.id) { setSel(m.id); setOv(null); } }}>
             <h4 style={{ color: LC }}>⌂ {m.label}<span className="lk2">{whereOf(m)}</span></h4>
             {isDown(m) && <div className="n" style={{ fontSize: 12 }}>● not answering</div>}
             {m.id === s?.id ? detail(m) : <span className="dim">main for {mainFor(m).length} · backup for {backupFor(m).length}</span>}
@@ -104,12 +104,12 @@ export function Models() {
         {!live.length && <div className="md" style={{ flex: 1, borderTopColor: LC }}><span className="dim">{err || 'Reading the model register…'}</span></div>}
       </div>
       <div style={{ display: 'flex', gap: 7 }}>
-        <div className="md" data-guide="kolibri" style={{ flex: 1, borderTopColor: '#ffd15a' }} onClick={() => setOv(candidates[0]?.where.length ? 'gate' : 'dl')}>
+        <div className="md" data-guide="kolibri" style={{ flex: 1, borderTopColor: '#ffd15a', cursor: 'pointer' }} onClick={() => setOv(candidates[0]?.where.length ? 'gate' : 'dl')}>
           <h4 style={{ color: '#ffd15a' }}>CANDIDATE</h4>{candidates.map((c) => <div key={c.id}>⌂ {c.label}</div>)}{!candidates.length && '—'}
           <span className="dim">{candidates[0] ? (candidates[0].where.length ? 'downloaded · steps to go live' : 'not downloaded · needs your OK') : ''}</span></div>
         <div className="md" style={{ flex: 1, borderTopColor: '#7fa9b2' }}><h4 className="dim">UTILITY</h4>{visible.filter((m) => m.status === 'utility').map((m) => m.label).join(' · ') || '—'}</div>
         <div className="md" style={{ flex: 1, borderTopColor: '#444' }}><h4 className="dim">RETIRED / REJECTED</h4><span className="dim">{visible.filter((m) => m.status === 'retired' || m.status === 'rejected').map((m) => m.label).join(' · ') || '—'}</span></div>
-        <div className="md" data-guide="yuga" style={{ flex: 1, borderTopColor: '#444' }} onClick={() => setYugaNote(true)}>
+        <div className="md" data-guide="yuga" style={{ flex: 1, borderTopColor: '#444', cursor: 'pointer' }} onClick={() => setYugaNote((x) => !x)}>
           <h4 className="dim">🔒 YUGA</h4><span className="dim">{yugaNote ? 'Locked by a guardrail. No buttons, never offered, never touched.' : `${reg.filter(isYuga).length} models hidden · never touched`}</span></div>
       </div>
     </div>
@@ -131,7 +131,7 @@ export function Models() {
                   const isMain = main?.id === m.id, bi = backs.indexOf(m.id);
                   const guide = i === deps.findIndex((x) => (x.fallbacks ?? []).length) && bi === 0 ? 'cell' : undefined;
                   return (
-                    <td key={m.id} data-guide={guide} style={{ cursor: isMain ? 'default' : 'pointer' }} title={isMain ? '' : `Make ${m.label} the main for ${d.key}`}
+                    <td key={m.id} data-guide={guide} style={{ cursor: isMain || !m.where.length ? 'default' : 'pointer' }} title={isMain ? '' : `Make ${m.label} the main for ${d.key}`}
                       onClick={() => { if (!isMain && m.where.length) { setConf({ dep: d, to: m }); setOv('conf'); } }}>
                       {isMain ? <span className={down ? 'F' : 'P'}>{down ? 'main · down' : 'main'}</span>
                         : bi >= 0 ? (down && bi === 0 ? <span className="sv">serving now</span> : <span className="F">backup</span>) : ''}
@@ -151,8 +151,8 @@ export function Models() {
     <>
       <Top>
         <b>Models</b>
-        <span className={`tbtn mch ${view === 'wall' ? 'on' : ''}`} data-guide="v-wall" onClick={() => { setView('wall'); setOv(null); }}>▦ Wall</span>
-        <span className={`tbtn mch ${view === 'map' ? 'on' : ''}`} data-guide="v-map" onClick={() => { setView('map'); setOv(null); }}>⊞ Use-case map</span>
+        <span className={`tbtn mch ${view === 'wall' ? 'on' : ''}`} aria-current={view === 'wall' || undefined} style={{ cursor: 'pointer' }} data-guide="v-wall" onClick={() => { setView('wall'); setOv(null); }}>▦ Wall</span>
+        <span className={`tbtn mch ${view === 'map' ? 'on' : ''}`} aria-current={view === 'map' || undefined} style={{ cursor: 'pointer' }} data-guide="v-map" onClick={() => { setView('map'); setOv(null); }}>⊞ Use-case map</span>
         {sit && <span className="tbtn" onClick={() => setSimDown((x) => !x)} title="SIT only: test the backup-takeover alert">{simDown ? 'SIT: end the pretend outage' : 'SIT: pretend a main model is down'}</span>}
       </Top>
       <div className="body" style={{ minHeight: 0, overflow: 'hidden', position: 'relative', gridTemplateRows: downDeps.length ? 'auto minmax(0,1fr)' : 'minmax(0,1fr)' }}>

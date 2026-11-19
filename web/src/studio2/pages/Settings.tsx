@@ -59,7 +59,7 @@ export function Settings() {
 
   const rows = (i: number): Row[] => {
     switch (i) {
-      case 0: return GUARDRAILS.map((g, n) => ({ t: g.words, v: <>🔒 enforced · test ✓ <span className="src">(where)</span></>, k: n === 0 ? 'gr-1' : undefined, find: g.words }));
+      case 0: return GUARDRAILS.map((g, n) => ({ t: g.words, v: <>🔒 enforced · test ✓ <span className="dim">· click for where</span></>, k: n === 0 ? 'gr-1' : undefined, find: g.words }));
       case 1: return [{ t: 'Inbox', v: <>— <NotBuilt what="Toolbelt Library" /></> }, { t: 'Scouts', v: <>— <NotBuilt what="scouts" /></> }, { t: 'Lab', v: <>— <NotBuilt what="Lab" /></> }, { t: 'Trial spending', v: <>no paid APIs {lock}</> }];
       case 2: return [
         { t: 'Claude', v: 'subscription login · no key file' }, { t: 'Gemini', v: 'Google login · no key file' },
@@ -68,7 +68,7 @@ export function Settings() {
         { t: 'Admin token', v: "stored scrambled (hashed) · can't be read back" },
       ];
       case 3: return [
-        { t: '419c quiet hours', v: <>{quiet419} {lock}</>, find: 'quiet hours', k: 'sr-target' },
+        { t: '419c quiet hours', v: <>{quiet419} {lock}</>, find: 'quiet hours' },
         ...(d.cal?.recurring ?? []).map((r) => ({ t: r.what, v: `${r.when}${r.approxHours ? ` · about ${r.approxHours} h` : ''}` })),
         { t: 'Booked windows', v: <>{d.upcoming} upcoming{ch('sc-m', 'Open in Machines ▸', () => nav('/machines'))}</> },
       ];
