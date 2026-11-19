@@ -55,7 +55,8 @@ export function Machines() {
   const memGb = (k: Key) => hosts(k)[0]?.memoryGb ?? null;
   const loaded = (k: Key) => hosts(k).flatMap((h) => (h.loaded ?? []).map((l) => ({ ...l, provider: h.providerId })));
   const online = (k: Key) => !(k === 'e' && pretend) && hosts(k).some((h) => h.online);
-  const usedGb = (k: Key) => loaded(k).reduce((n, l) => n + (l.gb ?? 0), 0);
+  /** null when any loaded model's size is unknown (LM Studio doesn't report it): never guess. */
+  const usedGb = (k: Key) => (loaded(k).some((l) => l.gb == null) ? null : loaded(k).reduce((n, l) => n + (l.gb ?? 0), 0));
   const act = (k: Key) => (fleet?.activity ?? []).filter((a) => M[k].providers.includes(a.provider));
   const calls = (k: Key) => act(k).reduce((n, a) => n + a.calls, 0);
   const swaps = (k: Key) => act(k).reduce((n, a) => n + a.modelLoads, 0);
@@ -68,14 +69,14 @@ export function Machines() {
   const mem = (k: Key) => {
     const gb = memGb(k);
     if (!gb) return <div className="dim" style={{ fontSize: 12 }}>memory —</div>;
-    const free = Math.max(0, gb - FLOOR - usedGb(k));
+    const used = usedGb(k), free = used === null ? null : Math.max(0, gb - FLOOR - used);
     return (<>
       <div style={{ display: 'flex', height: 26, border: '1px solid var(--ln)', fontSize: 10, margin: '4px 0 2px' }}>
         {loaded(k).map((l) => <div key={l.provider + l.model} style={{ flex: l.gb ?? 1, background: '#0d2a2a', borderRight: '1px solid #000', color: LC, padding: '6px 4px', overflow: 'hidden', whiteSpace: 'nowrap' }}>{l.label ?? l.model}</div>)}
-        <div style={{ flex: free || 0.01, padding: '6px 4px', color: 'var(--dim)' }}>free</div>
+        <div style={{ flex: free ?? gb - FLOOR, padding: '6px 4px', color: 'var(--dim)' }}>{free === null ? 'free —' : 'free'}</div>
         <div style={{ flex: FLOOR, background: 'repeating-linear-gradient(45deg,#3a1030 0 5px,#12060f 5px 10px)', color: '#ff9cf7', padding: '6px 4px', whiteSpace: 'nowrap', overflow: 'hidden' }}>{FLOOR} GB floor</div>
       </div>
-      <div className="dim" style={{ fontSize: 10 }}>{gb} GB · {usedGb(k).toFixed(0)} GB loaded · {free.toFixed(0)} GB free above the floor (measured)</div>
+      <div className="dim" style={{ fontSize: 10 }}>{gb} GB · {used === null ? '—' : used.toFixed(0)} GB loaded · {free === null ? '—' : free.toFixed(0)} GB free above the floor {free === null ? '(a loaded model doesn\'t report its size)' : '(measured)'}</div>
     </>);
   };
   const card = (k: Key) => (
@@ -205,7 +206,7 @@ export function Machines() {
       <div style={{ marginTop: 12 }}><span className="btn pri" data-guide="c-ok" style={{ fontSize: 12, marginRight: 6 }} onClick={async () => { try { const r = await api.unloadModel(ul.provider, ul.model); flash(r.message ?? `✓ ${ul.label} unloaded`); } catch (e) { flash(`Not unloaded: ${e instanceof Error ? e.message : e}`); } close(); await load(); }}>Unload</span>
         <span className="btn gh" style={{ fontSize: 12 }} onClick={close}>Cancel</span></div></div></>);
     if (ov === 'why') {
-      const gb = memGb(k), free = gb === null ? null : gb - FLOOR - usedGb(k);
+      const gb = memGb(k), used = usedGb(k), free = gb === null || used === null ? null : gb - FLOOR - used;
       const likely = swaps(k) >= 3 ? 'models are being swapped in and out' : free !== null && free < 10 ? 'memory is nearly full' : (running ?? 0) > 3 ? 'many jobs are running at once' : null;
       return (<div className="ov dr">{X}<h3>Why slow? · {name}</h3><div className="dim">Plain-words reasons from live numbers. "—" until measured.</div>
         {[['Running now (all machines)', running ?? '—'], ['Model swaps, recent', fleet ? swaps(k) : '—'], ['Median response, busiest model', ms(median(k))], ['Free memory above the floor', free === null ? '—' : `${free.toFixed(0)} GB`]].map(([a, b]) => <div key={a} className="gt" style={{ gridTemplateColumns: '1fr auto' }}><span>{a}</span><b>{b}</b></div>)}
