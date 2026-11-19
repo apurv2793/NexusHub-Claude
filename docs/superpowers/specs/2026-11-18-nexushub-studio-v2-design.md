@@ -130,6 +130,191 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   - ⌘K search stays as a keyboard shortcut only.
 - **Both side columns end level:** the activity list and the Health panel stretch to fill the page height, so no blank space is left below them.
 
+## Workspace structure (decided 19 Nov)
+- **Three workspace types:**
+  - **Chat:** standalone, fixed format.
+  - **Project:** fixed format.
+  - **Product:** a template made of modules, one per product.
+- **Moving up:**
+  - Chat → project (new or existing).
+  - Chat or project → product. A chat sent to a product always lands inside a project there.
+- **Every tool window is a live terminal** (the real Claude Code, Qwen Code, Gemini CLI or Kimi Code). Each window has a Terminal ↔ Clean switch.
+  - Local models get a chat panel instead.
+  - Terminal routes are loopback-only: never reachable through the 419c gate or tunnel.
+
+## Side rail (FINAL 19 Nov; mockup: docs/superpowers/specs/mockups/new-chat-final.html)
+- **One tree on the left of every Chat, Project and Product screen**, with three sections:
+  - **✎ Chats:** standalone chats, last 5 plus "See more".
+  - **▦ Projects:** standalone projects, each opening to show its tasks.
+  - **◆ Products:** each product opening to show its projects, then their tasks.
+- "+ New chat", "+ New project" and search sit at the top. ▶ marks anything running.
+
+## New chat (FINAL 19 Nov; same mockup)
+- **Disjoint from projects and products:** a new chat is always standalone.
+- **Launcher: L3 Mondrian.**
+  - Each AI is a block: cloud on top, local below.
+  - A picked block fills with its tool colour and shows its role.
+  - Unavailable AIs are greyed out with the reason.
+  - The white centre block shows the run type; click it to change.
+  - YUGA models are never offered.
+- **Step rail: R2a, a Mondrian column whose current tile grows** and whose other tiles shrink to a one-line summary. Three steps:
+  1. **Compose:** pick AIs and the run type.
+  2. **Roles & extras:** For/Against/Judge with swap; the judge is you or an AI; rounds; save as template.
+  3. **Ask & start.**
+  - "Skip to ask" is always available.
+- **Run types:**
+
+  | Type | AIs |
+  |---|---|
+  | Single | 1 |
+  | Duel | 2 |
+  | Debate | 2–3, with a judge |
+  | Ask all | 3–5 |
+  | Recipe | a chain of 2–4 |
+
+  Types that don't fit the number picked are greyed out with the reason.
+- **Any slot can be cloud (☁) or local (⌂).** Quick picks: Cloud vs local, Local only, Cloud only, All available.
+- **"You'll run" line** under every setup. It shows:
+  - the run type, who takes which role, and the number of rounds;
+  - the tools;
+  - for cloud models: tokens and Alibaba asks (a sample estimate);
+  - for local models: the 419c memory and quiet-hours check;
+  - any warnings.
+- **Chat toolbelt is fixed:** reading files and search.
+
+## Moving chats and projects (FINAL 19 Nov; same mockup)
+- **M1:** a "↗ Move to…" button in the chat header. A project's header has "◆ Add to product…".
+- **M2:** drag a chat or project in the side rail.
+  - Valid drop spots get a pink outline, and a "new project" drop zone appears.
+  - A project can only be dropped onto a product.
+- **Both open the same dialog,** with three choices: New project, Existing project, or Product (new project inside it, or an existing one).
+  - The dialog shows "what you'll get" and "what changes".
+  - While it is open, a pink "will land here" line in the side rail shows the exact spot.
+  - A product's rules must be ticked before moving into it, or into a project that belongs to it.
+- **After the move:**
+  - The side rail updates: the item sits in its new home with a "moved" tag.
+  - A banner in the chat offers Undo for 10 minutes.
+  - Nothing is deleted.
+
+## Existing chat (FINAL; mockup: docs/superpowers/specs/mockups/existing-chat-final.html)
+- **Run panel:** E2 growing cards that shrink to the E4 slim strip.
+- **Changing a run:** the old run row is replaced by a hover "Change this run" window: a large Mondrian plus the R2a rail (Compose / Roles / Apply).
+- **View per run type:**
+  - Single → Notebook (kept answers ★).
+  - Duel → Lanes.
+  - Debate and Ask all → Mondrian blocks.
+  - Recipe → set for each recipe.
+- **Terminal placement (paste-only AIs such as Alibaba):**
+  - Single: inline, in the answer cell.
+  - Duel: inline, in Alibaba's lane (newest turn card only).
+  - Debate and Ask all: fixed tile. Tiles never resize; the current round is drawn taller so the terminal stays readable.
+  - Recipe: chosen when the recipe is set up. Claude suggests a placement from the recipe's structure; the owner accepts or changes it.
+- **Recipe setup must fill a "Chat view" section before Save:** one turn is, default view, other views on offer, result shown as, terminal placement.
+- **Sessions:** one session per paste-only AI per chat, continuing across entries, rounds and questions. Older entries keep the captured answer and a "⌨ turn N" link back into the session.
+- **Paste flow:**
+  1. NexusHub builds the prompt (question + run-type rules + what the other AIs said).
+  2. The prompt shows in the AI's own spot.
+  3. "⤓ Paste" types it into Qwen Code's input line, in the terminal in that spot. It is not sent.
+  4. The owner presses Enter. Always.
+  5. The answer is captured back into the spot, and the terminal folds away.
+- **Editing:**
+  - Before paste: "✎ Edit" (this turn only; "↺ Reset" restores the original).
+  - After paste, before Enter: edit in the terminal line, or "↺ re-paste".
+  - After the answer: "✎ Fix capture" or "↻ Redo".
+- **Fallback:** "⧉ Copy" for pasting into the owner's own terminal.
+
+## New project (FINAL; mockup: docs/superpowers/specs/mockups/new-project-final.html)
+- **Opened from:** "＋" next to PROJECTS in the side rail, Home, or "↗ Move to… → New project" on a chat (the chat becomes thread 1).
+- **Linked Mondrian board (P2), five blocks in order:** 1 Brief → 2 Team → 3 Toolbelt → 4 Space & rules → 5 Start.
+  - Linked by arrows; "Next ▸" follows the links, "◂" goes back, and any block can be clicked.
+  - The current block grows to fit its editor; the others shrink to a summary. Colours: white = current, cyan = done, amber = partly done.
+- **Brief:** name *, goal *, done looks like, deadline (optional). Every chat in the project gets it as background.
+- **Team:** default AIs (cloud and/or local) and default run type for new chats, plus machines (Mac, 419c with floor and quiet hours). Each chat can override.
+- **Toolbelt, two modes:**
+  - **Everything on, called when needed (default for new projects):** every approved Library item is available; AIs see a short menu and load an item only when needed. "Ask me" items still pause; "Off" items stay off; per-project exceptions are allowed.
+  - **Pick for this project:** only ticked items are plugged in.
+- **Space & rules:** folder *, starting files, always-on rules (locked), project rules.
+- **Start:** review, then "Create project ▸" opens thread 1 with the launcher prefilled.
+
+## Existing project (FINAL, to refine during use and migration; mockup: docs/superpowers/specs/mockups/existing-project-walkthrough.html)
+- **A project is a folder of chats ("threads") with a home page.** Only four places: side rail ⇄ setup board (once) ⇄ project home ⇄ a thread.
+- **Project home:** the setup board comes alive as five blocks (Progress · Threads · History · Workspace · Toolbelt & rules). Click a block and it grows.
+- **A thread is the normal Existing chat screen,** with three extras:
+  - the path at the top ("◂ Project › Thread");
+  - the project brief sent as background;
+  - a 📁 button that slides the workspace window (project folder files plus terminals working in it) in on the right.
+- **History:** every run, ◆ decision, file change, tool call and skill use, filterable and linked back to its moment. ★ decisions tick off Progress.
+- **How threads are born:**
+  1. **Planning session (thread 0):** offered at Create ("Start with a planning session", on by default). An Ask all run proposes thread cards (goal, run type, team, depends-on); the owner keeps, edits or drops each, then clicks "Add to project". "↻ Re-plan" works any time.
+  2. **"＋ New thread"** for unplanned work.
+  3. **"⤴ Spin off"** from any message, linked back to it.
+  4. **A chat moved in** via "↗ Move to…".
+- **Planned threads** show in order with "needs" arrows; the next ready one offers "▶ Start", which opens the New chat launcher filled in from the card.
+
+## Product template (FINAL; mockup: docs/superpowers/specs/mockups/product-template.html)
+- **A product workspace is the product's control room.** It shows:
+  - what NexusHub serves the product;
+  - how that is going;
+  - what the product has asked for;
+  - the projects done for it.
+- **Products:** Manifold, Greyspace, CineForge, SIDESHOW. YUGA is never shown.
+- **Each product has its own template:** modules and their placement, plus its AIs, toolbelt, recipes and rules. Changing a template changes only that product; old versions are kept for undo.
+- **Core modules (in every product; can be moved, not removed):**
+  - Overview
+  - Use cases served
+  - Live calls & health
+  - Projects
+  - Rules & toolbelt
+  - History
+- **Optional modules:** Exams & scores, Requests from the product, Code (opens the product's own session only), Machines & tenancy, Service keys, Pipeline, Gallery, Recipes. New modules can come from the Creator Lab.
+- **Editing: PT2 free Mondrian grid.** Drag modules onto a 12-column grid; they snap to grid lines and resize from the corner.
+  - **The owner places each use case** as its own tile (or groups them) wherever they want.
+  - No automatic layout: Claude does not draft it.
+- **Clicking a module grows it;** the others shrink to a side column.
+- **Code is never changed from NexusHub.** The Code module opens the product's own session.
+- **Service keys** are minted by the owner, stored hashed, and never shown.
+- **Making a product (linked steps):**
+  1. Name & purpose
+  2. Use cases (written to the registry, with model and fallback)
+  3. Template (PT2 grid)
+  4. Toolbelt, recipes & rules (inherited by projects inside)
+  5. Keys & create
+  - Started from "Formalize as product" on a project, or ＋ next to PRODUCTS.
+  - A formalized project becomes the product's first project.
+
+## Instruction guide on every page (owner rule)
+- **Every NexusHub page has a "? Guide" button.** It plays a step-by-step walkthrough of that page's functions, in the order you would use them.
+- **Same format as the project walkthrough mockup:**
+  - a "📍 you are here" map;
+  - one step per screen;
+  - a pink outline on the thing to click;
+  - "YOU DO / THEN YOU SEE";
+  - ◀ ▶ and arrow keys.
+- **Built from the page's real controls.** When a page changes, its guide is updated in the same change; a guide step pointing at a missing control is a bug.
+
+## Toolbelt Library (FINAL; mockup: docs/superpowers/specs/mockups/toolbelt-library.html)
+- **Lives in Settings → Toolbelt Library,** with four screens: Library · Inbox · Scouting · Creator Lab.
+- **Scouting (cloud models on a schedule):**
+  - Claude weekly, Gemini weekly, Alibaba monthly (paste-only, so the owner presses Enter), Kimi off while local-only.
+  - A local model on 419c deduplicates and summarises after each run.
+  - A monthly deep sweep runs all scouts together.
+  - Scouts use their own subscriptions, never pay-as-you-go keys.
+- **Trusted sources per provider:** a list per provider (Anthropic, Google, Alibaba, Moonshot) plus shared sources. Each source is tagged trusted (normal checks) or known (extra checks); anything else gets the strictest checks. The starting list is the owner's to edit, and adding a source needs the owner's OK.
+- **Scout level E2:** finds are installed and tested in a sandbox, then wait in the Inbox for the owner.
+- **Inbox:** every find or Lab creation arrives with its sandbox results. Actions: Approve / Decline / Later / To Lab. Approved items start as "Ask me" and can move up to Auto after clean use. Unused or failing items are retired to Trash with the owner's OK.
+- **Creator Lab (NexusHub's own workshop):**
+  - Four experiment types: Combine, Synthesize, Adapt, Improve.
+  - Stages: Idea → Build → Test → Review → Ready for you, which lands in the Inbox.
+  - Roles: Claude builds; Gemini reviews; Alibaba gives a second opinion (as a paste turn); local models write tests and run them repeatedly.
+  - Ideas come from tool-log gaps, repeated steps, owner requests and scout finds.
+  - Self-written skills are versioned, improved from feedback, and can be rolled back.
+- **Guards that never switch off:** sandbox only (no keys, no project files, no account access, no 419c for unvetted items); nothing new joins without the owner's OK; new items start as "Ask me"; always-on rules apply; every change is logged and can be undone; the Lab keeps the 419c 24 GB floor and quiet hours.
+
 ## Next
-- Page round tables: Workspace, Products, Models, Machines, Settings.
+- Workspace pages, in order:
+  1. ~~Existing standalone chat~~ (final)
+  2. ~~New project (initiation, including the toolbelt)~~ (final)
+  3. ~~Existing project (history and workspace window)~~ (final)
+  4. ~~Toolbelt Library~~ (final, done early)
+- ~~Product template~~ (final). Next: Models, Machines and Settings.
 - Then mobile, reusing the compact patterns.

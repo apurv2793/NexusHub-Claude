@@ -1,0 +1,386 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Project Walkthrough</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--am:#ffd15a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:var(--tx);font-size:13px;padding:16px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--ln);padding:5px 10px;cursor:pointer}
+button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy);margin-bottom:4px}
+.lead{color:var(--dim);max-width:1100px;margin-bottom:10px;line-height:1.5}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.bar>span{color:var(--dim);width:110px}
+.rec{color:#000;background:var(--cy);font-size:10px;padding:1px 5px;margin-left:5px}
+.info{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:10px 0;max-width:1440px}
+.info div{border:1px solid var(--ln);padding:8px 10px;line-height:1.45}.info b{color:var(--cy)}
+.wrap{position:relative}
+/* the 1440x900 screen */
+.frame{width:1440px;height:900px;position:relative;overflow:hidden;border:1px solid #234;transform-origin:top left;
+ background:radial-gradient(ellipse at 50% 20%,#0f2840,#03050a 70%);display:grid;grid-template-rows:minmax(0,1fr)}
+.app{display:grid;height:900px;min-width:0}
+.rail{border-right:1px solid var(--ln);background:rgba(0,20,26,.5);display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;color:#6fc4cc;font-size:16px}
+.rail .lg{font-family:Unbounded;color:var(--cy)}
+.tree{border-right:1px solid var(--ln);background:rgba(0,16,22,.45);padding:10px;overflow:hidden}
+.tree h4{font-size:10px;letter-spacing:.12em;color:var(--dim);margin:12px 0 6px}
+.tree .it{padding:5px 8px;color:#bfe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tree .it.on{background:rgba(0,255,240,.1);box-shadow:inset 2px 0 0 var(--cy);color:var(--cy)}
+.main{display:grid;grid-template-rows:44px minmax(0,1fr) auto 58px;min-width:0;min-height:0}
+.top{display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--ln);background:rgba(0,20,26,.5)}
+.chip{border:1px solid var(--ln);padding:3px 8px;font-size:12px}.mv{margin-left:auto;color:#ff9cf7;border-color:var(--mg)}
+.body{display:grid;min-height:0;min-width:0}
+.view{overflow:hidden;padding:16px 18px;min-width:0;position:relative}
+.composer{display:flex;gap:10px;align-items:center;padding:10px 16px;border-top:1px solid var(--ln);background:rgba(0,20,26,.5)}
+.composer .in{flex:1;border:1px solid var(--ln);padding:9px 12px;color:var(--dim)}
+.panel{border-left:1px solid var(--ln);background:rgba(0,16,22,.5);padding:10px;overflow:hidden;min-width:0}
+.card{border:1px solid var(--ln);padding:8px;margin-bottom:8px;font-size:12px}.card b{color:var(--cy)}
+.slim{display:flex;flex-direction:column;align-items:center;gap:14px;font-size:16px;color:#6fc4cc}
+/* terminal */
+.term{flex:1;display:flex;flex-direction:column;background:#020608;border:1px solid var(--am);box-shadow:0 0 0 1px rgba(255,209,90,.25),0 0 18px rgba(255,209,90,.15);min-height:0;min-width:0;position:relative}
+.term .th{display:flex;gap:8px;align-items:center;padding:4px 8px;border-bottom:1px solid rgba(255,209,90,.3);font-size:11px;color:var(--am)}
+.term .th span{margin-left:auto;color:var(--dim)}
+.term .tb{flex:1;padding:8px 10px;font:12px/17px "JetBrains Mono",monospace;color:#cfe;overflow:hidden}
+.inl{background:rgba(255,209,90,.14);color:#ffe9a8}.key{border:1px solid var(--am);padding:0 5px;color:var(--am)}
+.ok{color:#5affc0}.dim{color:var(--dim)}
+.btn{display:inline-block;border:1px solid var(--am);color:var(--am);padding:5px 10px;margin-top:6px}
+.meas{position:absolute;right:6px;bottom:6px;background:#ff3df2;color:#000;font:600 11px "JetBrains Mono";padding:2px 6px;z-index:5;pointer-events:none}
+.vmeas{position:absolute;right:6px;top:4px;background:rgba(0,255,240,.85);color:#000;font:600 10px "JetBrains Mono";padding:1px 5px;z-index:5}
+/* units */
+.u{border-top:3px solid;padding:8px 10px;background:rgba(0,20,26,.55);min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.u .uh{font-size:11px;margin-bottom:5px;white-space:nowrap}.u.act{outline:1px dashed var(--am)}
+.q{color:#ff9cf7;margin-bottom:10px}
+/* notebook */
+.nb .cell{border-left:2px solid var(--ln);padding:8px 12px;margin-bottom:10px;background:rgba(0,20,26,.4)}
+.nb .cell.k{border-left-color:#ffd15a}.nb h5{font-size:11px;color:var(--dim);margin-bottom:4px;font-weight:500}
+/* mondrian */
+.mon{display:grid;gap:7px;background:#000;border:7px solid #000;min-height:0}
+.mon .u{border-top-width:6px}
+.rl{font-size:10px;letter-spacing:.14em;color:var(--dim);margin:6px 0 4px}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:12px;height:100%}
+.lane{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.lane .lh{font-size:12px;padding:4px 0;border-bottom:1px solid var(--ln)}
+.stg{display:flex;gap:10px;align-items:stretch;height:100%}
+.stg .arr{align-self:center;color:var(--dim)}
+.drawer{border-top:1px solid var(--am);display:grid;grid-template-rows:28px minmax(0,1fr);background:#020608}
+.drawer .dt{display:flex;gap:14px;align-items:center;padding:0 12px;font-size:11px;border-bottom:1px solid var(--ln)}
+.tabs{display:flex;gap:12px;font-size:11px;padding:4px 2px 8px}
+</style>
+<style>
+.mr2{display:flex;flex-direction:column;background:#000;gap:7px;padding:7px}
+.mb{transition:flex .35s ease,background .25s;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9fc4cc;background:#0d2230;min-height:58px;overflow:hidden}
+.mb b{font-size:13px}.mb.on{background:#e8fffd;color:#2c4a55}.mb.done{background:#00fff0;color:#03343a}
+.ed{padding:18px 22px;overflow:hidden;min-width:0}
+.ed h2{font-family:Unbounded;font-weight:300;font-size:17px;color:var(--cy);margin-bottom:4px}.ed .sub{color:var(--dim);margin-bottom:14px}
+.fr{display:grid;grid-template-columns:170px 1fr;gap:12px;padding:9px 0;border-bottom:1px solid var(--ln);align-items:start}
+.fr>b{color:var(--cy);font-weight:500}.fr>b em{color:var(--mg);font-style:normal}
+.inp{border:1px solid var(--ln);padding:7px 10px;background:rgba(0,20,26,.6)}
+.opt{display:inline-block;border:1px solid var(--ln);padding:3px 9px;margin:0 6px 6px 0}.opt.on{border-color:var(--cy);color:var(--cy)}
+.sg{color:#ff9a5a;font-size:11px}
+.tb2{width:100%;border-collapse:collapse;font-size:12px}.tb2 td,.tb2 th{border-bottom:1px solid var(--ln);padding:6px 7px;text-align:left}.tb2 th{color:var(--dim);font-weight:500;font-size:10px;letter-spacing:.1em}
+.lt{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.seg span{border:1px solid var(--ln);padding:2px 7px;font-size:11px}.seg span.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.seg span.ask.on{border-color:var(--am);color:var(--am);background:rgba(255,209,90,.08)}
+.tm{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#000;padding:6px;margin-bottom:8px}
+.tm div{background:#0d2230;padding:8px;font-size:12px;border-top:4px solid;min-height:52px}.tm div.on{background:#163444}.tm div.off{opacity:.4}
+.go{background:var(--cy);color:#000;padding:9px 16px;display:inline-block;font-weight:600}
+.mbd{display:grid;gap:7px;background:#000;padding:7px;height:100%}
+.blk{background:#0d2230;padding:12px 14px;overflow:hidden;cursor:pointer;border-top:5px solid #234}
+.blk.full{border-top-color:var(--cy)}.blk.part{border-top-color:var(--am)}.blk h3{font-size:12px;letter-spacing:.1em;color:var(--dim);font-weight:500;margin-bottom:6px}
+.blk.sel{outline:2px solid var(--cy)}
+.ban{border:1px solid var(--mg);background:rgba(255,61,242,.07);padding:8px 12px;margin-bottom:10px}
+.big{border:1px solid var(--cy);background:rgba(0,20,26,.7);padding:14px;min-height:150px;font-size:14px;line-height:1.5}
+</style>
+<style>
+.bd{display:flex;flex-direction:column;gap:7px;background:#000;padding:7px;height:100%}
+.row{display:flex;gap:7px;min-height:0;transition:flex .35s}
+.bk{position:relative;background:#0d2230;border-top:5px solid #234;min-width:0;min-height:0;overflow:hidden;transition:flex .35s;cursor:pointer;display:flex;flex-direction:column}
+.bk .bh{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:12px;letter-spacing:.08em;color:var(--dim)}
+.bk .bh .n{width:20px;height:20px;display:grid;place-items:center;background:#000;color:var(--tx);font-size:11px}
+.bk.done{border-top-color:var(--cy)}.bk.done .n{background:var(--cy);color:#000}
+.bk.part{border-top-color:var(--am)}.bk.part .n{background:var(--am);color:#000}
+.bk.cur{background:#0a1820;border-top-color:#e8fffd;outline:2px solid #e8fffd;outline-offset:-2px;cursor:default}.bk.cur .n{background:#e8fffd;color:#000}
+.bk .sm{padding:0 12px 10px;font-size:12px;line-height:1.45}
+.bk .ed{padding:4px 18px 12px;overflow:hidden;flex:1}
+.lk{position:absolute;z-index:3;background:#000;color:var(--cy);font-size:13px;width:22px;height:22px;display:grid;place-items:center;border:1px solid var(--cy)}
+.nav{display:flex;gap:8px;align-items:center;padding:8px 18px;border-top:1px solid var(--ln)}
+.nav .nx{margin-left:auto;background:#e8fffd;color:#000;padding:6px 14px;font-weight:600}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.mode div{border:1px solid var(--ln);padding:9px 11px;line-height:1.4;cursor:pointer}.mode div.on{border-color:var(--cy);background:rgba(0,255,240,.07)}.mode b{color:var(--cy)}
+.grp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}.grp div{border:1px solid var(--ln);padding:8px 10px;font-size:12px}.grp div b{font-size:18px;color:var(--cy);display:block}
+.lrn{border:1px solid #ff9a5a;background:rgba(255,154,90,.07);padding:8px 11px;font-size:12px;line-height:1.5}
+.tabsx{display:flex;gap:6px;margin-bottom:10px}
+.lane2{display:flex;gap:6px;align-items:stretch;margin:6px 0 14px;flex-wrap:wrap}.lane2>div{flex:1;min-width:150px;border:1px solid var(--ln);padding:8px 10px;font-size:12px;line-height:1.45}.lane2>div b{display:block;color:var(--cy);font-size:11px;letter-spacing:.08em;margin-bottom:3px}
+.lane2>div.you{border-color:var(--mg)}.lane2>div.you b{color:#ff9cf7}.lane2 i{align-self:center;color:var(--dim);font-style:normal}
+.sec{max-width:1440px}.sec h3{font-family:Unbounded;font-weight:300;color:var(--cy);font-size:15px;margin:14px 0 4px}
+.lv{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.lv div{border:1px solid var(--ln);padding:10px 12px;line-height:1.5}.lv div.on{border-color:var(--cy);background:rgba(0,255,240,.05)}.lv b{color:var(--cy)}
+.cardx{border:1px solid var(--ln);padding:10px 12px;line-height:1.5;margin-top:8px}
+</style>
+<style>
+.sub2{display:flex;gap:0;border-bottom:1px solid var(--ln);padding:0 18px}.sub2 span{padding:10px 16px;cursor:pointer;color:var(--dim)}.sub2 span.on{color:var(--cy);box-shadow:inset 0 -2px 0 var(--cy)}
+.sub2 .bdg{background:var(--mg);color:#000;font-size:10px;padding:0 5px;margin-left:5px}
+.pg{padding:14px 18px;overflow:hidden;height:100%}
+.cad span{border:1px solid var(--ln);padding:2px 7px;font-size:11px;margin-right:3px}.cad span.on{border-color:var(--cy);color:var(--cy)}
+.tr{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;background:#000;padding:7px;margin-top:10px}
+.tr>div{background:#0d2230;padding:10px 12px;border-top:5px solid;font-size:12px;line-height:1.55}
+.tr h5{font-size:12px;margin-bottom:4px}.tr .t1{color:#5affc0}.tr .t2{color:var(--am)}
+.ib{display:grid;grid-template-columns:1.3fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:7px;background:#000;padding:7px;height:calc(100% - 40px)}
+.ib>div{background:#0d2230;padding:12px 14px;border-top:5px solid;font-size:12px;line-height:1.5;overflow:hidden;display:flex;flex-direction:column}
+.ib .meta{color:var(--dim);font-size:11px;margin:3px 0 6px}.ib .chk{margin:6px 0}.ib .acts{margin-top:auto}
+.lab{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;background:#000;padding:7px;height:330px}
+.lab>div{background:#0a1820;padding:8px;display:flex;flex-direction:column;gap:6px;min-height:0}
+.lab h6{font-size:10px;letter-spacing:.12em;color:var(--dim);font-weight:500}
+.it2{background:#0d2230;border-left:4px solid;padding:6px 8px;font-size:11.5px;line-height:1.4;cursor:pointer}.it2.sel{outline:1px solid #e8fffd}
+.det{display:grid;grid-template-columns:1fr 520px;gap:12px;margin-top:10px;height:calc(100% - 400px)}
+.who{display:grid;grid-template-columns:110px 1fr;gap:4px 10px;font-size:12px;line-height:1.45}
+</style>
+<style>
+.hs{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.he{display:grid;grid-template-columns:52px 18px 1fr auto;gap:8px;padding:5px 6px;border-bottom:1px solid rgba(0,255,240,.08);align-items:baseline}
+.he .tm{color:var(--dim);font:11px "JetBrains Mono"}.he .k{text-align:center}.he .lnk{color:var(--dim);font-size:11px}
+.he.dec{background:rgba(255,209,90,.06)}
+.th3{display:grid;grid-template-columns:18px 1fr auto;gap:8px;padding:7px 8px;border-bottom:1px solid var(--ln);font-size:12px;cursor:pointer}.th3.on{background:rgba(0,255,240,.08);box-shadow:inset 2px 0 0 var(--cy)}
+.th3 small{display:block;color:var(--dim);font-size:11px}
+.prog div{margin:3px 0;font-size:12px}
+.ws2{display:grid;grid-template-columns:190px minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:7px;background:#000;padding:7px;height:100%}
+.ws2>div{background:#081419;min-height:0;min-width:0;overflow:hidden}
+.ft{padding:8px;font:12px/20px "JetBrains Mono";color:#bfe}.ft .on{color:var(--cy);background:rgba(0,255,240,.1)}.ft .chg{color:var(--am)}
+.fp{padding:10px 12px;font:12px/18px "JetBrains Mono";color:#cfe;white-space:pre-wrap}
+.fp .add{color:#5affc0}.fp .del{color:#ff5a7a;text-decoration:line-through}
+.tt{display:flex;gap:12px;padding:5px 10px;font-size:11px;border-bottom:1px solid var(--ln)}.tt .on{border-bottom:1px solid}
+.flt{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px}.flt span{border:1px solid var(--ln);padding:1px 7px;font-size:11px}.flt span.on{border-color:var(--cy);color:var(--cy)}
+.rv{position:relative;height:190px;background:#050c10;border:1px solid var(--ln)}
+.rv .ln{position:absolute;left:150px;right:14px;height:2px}.rv .lb{position:absolute;left:10px;font-size:11px;width:135px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv .dt{position:absolute;width:13px;height:13px;margin:-6px 0 0 -6px;border-radius:50%;border:2px solid #000;cursor:pointer}
+.rv .dt.star{border-radius:0;transform:rotate(45deg)}.rv .dt.sel{outline:2px solid #fff}
+.rv .ax{position:absolute;bottom:4px;font:10px "JetBrains Mono";color:var(--dim)}
+.tbs{display:flex;border-bottom:1px solid var(--ln);padding:0 16px}.tbs span{padding:11px 16px;color:var(--dim)}.tbs span.on{color:var(--cy);box-shadow:inset 0 -2px 0 var(--cy)}
+</style></head><body>
+<h1>Projects · one story, step by step</h1>
+<p class="lead" id="lead"></p>
+<div id="ctl"></div><div class="info" id="info"></div>
+<div class="wrap" id="wrap"><div class="frame" id="frame"></div></div>
+<script>
+const C={claude:'#ff9a5a',alibaba:'#ffd15a',gemini:'#6fb6ff',q38:'#5affc0',you:'#ff9cf7'};
+const OP={
+ X1:{l:'X1 · Live project board',d:'The setup board comes alive: the same 5-block Mondrian, now holding Progress, Threads, History, Workspace and Toolbelt & rules. Click a block and it grows; the others shrink to a summary.',g:'Matches the setup board you chose; the whole project on one screen.',w:'Only one big area at a time.'},
+ X2:{l:'X2 · Cockpit',d:'Three columns: threads and history on the left, the open thread in the middle (the Existing chat design you finalised), and the workspace window on the right with files and terminals.',g:'Chat and files side by side while you work, like a code editor.',w:'Busy; the middle chat gets narrower.'},
+ X3:{l:'X3 · History river',d:'History is a timeline across the top, one lane per thread, with ◆ for decisions and ● for runs, files and tools. Click a point to see it below. The workspace window fills the bottom.',g:'See how the project grew at a glance, and jump to any moment.',w:'The river gets crowded on long projects (it zooms by week).'},
+ X4:{l:'X4 · Tabs',d:'Plain tabs: Overview · Threads · History · Workspace · Settings.',g:'Simple and familiar.',w:'One thing at a time; no Mondrian character.'}};
+let S={o:'X1',blk:2,ev:3,fit:true,wt:'files'};
+const TH=[['▶','Stage 2 seed count','Debate · verdict ★ 8 now, 4 later','2d'],['‖','Rating sheet format','Duel · paused','5h'],['⧗','Window timing check','Single · waiting for your paste','12m'],['○','Rater brief draft','Ask all · not started','—']];
+const HI=[['18 Nov 10:02','↗','Project created from the board · toolbelt: Everything on','you',''],
+ ['18 Nov 10:05','▶','Thread "Stage 2 seed count" moved in (was a chat)','you','thread 1'],
+ ['18 Nov 11:40','◆','Decision ★ "8 seeds now, 4 later if close" (judge: you)','you','round 2'],
+ ['18 Nov 11:52','📄','stage2-plan.md written · +24 lines','claude','diff'],
+ ['18 Nov 12:10','🔧','GitHub: opened issue #12 (Ask me, you approved)','claude','log'],
+ ['19 Nov 09:15','✦','Lab skill "seed-plan check" used: passes window + 24 GB floor','q38','result'],
+ ['19 Nov 14:30','‖','Thread "Rating sheet format" paused by you','you','thread 2'],
+ ['19 Nov 16:48','⧗','Alibaba waiting for paste in "Window timing check"','alibaba','open']];
+function hist(n=99,filters=true){return `${filters?`<div class="flt">${['All','◆ Decisions','▶ Runs','📄 Files','🔧 Tools','✦ Skills'].map((x,i)=>`<span class="${i===0?'on':''}">${x}</span>`).join('')}<span style="border:0;color:var(--dim)">· thread: all · AI: all</span></div>`:''}
+ <div class="hs">${HI.slice(-n).reverse().map(([t,k,x,w,l])=>`<div class="he ${k==='◆'?'dec':''}"><span class="tm">${t.split(' ').slice(-1)}</span><span class="k" style="color:${C[w]}">${k}</span><span>${x}</span><span class="lnk">${l?l+' ▸':''}</span></div>`).join('')}</div>`}
+function threads(compact){return `${TH.map(([s,n,d,t],i)=>`<div class="th3 ${i===2?'on':''}"><span style="color:${s==='⧗'?'var(--am)':s==='▶'?'var(--cy)':'var(--dim)'}">${s}</span><span>${n}${compact?'':`<small>${d}</small>`}</span><span class="dim" style="font-size:11px">${t}</span></div>`).join('')}<div class="dim" style="padding:7px 8px;font-size:12px">＋ New thread (Debate prefilled)</div>`}
+function prog(){return `<div class="prog"><div><b style="color:var(--cy)">Goal:</b> pick the best seed count for Stage 2 blind ratings</div><div class="ok">✓ Signed-off seed plan · from thread 1 ★</div><div style="color:var(--am)">⧗ Filled rating sheet · thread 2 (paused)</div><div class="dim">Deadline —</div></div>`}
+function ws(){const term=S.wt==='term';return `<div class="ws2"><div class="ft" style="grid-row:span 2"><div class="dim" style="font-size:10px;letter-spacing:.1em">~/projects/seed-study</div>▾ plans<br>&nbsp;&nbsp;<span class="on">stage2-plan.md</span> <span class="chg">●</span><br>&nbsp;&nbsp;stage1-notes.md<br>▾ data<br>&nbsp;&nbsp;stage1-results.csv<br>&nbsp;&nbsp;ratings.xlsx <span class="chg">●</span><br>▸ skills<br><br><span class="dim">● changed this week</span></div>
+ <div><div class="tt"><span class="on" style="color:var(--cy)">stage2-plan.md</span><span class="dim">changes: ☁ Claude · 18 Nov 11:52</span><span class="dim" style="margin-left:auto">✎ edit · ↺ undo change</span></div><div class="fp"># Stage 2 seed plan
+<span class="del">- 12 seeds, one window</span>
+<span class="add">+ 8 seeds now; add 4 if the top two are within 2 points</span>
+<span class="add">+ Window: stays under 7h · memory floor 24 GB kept</span>
+- Raters never see which seed made which clip</div></div>
+ <div style="display:flex;flex-direction:column"><div class="tt"><span class="on" style="color:${C.claude}">⌨ Claude Code ▶</span><span style="color:${C.alibaba}">⌨ Qwen Code ⧗</span><span style="color:${C.q38}">⌂ Qwen 3.8 chat</span><span class="dim" style="margin-left:auto">all working in ~/projects/seed-study · Terminal | Clean</span></div><div class="tb" style="flex:1;padding:8px 10px;font:12px/17px 'JetBrains Mono';color:#cfe">› check ratings.xlsx columns against the brief<br>● 6 columns found; "seed id" is visible to raters ✕<br>● suggest: hide column C before sharing (blind rule)<br>› ▌</div></div></div>`}
+function tb(){return `<div style="font-size:12px;line-height:1.6"><b style="color:var(--cy)">Toolbelt:</b> Everything on · exceptions: GitHub Ask me, Browser Ask me<br><span class="dim">Used this week: GitHub ×1 (approved) · Python runner ×4 · seed-plan check ×1</span><br><b style="color:var(--cy)">Team:</b> <span style="color:${C.claude}">☁ Claude</span> · <span style="color:${C.alibaba}">☁ Alibaba</span> · <span style="color:${C.q38}">⌂ Qwen 3.8</span> · Debate<br><b style="color:var(--cy)">Rules:</b> 🔒 always-on · blind ratings <span class="dim">· ✎ edit opens the setup board</span></div>`}
+const BL=[['PROGRESS',prog,'✓ 1 of 2 done'],['THREADS',()=>threads(false),'4 · 1 waiting for you'],['HISTORY',()=>hist(),'8 events · 1 decision ★'],['WORKSPACE',ws,'2 files changed · 3 terminals'],['TOOLBELT & RULES',tb,'Everything on · 2 Ask me']];
+function x1(){const big=S.blk,g=i=>i===big?4:1;const rowTop=[0,1,2].includes(big);
+ const b=i=>`<div class="bk ${i===big?'cur':'done'}" style="flex:${g(i)}" onclick="S.blk=${i};render()"><div class="bh"><span class="n">${i+1}</span>${BL[i][0]}${i===big?'':'<span style="margin-left:auto" class="dim">'+BL[i][2]+'</span>'}</div>${i===big?`<div class="ed" style="padding:4px 12px 10px;overflow:hidden">${BL[i][1]()}</div>`:`<div class="sm dim">${i===1?threads(true).split('</div>').slice(0,2).join('</div>')+'</div>':BL[i][2]}</div>`}</div>`;
+ return `<div class="bd"><div class="row" style="flex:${rowTop?4:1}">${[0,1,2].map(b).join('')}</div><div class="row" style="flex:${rowTop?1:4}">${[3,4].map(b).join('')}</div></div>`}
+function x2(){return `<div style="display:grid;grid-template-columns:280px minmax(0,1fr) 470px;height:100%">
+ <div style="border-right:1px solid var(--ln);display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0"><div style="padding:8px">${prog()}</div><div style="overflow:hidden;border-top:1px solid var(--ln);padding:6px"><div class="dim" style="font-size:10px;letter-spacing:.1em;margin:4px">THREADS</div>${threads(true)}<div class="dim" style="font-size:10px;letter-spacing:.1em;margin:10px 4px 4px">HISTORY</div>${hist(6,false)}</div></div>
+ <div style="padding:12px 14px;overflow:hidden"><div class="q">Thread · Window timing check · Single · Notebook</div><div class="nb"><div class="cell"><h5>You · Q1</h5>Will 8 seeds fit under 7h on 419c?</div><div class="cell" style="border-left-color:var(--am)"><h5 style="color:var(--am)">☁ Qwen · Alibaba · answer</h5><div class="dim" style="font-size:11px">Prompt NexusHub will paste:</div><div class="pv">Will 8 seeds fit under 7h on 419c?
+Context: project brief · stage2-plan.md</div><div class="acts"><span class="btn pri">⤓ Paste into Qwen Code</span><span class="btn gh">✎ Edit</span><span class="btn gh">⧉ Copy</span></div></div></div></div>
+ <div style="border-left:1px solid var(--ln);min-height:0">${ws().replace('grid-template-columns:190px','grid-template-columns:130px')}</div></div>`}
+const EV=HI.map((h,i)=>({x:8+i*12,lane:['you','1','1','1','1','skill','2','3'][i],h}));
+function x3(){const L=[['Project','you'],['1 · Stage 2 seed count','1'],['2 · Rating sheet format','2'],['3 · Window timing check','3'],['Toolbelt & skills','skill']];const y=l=>24+L.findIndex(z=>z[1]===l)*32;const e=EV[S.ev].h;
+ return `<div style="padding:12px 16px;display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:10px;height:100%">
+ <div class="rv">${L.map(([n,k])=>`<div class="lb" style="top:${y(k)-8}px">${n}</div><div class="ln" style="top:${y(k)}px;background:${k==='you'?'#ff9cf755':k==='skill'?'#5affc055':'#00fff033'}"></div>`).join('')}
+ ${EV.map((v,i)=>`<div class="dt ${v.h[1]==='◆'?'star':''} ${S.ev===i?'sel':''}" style="left:calc(150px + ${v.x}%*.88);top:${y(v.lane)}px;background:${C[v.h[3]]}" onclick="S.ev=${i};render()" title="${v.h[2]}"></div>`).join('')}
+ <span class="ax" style="left:150px">18 Nov</span><span class="ax" style="left:55%">19 Nov</span><span class="ax" style="right:14px">now</span></div>
+ <div class="cardx" style="margin:0"><b style="color:${C[e[3]]}">${e[1]} ${e[2]}</b> <span class="dim">· ${e[0]}</span> <span style="float:right" class="dim">open at this moment ▸ · ↺ undo (files only)</span></div>
+ <div style="min-height:0">${ws()}</div></div>`}
+function x4(){return `<div class="tbs">${['Overview','Threads','History','Workspace','Settings'].map((t,i)=>`<span class="${i===2?'on':''}">${t}</span>`).join('')}</div><div style="padding:14px 18px;display:grid;grid-template-columns:1fr 320px;gap:16px"><div>${hist()}</div><div class="cardx" style="margin:0">${prog()}</div></div>`}
+function tree(){return `<div class="tree"><div class="chip" style="text-align:center">＋ New chat</div><h4>CHATS</h4><div class="it">CineForge cut review</div><div class="it">Greyspace gate</div><div class="it dim">See more…</div>
+ <h4>PROJECTS <span style="float:right;color:var(--cy)">＋</span></h4><div class="it on">▾ Seed study v2</div>${TH.map(t=>`<div class="it" style="padding-left:22px;font-size:12px"><span style="color:${t[0]==='⧗'?'var(--am)':'var(--dim)'}">${t[0]}</span> ${t[1]}</div>`).join('')}<div class="it">▸ Manifold</div><div class="it">▸ Studio v2</div><h4>PRODUCTS</h4><div class="it">▸ CineForge</div><div class="it">▸ Greyspace</div></div>`}
+function frame(){return `<div class="app" style="grid-template-columns:56px 250px minmax(0,1fr)"><div class="rail"><span class="lg">N</span><span>⌂</span><span style="color:var(--cy)">✦</span><span>▦</span><span>⚙</span></div>${tree()}
+ <div class="main" style="grid-template-rows:44px minmax(0,1fr)"><div class="top"><b>Seed study v2</b><span class="chip">project · 4 threads</span><span class="chip" style="color:var(--am);border-color:var(--am)">⧗ 1 paste waiting</span><span class="chip mv">↗ Move to product…</span></div><div class="body" style="min-height:0">${{X1:x1,X2:x2,X3:x3,X4:x4}[S.o]()}</div></div></div>`}
+function fit(){const f=document.getElementById('frame'),w=document.getElementById('wrap');const sc=S.fit?Math.min(1,(innerWidth-34)/1440):1;f.style.transform=`scale(${sc})`;w.style.height=900*sc+'px'}
+function render(){const O=OP[S.o];
+ document.getElementById('ctl').innerHTML=`<div class="bar"><span>Option</span>${Object.entries(OP).map(([k,v])=>`<button class="${S.o===k?'on':''}" onclick="S.o='${k}';render()">${v.l}${k==='X1'?'<span class="rec">MY PICK</span>':''}</button>`).join('')}</div>
+ <div class="bar">${S.o==='X1'?`<span>Grown block</span>${BL.map((b,i)=>`<button class="${S.blk===i?'on':''}" onclick="S.blk=${i};render()">${b[0]}</button>`).join('')}`:S.o==='X3'?`<span>Event</span>${HI.map((h,i)=>`<button class="${S.ev===i?'on':''}" onclick="S.ev=${i};render()">${h[1]}</button>`).join('')}`:'<span></span>'}<span style="width:auto;margin-left:14px">Size</span><button class="${S.fit?'on':''}" onclick="S.fit=true;render()">Fit</button><button class="${!S.fit?'on':''}" onclick="S.fit=false;render()">1:1</button></div>`;
+ document.getElementById('info').innerHTML=`<div><b>${O.l}:</b> ${O.d}</div><div><b>Good:</b> ${O.g}<br><b>Watch out:</b> ${O.w}</div><div><b>My pick: X1 as the project's home</b> (the same board you set it up with). Opening a thread switches to X2's cockpit, with the chat in the middle and the workspace window on the right, so you can work with files beside you. X3's river can be the History block's "timeline" view.</div>`;
+ document.getElementById('frame').innerHTML=frame();fit()}
+addEventListener('resize',render);document.fonts.ready.then(render);render();
+</script></body></html>
+<style>
+.jr{display:flex;gap:6px;margin:6px 0 10px;max-width:1440px;flex-wrap:wrap}.jr div{flex:1;min-width:170px;border:1px solid var(--ln);padding:7px 10px;cursor:pointer;font-size:12px;line-height:1.4}.jr div b{display:block;color:var(--cy);font-size:11px;letter-spacing:.06em}
+.jr div.on{border-color:var(--mg);background:rgba(255,61,242,.08)}.jr div.on b{color:#ff9cf7}.jr i{align-self:center;color:var(--dim);font-style:normal}
+.click{outline:2px solid var(--mg)!important;box-shadow:0 0 14px rgba(255,61,242,.6);position:relative}
+.click::after{content:"click";position:absolute;right:-4px;top:-10px;background:var(--mg);color:#000;font-size:10px;padding:0 5px;font-weight:600}
+.crumb{display:flex;align-items:center;gap:8px}.crumb a{color:var(--cy);cursor:pointer}
+.same{width:100%;max-width:1440px;border-collapse:collapse;margin-top:12px;font-size:13px}.same td,.same th{border:1px solid var(--ln);padding:7px 10px;text-align:left;vertical-align:top}.same th{color:var(--cy);font-weight:500}
+.mini3{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:110px 30px 110px;gap:7px;background:#000;padding:7px;max-width:820px}
+.mini3>div{padding:8px;font-size:12px;border-top:4px solid;background:#0d2230}.mini3 .ctr{grid-column:1/-1;background:#e8fffd;color:#000;border:0;text-align:center;font-weight:600}
+</style>
+<script>
+let J=1;
+const JS=[['1 · OPEN THE PROJECT','Click it in the side rail. Its home page opens: the board.'],['2 · OPEN A THREAD','Click a thread. It opens as a normal chat screen, the one you already finalised.'],['3 · NEED FILES?','Click 📁 in the right strip. The workspace window slides in beside the chat.'],['4 · NEW THREAD','"＋ New thread" opens the same New chat launcher, filled in with the project\'s team.'],['5 · BACK HOME','"◂ Seed study v2" returns to the board. History has logged everything.']];
+const LEAD=['Project home (the board from setup). Nothing new to learn: Threads, History, Workspace and so on are blocks. Here the Threads block is grown.',
+ 'This is the SAME chat screen as a standalone chat (Notebook view, paste in Alibaba\'s spot, slim run strip). Only 3 things are added: the project path at the top ("◂ Seed study v2 › Window timing check"), the project brief sent along as background, and a 📁 button in the right strip.',
+ 'The workspace window is the project folder: its files plus terminals working in that folder. It slides in on the right, taking the run panel\'s place. The chat stays on the left. Click 📁 again to close it.',
+ 'A new thread uses the New chat launcher you chose (L3 Mondrian with the step rail). The only difference is that it\'s filled in from the project: the team, the run type (Debate) and the brief. Start → you\'re on the step 2 screen.',
+ 'Back on the board, the History block now shows what happened in the threads: runs, ◆ decisions, file changes, tool calls. Decisions marked ★ also tick off Progress.'];
+function chatScreen(withWs){return `<div style="display:grid;grid-template-columns:minmax(0,1fr) ${withWs?'560px':'70px'};height:100%">
+ <div style="display:grid;grid-template-rows:minmax(0,1fr) 58px;min-height:0"><div style="padding:14px 18px;overflow:hidden"><div class="nb"><div class="cell"><h5>You · Q1</h5>Will 8 seeds fit under 7h on 419c?</div>
+ <div class="cell" style="border-left-color:var(--am)"><h5 style="color:var(--am)">☁ Qwen · Alibaba · answer</h5><div class="dim" style="font-size:11px">Prompt NexusHub will paste <span style="color:var(--cy)">(project brief added as background ✓)</span>:</div><div class="pv">Will 8 seeds fit under 7h on 419c?
+Background: Seed study v2 · goal: best seed count for Stage 2 · plan: stage2-plan.md</div><div class="acts"><span class="btn pri">⤓ Paste into Qwen Code</span><span class="btn gh">✎ Edit</span><span class="btn gh">⧉ Copy</span></div></div></div></div>
+ <div class="composer"><div class="in">Ask a follow-up…</div><span class="chip">Send ▸</span></div></div>
+ ${withWs?`<div style="border-left:1px solid var(--ln);display:grid;grid-template-rows:30px minmax(0,1fr);min-height:0"><div class="tt"><span class="on" style="color:var(--cy)">📁 Workspace · ~/projects/seed-study</span><span class="dim" style="margin-left:auto">✕ close</span></div>${ws().replace('grid-template-columns:190px','grid-template-columns:150px')}</div>`
+ :`<div class="panel slim"><span>⚔</span><span style="color:#ff9a5a">▶</span><span style="color:#ffd15a">⧗</span><span>⌨</span><span class="${J===2?'click':''}" style="color:var(--cy)">📁</span><span>★</span></div>`}</div>`}
+function launcher(){return `<div style="display:grid;grid-template-columns:230px minmax(0,1fr);height:100%"><div class="mr2"><div class="mb on" style="flex:6"><b>1 · Compose</b><span>editing →</span></div><div class="mb" style="flex:1.4"><b>2 · Roles & extras</b><span>—</span></div><div class="mb" style="flex:1.4"><b>3 · Ask & start</b><span>—</span></div></div>
+ <div class="ed"><div class="ban" style="border-color:var(--cy);background:rgba(0,255,240,.06)">In project <b>Seed study v2</b> · filled in from the project: team ✓ · run type Debate ✓ · brief ✓ · toolbelt: Everything on ✓. Change anything as usual.</div>
+ <div class="mini3"><div style="border-top-color:#ff9a5a;background:#3a2414">☁ Claude ✓</div><div style="border-top-color:#ffd15a;background:#3a3214">☁ Alibaba ✓</div><div style="border-top-color:#6fb6ff">☁ Gemini</div><div style="border-top-color:#3fe0d0;opacity:.4">☁ Kimi · off</div>
+ <div class="ctr">⚔ DEBATE · click to change</div><div style="border-top-color:#5affc0;background:#143a2a">⌂ Qwen 3.8 ✓</div><div style="border-top-color:#5affc0">⌂ Ornith</div><div style="border-top-color:#5affc0">⌂ Gemma 4</div><div style="border-top-color:#9be7ff">⌂ Mac</div></div>
+ <div style="margin-top:12px" class="dim">The same L3 Mondrian launcher as New chat, just pre-filled.</div><div style="margin-top:10px"><span class="go">Next ▸ Roles & extras</span></div></div></div>`}
+function frame(){const inChat=J===2||J===3,home=J===1||J===5;
+ const top=inChat?`<div class="top crumb"><a class="${J===5?'click':''}">◂ Seed study v2</a><span class="dim">›</span><b>Window timing check</b><span class="chip">Single · Notebook</span><span class="chip mv">↗ Move to…</span></div>`
+  :J===4?`<div class="top crumb"><a>◂ Seed study v2</a><span class="dim">›</span><b>New thread</b></div>`
+  :`<div class="top"><b>Seed study v2</b><span class="chip">project · 4 threads</span><span class="chip" style="color:var(--am);border-color:var(--am)">⧗ 1 paste waiting</span><span class="chip mv">↗ Move to product…</span></div>`;
+ S.blk=J===5?2:1;let body=home?x1():inChat?chatScreen(J===3):launcher();
+ if(J===1)body=body.replace('<div class="th3 on">','<div class="th3 on click">');
+ if(J===5)body=body.replace(/<div class="he ([^"]*)">/,'<div class="he $1" style="background:rgba(255,61,242,.12)">');
+ let tr=tree();if(J===1)tr=tr.replace('<div class="it on">▾ Seed study v2','<div class="it on click">▾ Seed study v2');
+ return `<div class="app" style="grid-template-columns:56px 250px minmax(0,1fr)"><div class="rail"><span class="lg">N</span><span>⌂</span><span style="color:var(--cy)">✦</span><span>▦</span><span>⚙</span></div>${tr}
+ <div class="main" style="grid-template-rows:44px minmax(0,1fr)">${top}<div class="body" style="min-height:0">${body}</div></div></div>`}
+function render(){document.getElementById('lead').innerHTML='A project is not a different kind of chat. It\'s a <b>folder of chats with a home page</b>. Every chat inside it (a "thread") is the same chat screen you already finalised, plus a few project extras. Walk through the 5 steps below; the pink outline shows what you\'d click.';
+ document.getElementById('ctl').innerHTML=`<div class="jr">${JS.map((s,i)=>`<div class="${J===i+1?'on':''}" onclick="J=${i+1};render()"><b>${s[0]}</b>${s[1]}</div>`).join('<i>➜</i>')}</div><div class="bar"><button onclick="J=J%5+1;render()" style="border-color:var(--mg);color:#ff9cf7">Next step ▶</button><span style="width:auto;margin-left:14px">Size</span><button class="${S.fit?'on':''}" onclick="S.fit=true;render()">Fit</button><button class="${!S.fit?'on':''}" onclick="S.fit=false;render()">1:1</button></div>`;
+ document.getElementById('info').innerHTML=`<div style="grid-column:span 3"><b>Step ${J}:</b> ${LEAD[J-1]}</div>`;
+ document.getElementById('frame').innerHTML=frame();fit();
+ let t=document.getElementById('same');if(!t){document.getElementById('wrap').insertAdjacentHTML('afterend','<table class="same" id="same"></table>');t=document.getElementById('same')}
+ t.innerHTML=`<tr><th></th><th>Standalone chat</th><th>Thread inside a project</th></tr>
+ <tr><td>Chat screen, views, terminals, paste</td><td>as finalised</td><td><b>identical</b></td></tr>
+ <tr><td>Starting one</td><td>New chat launcher, empty</td><td>same launcher, <b>filled in</b> from the project</td></tr>
+ <tr><td>Background sent to the AIs</td><td>just your question</td><td>question + <b>project brief</b> (+ files if asked)</td></tr>
+ <tr><td>Toolbelt</td><td>your default</td><td>the <b>project's</b> toolbelt and rules</td></tr>
+ <tr><td>Files and terminals in a folder</td><td>—</td><td><b>📁 workspace window</b> slides in on the right</td></tr>
+ <tr><td>Where it's remembered</td><td>its own history</td><td>its history + the <b>project's History</b> and Progress</td></tr>
+ <tr><td>Getting there</td><td>side rail → CHATS</td><td>side rail → PROJECTS → project → thread, or the board</td></tr>`}
+render();
+</script>
+<style>
+.plan{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;background:#000;padding:7px;position:relative}
+.pc{background:#0d2230;padding:10px 12px;border-top:5px solid var(--cy);font-size:12px;line-height:1.5;display:flex;flex-direction:column;gap:3px}
+.pc .nm{font-size:13px;font-weight:600}.pc .k{color:var(--dim);font-size:11px}.pc.drop{opacity:.35}
+.chain{display:flex;gap:0;align-items:stretch}.chain .ar{align-self:center;color:var(--cy);padding:0 4px}
+.tc{flex:1;border:1px solid var(--ln);padding:8px 10px;font-size:12px;line-height:1.45;background:#0d2230}.tc.run{border-color:var(--cy)}.tc.next{border-color:var(--mg)}
+.tc .st{font-size:11px}
+.chk2{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--cy);padding:10px 12px;background:rgba(0,255,240,.05);margin-top:12px}
+.spin{border:1px dashed var(--mg);padding:3px 8px;font-size:11px;color:#ff9cf7;display:inline-block;margin-top:6px}
+</style>
+<script>
+const JS3=[['A · AT CREATE','Tick "Start with a planning session" (on by default).'],['B · PLANNING THREAD','The AIs read the brief and propose a thread plan. You keep, edit or drop each one.'],['C · PROJECT HOME','Planned threads appear in order, linked like the board. "▶ Start" on the next one.'],['D · ANYTIME','"＋ New thread" for something unplanned, or "⤴ Spin off" from any message.']];
+const LD3=['The setup board\'s Start block gets one extra tick box, on by default. Untick it to start with an empty project and add threads yourself.',
+ 'Thread 0 is a planning session: an Ask all run (☁ Claude, ⌂ Qwen 3.8, ☁ Alibaba by paste) that reads the brief, the files and any moved chat. The merged answer is a thread plan. Each card shows the thread\'s goal, a suggested run type and team, and what it depends on. Nothing is created until you press "Add to project". You can "↻ Re-plan" at any time, for example when the goal changes.',
+ 'The planned threads show as ○ cards in order, with arrows for "needs that one first". The next ready one is outlined pink: "▶ Start" opens the New chat launcher already filled in with that card\'s goal, run type and team. Threads finish ✓ and the next one lights up.',
+ 'Plans never lock you in. "＋ New thread" adds an unplanned one at the end, and "⤴ Spin off" on any message turns a side question into its own thread, linked back to where it came from. A chat moved in from outside also lands here as a thread.'];
+const PL=[['Window timing check','Single','☁ Claude','Confirm 8 seeds fit under 7h on 419c','—'],['Rating sheet format','Duel','☁ Claude vs ☁ Alibaba','Columns, blind rules, scoring scale','—'],['Rater brief draft','Ask all','☁ Claude · ⌂ Qwen 3.8 · ☁ Alibaba','One-page brief for raters','needs 2'],['Stage 2 run & review','Recipe · seed review','team','Run 8 seeds, review the results, decide on +4','needs 1 and 3']];
+function screenA(){return `<div class="ed" style="max-width:900px"><h2>5 · Start</h2><div class="sub">Check it, then create.</div>
+ ${['Brief · Seed study v2','Team · Claude, Alibaba, Qwen 3.8 · Debate','Toolbelt · Everything on','Space & rules · ~/projects/seed-study'].map(x=>`<div class="fr"><b>${x.split(' · ')[0]}</b><div>${x.split(' · ').slice(1).join(' · ')} <span class="dim">✎</span></div></div>`).join('')}
+ <div class="chk2 click"><span style="color:var(--cy);font-size:16px">☑</span><div><b style="color:var(--cy)">Start with a planning session</b><br><span class="dim">Thread 0: the AIs read the brief and files and propose the threads this project needs. You approve each one. Untick to start empty.</span></div></div>
+ <div style="margin-top:14px"><span class="go">Create project ▸</span></div></div>`}
+function screenB(){return `<div style="padding:14px 18px;height:100%;overflow:hidden"><div class="q">You · Plan the threads this project needs, from the brief.</div>
+ <div class="dim" style="margin:-4px 0 8px;font-size:12px">Ask all · <span style="color:#ff9a5a">☁ Claude ✓</span> · <span style="color:#5affc0">⌂ Qwen 3.8 ✓</span> · <span style="color:#ffd15a">☁ Alibaba ✓ (pasted)</span> → merged by Claude · 3 of 3 agree on threads 1 to 3</div>
+ <div style="color:var(--cy);font-size:11px;letter-spacing:.12em;margin-bottom:6px">PROPOSED THREAD PLAN</div>
+ <div class="plan">${PL.map(([n,r,t,g,d],i)=>`<div class="pc" style="border-top-color:${i<3?'var(--cy)':'var(--am)'}"><span class="k">THREAD ${i+1}${d!=='—'?' · '+d:''}</span><span class="nm">${n}</span><span>${g}</span><span class="k">${r} · ${t}</span>
+ <div class="acts" style="margin-top:6px"><span class="btn ${i===3?'gh':'pri'}" style="font-size:11px">✓ Keep</span><span class="btn gh" style="font-size:11px">✎ Edit</span><span class="btn gh" style="font-size:11px">✕ Drop</span></div></div>`).join('')}</div>
+ <div class="cardx" style="font-size:12px"><b style="color:#ffd15a">☁ Alibaba noted:</b> thread 4 could split into "run" and "review". <span class="dim">✎ Edit lets you split it.</span></div>
+ <div style="margin-top:12px;display:flex;gap:10px;align-items:center"><span class="go click">＋ Add to project (4 threads)</span><span class="btn gh">↻ Re-plan</span><span class="dim">Nothing is created until you add them</span></div></div>`}
+function screenC(){const st=[['✓','done','Window timing check','Single · ★ 8 seeds fit (6h 50m)'],['▶','run','Rating sheet format','Duel · running'],['○','next','Rater brief draft','Ask all · ready once 2 is done'],['○','','Stage 2 run & review','Recipe · needs 1 and 3']];
+ return `<div class="bd"><div class="row" style="flex:1">${blkS(0,'PROGRESS','✓ 1 of 2 done')}${blkS(2,'HISTORY','12 events')}</div>
+ <div class="row" style="flex:4"><div class="bk cur" style="flex:1"><div class="bh"><span class="n">2</span>THREADS<span style="margin-left:auto;color:#e8fffd">from plan · 4 · ↻ re-plan</span></div><div class="ed" style="padding:6px 14px">
+ <div class="chain">${st.map(([s,c,n,d],i)=>`${i?'<span class="ar">➜</span>':''}<div class="tc ${c} ${c==='next'?'click':''}"><span class="st" style="color:${s==='✓'?'#5affc0':s==='▶'?'var(--cy)':'var(--dim)'}">${s} thread ${i+1}</span><br><b>${n}</b><br><span class="dim">${d}</span>${c==='next'?'<div style="margin-top:6px"><span class="btn pri" style="margin:0">▶ Start</span></div>':''}</div>`).join('')}</div>
+ <div style="margin-top:14px;color:var(--dim);font-size:11px;letter-spacing:.1em">OUTSIDE THE PLAN</div>
+ <div class="chain" style="margin-top:6px;max-width:760px"><div class="tc"><span class="st dim">thread 0</span><br><b>Planning session</b><br><span class="dim">Ask all · plan v1 · ↻ re-plan</span></div><span class="ar" style="color:transparent">·</span><div class="tc"><span class="st" style="color:#5affc0">✓ moved in</span><br><b>Stage 2 seed count</b><br><span class="dim">Debate · ★ 8 now, 4 later</span></div><span class="ar" style="color:transparent">·</span><div class="tc" style="border-style:dashed"><span class="st" style="color:#ff9cf7">⤴ spun off from thread 2</span><br><b>Is a 1–10 scale enough?</b><br><span class="dim">Single · ○ not started</span></div></div>
+ <div style="margin-top:12px"><span class="btn" style="border-color:var(--cy);color:var(--cy)">＋ New thread</span></div></div></div></div></div>`}
+function blkS(i,n,s){return `<div class="bk done" style="flex:1"><div class="bh"><span class="n">${i+1}</span>${n}<span style="margin-left:auto" class="dim">${s}</span></div></div>`}
+function screenD(){return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 70px;height:100%"><div style="padding:14px 18px;overflow:hidden"><div class="q">Thread 2 · Rating sheet format · Duel · Lanes</div>
+ <div class="lanes" style="height:auto"><div class="lane"><div class="lh" style="color:#ff9a5a">A · ☁ Claude</div><div class="u" style="border-top-color:#ff9a5a;position:relative">Use a 1–10 scale with half points; hide the seed column.<div style="margin-top:8px;display:flex;gap:6px"><span class="btn gh" style="margin:0;font-size:11px">★ Keep</span><span class="btn gh" style="margin:0;font-size:11px">⧉ Copy</span><span class="btn click" style="margin:0;font-size:11px;border-color:var(--mg);color:#ff9cf7">⤴ Spin off a thread</span></div></div></div>
+ <div class="lane"><div class="lh" style="color:#ffd15a">B · ☁ Qwen · Alibaba</div><div class="u" style="border-top-color:#ffd15a">1–5 is easier for raters; 10 points adds noise. <span class="ok">⇣</span></div></div></div>
+ <div class="cardx" style="max-width:640px;margin-top:16px"><b style="color:#ff9cf7">⤴ Spin off a thread</b><div class="fr" style="grid-template-columns:110px 1fr"><b>Question</b><div class="inp">Is a 1–10 scale enough, or should we use 1–5?</div></div><div class="fr" style="grid-template-columns:110px 1fr"><b>Run type</b><div><span class="opt on">Single</span><span class="opt">Duel</span><span class="opt">Debate</span></div></div>
+ <div class="dim" style="font-size:12px;margin:6px 0">Linked back to this message. It opens the launcher filled in with this question.</div><span class="go">Create thread ▸</span></div></div>
+ <div class="panel slim"><span>⚔</span><span style="color:#ff9a5a">▶</span><span style="color:#ffd15a">▶</span><span>⌨</span><span style="color:var(--cy)">📁</span><span>★</span></div></div>`}
+function frame(){const tops=[`<div class="top"><b>New project · Seed study v2</b><span class="chip">5 of 5 · Start</span></div>`,`<div class="top crumb"><a>◂ Seed study v2</a><span class="dim">›</span><b>0 · Planning session</b><span class="chip">Ask all · Mondrian</span></div>`,`<div class="top"><b>Seed study v2</b><span class="chip">project · 4 planned + 3 more</span><span class="chip mv">↗ Move to product…</span></div>`,`<div class="top crumb"><a>◂ Seed study v2</a><span class="dim">›</span><b>2 · Rating sheet format</b><span class="chip">Duel · Lanes</span></div>`];
+ return `<div class="app" style="grid-template-columns:56px 250px minmax(0,1fr)"><div class="rail"><span class="lg">N</span><span>⌂</span><span style="color:var(--cy)">✦</span><span>▦</span><span>⚙</span></div>${tree()}
+ <div class="main" style="grid-template-rows:44px minmax(0,1fr)">${tops[J-1]}<div class="body" style="min-height:0">${[screenA,screenB,screenC,screenD][J-1]()}</div></div></div>`}
+function render(){if(J>4)J=1;document.getElementById('lead').innerHTML='Both. A planning session proposes the threads at the start, and you can add more at any time. There are <b>3 ways a thread is born</b>: from the plan, from "＋ New thread", or spun off from a message (plus chats moved in from outside). Walk through A to D; the pink outline shows what you\'d click.';
+ document.getElementById('ctl').innerHTML=`<div class="jr">${JS3.map((s,i)=>`<div class="${J===i+1?'on':''}" onclick="J=${i+1};render()"><b>${s[0]}</b>${s[1]}</div>`).join('<i>➜</i>')}</div><div class="bar"><button onclick="J=J%4+1;render()" style="border-color:var(--mg);color:#ff9cf7">Next step ▶</button><span style="width:auto;margin-left:14px">Size</span><button class="${S.fit?'on':''}" onclick="S.fit=true;render()">Fit</button><button class="${!S.fit?'on':''}" onclick="S.fit=false;render()">1:1</button></div>`;
+ document.getElementById('info').innerHTML=`<div style="grid-column:span 3"><b>${JS3[J-1][0]}:</b> ${LD3[J-1]}</div>`;
+ document.getElementById('frame').innerHTML=frame();fit();const t=document.getElementById('same');if(t)t.remove()}
+J=1;render();
+</script>
+<style>
+.cap{border:1px solid var(--mg);background:rgba(255,61,242,.06);padding:12px 16px;margin:8px 0;max-width:1440px;display:grid;grid-template-columns:120px 1fr 1fr;gap:16px;font-size:15px;line-height:1.5}
+.cap .no{font-family:Unbounded;font-size:26px;color:#ff9cf7}.cap .no small{display:block;font-size:11px;color:var(--dim);font-family:"Chakra Petch"}
+.cap b{color:#ff9cf7;font-size:11px;letter-spacing:.12em;display:block}
+.map{display:flex;gap:8px;align-items:center;margin:4px 0 8px;max-width:1440px}.map div{border:1px solid var(--ln);padding:6px 12px;font-size:12px;color:var(--dim)}.map div.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}.map i{color:var(--dim);font-style:normal}
+.nv{display:flex;gap:8px;align-items:center;margin-bottom:8px}.nv button{padding:7px 14px}
+.dots{display:flex;gap:4px;margin-left:10px}.dots span{width:22px;height:6px;background:#1b3340;cursor:pointer}.dots span.on{background:var(--mg)}.dots span.dn{background:#2a6a70}
+</style>
+<script>
+let W=1;
+// [where, title, you do, you see, screen]
+const WK=[
+ ['rail','Start a project','Click ＋ next to PROJECTS in the side rail.','The setup board opens. It has 5 blocks to fill, in order.','start'],
+ ['setup','Block 1 · Brief','Type a name and a goal. Click Next.','The Brief block shrinks to a summary and Team grows.','s0'],
+ ['setup','Block 2 · Team','Pick the AIs and the usual run type. Click Next.','Toolbelt grows.','s1'],
+ ['setup','Block 3 · Toolbelt','Leave it on "Everything on". Click Next.','Space & rules grows.','s2'],
+ ['setup','Block 4 · Space & rules','Choose the project folder. Click Next.','Start grows.','s3'],
+ ['setup','Block 5 · Start','Keep "Start with a planning session" ticked. Click Create project.','The project is created, and its planning session opens by itself.','s4'],
+ ['thread','The planning session','Read the AIs\' proposed threads. Keep, edit or drop each one. Click Add to project.','4 threads are added to the project, in order.','plan'],
+ ['home','Project home','This is the project\'s home page. Thread 1 is ready. Click ▶ Start on it.','A normal New chat launcher opens, already filled in for thread 1.','home1'],
+ ['thread','Launch thread 1','Check it and click Start (nothing to change).','The chat screen opens, the same one as any standalone chat.','launch'],
+ ['thread','Work in thread 1','Chat as usual. When Alibaba needs a paste, use its spot. To see files, click 📁 on the right.','The project folder slides in beside the chat.','chat'],
+ ['thread','Files beside the chat','Look at the files and terminals; edit if you need to. Click 📁 again to close.','The chat goes back to full width.','ws'],
+ ['thread','Finish thread 1','★ Keep the answer you want. Click ◂ Seed study v2 at the top.','You\'re back on the project home.','done'],
+ ['home','Back home','Thread 1 is ✓ and thread 2 lights up. History shows everything that happened. Click ▶ Start on thread 2.','The same loop again: launcher → chat → back home.','home2'],
+ ['thread','Something unplanned?','In any chat, click ⤴ Spin off on a message (or ＋ New thread on the home page).','A new thread is added to the project, linked to where it came from.','spin']];
+const T4=[['✓','Window timing check','Single'],['○','Rating sheet format','Duel'],['○','Rater brief draft','Ask all'],['○','Stage 2 run & review','Recipe']];
+function rowT(done){return `<div class="chain">${T4.map(([s,n,r],i)=>{const st=i<done?'✓':i===done?'○':'○';const nx=i===done;return `${i?'<span class="ar">➜</span>':''}<div class="tc ${nx?'next click':''}"><span class="st" style="color:${i<done?'#5affc0':'var(--dim)'}">${i<done?'✓ done':nx?'○ ready':'○ waiting'} · thread ${i+1}</span><br><b>${n}</b><br><span class="dim">${r}</span>${nx?'<div style="margin-top:6px"><span class="btn pri" style="margin:0">▶ Start</span></div>':''}</div>`}).join('')}</div>`}
+function homeW(done){return `<div class="bd"><div class="row" style="flex:1">${blkS(0,'PROGRESS',done?'✓ 1 of 2 done':'0 of 2 done')}${blkS(4,'TOOLBELT & RULES','Everything on')}</div>
+ <div class="row" style="flex:3"><div class="bk cur" style="flex:1"><div class="bh"><span class="n">2</span>THREADS<span style="margin-left:auto" class="dim">＋ New thread</span></div><div class="ed" style="padding:8px 14px">${rowT(done)}</div></div></div>
+ <div class="row" style="flex:${done?2:1}"><div class="bk done" style="flex:1"><div class="bh"><span class="n">3</span>HISTORY</div>${done?`<div class="sm">${hist(4,false)}</div>`:'<div class="sm dim">Project created · plan added (4 threads)</div>'}</div>${blkS(3,'WORKSPACE','~/projects/seed-study')}</div></div>`}
+const SB=['Brief','Team','Toolbelt','Space & rules','Start'];
+const SE=[`<div class="fr"><b>Name *</b><div class="inp">Seed study v2</div></div><div class="fr"><b>Goal *</b><div class="inp">Pick the best seed count for Stage 2 blind ratings</div></div><div class="fr"><b>Done looks like</b><div class="inp">A signed-off seed plan and a filled rating sheet</div></div>`,
+ `<div class="tm" style="grid-template-columns:repeat(4,1fr)">${[['#ff9a5a','☁ Claude ✓'],['#ffd15a','☁ Alibaba ✓'],['#6fb6ff','☁ Gemini'],['#3fe0d0','☁ Kimi · off'],['#5affc0','⌂ Qwen 3.8 ✓'],['#5affc0','⌂ Ornith'],['#5affc0','⌂ Gemma 4'],['#9be7ff','⌂ Mac']].map(([c,l])=>`<div style="border-top-color:${c}" class="${l.includes('✓')?'on':l.includes('off')?'off':''}"><b style="color:${c}">${l}</b></div>`).join('')}</div><div class="fr"><b>Usual run type</b><div><span class="opt">Single</span><span class="opt">Duel</span><span class="opt on">Debate</span><span class="opt">Ask all</span></div></div>`,
+ `<div class="mode"><div class="on"><b>● Everything on, called when needed</b><br><span class="dim">All approved tools; AIs load one only when needed. "Ask me" items still pause for you.</span></div><div><b>○ Pick for this project</b><br><span class="dim">Only ticked items.</span></div></div>`,
+ `<div class="fr"><b>Folder *</b><div class="inp">~/projects/seed-study</div></div><div class="fr"><b>Always-on rules 🔒</b><div class="dim">Paper money only · No paid APIs · Keys in files · YUGA untouched</div></div><div class="fr"><b>Project rules</b><div class="inp">Blind ratings: raters never see which seed made which clip</div></div>`,
+ `<div class="chk2"><span style="color:var(--cy);font-size:16px">☑</span><div><b style="color:var(--cy)">Start with a planning session</b><br><span class="dim">The AIs propose the threads; you approve.</span></div></div><div style="margin-top:12px"><span class="go click">Create project ▸</span></div>`];
+const SS=['Seed study v2 · goal set','Claude, Alibaba, Qwen 3.8 · Debate','Everything on','~/projects/seed-study',''];
+function setupW(c){const b=i=>`<div class="bk ${i===c?'cur':i<c?'done':''}" style="flex:${i===c?4:1}"><div class="bh"><span class="n">${i+1}</span>${SB[i].toUpperCase()}${i<c?'<span style="margin-left:auto;color:var(--cy)">✓</span>':''}</div>${i===c?`<div class="ed" style="padding:4px 16px">${SE[i]}</div>${i<4?`<div class="nav"><span class="nx click">Next ▸ ${SB[i+1]}</span></div>`:''}`:`<div class="sm ${i<c?'':'dim'}">${i<c?SS[i]:'—'}</div>`}</div>`;
+ const top=c<3;return `<div class="bd"><div class="row" style="flex:${top?4:1}">${[0,1,2].map(b).join('')}</div><div class="row" style="flex:${top?1:4}">${[3,4].map(b).join('')}</div></div>`}
+function emptyW(){return `<div style="display:grid;place-items:center;height:100%;color:var(--dim);font-size:14px">Home · pick something in the side rail</div>`}
+function screenW(k){if(k==='start')return emptyW();if(/^s\d$/.test(k))return setupW(+k[1]);if(k==='plan')return screenB();if(k==='home1')return homeW(0);if(k==='home2')return homeW(1);
+ if(k==='launch')return launcher().replace('Debate ✓','').replace('⚔ DEBATE','✦ SINGLE').replace('Next ▸ Roles &amp; extras','Start ▸').replace('<span class="go">','<span class="go click">');
+ if(k==='chat'){J=2;return chatScreen(false)}if(k==='ws'){J=3;return chatScreen(true).replace('<span class="dim" style="margin-left:auto">✕ close</span>','<span class="click" style="margin-left:auto;color:#ff9cf7">📁 ✕ close</span>')}if(k==='done'){J=0;return chatScreen(false).replace('<span class="btn gh">⧉ Copy</span>','<span class="btn gh">⧉ Copy</span><span class="btn click" style="border-color:var(--mg);color:#ff9cf7">★ Keep</span>')}
+ return screenD()}
+function frame(){const w=WK[W-1],k=w[4],inSetup=w[0]==='setup',inThread=w[0]==='thread',home=w[0]==='home';
+ const top=inSetup||k==='start'?`<div class="top"><b>${k==='start'?'NexusHub':'New project · Seed study v2'}</b>${inSetup?`<span class="chip">${+k[1]+1} of 5 · ${SB[+k[1]]}</span>`:''}</div>`
+  :home?`<div class="top"><b>Seed study v2</b><span class="chip">project home</span><span class="chip mv">↗ Move to product…</span></div>`
+  :`<div class="top crumb"><a class="${k==='done'?'click':''}">◂ Seed study v2</a><span class="dim">›</span><b>${k==='plan'?'0 · Planning session':k==='spin'?'2 · Rating sheet format':'1 · Window timing check'}</b><span class="chip">${k==='plan'?'Ask all':k==='spin'?'Duel · Lanes':'Single · Notebook'}</span></div>`;
+ let tr=tree();if(k==='start')tr=tr.replace('PROJECTS <span style="float:right;color:var(--cy)">＋</span>','PROJECTS <span class="click" style="float:right;color:var(--cy)">＋</span>').replace(/<div class="it on">▾ Seed study v2<\/div>(<div class="it" style="padding-left:22px[^]*?<\/div>)+/,'');
+ let body=screenW(k);if(k==='chat')body=body.replace('style="color:var(--cy)">📁','class="click" style="color:var(--cy)">📁');
+ return `<div class="app" style="grid-template-columns:56px 250px minmax(0,1fr)"><div class="rail"><span class="lg">N</span><span>⌂</span><span style="color:var(--cy)">✦</span><span>▦</span><span>⚙</span></div>${tr}
+ <div class="main" style="grid-template-rows:44px minmax(0,1fr)">${top}<div class="body" style="min-height:0">${body}</div></div></div>`}
+function render(){if(W<1)W=1;if(W>WK.length)W=WK.length;const w=WK[W-1];
+ document.getElementById('lead').innerHTML='One story: you start a project to work out the Stage 2 seed count, and finish its first thread. Each step is one screen and one click (outlined in pink). Use ◀ ▶ or the arrow keys on your keyboard.';
+ const where={rail:0,setup:1,home:2,thread:3}[w[0]];
+ document.getElementById('ctl').innerHTML=`<div class="map">${['Side rail','Setup board (once)','Project home','A thread = a normal chat screen'].map((m,i)=>`<div class="${i===where?'on':''}">${i===where?'📍 ':''}${m}</div>`).join('<i>⇄</i>')}</div>
+ <div class="nv"><button onclick="W--;render()">◀ Back</button><button onclick="W++;render()" style="border-color:var(--mg);color:#ff9cf7">Next ▶</button><div class="dots">${WK.map((_,i)=>`<span class="${i===W-1?'on':i<W-1?'dn':''}" onclick="W=${i+1};render()"></span>`).join('')}</div><span style="width:auto;margin-left:14px" class="dim">Size</span><button class="${S.fit?'on':''}" onclick="S.fit=true;render()">Fit</button><button class="${!S.fit?'on':''}" onclick="S.fit=false;render()">1:1</button></div>
+ <div class="cap"><div class="no">${W}<small>of ${WK.length} · ${w[1]}</small></div><div><b>YOU DO</b>${w[2]}</div><div><b>THEN YOU SEE</b>${w[3]}</div></div>`;
+ document.getElementById('info').innerHTML='';document.getElementById('frame').innerHTML=frame();fit();const t=document.getElementById('same');if(t)t.remove()}
+addEventListener('keydown',e=>{if(e.key==='ArrowRight'){W++;render()}if(e.key==='ArrowLeft'){W--;render()}});
+W=1;render();
+</script>
