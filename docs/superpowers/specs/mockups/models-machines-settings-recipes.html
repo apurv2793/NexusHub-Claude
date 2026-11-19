@@ -1,0 +1,400 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Models Machines Settings Recipes v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--am:#ffd15a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:var(--tx);font-size:13px;padding:16px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--ln);padding:5px 10px;cursor:pointer}
+button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy);margin-bottom:4px}
+.lead{color:var(--dim);max-width:1100px;margin-bottom:10px;line-height:1.5}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.bar>span{color:var(--dim);width:110px}
+.rec{color:#000;background:var(--cy);font-size:10px;padding:1px 5px;margin-left:5px}
+.info{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:10px 0;max-width:1440px}
+.info div{border:1px solid var(--ln);padding:8px 10px;line-height:1.45}.info b{color:var(--cy)}
+.wrap{position:relative}
+/* the 1440x900 screen */
+.frame{width:1440px;height:900px;position:relative;overflow:hidden;border:1px solid #234;transform-origin:top left;
+ background:radial-gradient(ellipse at 50% 20%,#0f2840,#03050a 70%);display:grid;grid-template-rows:minmax(0,1fr)}
+.app{display:grid;height:900px;min-width:0}
+.rail{border-right:1px solid var(--ln);background:rgba(0,20,26,.5);display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;color:#6fc4cc;font-size:16px}
+.rail .lg{font-family:Unbounded;color:var(--cy)}
+.tree{border-right:1px solid var(--ln);background:rgba(0,16,22,.45);padding:10px;overflow:hidden}
+.tree h4{font-size:10px;letter-spacing:.12em;color:var(--dim);margin:12px 0 6px}
+.tree .it{padding:5px 8px;color:#bfe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tree .it.on{background:rgba(0,255,240,.1);box-shadow:inset 2px 0 0 var(--cy);color:var(--cy)}
+.main{display:grid;grid-template-rows:44px minmax(0,1fr) auto 58px;min-width:0;min-height:0}
+.top{display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--ln);background:rgba(0,20,26,.5)}
+.chip{border:1px solid var(--ln);padding:3px 8px;font-size:12px}.mv{margin-left:auto;color:#ff9cf7;border-color:var(--mg)}
+.body{display:grid;min-height:0;min-width:0}
+.view{overflow:hidden;padding:16px 18px;min-width:0;position:relative}
+.composer{display:flex;gap:10px;align-items:center;padding:10px 16px;border-top:1px solid var(--ln);background:rgba(0,20,26,.5)}
+.composer .in{flex:1;border:1px solid var(--ln);padding:9px 12px;color:var(--dim)}
+.panel{border-left:1px solid var(--ln);background:rgba(0,16,22,.5);padding:10px;overflow:hidden;min-width:0}
+.card{border:1px solid var(--ln);padding:8px;margin-bottom:8px;font-size:12px}.card b{color:var(--cy)}
+.slim{display:flex;flex-direction:column;align-items:center;gap:14px;font-size:16px;color:#6fc4cc}
+/* terminal */
+.term{flex:1;display:flex;flex-direction:column;background:#020608;border:1px solid var(--am);box-shadow:0 0 0 1px rgba(255,209,90,.25),0 0 18px rgba(255,209,90,.15);min-height:0;min-width:0;position:relative}
+.term .th{display:flex;gap:8px;align-items:center;padding:4px 8px;border-bottom:1px solid rgba(255,209,90,.3);font-size:11px;color:var(--am)}
+.term .th span{margin-left:auto;color:var(--dim)}
+.term .tb{flex:1;padding:8px 10px;font:12px/17px "JetBrains Mono",monospace;color:#cfe;overflow:hidden}
+.inl{background:rgba(255,209,90,.14);color:#ffe9a8}.key{border:1px solid var(--am);padding:0 5px;color:var(--am)}
+.ok{color:#5affc0}.dim{color:var(--dim)}
+.btn{display:inline-block;border:1px solid var(--am);color:var(--am);padding:5px 10px;margin-top:6px}
+.meas{position:absolute;right:6px;bottom:6px;background:#ff3df2;color:#000;font:600 11px "JetBrains Mono";padding:2px 6px;z-index:5;pointer-events:none}
+.vmeas{position:absolute;right:6px;top:4px;background:rgba(0,255,240,.85);color:#000;font:600 10px "JetBrains Mono";padding:1px 5px;z-index:5}
+/* units */
+.u{border-top:3px solid;padding:8px 10px;background:rgba(0,20,26,.55);min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.u .uh{font-size:11px;margin-bottom:5px;white-space:nowrap}.u.act{outline:1px dashed var(--am)}
+.q{color:#ff9cf7;margin-bottom:10px}
+/* notebook */
+.nb .cell{border-left:2px solid var(--ln);padding:8px 12px;margin-bottom:10px;background:rgba(0,20,26,.4)}
+.nb .cell.k{border-left-color:#ffd15a}.nb h5{font-size:11px;color:var(--dim);margin-bottom:4px;font-weight:500}
+/* mondrian */
+.mon{display:grid;gap:7px;background:#000;border:7px solid #000;min-height:0}
+.mon .u{border-top-width:6px}
+.rl{font-size:10px;letter-spacing:.14em;color:var(--dim);margin:6px 0 4px}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:12px;height:100%}
+.lane{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.lane .lh{font-size:12px;padding:4px 0;border-bottom:1px solid var(--ln)}
+.stg{display:flex;gap:10px;align-items:stretch;height:100%}
+.stg .arr{align-self:center;color:var(--dim)}
+.drawer{border-top:1px solid var(--am);display:grid;grid-template-rows:28px minmax(0,1fr);background:#020608}
+.drawer .dt{display:flex;gap:14px;align-items:center;padding:0 12px;font-size:11px;border-bottom:1px solid var(--ln)}
+.tabs{display:flex;gap:12px;font-size:11px;padding:4px 2px 8px}
+</style>
+<style>
+.mr2{display:flex;flex-direction:column;background:#000;gap:7px;padding:7px}
+.mb{transition:flex .35s ease,background .25s;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9fc4cc;background:#0d2230;min-height:58px;overflow:hidden}
+.mb b{font-size:13px}.mb.on{background:#e8fffd;color:#2c4a55}.mb.done{background:#00fff0;color:#03343a}
+.ed{padding:18px 22px;overflow:hidden;min-width:0}
+.ed h2{font-family:Unbounded;font-weight:300;font-size:17px;color:var(--cy);margin-bottom:4px}.ed .sub{color:var(--dim);margin-bottom:14px}
+.fr{display:grid;grid-template-columns:170px 1fr;gap:12px;padding:9px 0;border-bottom:1px solid var(--ln);align-items:start}
+.fr>b{color:var(--cy);font-weight:500}.fr>b em{color:var(--mg);font-style:normal}
+.inp{border:1px solid var(--ln);padding:7px 10px;background:rgba(0,20,26,.6)}
+.opt{display:inline-block;border:1px solid var(--ln);padding:3px 9px;margin:0 6px 6px 0}.opt.on{border-color:var(--cy);color:var(--cy)}
+.sg{color:#ff9a5a;font-size:11px}
+.tb2{width:100%;border-collapse:collapse;font-size:12px}.tb2 td,.tb2 th{border-bottom:1px solid var(--ln);padding:6px 7px;text-align:left}.tb2 th{color:var(--dim);font-weight:500;font-size:10px;letter-spacing:.1em}
+.lt{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.seg span{border:1px solid var(--ln);padding:2px 7px;font-size:11px}.seg span.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.seg span.ask.on{border-color:var(--am);color:var(--am);background:rgba(255,209,90,.08)}
+.tm{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#000;padding:6px;margin-bottom:8px}
+.tm div{background:#0d2230;padding:8px;font-size:12px;border-top:4px solid;min-height:52px}.tm div.on{background:#163444}.tm div.off{opacity:.4}
+.go{background:var(--cy);color:#000;padding:9px 16px;display:inline-block;font-weight:600}
+.mbd{display:grid;gap:7px;background:#000;padding:7px;height:100%}
+.blk{background:#0d2230;padding:12px 14px;overflow:hidden;cursor:pointer;border-top:5px solid #234}
+.blk.full{border-top-color:var(--cy)}.blk.part{border-top-color:var(--am)}.blk h3{font-size:12px;letter-spacing:.1em;color:var(--dim);font-weight:500;margin-bottom:6px}
+.blk.sel{outline:2px solid var(--cy)}
+.ban{border:1px solid var(--mg);background:rgba(255,61,242,.07);padding:8px 12px;margin-bottom:10px}
+.big{border:1px solid var(--cy);background:rgba(0,20,26,.7);padding:14px;min-height:150px;font-size:14px;line-height:1.5}
+</style>
+<style>
+.bd{display:flex;flex-direction:column;gap:7px;background:#000;padding:7px;height:100%}
+.row{display:flex;gap:7px;min-height:0;transition:flex .35s}
+.bk{position:relative;background:#0d2230;border-top:5px solid #234;min-width:0;min-height:0;overflow:hidden;transition:flex .35s;cursor:pointer;display:flex;flex-direction:column}
+.bk .bh{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:12px;letter-spacing:.08em;color:var(--dim)}
+.bk .bh .n{width:20px;height:20px;display:grid;place-items:center;background:#000;color:var(--tx);font-size:11px}
+.bk.done{border-top-color:var(--cy)}.bk.done .n{background:var(--cy);color:#000}
+.bk.part{border-top-color:var(--am)}.bk.part .n{background:var(--am);color:#000}
+.bk.cur{background:#0a1820;border-top-color:#e8fffd;outline:2px solid #e8fffd;outline-offset:-2px;cursor:default}.bk.cur .n{background:#e8fffd;color:#000}
+.bk .sm{padding:0 12px 10px;font-size:12px;line-height:1.45}
+.bk .ed{padding:4px 18px 12px;overflow:hidden;flex:1}
+.lk{position:absolute;z-index:3;background:#000;color:var(--cy);font-size:13px;width:22px;height:22px;display:grid;place-items:center;border:1px solid var(--cy)}
+.nav{display:flex;gap:8px;align-items:center;padding:8px 18px;border-top:1px solid var(--ln)}
+.nav .nx{margin-left:auto;background:#e8fffd;color:#000;padding:6px 14px;font-weight:600}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.mode div{border:1px solid var(--ln);padding:9px 11px;line-height:1.4;cursor:pointer}.mode div.on{border-color:var(--cy);background:rgba(0,255,240,.07)}.mode b{color:var(--cy)}
+.grp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}.grp div{border:1px solid var(--ln);padding:8px 10px;font-size:12px}.grp div b{font-size:18px;color:var(--cy);display:block}
+.lrn{border:1px solid #ff9a5a;background:rgba(255,154,90,.07);padding:8px 11px;font-size:12px;line-height:1.5}
+.tabsx{display:flex;gap:6px;margin-bottom:10px}
+.lane2{display:flex;gap:6px;align-items:stretch;margin:6px 0 14px;flex-wrap:wrap}.lane2>div{flex:1;min-width:150px;border:1px solid var(--ln);padding:8px 10px;font-size:12px;line-height:1.45}.lane2>div b{display:block;color:var(--cy);font-size:11px;letter-spacing:.08em;margin-bottom:3px}
+.lane2>div.you{border-color:var(--mg)}.lane2>div.you b{color:#ff9cf7}.lane2 i{align-self:center;color:var(--dim);font-style:normal}
+.sec{max-width:1440px}.sec h3{font-family:Unbounded;font-weight:300;color:var(--cy);font-size:15px;margin:14px 0 4px}
+.lv{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.lv div{border:1px solid var(--ln);padding:10px 12px;line-height:1.5}.lv div.on{border-color:var(--cy);background:rgba(0,255,240,.05)}.lv b{color:var(--cy)}
+.cardx{border:1px solid var(--ln);padding:10px 12px;line-height:1.5;margin-top:8px}
+</style>
+<style>
+.sub2{display:flex;gap:0;border-bottom:1px solid var(--ln);padding:0 18px}.sub2 span{padding:10px 16px;cursor:pointer;color:var(--dim)}.sub2 span.on{color:var(--cy);box-shadow:inset 0 -2px 0 var(--cy)}
+.sub2 .bdg{background:var(--mg);color:#000;font-size:10px;padding:0 5px;margin-left:5px}
+.pg{padding:14px 18px;overflow:hidden;height:100%}
+.cad span{border:1px solid var(--ln);padding:2px 7px;font-size:11px;margin-right:3px}.cad span.on{border-color:var(--cy);color:var(--cy)}
+.tr{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;background:#000;padding:7px;margin-top:10px}
+.tr>div{background:#0d2230;padding:10px 12px;border-top:5px solid;font-size:12px;line-height:1.55}
+.tr h5{font-size:12px;margin-bottom:4px}.tr .t1{color:#5affc0}.tr .t2{color:var(--am)}
+.ib{display:grid;grid-template-columns:1.3fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:7px;background:#000;padding:7px;height:calc(100% - 40px)}
+.ib>div{background:#0d2230;padding:12px 14px;border-top:5px solid;font-size:12px;line-height:1.5;overflow:hidden;display:flex;flex-direction:column}
+.ib .meta{color:var(--dim);font-size:11px;margin:3px 0 6px}.ib .chk{margin:6px 0}.ib .acts{margin-top:auto}
+.lab{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;background:#000;padding:7px;height:330px}
+.lab>div{background:#0a1820;padding:8px;display:flex;flex-direction:column;gap:6px;min-height:0}
+.lab h6{font-size:10px;letter-spacing:.12em;color:var(--dim);font-weight:500}
+.it2{background:#0d2230;border-left:4px solid;padding:6px 8px;font-size:11.5px;line-height:1.4;cursor:pointer}.it2.sel{outline:1px solid #e8fffd}
+.det{display:grid;grid-template-columns:1fr 520px;gap:12px;margin-top:10px;height:calc(100% - 400px)}
+.who{display:grid;grid-template-columns:110px 1fr;gap:4px 10px;font-size:12px;line-height:1.45}
+</style>
+<style>
+.pm{display:grid;gap:7px;background:#000;padding:7px;height:100%}
+.md{background:#0d2230;border-top:5px solid;padding:9px 12px;overflow:hidden;cursor:pointer;min-height:0;min-width:0;font-size:12px;line-height:1.5}
+.md h4{font-size:11px;letter-spacing:.1em;font-weight:500;margin-bottom:5px;display:flex;gap:6px}.md h4 .lk2{margin-left:auto;color:var(--dim);font-weight:400;letter-spacing:0}
+.md.big{cursor:default;background:#0a1820;outline:2px solid #e8fffd;outline-offset:-2px}
+.md table{width:100%;border-collapse:collapse}.md td{padding:3px 4px;border-bottom:1px solid rgba(0,255,240,.08)}
+.pill{font-size:10px;padding:0 5px;border:1px solid}.lib{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;max-width:1440px}
+.lib div{border:1px solid var(--ln);border-top:4px solid;padding:9px 11px;font-size:12px;line-height:1.45}.lib b{display:block;font-size:13px}
+.lib .core{color:#000;background:var(--cy);font-size:9px;padding:0 4px;margin-left:4px}
+.cv{display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:repeat(8,1fr);gap:7px;background:#000;padding:7px;height:100%;position:relative;
+ background-image:linear-gradient(rgba(0,255,240,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,240,.06) 1px,transparent 1px);background-size:calc(100%/12) calc(100%/8)}
+.cv .md{position:relative}.cv .md::after{content:"⤡";position:absolute;right:4px;bottom:2px;color:var(--cy)}
+.pal div{border:1px solid var(--ln);border-left:4px solid;padding:5px 8px;margin-bottom:5px;font-size:12px;cursor:grab}
+.steps5{display:flex;gap:6px;flex-wrap:wrap;max-width:1440px;margin-top:8px}.steps5>div{flex:1;min-width:200px;border:1px solid var(--ln);padding:10px 12px;line-height:1.5}.steps5 b{color:var(--cy);display:block;font-size:11px;letter-spacing:.08em}.steps5 i{align-self:center;color:var(--dim);font-style:normal}
+</style>
+<style>
+.mx{width:100%;border-collapse:collapse;font-size:12px}.mx th,.mx td{border:1px solid rgba(0,255,240,.12);padding:5px 6px;text-align:center}.mx th{color:var(--dim);font-weight:500;font-size:11px}.mx td:first-child,.mx th:first-child{text-align:left}
+.P{color:#000;background:var(--cy);padding:0 6px;font-weight:600}.F{color:var(--cy);border:1px solid var(--cy);padding:0 5px}
+.lanes4{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;background:#000;padding:7px;height:100%}.lanes4>div{background:#0a1820;padding:10px;display:flex;flex-direction:column;gap:7px}
+.lanes4 h6{font-size:11px;letter-spacing:.12em;color:var(--dim);font-weight:500}.gate{border:1px dashed var(--mg);color:#ff9cf7;font-size:11px;padding:4px 7px}
+.mc{background:#0d2230;border-left:4px solid;padding:7px 9px;font-size:12px;line-height:1.45}
+.memw{display:grid;grid-template-columns:121fr 128fr;gap:12px;height:100%;padding:14px}
+.mem{display:flex;flex-direction:column;border:2px solid #000;background:#000;gap:5px;padding:5px}.mem>.mb2{padding:8px 10px;font-size:12px;line-height:1.4;border-top:4px solid}
+.floor{background:repeating-linear-gradient(45deg,#2a1020 0 6px,#140810 6px 12px);color:#ff9cf7;font-size:11px;padding:6px 10px}
+.free{background:#06121a;border:1px dashed var(--ln);color:var(--dim);font-size:12px;padding:8px 10px}
+.day{position:relative;height:46px;background:#06121a;border:1px solid var(--ln);margin:4px 0 10px}.day span{position:absolute;top:0;bottom:0;font-size:10px;padding:3px 4px;overflow:hidden;white-space:nowrap}
+.qh{background:repeating-linear-gradient(45deg,#1a1430 0 6px,#0f0c1e 6px 12px);color:#b9a6ff}
+.ftab{width:100%;max-width:1440px;border-collapse:collapse;font-size:13px}.ftab td,.ftab th{border:1px solid var(--ln);padding:7px 10px;text-align:left;vertical-align:top}.ftab th{color:var(--cy);font-weight:500}
+.must{color:#000;background:var(--cy);font-size:10px;padding:1px 6px}.should{color:var(--cy);border:1px solid var(--cy);font-size:10px;padding:0 6px}.later{color:var(--dim);border:1px solid var(--ln);font-size:10px;padding:0 6px}
+.node{position:absolute;width:150px;background:#0d2230;border-top:4px solid;padding:7px 9px;font-size:11.5px;line-height:1.4}
+.stg2{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;background:#000;padding:7px}
+.stg2>div{background:#0d2230;border-top:5px solid;padding:10px;font-size:12px;line-height:1.5;min-height:200px}
+.req{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.req span{border:1px solid var(--ln);padding:4px 9px;font-size:12px}.req span.need{border-color:var(--mg);color:#ff9cf7}
+</style></head><body>
+<h1>Models · Machines · Settings · Recipe studio: your picks, built out</h1>
+<p class="lead" id="lead"></p>
+<div class="tabsx" id="tabs"></div><div id="ctl"></div><div class="info" id="info"></div>
+<div class="wrap" id="wrap"><div class="frame" id="frame"></div></div><div id="extra" class="sec" style="margin-top:12px"></div>
+<script>
+const LC='#5affc0';
+const UC=[['manifold.supervisor','Manifold','qwen','laguna gemma'],['manifold.quant_reasoning','Manifold','ornith','qwen'],['manifold.validator','Manifold','qwen',''],['manifold.strategy_generation','Manifold','ornith','qwen gemma'],['manifold.supervisor_check','Manifold','laguna','qwen'],['manifold.learning','Manifold','ornith','qwen gemma'],
+ ['greyspace.unity_code','Greyspace','laguna','ornith'],['greyspace.code_review','Greyspace','ornith','laguna'],['nexushub.screenplay','CineForge','ornith','qwen laguna'],['sideshow.unity_code','SIDESHOW','laguna','ornith'],['sideshow.code_review','SIDESHOW','ornith','laguna'],
+ ['claude.assist','Claude Code','laguna','ornith qwen'],['local.chat','Qwen Code','laguna','ornith qwen'],['nexushub.referee.endorse','NexusHub','laya','']];
+const MOD={laguna:['⌂ Laguna S 2.1','Mac · LM Studio','live'],ornith:['⌂ Ornith 1.5 35B','419c · Ollama','live'],qwen:['⌂ Qwen3.8 27B','419c · Ollama','live'],gemma:['⌂ Gemma 4 31B','419c · Ollama','live'],laya:['⌂ Laya (ModernBERT)','Mac','live']};
+const cnt=(k,w)=>UC.filter(u=>w==='P'?u[2]===k:u[3].split(' ').includes(k)).length;
+let S={tab:'models',o:{models:'MO2',machines:'MA2',settings:'SE2',recipes:'RC2'},sel:'ornith',fit:true};
+// ---------- MODELS
+function mo1(){const rows=[['⌂ Laguna S 2.1','Mac · LM Studio','live'],['⌂ Ornith 1.5 35B','419c','live'],['⌂ Qwen3.8 27B','419c','live'],['⌂ Gemma 4 31B','419c','live'],['⌂ Laya (ModernBERT)','Mac','live'],['⌂ Kolibri-1 78B','—','candidate'],['☁ Qwen3 Max / Plus / Coder Plus','Alibaba Cloud','candidate (trial, not routed)'],['⌂ nomic-embed ×2','419c · Mac','utility'],['⌂ Qwen3.8 fixed','419c','retired'],['⌂ Qwen3.8 Heretic','—','rejected']];
+ return `<div style="padding:14px 18px"><table class="tb2"><tr><th>MODEL</th><th>WHERE</th><th>STATUS</th><th>SERVES (MAIN / BACKUP)</th><th>EXAM SCORE</th></tr>${rows.map(r=>{const k=Object.keys(MOD).find(k=>MOD[k][0]===r[0]);return `<tr><td>${r[0]}</td><td class="dim">${r[1]}</td><td>${r[2]}</td><td>${k?cnt(k,'P')+' / '+cnt(k,'F'):'—'}</td><td class="dim">— <span style="font-size:10px">(source)</span></td></tr>`}).join('')}</table>
+ <div class="dim" style="margin-top:8px;font-size:12px">🔒 2 YUGA models hidden; never offered or touched · ☁ Claude, Gemini and Alibaba Token Plan are tool subscriptions, listed under Cloud</div></div>`}
+function mo2(){const s=S.sel;const tile=(k,f)=>`<div class="md ${k===s?'big':''}" style="flex:${f};border-top-color:${LC}" onclick="S.sel='${k}';render()"><h4 style="color:${LC}">${MOD[k][0]}<span class="lk2">${MOD[k][1]}</span></h4>${k===s?detail(k):`<span class="dim">main for ${cnt(k,'P')} · backup for ${cnt(k,'F')}</span>`}</div>`;
+ const cloud=[['☁ Claude','#ff9a5a','Claude Code · subscription'],['☁ Alibaba','#ffd15a','Token Plan · paste only'],['☁ Gemini','#6fb6ff','Gemini CLI'],['☁ Kimi','#3fe0d0','off · local-only setting']];
+ return `<div class="pm" style="grid-template-rows:110px minmax(0,1fr) 120px"><div style="display:flex;gap:7px">${cloud.map(([n,c,d])=>`<div class="md" style="flex:1;border-top-color:${c};${n.includes('Kimi')?'opacity:.45':''}"><h4 style="color:${c}">${n}</h4><span class="dim">${d}</span></div>`).join('')}<div class="md" style="flex:1.3;border-top-color:#ffd15a"><h4 style="color:#ffd15a">☁ ALIBABA CLOUD TRIALS</h4><span class="dim">Qwen3 Max · Plus · Coder Plus<br>candidate · not routed until you promote</span></div></div>
+ <div style="display:flex;gap:7px;min-height:0">${['ornith','laguna','qwen','gemma','laya'].map(k=>tile(k,k===s?4:1)).join('')}</div>
+ <div style="display:flex;gap:7px"><div class="md" style="flex:1;border-top-color:#ffd15a"><h4 style="color:#ffd15a">CANDIDATE</h4>⌂ Kolibri-1 78B<br><span class="dim">download needs your OK</span></div><div class="md" style="flex:1;border-top-color:#7fa9b2"><h4 class="dim">UTILITY</h4>nomic-embed ×2</div><div class="md" style="flex:1;border-top-color:#444"><h4 class="dim">RETIRED / REJECTED</h4><span class="dim">Qwen3.8 fixed · Heretic</span></div><div class="md" style="flex:1;border-top-color:#444"><h4 class="dim">🔒 YUGA</h4><span class="dim">2 models hidden · never touched</span></div></div></div>`}
+function detail(k){return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:12px"><div><b style="color:var(--cy)">Main for</b><br>${UC.filter(u=>u[2]===k).map(u=>u[0]).join('<br>')||'—'}<br><br><b style="color:var(--cy)">Backup for</b><br><span class="dim">${UC.filter(u=>u[3].split(' ').includes(k)).map(u=>u[0]).join('<br>')||'—'}</span></div>
+ <div><b style="color:var(--cy)">Where</b> ${MOD[k][1]}<br><b style="color:var(--cy)">Exam scores</b> — <span class="dim">(each with source)</span><br><b style="color:var(--cy)">Speed</b> — <span class="dim">tokens/s, measured</span><div class="acts" style="margin-top:10px"><span class="btn pri" style="font-size:11px">💬 Try in a chat</span><span class="btn gh" style="font-size:11px">▶ Run exams</span><span class="btn gh" style="font-size:11px">⇄ Compare</span><span class="btn gh" style="font-size:11px">Retire…</span></div></div></div>`}
+function mo3(){const ks=Object.keys(MOD);return `<div style="padding:12px 16px;overflow:hidden"><table class="mx"><tr><th>USE CASE</th><th>PRODUCT</th>${ks.map(k=>`<th>${MOD[k][0].replace('⌂ ','')}</th>`).join('')}</tr>${UC.map(u=>`<tr><td>${u[0]}</td><td class="dim">${u[1]}</td>${ks.map(k=>`<td>${u[2]===k?'<span class="P">main</span>':u[3].split(' ').includes(k)?'<span class="F">backup</span>':''}</td>`).join('')}</tr>`).join('')}</table>
+ <div class="dim" style="font-size:12px;margin-top:6px">From the live registry. Click a cell to change who serves what (with Confirm). Cloud trials appear here once promoted.</div></div>`}
+function mo4(){const L=[['CANDIDATE',['⌂ Kolibri-1 78B','☁ Qwen3 Max (trial)','☁ Qwen Plus (trial)','☁ Qwen3 Coder Plus (trial)'],'#ffd15a'],['EXAMS',['—'],'#6fb6ff'],['LIVE',['⌂ Ornith 1.5','⌂ Laguna S 2.1','⌂ Qwen3.8 27B','⌂ Gemma 4 31B','⌂ Laya'],LC],['RETIRED / REJECTED',['⌂ Qwen3.8 fixed','⌂ Heretic (rejected)'],'#555']];
+ const G=['download needs your OK','exam pass + your OK to go live','retire → Trash (Confirm)'];
+ return `<div class="lanes4">${L.map(([h,its,c],i)=>`<div><h6>${h} · ${its[0]==='—'?0:its.length}</h6>${its.map(x=>x==='—'?'<span class="dim">nothing testing now</span>':`<div class="mc" style="border-left-color:${c}">${x}</div>`).join('')}${i<3?`<div class="gate" style="margin-top:auto">➜ gate: ${G[i]}</div>`:''}</div>`).join('')}</div>`}
+// ---------- MACHINES
+function ma1(){return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px">${[['EdgeXpert-419c (GB10)','121 GB · up to 3 models loaded at once','Shared with YUGA (standby node) · CI runner · quiet hours'],['MacBook M5 Max','128 GB','Shared with LM Studio, Laya and the desktop']].map(([n,m,d])=>`<div class="cardx" style="margin:0"><b style="color:var(--cy);font-size:15px">⌂ ${n}</b><br>${m}<br><span class="dim">${d}</span><div style="height:14px;background:#06121a;border:1px solid var(--ln);margin:10px 0 4px;position:relative"><div style="position:absolute;inset:0;width:0;background:var(--cy)"></div></div><span class="dim">Memory held by loaded models: — (shows live) · Response time — · Swaps —</span>
+ <div class="acts" style="margin-top:8px"><span class="btn gh" style="font-size:11px">Load / unload…</span><span class="btn gh" style="font-size:11px">Book a window</span><span class="btn gh" style="font-size:11px">Details</span></div></div>`).join('')}
+ <div class="cardx" style="margin:0;grid-column:span 2"><b style="color:var(--cy)">Model providers</b> · Ollama (419c) · LM Studio (Mac) · Ollama (Mac) · <span class="dim">＋ Add provider (any key goes in a file)</span></div></div>`}
+function ma2(){const box=(n,gb,blocks,note)=>`<div class="mem"><div style="color:var(--cy);font-size:13px;padding:4px 6px">⌂ ${n} · ${gb} GB <span class="dim" style="font-size:11px">· ${note}</span></div>${blocks.map(([t,g,c])=>`<div class="mb2" style="flex:${g};border-top-color:${c};background:#0d2230">${t} <span class="dim">· ${g} GB (sample)</span></div>`).join('')}<div class="free" style="flex:${gb-24-blocks.reduce((a,b)=>a+b[1],0)}">free</div><div class="floor" style="flex:24">▨ 24 GB floor: never used by models</div></div>`;
+ return `<div class="memw">${box('EdgeXpert-419c',121,[['Ornith 1.5 35B',28,LC],['Qwen3.8 27B',22,LC],['Gemma 4 31B',24,LC]],'max 3 loaded · YUGA standby shares it')}${box('MacBook M5 Max',128,[['Laguna S 2.1 (LM Studio)',30,LC],['Laya',4,LC],['Desktop & apps',30,'#7fa9b2']],'shared with the desktop')}</div>`}
+function ma3(){const pct=h=>h/24*100;const bar=(items)=>`<div class="day">${items.map(([a,b,t,cl,st])=>`<span class="${cl||''}" style="left:${pct(a)}%;width:${pct(b-a)}%;${st||''}">${t}</span>`).join('')}<span style="left:${pct(10.5)}%;width:2px;background:var(--mg);padding:0"></span></div>`;
+ return `<div style="padding:14px 18px"><div class="dim" style="font-size:11px;display:flex;justify-content:space-between"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00 UAE</span></div>
+ <b style="color:var(--cy)">⌂ EdgeXpert-419c</b>${bar([[4.5,7.75,'quiet hours','qh'],[18.17,18.75,'quiet','qh'],[9,10,'☁ Claude scout (Mon)','', 'background:#3a2414;color:#ff9a5a'],[11,15,'Lab: layout-check tests','','background:#143a2a;color:#5affc0'],[20,23,'booked: Stage 2 run','','background:#3a3214;color:#ffd15a']])}
+ <b style="color:var(--cy)">⌂ MacBook M5 Max</b>${bar([[9,18,'serving Laguna (local.chat, claude.assist)','','background:#143a2a;color:#5affc0']])}
+ <div class="cardx"><b style="color:var(--cy)">Book a window</b> · pick a machine, time and job (training, big run, upgrade). NexusHub checks quiet hours, the 24 GB floor and what's already booked, then asks you to confirm. <span class="dim">Booked windows are the phase-2 scheduler.</span></div>
+ <div class="dim" style="font-size:12px">Pink line = now. Quiet hours 04:30–07:45 and 18:10–18:45 UAE are fixed for 419c. Jobs shown are samples.</div></div>`}
+function ma4(){return `<div style="padding:14px 18px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px">${['Calls per minute','Waiting in queue','Model swaps today','Response time · Ornith','Response time · Laguna','Errors today'].map(t=>`<div class="cardx" style="margin:0"><span class="dim">${t}</span><br><b style="font-size:26px;color:var(--cy)">—</b><div style="height:40px;border-bottom:1px solid var(--ln)"></div><span class="dim" style="font-size:11px">source: NexusHub call log · live</span></div>`).join('')}</div>`}
+// ---------- SETTINGS
+const SET=[['🔒 GUARDRAILS','#ff3df2','Always-on rules: paper money only · no paid APIs without scope · keys in files only · YUGA untouched · downloads need your OK · deletes go to Trash',2],['🧰 TOOLBELT LIBRARY','#00fff0','Inbox 5 · scouts on · Lab running (designed)',1],['🔑 KEYS','#ff5a7a','Which key files exist, are they readable, last rotated. Values never shown',1],['⏱ SCHEDULES','#9be7ff','Scouts, deep sweep, quiet hours, booked windows',1],['🔔 NOTIFICATIONS','#ffd15a','What reaches the Inbox and your phone',1],['🎛 OWNER SWITCHES','#ff9cf7','Kimi: local-only · cloud trials: not routed · paid API scope: none',1],['👤 ACCESS','#6fb6ff','Sign in · admin token (stored hashed)',1],['🗑 TRASH & BACKUPS','#7fa9b2','~/.nexushub-trash · restore',1],['❓ GUIDES','#00fff0','"? Guide" on every page · replay tours',1],['🎨 APPEARANCE','#7fa9b2','H2 Holo Glass Noir (locked) · motion · density',1],['ℹ ABOUT','#7fa9b2','Version · checks · changelog',1]];
+function se1(){return `<div style="display:grid;grid-template-columns:240px minmax(0,1fr);height:100%"><div style="border-right:1px solid var(--ln);padding:10px">${SET.map((s,i)=>`<div class="it ${i===0?'on':''}" style="padding:7px 8px">${s[0]}</div>`).join('')}</div><div style="padding:16px 20px"><h2 style="font-family:Unbounded;font-weight:300;color:var(--cy)">🔒 Guardrails</h2><p class="dim" style="margin:6px 0 12px">${SET[0][2]}</p>${['Paper money only','No paid APIs without scope','Keys in files only','YUGA untouched','Downloads need your OK','Deletes go to Trash'].map(r=>`<div class="fr"><b>${r}</b><div class="dim">locked · change only by editing the rules file yourself</div></div>`).join('')}</div></div>`}
+function se2(){return `<div style="padding:10px"><div class="inp" style="margin-bottom:8px">🔎 What do you want to change?  <span class="dim">e.g. "quiet hours", "Kimi", "rotate key"</span></div><div class="pm" style="grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);height:760px">${SET.map((s,i)=>`<div class="md" style="border-top-color:${s[1]};${i===0?'grid-column:span 2;grid-row:span 1':''}"><h4 style="color:${s[1]}">${s[0]}<span class="lk2">⤢</span></h4>${s[2]}</div>`).join('')}</div></div>`}
+function se3(){return `<div style="padding:40px 120px"><div class="inp" style="font-size:18px;padding:16px">🔎 quiet hours▌</div><div class="cardx">⏱ <b>Schedules › Quiet hours (419c)</b><br><span class="dim">04:30–07:45 and 18:10–18:45 UAE · ✎ edit</span></div><div class="cardx">⏱ <b>Schedules › Scouts</b> <span class="dim">· scouts pause during quiet hours</span></div><div class="cardx">🔒 <b>Guardrails</b> <span class="dim">· quiet hours are an owner rule; changes need your OK</span></div><div class="dim" style="margin-top:14px">Recent changes: Kimi set to local-only (you) · scout level E2 (you)</div></div>`}
+function se4(){return `<div style="padding:14px 18px"><div class="pm" style="grid-template-columns:repeat(3,1fr);height:300px">${['Paper money only','No paid APIs without scope','Keys in files only','YUGA untouched','Downloads need your OK','Deletes go to Trash'].map(r=>`<div class="md" style="border-top-color:#ff3df2"><h4 style="color:#ff9cf7">🔒 ${r.toUpperCase()}</h4><span class="dim">locked · watched on every action</span></div>`).join('')}</div><div class="dim" style="margin:12px 0 6px;letter-spacing:.1em;font-size:11px">PREFERENCES</div>${SET.slice(1).map(s=>`<span class="opt">${s[0]}</span>`).join('')}</div>`}
+// ---------- RECIPES
+function rc1(){const N=[['Proposer','☁ Claude',40,60,'#ff9a5a'],['Skeptic','☁ Alibaba',260,30,'#ffd15a'],['Empiricist','⌂ Qwen3.8',260,200,LC],['Arbiter','☁ Claude',500,110,'#ff9a5a']];
+ return `<div style="position:relative;height:100%;background-image:radial-gradient(rgba(0,255,240,.15) 1px,transparent 1px);background-size:20px 20px;padding:20px"><svg style="position:absolute;inset:0;width:100%;height:100%"><g stroke="#00fff0" stroke-width="2" fill="none"><path d="M230 120 L 280 90"/><path d="M230 130 L 280 250"/><path d="M450 90 L 520 160"/><path d="M450 250 L 520 180"/></g><g fill="#7fa9b2" font-size="11"><text x="235" y="95">thesis</text><text x="225" y="200">handoff</text><text x="470" y="115">critique</text><text x="470" y="235">synthesis</text></g></svg>
+ ${N.map(([r,m,x,y,c])=>`<div class="node" style="left:${x+40}px;top:${y+40}px;border-top-color:${c}"><b>${r}</b><br><span style="color:${c}">${m}</span><br><span class="dim">in → out</span></div>`).join('')}<div style="position:absolute;right:16px;top:16px;width:300px" class="cardx">Node: <b>Skeptic</b><br>stance: skeptic · phase: 2<br>model: ☁ Alibaba (paste)<br>input: proposal · output: objections</div></div>`}
+function rc2(){const st=[['1 · DRAFT','⌂ Qwen 3.8',LC,'writes the first plan','Python runner'],['2 · REVIEW','☁ Claude','#ff9a5a','checks against the brief','GitHub (Ask me)'],['3 · CHECK','☁ Alibaba (paste)','#ffd15a','second opinion, finds gaps','—'],['4 · DECIDE','You (judge)','#ff9cf7','★ pick or send back to 1','—']];
+ return `<div style="padding:14px 18px"><div class="fr"><b>Recipe name *</b><div class="inp">Seed plan review</div></div><div style="color:var(--cy);font-size:11px;letter-spacing:.1em;margin:10px 0 6px">STAGES · linked in order · click one to grow and edit</div>
+ <div class="stg2">${st.map(([n,a,c,d,t])=>`<div style="border-top-color:${c}"><b>${n}</b><br><span style="color:${c}">${a}</span><br>${d}<br><span class="dim">tools: ${t}</span><br><span class="dim">gets: ${n.startsWith('1')?'your question + brief':'stage before'}</span></div>`).join('')}</div>
+ <div class="req"><span>✓ Stages</span><span>✓ AIs & roles</span><span>✓ Tools per stage</span><span class="need">✱ Chat view: one turn is · default view · result · terminal placement</span><span class="need">✱ Test run on a sample question</span><span>Publish → shows in the launcher's Recipe list</span></div></div>`}
+function rc3(){return `<div style="padding:30px 60px"><div class="big">Every time we pick a seed count I want a draft from a local model, Claude to check it against the brief, Alibaba to find gaps, then me to decide.</div><div style="margin-top:12px"><span class="go">✦ Draft recipe with Claude ▸</span></div><div class="cardx" style="margin-top:16px"><b style="color:#ff9a5a">✦ Claude drafted 4 stages</b>: Draft (⌂ Qwen 3.8) → Review (☁ Claude) → Check (☁ Alibaba, paste) → Decide (you). Chat view: Stages; terminal inline in the Check stage. <span class="dim">Opens in the stage builder to edit.</span></div></div>`}
+function rc4(){return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100%"><div style="padding:14px 18px"><div class="q">Thread · Stage 2 seed count · Debate · finished ★</div><div class="dim">… run history …</div></div><div class="panel" style="padding:14px"><div class="cardx" style="margin:0"><b style="color:var(--cy)">💾 Save this run as a recipe</b><br>Takes the AIs, roles, order and tools from this run. You name it, fill the Chat view section, test it, publish.<div style="margin-top:10px"><span class="go">Save as recipe ▸</span></div></div></div></div>`}
+const PAGES={
+ models:{l:'Models',purpose:'Which AIs exist, where they run, what each one serves, and how good they are. Grounded in the live registry: 5 live local models, 4 candidates, 2 utility, 2 retired or rejected; 2 YUGA models are hidden.',
+  opts:{MO1:['MO1 · Register table','A plain list: model, where, status, what it serves, exam score.','Familiar; easy to scan.','Flat; hides who serves what.',mo1],MO2:['MO2 · Mondrian wall','Cloud on top, local below (same as the New chat launcher). Click a model and it grows to show what it serves, its scores and actions.','Matches the launcher; one click to the details.','Cramped for many candidates.',mo2],MO3:['MO3 · Use-case map','Grid of use cases × models: main and backup, from the live registry.','Answers "who serves what" at a glance; change it in place.','A table, not a showroom.',mo3],MO4:['MO4 · Lifecycle lanes','Candidate → Exams → Live → Retired, with the gates between them (download OK, exam pass, go-live OK).','Shows what\'s waiting for you.','Doesn\'t show who serves what.',mo4]},
+  pick:'MO2 as the home, with MO3 as a "Use-case map" view and MO4 as a "Lifecycle" view (3 views on one page).',
+  feats:[['Who-serves-what map, editable with Confirm','must'],['YUGA models hidden and locked','must'],['Every score shows its source; "—" if not measured','must'],['Download a candidate: asks you per model','must'],['💬 Try in a chat (opens New chat with this model)','should'],['⇄ Compare two models side by side (scores, speed, use cases)','should'],['▶ Run exams on a candidate','should'],['Promote / retire with gates; retire goes to Trash','should'],['Alerts when a main model is down and the backup takes over','should'],['Cost/benefit notes per cloud trial','later']]},
+ machines:{l:'Machines',purpose:'What each machine is doing, now and later: memory, loaded models, speed, schedule. 419c (121 GB, up to 3 models, shared with YUGA standby) and the MacBook M5 Max (128 GB, shared with the desktop).',
+  opts:{MA1:['MA1 · Machine cards','One card per machine: memory bar, speed, actions. Like today\'s Fleet.','Simple; familiar.','Doesn\'t show what is using the memory.',ma1],MA2:['MA2 · Memory Mondrian','Each machine is a box sized by its memory; loaded models are blocks sized by what they hold; the 24 GB floor is hatched.','You see at a glance why something won\'t load.','Numbers need live data (sample shown).',ma2],MA3:['MA3 · Day schedule','A 24-hour strip per machine: quiet hours, scouts, Lab, booked windows, now-line. "Book a window" checks the rules for you.','Answers "when is it free?"; it\'s the phase-2 scheduler.','Doesn\'t show memory.',ma3],MA4:['MA4 · Live console','Calls, queue, swaps, response times, errors.','Good for "why is it slow?"','Numbers-heavy.',ma4]},
+  pick:'MA2 "Now" + MA3 "Schedule" as two views on one page; MA4 numbers live inside each model block when you hover it.',
+  feats:[['Memory picture with the 24 GB floor, always kept','must'],['Quiet hours shown and enforced (04:30–07:45, 18:10–18:45 UAE)','must'],['Load / unload a model with Confirm and a floor check','must'],['YUGA standby share shown, never changed','must'],['Book a window (training, big runs, upgrades): checks rules, asks you','should'],['"Why is it slow?" explainer: swaps, queue, memory','should'],['Add a provider (key goes in a file, never typed into the page)','should'],['Health alerts to the Inbox and your phone','should'],['CI runner status on 419c','later']]},
+ settings:{l:'Settings',purpose:'Every switch in one place: guardrails, keys, schedules, notifications, owner switches, access, Trash, guides. The Toolbelt Library lives here (already designed).',
+  opts:{SE1:['SE1 · List + panel','Classic: sections on the left, details on the right.','Everyone knows it.','Plain; no status at a glance.',se1],SE2:['SE2 · Mondrian board + search','Each section is a block showing its status; search on top. Click a block and it grows.','Status at a glance; same pattern as everywhere else.','Many blocks.',se2],SE3:['SE3 · Search first','Type what you want to change; it jumps there.','Fastest when you know the word.','Hard to browse.',se3],SE4:['SE4 · Guardrails first','Your locked rules as big tiles on top; preferences below.','Makes the safety rules impossible to miss.','Preferences feel secondary.',se4]},
+  pick:'SE2 (board + search), with Guardrails as the double-width first block.',
+  feats:[['Guardrails visible and locked (changed only by you, in the file)','must'],['Keys page shows file status only; values never shown','must'],['Owner switches with Confirm (Kimi local-only, routing cloud trials)','must'],['Change log: who changed what, with undo','must'],['Search across all settings (also via ⌘K)','should'],['Notification rules: Inbox vs phone','should'],['Trash restore','should'],['Guide settings (replay any page\'s tour)','later']]},
+ recipes:{l:'Recipe studio',purpose:'Make and edit recipes: reusable multi-AI workflows that show up as the "Recipe" run type in the launcher. (The old Control Room had this as Designer → Build → Publish, with agent nodes and edges.) Not to be confused with product templates, which are page layouts.',
+  opts:{RC1:['RC1 · Node canvas (today\'s Designer)','Drag agent nodes; draw arrows (thesis, critique, handoff, synthesis); edit each node on the side.','Total freedom; matches the current data.','Technical; easy to make a mess.',rc1],RC2:['RC2 · Mondrian stage builder','Stages as linked blocks in order (like the project setup board). Each block: AI, role, what it gets, what it hands on, tools. Required: Chat view and a test run.','Same language as the rest; readable.','Less free-form than nodes (branches are shown as side blocks).',rc2],RC3:['RC3 · Describe, Claude drafts','Say what you want in words; Claude drafts the stages; you edit them in RC2.','Fastest start.','You check the draft.',rc3],RC4:['RC4 · Save a run as a recipe','A chat run that worked becomes a recipe in one click (the code already supports promoting a workflow to a template).','Builds on what already worked.','Only from existing runs.',rc4]},
+  pick:'RC2 as the builder, entered three ways: blank, RC3 (describe → Claude drafts) or RC4 (save a run). The Lab can also propose recipes.',
+  feats:[['Required sections before Publish: stages, AIs, tools, Chat view, test run','must'],['Test run on a sample question in the sandbox','must'],['Versions with undo; old runs keep their version','must'],['Lives in the side rail as a 4th group: RECIPES','should'],['Claude suggests the terminal placement (already decided)','should'],['Share a recipe with a product (inherits its rules)','should'],['Lab proposes new recipes from repeated runs','later']]}};
+</script>
+<style>
+.ctl2{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.ctl2>span{color:var(--dim);margin-right:4px}
+.chosen{color:#000;background:#5affc0;font-size:10px;padding:1px 6px;margin-left:6px}
+.rl2{border-right:1px solid var(--ln);background:rgba(0,16,22,.45);padding:10px;overflow:hidden}
+.rl2 h4{font-size:10px;letter-spacing:.12em;color:var(--dim);margin:4px 0 8px}
+.rl2 .it{padding:7px 8px;margin-bottom:4px;border:1px solid transparent;font-size:12px;line-height:1.35}.rl2 .it.on{background:rgba(0,255,240,.1);box-shadow:inset 2px 0 0 var(--cy)}
+.mch{cursor:pointer}.mch.on{color:var(--cy);border-color:var(--cy);background:rgba(0,255,240,.08)}
+.tbtn{border:1px solid var(--ln);padding:3px 9px;font-size:12px}.tbtn.p{border-color:var(--cy);color:var(--cy)}
+.sp{border-left:1px solid var(--ln);background:rgba(0,16,22,.6);padding:14px;overflow:hidden;min-width:0}
+.sp h3{font-family:Unbounded;font-weight:300;font-size:15px;color:var(--cy);margin-bottom:8px}
+.ck{display:grid;grid-template-columns:22px 1fr auto;gap:6px;padding:7px 4px;border-bottom:1px solid var(--ln);font-size:12px;line-height:1.4}
+.ck a{color:var(--mg);white-space:nowrap}.y{color:#5affc0}.n{color:#ff5a7a}.w{color:#ffd15a}
+.stc{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;background:#000;padding:7px;margin:30px 40px}
+.stc>div{background:#0d2230;border-top:5px solid;padding:18px;min-height:220px;line-height:1.5}.stc b{font-size:15px}
+.cell2{border-left:3px solid;padding:8px 12px;margin-bottom:8px;background:rgba(0,20,26,.5);font-size:12px;line-height:1.45}
+.stat{display:flex;gap:18px;align-items:center;padding:0 14px;border-top:1px solid var(--ln);font-size:12px;background:rgba(0,20,26,.5)}
+.jr2{display:flex;gap:5px;margin:6px 0 8px;max-width:1440px}.jr2 div{flex:1;border:1px solid var(--ln);padding:6px 8px;cursor:pointer;font-size:11px;line-height:1.35}.jr2 div b{display:block;color:var(--cy);font-size:10px;letter-spacing:.06em}
+.jr2 div.on{border-color:var(--mg);background:rgba(255,61,242,.08)}.jr2 div.on b{color:#ff9cf7}
+.click{outline:2px solid var(--mg)!important;box-shadow:0 0 14px rgba(255,61,242,.6);position:relative}
+.yd{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0;max-width:1440px}.yd div{border:1px solid var(--mg);padding:8px 10px;line-height:1.45}.yd b{color:#ff9cf7}
+</style>
+<script>
+Object.assign(S,{jb:'A',cv:-1,tab:'models',mv:'wall',mx:'MX1',srch:false,pst:'list',ss:0,rm:'stages',rs:'',jt:'build',js:0,ver:'v0.3 draft'});
+// ---------- MACHINES (MA1 cards + MA3 schedule + MA4 live)
+const MACH={e:{n:'EdgeXpert-419c (GB10)',gb:121,note:'up to 3 models loaded · shared with YUGA standby · CI runner',blocks:[['Ornith 1.5 35B',28],['Qwen3.8 27B',22],['Gemma 4 31B',24]],
+  day:[[4.5,7.75,'quiet hours','qh'],[18.17,18.75,'quiet','qh'],[9,10,'☁ scout (Mon)','background:#3a2414;color:#ff9a5a'],[11,15,'Lab: tests','background:#143a2a;color:#5affc0'],[20,23,'booked: Stage 2 run','background:#3a3214;color:#ffd15a']],
+  live:['Calls per minute','Waiting in queue','Model swaps today','Response time · Ornith','Errors today','CI runner']},
+ m:{n:'MacBook M5 Max',gb:128,note:'shared with LM Studio, Laya and the desktop',blocks:[['Laguna S 2.1',30],['Laya',4],['Desktop & apps',30]],
+  day:[[9,18,'serving Laguna (local.chat, claude.assist)','background:#143a2a;color:#5affc0']],
+  live:['Calls per minute','Response time · Laguna','Laya checks today','Errors today']}};
+const mem=k=>{const M=MACH[k],u=M.blocks.reduce((a,b)=>a+b[1],0);return `<div style="display:flex;height:26px;border:1px solid var(--ln);font-size:10px;margin:4px 0 2px">${M.blocks.map(([t,g])=>`<div style="flex:${g};background:#0d2a2a;border-right:1px solid #000;color:${t.startsWith('Desk')?'#7fa9b2':LC};padding:6px 4px;overflow:hidden;white-space:nowrap">${t}</div>`).join('')}<div style="flex:${M.gb-24-u};padding:6px 4px;color:var(--dim)">free</div><div style="flex:24;background:repeating-linear-gradient(45deg,#3a1030 0 5px,#12060f 5px 10px);color:#ff9cf7;padding:6px 4px;white-space:nowrap;overflow:hidden">24 GB floor</div></div><div class="dim" style="font-size:10px">${M.gb} GB · block sizes are samples until measured</div>`};
+const hrs=`<div class="dim" style="font-size:10px;display:flex;justify-content:space-between"><span>00</span><span>06</span><span>12</span><span>18</span><span>24 UAE</span></div>`;
+const day=(k,h=34)=>{const p=x=>x/24*100;return `<div style="position:relative;height:${h}px;background:#06121a;border:1px solid var(--ln);margin:3px 0">${MACH[k].day.map(([a,b,t,st])=>`<span style="position:absolute;top:0;bottom:0;left:${p(a)}%;width:${p(b-a)}%;font-size:10px;padding:3px;overflow:hidden;white-space:nowrap;${st==='qh'?'background:repeating-linear-gradient(45deg,#2a1b3a 0 5px,#0c0814 5px 10px);color:#c9a7ff':st}">${t}</span>`).join('')}<span style="position:absolute;top:0;bottom:0;left:${p(10.5)}%;width:2px;background:var(--mg)"></span></div>`};
+const live=(k,c)=>`<div style="display:grid;grid-template-columns:repeat(${c},1fr);gap:6px">${MACH[k].live.map(t=>`<div style="border:1px solid var(--ln);padding:5px 8px"><span class="dim" style="font-size:10px">${t}</span><br><b style="font-size:19px;color:var(--cy)">—</b></div>`).join('')}</div>`;
+const acts=`<div class="acts" style="margin-top:8px"><span class="btn gh" style="font-size:11px">Load / unload…</span><span class="btn gh" style="font-size:11px">📅 Book a window</span><span class="btn gh" style="font-size:11px">Why slow?</span></div>`;
+const hd=k=>`<b style="color:var(--cy);font-size:15px">⌂ ${MACH[k].n}</b><br><span class="dim" style="font-size:12px">${MACH[k].note}</span>`;
+const lbl=t=>`<div style="color:var(--cy);font-size:10px;letter-spacing:.12em;margin:12px 0 3px">${t}</div>`;
+const src=`<div class="dim" style="font-size:10px;margin-top:3px">live from the NexusHub call log · "—" until measured</div>`;
+function mx1(){return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px;height:100%">${['e','m'].map(k=>`<div class="cardx" style="margin:0;overflow:hidden">${hd(k)}${lbl('MEMORY NOW')}${mem(k)}${lbl('LIVE')}${live(k,k==='e'?3:2)}${src}${lbl('TODAY · pink line = now')}${hrs}${day(k,44)}<div class="dim" style="font-size:10px">jobs shown are samples</div>${acts}</div>`).join('')}</div>`}
+function mx2(){return `<div style="display:grid;grid-template-rows:1fr 1fr;gap:10px;padding:14px;height:100%">${['e','m'].map(k=>`<div class="cardx" style="margin:0;display:grid;grid-template-columns:340px minmax(0,1fr) 330px;gap:16px;overflow:hidden"><div>${hd(k)}${lbl('MEMORY NOW')}${mem(k)}${acts}</div><div>${lbl('TODAY · pink line = now')}${hrs}${day(k,110)}<div class="dim" style="font-size:10px">quiet hours fixed for 419c · jobs are samples</div></div><div>${lbl('LIVE')}${live(k,2)}${src}</div></div>`).join('')}</div>`}
+function mx3(){return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 330px;height:100%"><div style="padding:14px;display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${['e','m'].map(k=>`<div class="cardx" style="margin:0">${hd(k)}${lbl('MEMORY NOW')}${mem(k)}${acts}</div>`).join('')}</div>
+ <div class="cardx" style="margin:0">${lbl('SCHEDULE · BOTH MACHINES · pink line = now')}${hrs}<b style="font-size:12px">⌂ 419c</b>${day('e',120)}<b style="font-size:12px">⌂ Mac</b>${day('m',120)}<div class="cardx"><b style="color:var(--cy)">📅 Book a window</b> · pick machine, time, job. NexusHub checks quiet hours, the 24 GB floor and bookings, then asks you to confirm. <span class="dim">Jobs shown are samples.</span></div></div></div>
+ <div class="sp"><h3>Live console</h3><div style="display:flex;gap:6px;margin-bottom:8px"><span class="tbtn p">419c</span><span class="tbtn">Mac</span></div>${live('e',2)}${src}${lbl('ALERTS')}<div class="dim" style="font-size:12px">none · health alerts go to the Inbox and your phone</div></div></div>`}
+// ---------- SETTINGS (SE1 base + search + Mondrian panel options)
+function seB(){const s=SET[S.ss],its=s[2].split(' · '),lock=S.ss===0;
+ const panel=S.pst==='mondrian'?`<div class="pm" style="grid-template-columns:repeat(3,1fr);grid-auto-rows:150px;height:auto">${its.map((t,i)=>`<div class="md" style="border-top-color:${s[1]};${i===0?'grid-column:span 2':''}"><h4 style="color:${s[1]}">${t.toUpperCase()}</h4><span class="dim">${lock?'🔒 locked · edit the rules file yourself':'✎ change · Confirm before it applies'}</span></div>`).join('')}</div>`
+  :its.map(t=>`<div class="fr"><b>${t}</b><div class="dim">${lock?'🔒 locked · change only by editing the rules file yourself':'✎ change · Confirm before it applies'}</div></div>`).join('');
+ return `<div style="display:grid;grid-template-columns:250px minmax(0,1fr);height:100%;position:relative"><div style="border-right:1px solid var(--ln);padding:10px">${S.srch?`<div class="inp" style="margin-bottom:8px">🔎 quiet▌</div>`:''}${SET.map((x,i)=>`<div class="it ${i===S.ss?'on':''}" style="padding:7px 8px;cursor:pointer;${i===S.ss?'color:var(--cy)':''}" onclick="S.ss=${i};render()">${x[0]}</div>`).join('')}</div>
+ <div style="padding:16px 20px;overflow:hidden"><h2 style="font-family:Unbounded;font-weight:300;color:${s[1]}">${s[0]}</h2><p class="dim" style="margin:6px 0 12px">${lock?'Always-on rules. Watched on every action. Shown here, never switched off here.':'Section status at a glance. Every change lands in the change log with undo.'}</p>${panel}</div>
+ ${S.srch?`<div style="position:absolute;left:10px;top:48px;width:520px;background:#06141c;border:1px solid var(--cy);box-shadow:0 8px 30px #000;padding:6px;z-index:4">${[['⏱ Schedules › Quiet hours (419c)','04:30–07:45 and 18:10–18:45 UAE'],['⏱ Schedules › Scouts','scouts pause during quiet hours'],['🔒 Guardrails','quiet hours are an owner rule']].map(([a,b])=>`<div style="padding:7px 8px;border-bottom:1px solid var(--ln)"><b>${a}</b><br><span class="dim" style="font-size:12px">${b}</span></div>`).join('')}<div class="dim" style="font-size:11px;padding:6px 8px">also from ⌘K anywhere</div></div>`:''}</div>`}
+// ---------- RECIPE STUDIO (RC1 canvas + RC2 stages + RC3 describe, one recipe)
+function startv(){return `<div style="align-self:start"><div style="text-align:center;margin-top:26px;color:var(--cy);font-family:Unbounded;font-weight:300;font-size:18px">How do you want to build it? Pick one.</div><div class="stc">${[['✦ Describe it','#ff9a5a','Say what you want in plain words. Claude drafts the stages, AIs and tools. Opens in Stages.','describe'],['▤ Build stages','#00fff0','Start blank with linked stage blocks. Best for most recipes.','stages'],['◇ Draw on canvas','#ffd15a','Start blank with nodes and arrows. Best when it branches or loops.','canvas']].map(([t,c,d,m])=>`<div style="border-top-color:${c}" data-k="st-${m}"><b style="color:${c}">${t}</b><p class="dim" style="margin-top:8px">${d}</p></div>`).join('')}</div><div class="dim" style="text-align:center">Pick one. Whichever you pick, it is the same recipe underneath, so you can still switch later with the chips on top.</div></div>`}
+function testv(){const C=[['1 · DRAFT','⌂ Qwen 3.8',LC,'✓ done','Draft plan: 3 seed counts to try, with reasons.'],['2 · REVIEW','☁ Claude','#ff9a5a','✓ done','Two points miss the brief; suggests a fix.'],['3 · CHECK','☁ Alibaba (paste)','#ffd15a','⏸ waiting for your paste','Terminal opens inline here: copy the prompt → paste into Qwen Code → paste the answer back.'],['4 · DECIDE','You (judge)','#ff9cf7','next','Rate the result.']];
+ return `<div style="padding:14px 18px;overflow:hidden"><div class="cardx" style="margin:0 0 10px;border-color:var(--am)"><b style="color:var(--am)">SANDBOX TEST RUN</b> · sample question: "How many seeds for Stage 2?" · no product data · paper money only · nothing published</div>
+ ${C.map(([n,a,c,st,o])=>`<div class="cell2" style="border-left-color:${c}"><b>${n}</b> · <span style="color:${c}">${a}</span> · ${st} · <span class="dim">time —</span><br><span class="dim">${o}</span>${n.startsWith('3')?`<div class="term" style="height:90px;margin-top:6px"><div class="th">⌨ Qwen Code · inline<span>paste step 3 of 5</span></div><div class="tb">&gt; <span class="inl">[prompt copied]</span> paste it here, then copy the answer ▸</div></div>`:''}${n.startsWith('4')?`<div style="margin-top:6px"><span class="tbtn p" data-k="rate">★ Good: keep</span> <span class="tbtn">↩ Send back with a note</span></div>`:''}</div>`).join('')}</div>`}
+const CHK=[['y','Every stage has an AI and a role',''],['y','Nothing is a dead end: each stage gets something and hands something on',''],['n','Stage 3 has no tools set','fix ▸'],['y','Guardrails: no paid API, keys in files only, no YUGA models',''],['w','Stage 3 uses a paste-only AI: the run will pause for you','OK'],['n','Chat view: terminal placement missing','fix ▸'],['y','All AIs are live or subscriptions (no retired model)',''],['w','Local memory: fits now; checked again at run time (24 GB floor)','']];
+function side(){if(S.rs==='check')return `<div class="sp"><h3>✓ Check · 2 to fix</h3>${CHK.map(([s,t,a],i)=>`<div class="ck" ${i===2?'data-k="fix"':''}><span class="${s}">${s==='y'?'✓':s==='n'?'✗':'⚠'}</span><span>${t}</span><a>${a}</a></div>`).join('')}<div class="dim" style="font-size:11px;margin-top:8px">Click fix and it jumps to the spot. Publish stays locked until nothing is ✗.</div></div>`;
+ if(S.rs==='chatview')return `<div class="sp"><h3>✱ Chat view</h3><p class="dim" style="font-size:12px;margin-bottom:6px">How a run of this recipe looks in chat. Required before Publish.</p>${[['One turn is','one stage = one block'],['Default view','Stages'],['Result','the Decide stage card'],['Terminal','inline in Stage 3']].map(([a,b])=>`<div class="fr" style="grid-template-columns:110px 1fr"><b>${a}</b><div class="inp">${b}</div></div>`).join('')}<div class="cardx"><b style="color:#ff9a5a">✦ Claude suggests</b> terminal inline in Stage 3: it's the only paste-only AI.</div></div>`;
+ if(S.rs==='publish')return `<div class="sp"><h3>Publish v1?</h3>${[['Name','Seed plan review'],['Version','v1 (from draft v0.3)'],['Shows in','New chat → Recipe list'],['Products','all · or pick'],['Old runs','keep the version they ran']].map(([a,b])=>`<div class="fr" style="grid-template-columns:100px 1fr"><b>${a}</b><div>${b}</div></div>`).join('')}<div style="margin-top:12px"><span class="go">Confirm publish</span> <span class="tbtn">Cancel</span></div></div>`;return ''}
+function rframe(){const md=S.rm,b={start:startv,describe:rc3,stages:rc2,canvas:canvas2,test:testv}[md]();const sd=side();
+ const chip=(m,t)=>`<span class="tbtn mch ${md===m?'on':''}" data-k="m-${m}" onclick="S.rm='${m}';S.rs='';S.js=-1;render()">${t}</span>`;
+ const R=[['Seed plan review',S.ver,'on'],['Code review loop','v1 · published',''],['Unity build check',S.js===5&&S.jt==='val'?'⚠ needs re-check: a model it uses changed':'v2 · published','']];
+ return `<div class="app" style="grid-template-columns:56px 230px minmax(0,1fr)${sd?' 360px':''}">${rail('recipes')}<div class="rl2"><h4 style="display:flex;align-items:center">RECIPES · samples<span class="tbtn p" data-k="new" style="margin-left:auto;font-size:11px;letter-spacing:0">＋ New</span></h4>${R.map(([n,v,o],i)=>`<div class="it ${o}" ${i===2?'data-k="badge"':''}><b>${n}</b><br><span class="${v.startsWith('⚠')?'w':'dim'}" style="font-size:11px">${v}</span></div>`).join('')}</div>
+ <div class="main" style="grid-template-rows:44px minmax(0,1fr) 36px"><div class="top"><b>Recipes · ${md==='start'?'New recipe':'Seed plan review'}</b>${chip('describe','✦ Describe')}${chip('stages','▤ Stages')}${chip('canvas','◇ Canvas')}<span style="margin-left:auto;display:flex;gap:6px"><span class="tbtn" data-k="check">✓ Check</span><span class="tbtn" data-k="test">▶ Test run</span><span class="tbtn" data-k="save">Save draft</span><span class="tbtn p" data-k="pub">Publish</span><span class="chip">? Guide</span></span></div>
+ <div class="body" style="min-height:0;overflow:hidden">${b}</div><div class="stat"><span>Version: <b>${S.ver}</b></span><span>Check: <span class="${S.jt==='val'&&S.js>=1?'y':'w'}">${S.jt==='val'&&S.js>=1?'✓ nothing to fix':S.rs==='check'?'2 to fix':'not run'}</span></span><span>Test run: ${S.jt==='val'&&S.js>=3?'<span class="y">★ passed</span>':'—'}</span><span class="dim" style="margin-left:auto">Describe, Stages and Canvas edit the same recipe</span></div></div>${sd}</div>`}
+function rail(t){const I=[['⌂',''],['✦',''],['▣',''],['◈','models'],['▦','machines'],['⧉','recipes'],['⚙','settings']];return `<div class="rail"><span class="lg">N</span>${I.map(([i,k])=>`<span ${k?`data-k="r-${k}"`:''} style="${t===k?'color:var(--cy)':''}">${i}</span>`).join('')}</div>`}
+// ---------- JOURNEYS
+const JR={build:[['1 · OPEN RECIPES','Click ⧉ Recipes in the side rail.','Your recipes list, with "＋ New recipe" at the bottom.',{rm:'stages',rs:''},'[data-k=r-recipes]'],
+ ['2 · NEW RECIPE','Click "＋ New recipe".','Three ways to start: Describe, Stages or Canvas.',{rm:'start',rs:''},'[data-k=new]'],
+ ['3 · PICK ONE','',''],
+ ['4 · CHAT VIEW','Back in ▤ Stages, click ✱ Chat view and fill the 4 fields.','How a run will look in chat. Claude suggests where the terminal goes.',{rm:'stages',rs:'chatview'},'.need'],
+ ['5 · SAVE DRAFT','Click "Save draft".','Saved as a draft version. Not in the launcher yet.',{rm:'stages',rs:''},'[data-k=save]']],
+ val:[['1 · CHECK','Click ✓ Check.','A checklist: structure, guardrails, AIs, memory. ✗ must be fixed, ⚠ is for you to know.',{rm:'stages',rs:'check'},'[data-k=check]'],
+ ['2 · FIX','Click "fix ▸" on a ✗ line.','It jumps to that spot. Fix it; Check re-runs on its own.',{rm:'stages',rs:'check'},'[data-k=fix]'],
+ ['3 · TEST RUN','Click ▶ Test run. Use the sample question or type your own.','It runs in a sandbox, stage by stage. It pauses where you paste (Alibaba).',{rm:'test',rs:''},'[data-k=test]'],
+ ['4 · JUDGE','At the Decide stage, rate the result.','★ Good unlocks Publish. "Send back" returns you to the stage with your note.',{rm:'test',rs:''},'[data-k=rate]'],
+ ['5 · PUBLISH','Click Publish, read the summary, Confirm.','v1 appears in New chat → Recipe list. Old runs keep their version.',{rm:'stages',rs:'publish'},'[data-k=pub]'],
+ ['6 · STAYS HEALTHY','Nothing; NexusHub watches. If a model or tool a recipe uses changes, it flags it.','"⚠ needs re-check" on that recipe. Run Check and Test again before its next use.',{rm:'stages',rs:''},'[data-k=badge]']],
+ canvas:[['1 · ADD A STEP','Drag "AI step" from the palette onto the canvas.','A new block appears. Its red dot means "pick an AI".',{rm:'canvas',rs:'',cv:0},'[data-k=pal-ai]'],
+ ['2 · CONNECT','Drag from the dot under a block to the next block, then say what the arrow means.','A small menu: hands on · challenges · agrees in part · merges.',{rm:'canvas',rs:'',cv:1},'[data-k=pop]'],
+ ['3 · SIDE BY SIDE','Drag "Side by side" onto an arrow.','The work splits to two AIs at once, and a Merge block joins their answers.',{rm:'canvas',rs:'',cv:2},'[data-k=pal-par]'],
+ ['4 · DECISION','Drag "Decision" under Merge and write the rule in plain words.','A diamond with two exits: yes and no. Claude checks the rule is clear.',{rm:'canvas',rs:'',cv:3},'[data-k=pop]'],
+ ['5 · LOOP BACK','Drag the "yes" exit back up to Draft and set max rounds.','A send-back arrow. Max rounds is required, so a run can never loop forever.',{rm:'canvas',rs:'',cv:4},'[data-k=pop]'],
+ ['6 · EDIT A BLOCK','Click any block.','The right panel shows its AI, role, what it gets, what it hands on, tools and time limit.',{rm:'canvas',rs:'',cv:5},'[data-k=n-c]'],
+ ['7 · LIVE CHECK','Hover a red dot.','Why it is red (here: no tools set) and a one-click fix.',{rm:'canvas',rs:'',cv:6},'[data-k=dot]'],
+ ['8 · PREVIEW PATH','Click ▶ Preview path.','Numbers show the order a run will take. No AI is called.',{rm:'canvas',rs:'',cv:7},'[data-k=tb-prev]'],
+ ['9 · TIDY + ASK','Click ✦ Tidy, or ✦ Ask Claude to change it for you.','Blocks line up neatly. Claude\'s change shows highlighted; you keep it or undo.',{rm:'canvas',rs:'',cv:8},'[data-k=tb-ask]']]};
+const B3={A:['3A · DESCRIBE IT','Click ✦ Describe it, type what you want, then "Draft recipe with Claude".','Claude drafts the stages, AIs and tools, then shows them in ▤ Stages to adjust.',{rm:'describe',rs:''},'.go'],
+ B:['3B · BUILD STAGES','Click ▤ Build stages. Add stages in order; click one to grow it and set its AI, role, inputs, tools.','Linked stage blocks; the one you clicked grows.',{rm:'stages',rs:''},'.stg2>div:nth-child(3)'],
+ C:['3C · DRAW ON CANVAS','Click ◇ Draw on canvas. Use it when work splits, branches or loops back.','Blocks and arrows (see the Canvas walkthrough for every move).',{rm:'canvas',rs:'',cv:-1},'[data-k=n-b]']};
+const stepOf=()=>S.jt==='build'&&S.js===2?B3[S.jb]:JR[S.jt][S.js];
+function applyJ(){if(S.js<0)return;const st=stepOf();Object.assign(S,st[3]);S.ver=S.jt==='val'&&S.js>=4?'v1 · published':S.jt==='build'&&S.js>=4?'v0.1 draft':'v0.3 draft'}
+// ---------- CANVAS (RC1, full features)
+const NW=170,NH=64;
+const ND={q:[205,12,'Your question','start of every run','#ff9cf7'],d:[205,104,'1 · Draft','⌂ Qwen 3.8',LC],r:[50,222,'2a · Review','☁ Claude','#ff9a5a'],c:[360,222,'2b · Check','☁ Alibaba (paste)','#ffd15a'],m:[205,340,'Merge','joins 2a + 2b','#9be7ff'],b:[205,456,'Gaps found?','decision','#ff3df2'],e:[205,590,'3 · Decide','You (judge)','#ff9cf7']};
+const ED=[['q','d','asks'],['d','r','hands on'],['d','c','hands on'],['r','m','challenges'],['c','m','lists gaps'],['m','b','merges'],['b','e','no']];
+const VIS=['qd','qdr','qdrcm','qdrcmbe'];
+function canvas2(){const cv=S.cv,vis=cv>=0&&cv<4?VIS[cv]:'qdrcmbe',full=cv<0||cv>=4,sel=cv===5?'c':'',dot=cv>=5||cv<0;
+ const cx=k=>ND[k][0]+NW/2,P=(a,b)=>{const x1=cx(a),y1=ND[a][1]+NH,x2=cx(b),y2=ND[b][1];return `M${x1} ${y1} C${x1} ${y1+40},${x2} ${y2-40},${x2} ${y2}`};
+ const ord={q:'',d:'1',r:'2',c:'2',m:'3',b:'4',e:'5'};
+ const node=k=>{const [x,y,t,a,c]=ND[k],dec=k==='b';const newd=cv===0&&k==='d';
+  return `<div data-k="n-${k}" style="position:absolute;left:${x}px;top:${y}px;width:${NW}px;height:${NH}px;background:#0d2230;border-top:4px solid ${c};padding:7px 10px;font-size:12px;${k===sel?'outline:2px solid #e8fffd;':''}${dec?'clip-path:polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%);text-align:center;':''}${cv===7?'box-shadow:0 0 14px rgba(0,255,240,.5);':''}"><b>${t}</b><br><span style="color:${c}">${newd?'pick an AI ▾':a}</span>
+  ${(newd||(k==='c'&&dot&&cv!==-1))?`<span data-k="dot" style="position:absolute;right:6px;top:6px;width:10px;height:10px;border-radius:50%;background:#ff5a7a"></span>`:''}
+  ${cv===7&&ord[k]?`<span style="position:absolute;left:-12px;top:-12px;background:var(--cy);color:#000;font-weight:600;width:22px;height:22px;border-radius:50%;text-align:center;line-height:22px">${ord[k]}</span>`:''}
+  <span style="position:absolute;left:50%;bottom:-5px;width:9px;height:9px;margin-left:-4px;border-radius:50%;background:#03050a;border:1px solid var(--cy)"></span></div>`};
+ const edges=ED.filter(([a,b])=>vis.includes(a)&&vis.includes(b)).map(([a,b,l])=>{const x=(cx(a)+cx(b))/2,y=(ND[a][1]+NH+ND[b][1])/2;return `<path d="${P(a,b)}" marker-end="url(#ah)" ${l==='challenges'?'stroke-dasharray="6 4"':''}/><text x="${x+6}" y="${y}">${l}</text>`}).join('');
+ const loop=full?`<path d="M${ND.b[0]+NW} ${ND.b[1]+NH/2} H640 V${ND.d[1]+NH/2} H${ND.d[0]+NW+10}" marker-end="url(#ah)" stroke="#ff3df2" ${cv===4?'stroke-width="3"':''}/><text x="560" y="${(ND.d[1]+ND.b[1])/2+40}" fill="#ff9cf7">yes · send back</text><text x="560" y="${(ND.d[1]+ND.b[1])/2+56}" fill="#ff9cf7">max 2 rounds</text>`:'';
+ const pop=(x,y,w,h)=>`<div data-k="pop" style="position:absolute;left:${x}px;top:${y}px;width:${w}px;background:#06141c;border:1px solid var(--cy);box-shadow:0 8px 30px #000;padding:10px 12px;font-size:12px;line-height:1.5;z-index:3">${h}</div>`;
+ const pops={0:`<div style="position:absolute;left:20px;top:150px;width:${NW}px;height:${NH}px;border:2px dashed var(--cy);opacity:.6;padding:8px;font-size:12px;color:var(--cy)">✦ AI step<br><span class="dim">dragging…</span></div>`,
+  1:pop(250,190,250,`<b style="color:var(--cy)">What does this arrow mean?</b><br>● hands on (passes its answer)<br>○ challenges (pushes back)<br>○ agrees in part<br>○ merges (joins answers)`),
+  3:pop(420,440,290,`<b style="color:var(--cy)">Decision rule (plain words)</b><div class="inp" style="margin:6px 0">If Merge lists any gap → yes</div><span class="dim">yes → ? · no → Decide</span><br><span style="color:#ff9a5a">✦ Claude: rule is clear ✓</span>`),
+  4:pop(430,250,260,`<b style="color:#ff9cf7">Send back</b><br>Max rounds <span class="inp" style="padding:1px 8px">2</span> <span class="n">required</span><br>After the last round: <b>go to Decide anyway</b><br><span class="dim">so a run can never loop forever</span>`),
+  6:pop(420,150,260,`<b class="n">● Check has no tools</b><br>Add one, or mark "no tools needed".<br><span class="tbtn p" style="font-size:11px">＋ Add tool</span> <span class="tbtn" style="font-size:11px">No tools needed</span>`),
+  7:`<div style="position:absolute;left:12px;top:8px;right:12px;border:1px solid var(--cy);background:rgba(0,255,240,.08);padding:6px 10px;font-size:12px;z-index:3">▶ Preview: the order a run will take. 2a and 2b run at the same time. No AI is called. Loop shown once.</div>`,
+  8:pop(360,8,330,`<b style="color:#ff9a5a">✦ Ask Claude</b><div class="inp" style="margin:6px 0">add a fact-check after Draft</div>Claude adds it, highlighted. <span class="tbtn p" style="font-size:11px">Keep</span> <span class="tbtn" style="font-size:11px">Undo</span>`)};
+ const pal=[['pal-ai','✦ AI step'],['pal-you','👤 You (judge)'],['pal-par','⇉ Side by side'],['pal-mer','⊕ Merge'],['pal-dec','◆ Decision'],['pal-tool','🧰 Tool step'],['pal-note','📝 Note']];
+ const tb=[['tb-zoom','− 100% +'],['tb-fit','⤢ Fit'],['tb-tidy','✦ Tidy'],['tb-undo','↶ ↷'],['tb-prev','▶ Preview path'],['tb-ask','✦ Ask Claude']];
+ const insp=sel?`<h3>2b · Check</h3>${[['AI','☁ Alibaba (paste) ▾'],['Role','Skeptic: finds gaps'],['Gets','Draft (from 1)'],['Hands on','gap list → Merge'],['Tools','<span class="n">none ✗</span> ＋ add'],['Time limit','10 min'],['In chat','terminal inline here']].map(([a,b])=>`<div class="fr" style="grid-template-columns:80px 1fr;padding:6px 0"><b>${a}</b><div>${b}</div></div>`).join('')}<div class="dim" style="font-size:11px;margin-top:6px">Delete · Duplicate (⌘D) · Undo (⌘Z)</div>`
+  :`<h3>Recipe</h3><div style="font-size:12px;line-height:1.6">Seed plan review<br><span class="dim">7 blocks · 1 side-by-side · 1 decision · 1 loop (max 2)</span></div>${lbl('ARROWS')}<div style="font-size:12px;line-height:1.7">→ hands on<br>⇢ challenges<br>→ agrees in part<br>→ merges<br><span style="color:#ff9cf7">↺ send back (needs max rounds)</span></div>${lbl('IN ▤ STAGES THIS SHOWS AS')}<div class="dim" style="font-size:12px">2a + 2b side by side · the decision as a fork block · the loop as "↺ back to 1, max 2"</div><div class="dim" style="font-size:11px;margin-top:10px">Click any block to edit it.</div>`;
+ return `<div style="display:grid;grid-template-columns:150px minmax(0,1fr) 280px;height:100%"><div style="border-right:1px solid var(--ln);padding:10px;font-size:12px">${lbl('PALETTE · drag in')}${pal.map(([k,t])=>`<div data-k="${k}" style="border:1px solid var(--ln);padding:7px 8px;margin-bottom:6px;background:#0d2230">${t}</div>`).join('')}<div class="dim" style="font-size:11px;margin-top:10px">Space + drag = move around<br>Scroll = zoom<br>Del = remove</div></div>
+ <div style="display:grid;grid-template-rows:40px minmax(0,1fr);min-width:0"><div style="display:flex;gap:6px;align-items:center;padding:0 10px;border-bottom:1px solid var(--ln)">${tb.map(([k,t])=>`<span class="tbtn" data-k="${k}">${t}</span>`).join('')}</div>
+ <div style="position:relative;overflow:hidden;background-image:radial-gradient(rgba(0,255,240,.13) 1px,transparent 1px);background-size:20px 20px"><svg style="position:absolute;inset:0;width:100%;height:100%"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#00fff0"/></marker></defs><g stroke="#00fff0" stroke-width="1.6" fill="none">${edges}${loop}</g><style>text{fill:#7fa9b2;font-size:11px;stroke:none}</style></svg>
+ ${[...vis].map(node).join('')}${pops[cv]||''}<div style="position:absolute;right:10px;bottom:10px;width:120px;height:80px;border:1px solid var(--ln);background:rgba(0,10,14,.8)"><span class="dim" style="font-size:9px;padding:2px 4px">map</span><div style="position:absolute;left:30px;top:14px;width:60px;height:56px;border:1px solid var(--cy)"></div></div></div></div>
+ <div class="sp">${insp}</div></div>`}
+// ---------- FRAME + RENDER
+function fit(){const f=document.getElementById('frame'),w=document.getElementById('wrap');const sc=S.fit?Math.min(1,(innerWidth-34)/1440):1;f.style.transform=`scale(${sc})`;w.style.height=900*sc+'px'}
+function frame(){const t=S.tab;if(t==='recipes')return rframe();
+ const top={models:`<b>Models</b><span class="tbtn mch ${S.mv==='wall'?'on':''}" onclick="S.mv='wall';render()">▦ Wall</span><span class="tbtn mch ${S.mv==='map'?'on':''}" onclick="S.mv='map';render()">⊞ Use-case map</span>`,machines:'<b>Machines</b>',settings:'<b>Settings</b>'}[t];
+ const body={models:()=>S.mv==='wall'?mo2():mo3(),machines:()=>({MX1:mx1,MX2:mx2,MX3:mx3})[S.mx](),settings:seB}[t]();
+ return `<div class="app" style="grid-template-columns:56px minmax(0,1fr)">${rail(t)}<div class="main" style="grid-template-rows:44px minmax(0,1fr)"><div class="top">${top}<span class="chip" style="margin-left:auto">? Guide</span></div><div class="body" style="min-height:0;overflow:hidden">${body}</div></div></div>`}
+const MXD={MX1:['MX1 · All-in-one cards','Each machine is one tall card: memory, live numbers, today\'s schedule, actions.','Everything about a machine in one place.','Schedule strips are short; hard to compare the two machines\' days.'],
+ MX2:['MX2 · One row per machine','Each machine is a full-width row: card on the left, a big 24h schedule in the middle, live numbers on the right.','Big readable schedule; easy to add a third machine.','Wide; the two schedules are far apart.'],
+ MX3:['MX3 · Cards + shared schedule + console','Cards on top, both machines\' schedules stacked below to compare, live console in a right column.','Compare days at a glance; live numbers always visible.','Live console shows one machine at a time.']};
+const B=(on,js,t)=>`<button class="${on?'on':''}" onclick="${js};render()">${t}</button>`;
+const T2={models:'Models',machines:'Machines',settings:'Settings',recipes:'Recipe studio',feat:'Feature lineup (next)'};
+function render(){const t=S.tab;applyJ();
+ document.getElementById('lead').innerHTML='Your picks from page 41, built out at real size (1440×900). Live numbers show "—" until measured; blocks marked "sample" are illustrations. Next step for each page: decide its feature lineup.';
+ document.getElementById('tabs').innerHTML=Object.entries(T2).map(([k,l])=>`<button class="${t===k?'on':''}" onclick="S.tab='${k}';render()">${l}</button>`).join('');
+ const P=PAGES[t];document.getElementById('wrap').style.display=P?'':'none';let ctl='',info='',ex='';
+ const size=`<span style="margin-left:14px">Size</span>${B(S.fit,'S.fit=true','Fit')}${B(!S.fit,'S.fit=false','1:1')}`;
+ if(t==='models'){ctl=`<div class="ctl2"><span>View</span>${B(S.mv==='wall','S.mv=\'wall\'','▦ Wall (MO2)')}${B(S.mv==='map','S.mv=\'map\'','⊞ Use-case map (MO3)')}${size}</div>`;
+  info=`<div><b>Set:</b> MO2 Wall and MO3 Use-case map are two views of one page; switch with the chips on top.<span class="chosen">CHOSEN</span></div><div><b>Wall:</b> which models exist and where they run; click one to grow it. <b>Map:</b> which model serves each job, and its backup.</div><div><b>Dropped:</b> MO1 table and MO4 lifecycle lanes. Candidate → live gates stay as buttons in a model's detail.</div>`}
+ if(t==='machines'){S.mx='MX3';ctl=`<div class="ctl2"><span>Layout</span><button class="on">MX3 · Cards + shared schedule + console</button><span class="chosen">CHOSEN</span>${size}</div>`;
+  info=`<div><b>Set:</b> MX3. Machine cards on top, both machines' schedules stacked to compare, live console on the right.<span class="chosen">CHOSEN</span></div><div><b>Live console:</b> switch 419c / Mac at its top. Alerts go to the Inbox and your phone.</div><div><b>Dropped:</b> MX1 all-in-one cards, MX2 one row per machine.</div>`}
+ if(t==='settings'){ctl=`<div class="ctl2"><span>Base</span><button class="on">SE1 List + panel</button><span style="margin-left:14px">Style options</span>${B(S.srch,'S.srch=!S.srch','🔎 Search '+(S.srch?'on':'off'))}${B(S.pst==='list','S.pst=\'list\'','Panel: rows')}${B(S.pst==='mondrian','S.pst=\'mondrian\'','Panel: Mondrian blocks')}${size}</div>`;
+  info=`<div><b>Set:</b> SE1 list on the left, panel on the right, as the base.<span class="chosen">CHOSEN</span></div><div><b>Style options:</b> turn search on (type, then jump; also ⌘K), and show the panel as rows or as Mondrian blocks. Click a section on the left to see it.</div><div><b>Set:</b> both styles kept. Search on/off and rows / Mondrian blocks are a switch in Settings › Appearance.<span class="chosen">CHOSEN</span></div>`}
+ if(t==='recipes'){const J=JR[S.jt];ctl=`<div class="ctl2"><span>Journey</span>${B(S.jt==='build','S.jt=\'build\';S.js=0','🛠 Builder journey')}${B(S.jt==='val','S.jt=\'val\';S.js=0','✓ Validation journey')}${B(S.jt==='canvas','S.jt=\'canvas\';S.js=0','◇ Canvas walkthrough')}<span style="margin-left:14px">or explore: click the mode chips in the screen</span>${size}</div><div class="jr2">${J.map((s,i)=>S.jt==='build'&&i===2?`<div class="${i===S.js?'on':''}" style="flex:1.6" onclick="S.js=2;render()"><b>3 · PICK ONE (either / or)</b>${['A','B','C'].map(v=>`<span class="tbtn ${S.js===2&&S.jb===v?'p':''}" style="font-size:10px;padding:1px 6px;margin:2px 3px 0 0;display:inline-block" onclick="event.stopPropagation();S.js=2;S.jb='${v}';render()">${{A:'✦ Describe',B:'▤ Stages',C:'◇ Canvas'}[v]}</span>`).join('')}</div>`:`<div class="${i===S.js?'on':''}" onclick="S.js=${i};render()"><b>${s[0]}</b>${s[1].split('.')[0]}</div>`).join('')}</div>`;
+  const st=S.js>=0?stepOf():null;info=st?`<div class="yd" style="grid-column:1/-1"><div><b>YOU DO:</b> ${st[1]}</div><div><b>THEN YOU SEE:</b> ${st[2]} <span class="dim">(pink outline = what to click)</span></div></div>`:`<div style="grid-column:1/-1"><b>Exploring:</b> pick a journey step above to see the guided path again.</div>`}
+ document.getElementById('ctl').innerHTML=ctl;document.getElementById('info').innerHTML=info;
+ if(P){document.getElementById('frame').innerHTML=frame();fit();if(t==='recipes'&&S.js>=0){const el=document.querySelector('#frame '+stepOf()[4]);el&&el.classList.add('click')}
+  ex=`<h3>${P.l} · feature lineup <span class="dim" style="font-size:12px">(draft, decided next)</span></h3><table class="ftab"><tr><th>Feature</th><th>Priority</th></tr>${P.feats.map(f=>`<tr><td>${f[0]}</td><td><span class="${f[1]}">${f[1].toUpperCase()}</span></td></tr>`).join('')}</table>`}
+ else ex=`<h3>Feature lineup, every page (draft)</h3><p class="dim" style="margin-bottom:8px">We decide these one page at a time: Models → Machines → Recipe studio → Settings → Mobile.</p><table class="ftab"><tr><th>Page</th><th>Feature</th><th>Priority</th></tr>${['models','machines','settings','recipes'].flatMap(p=>PAGES[p].feats.map(f=>`<tr><td>${PAGES[p].l}</td><td>${f[0]}</td><td><span class="${f[1]}">${f[1].toUpperCase()}</span></td></tr>`)).join('')}</table>`;
+ document.getElementById('extra').innerHTML=ex}
+PAGES.settings.feats.push(['Style switch in Appearance: search on/off · panel as rows or Mondrian blocks','must']);PAGES.machines.feats.splice(2,0,['Live numbers per machine (calls, queue, swaps, speed, errors), "—" until measured','must']);
+PAGES.recipes.feats.splice(0,0,['Describe, Stages and Canvas: three ways to edit the same recipe, always in sync','must'],['✓ Check: structure, guardrails, AIs, memory; "fix ▸" jumps to the spot','must']);
+PAGES.recipes.feats.push(['Canvas: palette, typed arrows, side by side + merge, decision with plain-words rule, loop with required max rounds','must'],['Canvas: live red dots with one-click fix · ▶ Preview path (no AI calls)','must'],['Canvas: undo/redo, duplicate, Tidy, zoom/fit, mini-map','should'],['Canvas: ✦ Ask Claude to change it (keep or undo)','should'],['Canvas on phone: view only','later'],['"⚠ needs re-check" badge when a model or tool a recipe uses changes','should']);
+PAGES.models.feats=PAGES.models.feats.filter(f=>!f[0].startsWith('Promote')).concat([['Promote / retire buttons in the model detail (gates kept, lanes view dropped)','should']]);
+addEventListener('resize',render);document.fonts.ready.then(render);render();
+</script></body></html>
