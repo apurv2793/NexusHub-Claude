@@ -11,8 +11,8 @@
       (function () {
         var html = document.documentElement;
         if (location.pathname === '/legacy' || location.pathname.indexOf('/legacy/') === 0) { html.className = ''; return; }
-        // Studio v2 everywhere except /v1 (owner, 19 Nov): dark Holo Glass Noir from the first paint.
-        if (!(location.pathname === '/v1' || location.pathname.indexOf('/v1/') === 0)) { html.className = 'studio2'; return; }
+        // Studio v2 everywhere except /classic (owner, 19 Nov): dark Holo Glass Noir from the first paint.
+        if (!(location.pathname === '/classic' || location.pathname.indexOf('/classic/') === 0)) { html.className = 'studio2'; return; }
         try {
           var t = localStorage.getItem('nexushub-studio-theme');
           if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) html.classList.add('dark');

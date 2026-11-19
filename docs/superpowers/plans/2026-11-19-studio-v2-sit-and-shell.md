@@ -4,7 +4,7 @@
 
 **Goal:** Give the owner a safe test copy of NexusHub (SIT) that runs the new Studio v2 frame, with the "? Guide" player that records POC pass/fail, so page-by-page building and testing can start.
 
-**Architecture:** SIT = a second NexusHub server on port 3400, run from its own git worktree (`~/NexusHub-SIT`) with its own data folder (`~/.nexushub-sit`, a snapshot of the live database). A `NEXUSHUB_SIT=true` flag turns the four fleet-changing actions (unload, free GPU memory, two benchmarks) into dry runs, so SIT can never change what 419c or the Mac have loaded. Studio v2 lives in `web/src/studio2/` and takes over `/`; Studio v1 moves to `/v1` as a fallback during UAT. The guide player reads guide steps from data files and stores results through a small `/api/v1/poc-tests` endpoint.
+**Architecture:** SIT = a second NexusHub server on port 3400, run from its own git worktree (`~/NexusHub-SIT`) with its own data folder (`~/.nexushub-sit`, a snapshot of the live database). A `NEXUSHUB_SIT=true` flag turns the four fleet-changing actions (unload, free GPU memory, two benchmarks) into dry runs, so SIT can never change what 419c or the Mac have loaded. Studio v2 lives in `web/src/studio2/` and takes over `/`; Studio v1 moves to `/classic` as a fallback during UAT. The guide player reads guide steps from data files and stores results through a small `/api/v1/poc-tests` endpoint.
 
 **Tech stack:** Node 22 + tsx server (`server/`), node:test integration tests on a real server (`tests/helpers.ts`), React 19 + react-router + Tailwind/shadcn (`web/`), bash.
 
@@ -35,7 +35,7 @@
 | `scripts/sit.sh` | create | build + run SIT on :3400 from the worktree |
 | `.claude/launch.json` | create | `nexushub-sit` preview entry |
 | `docs/SIT.md` | create | what SIT is, how to start it, what is blocked |
-| `web/src/main.tsx` | modify | v2 at `/`, v1 at `/v1` |
+| `web/src/main.tsx` | modify | v2 at `/`, v1 at `/classic` |
 | `web/src/studio2/StudioV2App.tsx` | create | frame: rail, top bar, routes, SIT banner |
 | `web/src/studio2/studio2.css` | create | H2 tokens + frame styles, scoped to `html.studio2` |
 | `web/src/studio2/nav.ts` | create | the rail list (one list per kind) |
@@ -549,25 +549,25 @@ export default function StudioV2App() {
 }
 ```
 
-- [ ] **Step 6: Route v2 at `/`, v1 at `/v1`** — in `web/src/main.tsx`: add `const StudioV2App = lazy(() => import('./studio2/StudioV2App.tsx'))` and replace the routes block with:
+- [ ] **Step 6: Route v2 at `/`, v1 at `/classic`** — in `web/src/main.tsx`: add `const StudioV2App = lazy(() => import('./studio2/StudioV2App.tsx'))` and replace the routes block with:
 
 ```tsx
         <Routes>
           <Route path="/legacy/*" element={<LegacyApp />} />
           <Route path="/studio/*" element={<OldStudioLink />} />
-          {/* UAT (owner, 19 Nov): v1 stays reachable at /v1 until v2 is signed off */}
-          <Route path="/v1/*" element={<StudioApp />} />
+          {/* UAT (owner, 19 Nov): v1 stays reachable at /classic until v2 is signed off */}
+          <Route path="/classic/*" element={<StudioApp />} />
           <Route path="*" element={<StudioV2App />} />
         </Routes>
 ```
 
 Then in `web/src/studio/StudioApp.tsx` wrap its `<Routes>` in a basename-aware parent: change every `NAV` `to` value and every internal `Link`/`navigate` target that starts with `/` to start with `/v1` (grep: `grep -rn "to=\"/\|to: '/\|navigate('/" web/src/studio`). Run the app and click every v1 nav item to confirm none 404s.
 
-- [ ] **Step 7: Server serves `/v1` paths to the app** — check `tests/static.test.ts` and the static fallback in `server/index.ts` (`grep -n "index.html" server/index.ts`). If the fallback only covers known prefixes, add `/v1`. Add a test line to `tests/static.test.ts`: `GET /v1/models` returns the app's `index.html` (status 200, contains `id="root"`).
+- [ ] **Step 7: Server serves `/classic` paths to the app** — check `tests/static.test.ts` and the static fallback in `server/index.ts` (`grep -n "index.html" server/index.ts`). If the fallback only covers known prefixes, add `/classic`. Add a test line to `tests/static.test.ts`: `GET /classic/models` returns the app's `index.html` (status 200, contains `id="root"`).
 
 - [ ] **Step 8: Build + lint** — `npm run lint && npm --prefix web run lint && npm run build`. Expected: clean.
 
-- [ ] **Step 9: Commit** — `git add web/src server tests && git commit -m "feat(studio2): v2 frame at /, v1 kept at /v1, SIT banner"`
+- [ ] **Step 9: Commit** — `git add web/src server tests && git commit -m "feat(studio2): v2 frame at /, v1 kept at /classic, SIT banner"`
 
 ---
 
@@ -715,11 +715,17 @@ export function GuidePlayer({ guide, onClose }: { guide: Guide; onClose: () => v
 
 - [ ] **Step 7: Build + lint + full tests** — `bash scripts/check.sh` → all four pass.
 
-- [ ] **Step 8: SIT check (verification at the checkpoint)** — start the `nexushub-sit` preview, open `/models`, click "? Guide": the player shows step 1 of 18 and the ⚠ "button is not on the page" note for page-only targets (expected until plan 2), but step 1's `r-models` rail icon gets the pink outline. Mark step 1 ✓ Pass, reload, reopen: still ✓. Check `/v1` loads Studio v1. Screenshot for the owner.
+- [ ] **Step 8: SIT check (verification at the checkpoint)** — start the `nexushub-sit` preview, open `/models`, click "? Guide": the player shows step 1 of 18 and the ⚠ "button is not on the page" note for page-only targets (expected until plan 2), but step 1's `r-models` rail icon gets the pink outline. Mark step 1 ✓ Pass, reload, reopen: still ✓. Check `/classic` loads Studio v1. Screenshot for the owner.
 
 - [ ] **Step 9: Commit** — `git add web/src && git commit -m "feat(studio2): ? Guide player with POC pass/fail saved per step"`
 
 ---
+
+## Notes from execution (19 Nov)
+- `/v1` is the API gateway's (Anthropic-style `/v1/models`, `/v1/messages`), so Studio v1 lives at `/classic`, run under its own router basename — no v1 link had to change.
+- SIT port is 3400 (3300 is CineForge's).
+- `scripts/check.sh` builds into a throwaway folder on any branch: the live app serves `web/dist` from disk.
+- Guardrails list holds the 6 rules that already have a check and a test; the rest join with the plan that adds their check.
 
 ## Self-review (done)
 - Spec coverage for this plan's scope: SIT (owner request), frame/rail/style tokens, status sentence (Placeholder), reduce-motion (CSS media query; the in-app switch comes with Settings, plan 4), ? Guide on every page (button in the frame), POC pass/fail (Task 2 + 6), "one list per kind" (nav.ts, guardrails.ts), CI rule for guardrails (Task 3). Inbox drawer, dock, ⌘K, organism animations: plan 6 (Home/Workspace).
