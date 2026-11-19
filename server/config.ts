@@ -67,6 +67,11 @@ export const config = {
    * model below instead. See server/services/brain.ts.
    */
   localOnly: process.env.NEXUSHUB_LOCAL_ONLY === 'true',
+  /**
+   * SIT (owner, 19 Nov 2026): this server is the test copy. It may read the fleet and call models, but actions
+   * that change what a machine has loaded (unload, free GPU memory, benchmarks) are dry runs. See docs/SIT.md.
+   */
+  sit: process.env.NEXUSHUB_SIT === 'true',
   localBrain: {
     providerId: process.env.LOCAL_BRAIN_PROVIDER || 'ollama-419c',
     /** Empty = the provider's default model. */
