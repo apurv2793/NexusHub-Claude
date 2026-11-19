@@ -1,0 +1,297 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { api, type ExamBoard, type FleetLoad, type Health, type ModelPlatform, type RegisterModel } from '@/lib/api';
+import { NotBuilt, Top } from '../frame';
+import { useFrame } from '../frameCtx';
+
+// Models (spec: Models FINAL layout + features, 19 Nov; mockup docs/superpowers/specs/mockups/models-guide.html).
+// Same markup and classes as the mockup (MO2 Wall + MO3 Use-case map), filled from the live register and registry.
+// Every number shows its source or "—". YUGA models are never listed, offered or touched.
+
+const LC = '#5affc0';
+const CLOUD: Array<[string, string, string]> = [['☁ Claude', '#ff9a5a', 'Claude Code · subscription'], ['☁ Alibaba', '#ffd15a', 'Token Plan · paste only'], ['☁ Gemini', '#6fb6ff', 'Gemini CLI · Google login'], ['☁ Kimi', '#3fe0d0', 'off · local-only setting']];
+const norm = (id: string) => id.replace(/:latest$/, '');
+const isYuga = (m: RegisterModel) => !!m.roleLock?.some((u) => u.startsWith('yuga.')) || /koinon/i.test(m.id);
+const isCloudModel = (m: RegisterModel) => m.where.length === 0 && /^qwen(3-max|-plus|3-coder-plus)/.test(m.id);
+const whereText = (p?: string) => !p ? '—' : `${p.includes('419c') ? '419c' : p.includes('macbook') ? 'Mac' : p} · ${p.startsWith('lmstudio') ? 'LM Studio' : p.startsWith('ollama') ? 'Ollama' : p.split('-')[0]}`;
+const short = (m: RegisterModel) => m.label.split(' ')[0].toLowerCase();
+const pct = (v: number | null) => (v === null ? '—' : v <= 1 ? `${Math.round(v * 100)}%` : String(v));
+const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '—');
+
+type Ov = null | 'src' | 'chat' | 'exam' | 'cmp' | 'conf' | 'dl' | 'gate' | 'ret';
+type Dep = ModelPlatform['deployments'][number];
+
+export function Models() {
+  const { sit } = useFrame();
+  const [d, setD] = useState<{ reg: RegisterModel[]; plat: ModelPlatform | null; fleet: FleetLoad | null; board: ExamBoard | null; health: Health | null; err: string }>(
+    { reg: [], plat: null, fleet: null, board: null, health: null, err: '' });
+  const load = useCallback(async () => {
+    const r = await Promise.allSettled([api.modelRegister(), api.modelPlatform(), api.fleetLoad(), api.exams(), api.health()]);
+    const v = <T,>(x: PromiseSettledResult<T>, prev: T) => (x.status === 'fulfilled' ? x.value : prev);
+    setD((p) => ({
+      reg: v(r[0], { models: p.reg }).models, plat: v(r[1], p.plat), fleet: v(r[2], p.fleet), board: v(r[3], p.board), health: v(r[4], p.health),
+      err: r.some((x) => x.status === 'rejected') ? 'Some data could not be read; what is shown may be out of date.' : '',
+    }));
+  }, []);
+  const { reg, plat, fleet, board, health, err } = d;
+  useEffect(() => { const first = setTimeout(load, 0), t = setInterval(load, 30_000); return () => { clearTimeout(first); clearInterval(t); }; }, [load]);
+
+  const [view, setView] = useState<'wall' | 'map'>('wall');
+  const [sel, setSel] = useState('');
+  const [ov, setOv] = useState<Ov>(null);
+  const [toast, setToast] = useState<{ text: string; undo?: string } | null>(null);
+  const [simDown, setSimDown] = useState(false); // SIT only: pretend the busiest main model stopped answering
+  const [seeDown, setSeeDown] = useState(false);
+  const [yugaNote, setYugaNote] = useState(false);
+  const [conf, setConf] = useState<{ dep: Dep; to: RegisterModel } | null>(null);
+
+  const visible = reg.filter((m) => !isYuga(m));
+  const live = useMemo(() => visible.filter((m) => m.status === 'live' && m.where.length > 0)
+    .sort((a, b) => b.usedBy.filter((u) => u.as === 'primary').length - a.usedBy.filter((u) => u.as === 'primary').length), [visible]);
+  const byId = (id?: string) => (id ? live.find((m) => norm(m.id) === norm(id) || m.where.some((w) => norm(w.model) === norm(id))) : undefined);
+  const s = live.find((m) => m.id === sel) ?? live[0];
+  const deps = (plat?.deployments ?? []).filter((d) => !d.key.startsWith('seat.') && !d.key.startsWith('yuga.') && !d.roleLock?.some((u) => u.startsWith('yuga.')));
+  const online = (p?: string) => fleet?.machines.find((x) => x.providerId === p)?.online ?? true;
+  const busiest = live[0];
+  const isDown = (m?: RegisterModel) => !!m && ((simDown && m.id === busiest?.id) || !online(m.where[0]?.provider));
+  const downDeps = deps.filter((d) => isDown(byId(d.primary?.model)));
+  const mainFor = (m: RegisterModel) => m.usedBy.filter((u) => u.as === 'primary' && !u.key.startsWith('seat.'));
+  const backupFor = (m: RegisterModel) => m.usedBy.filter((u) => u.as !== 'primary' && !u.key.startsWith('seat.'));
+  const speed = (m: RegisterModel) => fleet?.activity.find((a) => norm(a.model) === norm(m.where[0]?.model ?? m.id))?.medianMs ?? null;
+  const ctx: Ctx = { board, deps, live, mainFor, backupFor, speed, load };
+  const flash = (text: string, undo?: string) => { setToast({ text, undo }); setTimeout(() => setToast(null), 12_000); };
+
+  // ---------- WALL (MO2)
+  const detail = (m: RegisterModel) => (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 12 }}>
+      <div>
+        <b style={{ color: 'var(--cy)' }}>Main for</b><br />{mainFor(m).map((u) => <div key={u.key}>{u.key}</div>)}{!mainFor(m).length && '—'}<br />
+        <b style={{ color: 'var(--cy)' }}>Backup for</b><br /><span className="dim">{backupFor(m).map((u) => <div key={u.key}>{u.key}</div>)}{!backupFor(m).length && '—'}</span>
+      </div>
+      <div>
+        <b style={{ color: 'var(--cy)' }}>Where</b> {whereText(m.where[0]?.provider)}{m.where[0]?.sizeGb ? ` · ${m.where[0].sizeGb} GB` : ''}<br />
+        <b style={{ color: 'var(--cy)' }}>Exam scores</b> {m.exams.length ? `${m.exams.length} measured` : '—'} <span className="src" data-guide="src" onClick={() => setOv('src')}>(source)</span><br />
+        <b style={{ color: 'var(--cy)' }}>Response time</b> {speed(m) === null ? '—' : `${(speed(m)! / 1000).toFixed(1)} s`} <span className="dim">median, last hour, measured</span>
+        <div className="acts" style={{ marginTop: 10 }}>
+          <span className="btn pri" data-guide="a-chat" style={{ fontSize: 12, marginRight: 6 }} onClick={() => setOv('chat')}>💬 Try in a chat</span>
+          <span className="btn gh" data-guide="a-exam" style={{ fontSize: 12, marginRight: 6 }} onClick={() => setOv('exam')}>▶ Run exams</span>
+          <span className="btn gh" data-guide="a-cmp" style={{ fontSize: 12, marginRight: 6 }} onClick={() => setOv('cmp')}>⇄ Compare</span>
+          <span className="btn gh" data-guide="a-retire" style={{ fontSize: 12 }} onClick={() => setOv('ret')}>Retire…</span>
+        </div>
+      </div>
+    </div>
+  );
+  const candidates = visible.filter((m) => m.status === 'candidate' && !isCloudModel(m));
+  const trials = visible.filter(isCloudModel);
+  const wall = (
+    <div className="pm" style={{ gridTemplateRows: '96px minmax(0,1fr) 112px' }}>
+      <div style={{ display: 'flex', gap: 7 }}>
+        {CLOUD.map(([n, c, d]) => {
+          const off = n.includes('Kimi') && health?.localOnly !== false;
+          return <div key={n} className="md" style={{ flex: 1, borderTopColor: c, opacity: off ? 0.45 : 1 }}><h4 style={{ color: c }}>{n}</h4><span className="dim">{d}</span></div>;
+        })}
+        <div className="md" style={{ flex: 1.3, borderTopColor: '#ffd15a' }}><h4 style={{ color: '#ffd15a' }}>☁ ALIBABA CLOUD TRIALS</h4>
+          <span className="dim">{trials.map((t) => t.label.replace(/ \(.*/, '')).join(' · ') || '—'}<br />candidate · not routed until you promote</span></div>
+      </div>
+      <div style={{ display: 'flex', gap: 7, minHeight: 0 }}>
+        {live.map((m) => (
+          <div key={m.id} className={`md ${m.id === s?.id ? 'big' : ''}`} data-guide={`t-${short(m)}`} style={{ flex: m.id === s?.id ? 4 : 1, borderTopColor: isDown(m) ? '#ff5a7a' : LC }} onClick={() => setSel(m.id)}>
+            <h4 style={{ color: LC }}>⌂ {m.label}<span className="lk2">{whereText(m.where[0]?.provider)}</span></h4>
+            {isDown(m) && <div className="n" style={{ fontSize: 12 }}>● not answering</div>}
+            {m.id === s?.id ? detail(m) : <span className="dim">main for {mainFor(m).length} · backup for {backupFor(m).length}</span>}
+          </div>
+        ))}
+        {!live.length && <div className="md" style={{ flex: 1, borderTopColor: LC }}><span className="dim">{err || 'Reading the model register…'}</span></div>}
+      </div>
+      <div style={{ display: 'flex', gap: 7 }}>
+        <div className="md" data-guide="kolibri" style={{ flex: 1, borderTopColor: '#ffd15a' }} onClick={() => setOv(candidates[0]?.where.length ? 'gate' : 'dl')}>
+          <h4 style={{ color: '#ffd15a' }}>CANDIDATE</h4>{candidates.map((c) => <div key={c.id}>⌂ {c.label}</div>)}{!candidates.length && '—'}
+          <span className="dim">{candidates[0] ? (candidates[0].where.length ? 'downloaded · steps to go live' : 'not downloaded · needs your OK') : ''}</span></div>
+        <div className="md" style={{ flex: 1, borderTopColor: '#7fa9b2' }}><h4 className="dim">UTILITY</h4>{visible.filter((m) => m.status === 'utility').map((m) => m.label).join(' · ') || '—'}</div>
+        <div className="md" style={{ flex: 1, borderTopColor: '#444' }}><h4 className="dim">RETIRED / REJECTED</h4><span className="dim">{visible.filter((m) => m.status === 'retired' || m.status === 'rejected').map((m) => m.label).join(' · ') || '—'}</span></div>
+        <div className="md" data-guide="yuga" style={{ flex: 1, borderTopColor: '#444' }} onClick={() => setYugaNote(true)}>
+          <h4 className="dim">🔒 YUGA</h4><span className="dim">{yugaNote ? 'Locked by a guardrail. No buttons, never offered, never touched.' : `${reg.filter(isYuga).length} models hidden · never touched`}</span></div>
+      </div>
+    </div>
+  );
+
+  // ---------- USE-CASE MAP (MO3)
+  const map = (
+    <div style={{ padding: '12px 16px', overflow: 'auto' }}>
+      <table className="mx">
+        <thead><tr><th>USE CASE</th><th>PRODUCT</th>{live.map((m) => <th key={m.id}>{m.label}</th>)}</tr></thead>
+        <tbody>
+          {deps.map((d, i) => {
+            const main = byId(d.primary?.model), down = isDown(main) && seeDown;
+            const backs = (d.fallbacks ?? []).map((f) => byId(f.model)?.id);
+            return (
+              <tr key={d.key} className={down ? 'hl' : ''}>
+                <td>{d.key}</td><td className="dim">{plat?.useCases[d.useCase ?? d.key]?.product ?? d.key.split('.')[0]}</td>
+                {live.map((m) => {
+                  const isMain = main?.id === m.id, bi = backs.indexOf(m.id);
+                  const guide = i === deps.findIndex((x) => (x.fallbacks ?? []).length) && bi === 0 ? 'cell' : undefined;
+                  return (
+                    <td key={m.id} data-guide={guide} style={{ cursor: isMain ? 'default' : 'pointer' }} title={isMain ? '' : `Make ${m.label} the main for ${d.key}`}
+                      onClick={() => { if (!isMain) { setConf({ dep: d, to: m }); setOv('conf'); } }}>
+                      {isMain ? <span className={down ? 'F' : 'P'}>{down ? 'main · down' : 'main'}</span>
+                        : bi >= 0 ? (down && bi === 0 ? <span className="sv">serving now</span> : <span className="F">backup</span>) : ''}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>From the live registry. Click a cell to change who serves what (with Confirm). Cloud trials appear here once promoted.</div>
+    </div>
+  );
+
+  return (
+    <>
+      <Top>
+        <b>Models</b>
+        <span className={`tbtn mch ${view === 'wall' ? 'on' : ''}`} data-guide="v-wall" onClick={() => setView('wall')}>▦ Wall</span>
+        <span className={`tbtn mch ${view === 'map' ? 'on' : ''}`} data-guide="v-map" onClick={() => setView('map')}>⊞ Use-case map</span>
+        {sit && <span className="tbtn" onClick={() => setSimDown((x) => !x)} title="SIT only: test the backup-takeover alert">{simDown ? 'SIT: end the pretend outage' : 'SIT: pretend a main model is down'}</span>}
+      </Top>
+      <div className="body" style={{ minHeight: 0, overflow: 'hidden', position: 'relative', gridTemplateRows: downDeps.length ? 'auto minmax(0,1fr)' : 'minmax(0,1fr)' }}>
+        {downDeps.length > 0 && (
+          <div className="al">⚠ <b>{byId(downDeps[0].primary?.model)?.label} has stopped answering</b>{simDown && <span className="tag" style={{ color: '#ffd15a' }}>SIT pretend</span>}
+            Its backups are serving {downDeps.length} use cases. Your phone gets an alert at 15 min.<span style={{ marginLeft: 'auto' }} />
+            <span className="btn gh" data-guide="al-see" style={{ fontSize: 12, margin: 0 }} onClick={() => { setSeeDown(true); setView('map'); }}>See which</span>
+          </div>
+        )}
+        {view === 'wall' ? wall : map}
+        {ov && overlay()}
+        {toast && <div className="toast">{toast.text}{toast.undo && <> · <a className="src" onClick={async () => { await api.rollbackDeployment(toast.undo!); setToast(null); await load(); }}>↶ Undo</a></>}</div>}
+      </div>
+    </>
+  );
+
+  // ---------- OVERLAYS (same shapes as the mockup: popover, drawer, dialog)
+  function overlay() {
+    const close = () => setOv(null);
+    const X = <span className="tbtn" style={{ float: 'right' }} onClick={close}>✕</span>;
+    if (!s && ov !== 'dl' && ov !== 'gate' && ov !== 'conf') return null;
+    if (ov === 'src') return (
+      <div className="ov pop">{X}<h3>Where these numbers come from</h3>
+        {s!.exams.length ? s!.exams.map((e) => (
+          <div className="gt" key={e.useCase + e.name}><span>{pct(e.value)}</span><span>{e.useCase} · {e.name}<br /><span className="dim">exam run {e.runId?.slice(5, 13) ?? '—'} · {day(e.finishedAt)} · scored by the exam checker</span></span></div>
+        )) : <p className="dim">Not measured yet, so "—", never a guess.</p>}
+      </div>
+    );
+    if (ov === 'chat') return <ChatDrawer m={s!} close={close} />;
+    if (ov === 'exam') return <ExamDrawer m={s!} close={close} ctx={ctx} />;
+    if (ov === 'cmp') return <CompareDrawer a={s!} close={close} ctx={ctx} />;
+    if (ov === 'conf' && conf) {
+      const now = byId(conf.dep.primary?.model);
+      return (<><div className="shade" onClick={close} /><div className="ov dlg"><h3>Change who serves {conf.dep.key}?</h3>
+        <div className="kv"><div /><div><b>Now</b></div><div><b>After</b></div><div>Main</div><div>{now?.label ?? conf.dep.primary?.model ?? '—'}</div><div style={{ color: 'var(--cy)' }}>{conf.to.label}</div></div>
+        <div className="dim" style={{ margin: '10px 0' }}>New calls only; calls already running finish where they are. Saved with ↶ Undo.</div>
+        <span className="btn pri" data-guide="c-ok" style={{ fontSize: 12, marginRight: 6 }} onClick={async () => {
+          try { await api.promoteDeployment(conf.dep.key, conf.to.where[0].provider, conf.to.where[0].model); flash(`✓ Saved · ${conf.dep.key} now on ${conf.to.label}`, conf.dep.key); }
+          catch (e) { flash(`Not changed: ${e instanceof Error ? e.message : e}`); }
+          close(); await load();
+        }}>Confirm</span>
+        <span className="btn gh" style={{ fontSize: 12 }} onClick={close}>Cancel</span></div></>);
+    }
+    const c = candidates[0];
+    if (ov === 'dl') return (<><div className="shade" onClick={close} /><div className="ov dlg"><h3>Download {c?.label ?? 'a candidate'}?</h3>
+      <div className="gt"><span>⇣</span><span>From the model catalog · size — GB until the catalog lists it</span></div>
+      <div className="gt"><span>▦</span><span>Goes to 419c. Checked first: 419c keeps its 24 GB floor free, and it runs outside quiet hours.</span></div>
+      <div className="gt"><span>🔒</span><span>Asks you every time. Nothing downloads on its own.</span></div>
+      <div style={{ marginTop: 12 }}><span className="btn pri" data-guide="dl-ok" style={{ fontSize: 12, marginRight: 6, opacity: 0.5 }}>Yes, download</span> <NotBuilt what="the download itself (next Models step)" />{' '}
+        <span className="btn gh" style={{ fontSize: 12 }} onClick={close}>Cancel</span></div></div></>);
+    if (ov === 'gate') return (<div className="ov dr">{X}<h3>{c?.label} · candidate</h3><div className="dim">Steps to go live. Each one needs the one before.</div>
+      <div className="gt"><span className={c?.where.length ? 'y' : 'n'}>{c?.where.length ? '✓' : '✗'}</span><span>Downloaded</span></div>
+      <div className="gt"><span className={c?.exams.length ? 'y' : 'n'}>{c?.exams.length ? '✓' : '✗'}</span><span>Exams run · {c?.exams.length ? c.exams.map((e) => `${e.useCase} ${pct(e.value)}`).join(' · ') : '—'}</span></div>
+      <div className="gt"><span>③</span><span>Your OK: becomes a <b>backup</b> for the use cases you pick</span></div>
+      <div className="gt"><span>④</span><span>Becomes <b>main</b> only if it beats the main on the same exams, and you OK again</span></div>
+      <span className="btn pri" data-guide="g-ok" style={{ fontSize: 12, opacity: 0.5 }}>Promote as backup…</span> <NotBuilt what="promote as backup" /></div>);
+    if (ov === 'ret') return (<><div className="shade" onClick={close} /><div className="ov dlg"><h3>Retire {s!.label}?</h3>
+      <div className="gt"><span>⚠</span><span>It is main for {mainFor(s!).length} and backup for {backupFor(s!).length} use cases. {mainFor(s!).length ? 'Retire is refused while it is a main: change those first on the map.' : 'They keep their main; the next backup in line takes over.'}</span></div>
+      <div className="gt"><span>↺</span><span>It moves to Retired. Nothing is deleted, and you can bring it back.</span></div>
+      <div style={{ marginTop: 12 }}><span className="btn pri" style={{ fontSize: 12, marginRight: 6, opacity: 0.5 }}>Retire</span> <NotBuilt what="retire" />{' '}
+        <span className="btn gh" data-guide="r-cancel" style={{ fontSize: 12 }} onClick={close}>Cancel</span></div></div></>);
+    return null;
+  }
+}
+
+type Ctx = { board: ExamBoard | null; deps: Dep[]; live: RegisterModel[]; mainFor: (m: RegisterModel) => RegisterModel['usedBy']; backupFor: (m: RegisterModel) => RegisterModel['usedBy']; speed: (m: RegisterModel) => number | null; load: () => Promise<void> };
+
+function ChatDrawer({ m, close }: { m: RegisterModel; close: () => void }) {
+  const [q, setQ] = useState('');
+  const [log, setLog] = useState<Array<{ q: string; a: string; meta: string }>>([]);
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    if (!q.trim() || busy) return;
+    setBusy(true);
+    try { const r = await api.tryModel(m.where[0].provider, m.where[0].model, q); setLog((l) => [...l, { q, a: r.answer, meta: `answered by ${m.label} · ${r.machine} · ${(r.ms / 1000).toFixed(1)} s · tokens ${r.tokens ?? '—'}` }]); }
+    catch (e) { setLog((l) => [...l, { q, a: '', meta: `No answer: ${e instanceof Error ? e.message : e}` }]); }
+    setQ(''); setBusy(false);
+  };
+  return (
+    <div className="ov dr" style={{ display: 'flex', flexDirection: 'column' }}><div><span className="tbtn" style={{ float: 'right' }} onClick={close}>✕</span><h3>💬 Try {m.label}</h3><div className="dim">A side chat, fixed to this model. Nothing here goes into a project.</div></div>
+      <div style={{ border: '1px solid var(--ln)', padding: 10, margin: '12px 0', flex: 1, overflow: 'auto' }}>
+        {log.map((x, i) => <div key={i} style={{ marginBottom: 10 }}><b>You</b><br />{x.q}<br /><b style={{ color: LC }}>{m.label}</b><br /><span style={{ whiteSpace: 'pre-wrap' }}>{x.a}</span><div className="dim" style={{ fontSize: 11 }}>{x.meta}</div></div>)}
+        {busy && <div className="dim">waiting for {m.label}…</div>}
+      </div>
+      <input className="inp" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder="Ask something… (Enter sends)" />
+      <div style={{ marginTop: 10 }}><span className="btn gh" style={{ fontSize: 12, opacity: 0.5 }}>Open as full chat ↗</span> <NotBuilt what="full chat (Workspace)" /></div>
+    </div>
+  );
+}
+
+function ExamDrawer({ m, close, ctx }: { m: RegisterModel; close: () => void; ctx: Ctx }) {
+  const { board, deps, mainFor, backupFor, load } = ctx;
+  const examUcs = new Set((board?.exams ?? []).map((e) => e.useCase));
+  const ucOf = (key: string) => deps.find((d) => d.key === key)?.useCase ?? key;
+  const mine = [...mainFor(m), ...backupFor(m)].map((u) => ({ ...u, uc: ucOf(u.key) })).filter((u, i, a) => examUcs.has(u.uc) && a.findIndex((x) => x.uc === u.uc) === i);
+  const [pick, setPick] = useState(() => new Set(mine.filter((u) => u.as === 'primary').map((u) => u.uc)));
+  const [msg, setMsg] = useState('');
+  const running = (board?.running ?? []).filter((r) => mine.some((u) => u.uc === r.useCase));
+  return (
+    <div className="ov dr"><span className="tbtn" style={{ float: 'right' }} onClick={close}>✕</span><h3>▶ Run exams · {m.label}</h3>
+      <div className="dim">The same exams the current models took, so scores compare fairly.</div>
+      <div style={{ margin: '10px 0' }}>{mine.map((u) => {
+        const r = running.find((x) => x.useCase === u.uc);
+        return <label className="gt" key={u.uc} style={{ cursor: 'pointer' }}><input type="checkbox" checked={pick.has(u.uc)} onChange={() => setPick((p) => { const n = new Set(p); if (n.has(u.uc)) n.delete(u.uc); else n.add(u.uc); return n; })} />
+          <span>{u.uc} <span className="dim">{u.as === 'primary' ? 'main' : 'backup'}</span>{r && <span className="tag">{r.status} {r.done}/{r.total}</span>}</span></label>;
+      })}{!mine.length && <span className="dim">No exam exists yet for the jobs this model serves.</span>}</div>
+      <div className="dim">Runs on the model's machine, one exam at a time. Results appear on its tile with their source; "—" until each finishes.</div>
+      <div style={{ marginTop: 10 }}>
+        <span className="btn pri" data-guide="ex-start" style={{ fontSize: 12, marginRight: 6 }} onClick={async () => {
+          const t = { kind: 'model' as const, provider: m.where[0].provider, model: m.where[0].model };
+          const out = await Promise.allSettled([...pick].map((uc) => api.runExam(uc, t)));
+          setMsg(out.map((o, i) => `${[...pick][i]}: ${o.status === 'fulfilled' ? 'started' : `not started (${(o as PromiseRejectedResult).reason?.message ?? 'error'})`}`).join(' · '));
+          await load();
+        }}>▶ Start exams</span>
+        <span className="btn gh" style={{ fontSize: 12 }} onClick={close}>Close</span>
+      </div>
+      {msg && <p className="dim" style={{ marginTop: 8 }}>{msg}</p>}
+    </div>
+  );
+}
+
+function CompareDrawer({ a, close, ctx }: { a: RegisterModel; close: () => void; ctx: Ctx }) {
+  const { live, mainFor, backupFor, speed } = ctx;
+  const [bId, setB] = useState(live.find((m) => m.id !== a.id)?.id ?? '');
+  const b = live.find((m) => m.id === bId);
+  const row = (l: string, x: (m: RegisterModel) => string | number) => <><div>{l}</div><div>{x(a)}</div><div>{b ? x(b) : '—'}</div></>;
+  const ucs = [...new Set([...a.exams, ...(b?.exams ?? [])].map((e) => e.useCase))];
+  return (
+    <div className="ov dr"><span className="tbtn" style={{ float: 'right' }} onClick={close}>✕</span><h3>⇄ Compare</h3>
+      <div className="kv" style={{ borderTop: 0 }}>
+        <div /><div><b style={{ color: LC }}>{a.label}</b></div>
+        <div><select value={bId} onChange={(e) => setB(e.target.value)} style={{ background: '#06141b', color: LC, border: '1px solid var(--ln)', font: 'inherit' }}>{live.filter((m) => m.id !== a.id).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
+        {row('Where', (m) => whereText(m.where[0]?.provider))}
+        {row('Main for', (m) => mainFor(m).length)}
+        {row('Backup for', (m) => backupFor(m).length)}
+        {ucs.map((uc) => row(`Exam · ${uc}`, (m) => pct(m.exams.find((e) => e.useCase === uc)?.value ?? null)))}
+        {row('Response time', (m) => (speed(m) === null ? '—' : `${(speed(m)! / 1000).toFixed(1)} s`))}
+        {row('Size on disk', (m) => (m.where[0]?.sizeGb ? `${m.where[0].sizeGb} GB` : '—'))}
+      </div>
+      <div className="dim" style={{ marginTop: 10 }}>Only measured numbers; "—" until measured. YUGA models are never offered.</div>
+    </div>
+  );
+}
