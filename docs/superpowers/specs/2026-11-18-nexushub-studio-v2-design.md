@@ -7,7 +7,7 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
 - It is a layer over the four subscription CLIs plus the local models:
   - Claude Code
   - Kimi Code (K3 later)
-  - Gemini CLI (not installed; needs the owner's OK to download)
+  - Gemini CLI (installed 19 Nov, v0.68.0; owner signs in once with "Login with Google", no API key)
   - Qwen Code with the Alibaba Token Plan (paste only)
 - Local models run on the Mac and 419c.
 - The CLI windows live inside NexusHub. Answers come back through per-task folders.
@@ -310,11 +310,53 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   - Self-written skills are versioned, improved from feedback, and can be rolled back.
 - **Guards that never switch off:** sandbox only (no keys, no project files, no account access, no 419c for unvetted items); nothing new joins without the owner's OK; new items start as "Ask me"; always-on rules apply; every change is logged and can be undone; the Lab keeps the 419c 24 GB floor and quiet hours.
 
+## Models (FINAL layout; mockup: docs/superpowers/specs/mockups/models-machines-settings-recipes.html)
+- **Two views on one page, switched at the top:**
+  - **▦ Wall (MO2):** cloud tools on top, local models below. Click a model and it grows to show what it serves (main and backup), exam scores with their source, speed, and actions: Try in a chat, Run exams, Compare, Retire.
+  - **⊞ Use-case map (MO3):** use cases × models, main and backup, from the live registry. Change who serves what in place, with Confirm.
+- Dropped: the plain table (MO1) and lifecycle lanes (MO4). Candidate → live gates stay as buttons in a model's detail.
+- YUGA models are hidden and never offered. Unmeasured values show "—".
+- Feature lineup: under review next.
+
+## Machines (FINAL layout MX3; same mockup)
+- **Cards + shared schedule + live console** (combines MA1 cards, MA3 schedule, MA4 live numbers):
+  - Top: one card per machine (419c, MacBook) with a memory bar (loaded models, free, hatched 24 GB floor) and actions: Load / unload, Book a window, Why slow?
+  - Below: both machines' 24-hour schedules stacked to compare: quiet hours (419c 04:30–07:45 and 18:10–18:45 UAE), scouts, Lab, booked windows, a now-line.
+  - Right: live console (calls per minute, queue, swaps, response times, errors, CI runner), switch 419c / Mac, plus alerts. "—" until measured.
+- Book a window checks quiet hours, the floor and bookings, then asks the owner to confirm.
+
+## Settings (FINAL layout; same mockup)
+- **Base: list on the left, panel on the right (SE1).** Guardrails first; locked rules are shown, never switched off here.
+- **Style switch in Settings › Appearance, both kept:** search on/off (type, then jump; also ⌘K) and the panel as rows or as Mondrian blocks.
+- Every change goes into the change log with undo.
+
+## Recipe studio (FINAL; same mockup)
+- **What it is:** where recipes (reusable multi-AI workflows, the "Recipe" run type) are made. Not product templates.
+- **Place:** ⧉ Recipes in the side rail. The recipe list has "＋ New" next to its title.
+- **Build it one way (either / or):** ✦ Describe (Claude drafts), ▤ Stages (linked stage blocks) or ◇ Canvas (blocks and arrows, for splits, branches and loops). It is the same recipe underneath, so the chips on top can still switch views later.
+- **Builder journey:** open Recipes → ＋ New → pick one way → fill the Chat view section (Claude suggests the terminal placement) → Save draft.
+- **Validation journey:** ✓ Check (structure, guardrails, AIs, memory; ✗ must be fixed, ⚠ is information; "fix ▸" jumps to the spot) → ▶ Test run in a sandbox (no product data, paper money only, pauses for paste steps) → judge at the Decide stage (★ unlocks Publish) → Publish with Confirm (shows in New chat → Recipe list; old runs keep their version) → a "⚠ needs re-check" badge appears when a model or tool the recipe uses changes.
+- **Canvas:**
+  - Palette: AI step, You (judge), Side by side, Merge, Decision, Tool step, Note.
+  - Typed arrows: hands on, challenges, agrees in part, merges; send back (loop) needs a max number of rounds, then goes on anyway.
+  - Decision rules are written in plain words; Claude checks they are clear.
+  - Click a block to edit it on the right: AI, role, gets, hands on, tools, time limit.
+  - Live red dots with a one-click fix; ▶ Preview path shows run order without calling any AI.
+  - Tidy, zoom / fit, mini-map, undo / redo, duplicate; ✦ Ask Claude makes a change you keep or undo. View only on a phone.
+  - Shows in Stages as side-by-side blocks, a fork block and "↺ back to N, max R".
+- Dropped: RC4 "save a run as a recipe" (not picked).
+
+## Manual testing in the POC period (owner rule)
+- When the POC period starts, the owner manually tests **every feature and every user journey on every page** (Home, Workspace, Products, Models, Machines, Settings, Recipe studio, then mobile).
+- Each page's "? Guide" walkthrough doubles as its test script: each step is checked as pass / fail with a note.
+- A page is not signed off until its journeys pass. Failures are fixed and retested.
+
 ## Next
 - Workspace pages, in order:
   1. ~~Existing standalone chat~~ (final)
   2. ~~New project (initiation, including the toolbelt)~~ (final)
   3. ~~Existing project (history and workspace window)~~ (final)
   4. ~~Toolbelt Library~~ (final, done early)
-- ~~Product template~~ (final). Next: Models, Machines and Settings.
+- ~~Product template~~ (final).
+- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: Models → Machines → Recipe studio → Settings.
 - Then mobile, reusing the compact patterns.
