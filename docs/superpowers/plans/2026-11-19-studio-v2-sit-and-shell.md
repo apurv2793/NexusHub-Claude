@@ -731,3 +731,12 @@ export function GuidePlayer({ guide, onClose }: { guide: Guide; onClose: () => v
 - Spec coverage for this plan's scope: SIT (owner request), frame/rail/style tokens, status sentence (Placeholder), reduce-motion (CSS media query; the in-app switch comes with Settings, plan 4), ? Guide on every page (button in the frame), POC pass/fail (Task 2 + 6), "one list per kind" (nav.ts, guardrails.ts), CI rule for guardrails (Task 3). Inbox drawer, dock, ⌘K, organism animations: plan 6 (Home/Workspace).
 - No placeholders in code steps; Task 3 Step 3 is a lookup task with exact grep terms because the enforcing files must be confirmed, not guessed.
 - Names consistent: `sitDryRun`, `registerPocTestRoutes`, `GUARDRAILS`, `guideFor`, `GuidePlayer`, `api.pocTests/setPocTest`, `data-guide`.
+
+## Plan 2 (Models) — executed 19 Nov, lean (owner: SIT must match the agreed designs)
+- `web/src/studio2/studio2.css` is now generated from the approved mockups' own CSS, scoped under `.s2`; pages reuse the
+  mockups' markup and class names, and each page is checked against its mockup screenshot before the owner sees it.
+- Models page (`web/src/studio2/pages/Models.tsx`): Wall + Use-case map from `/api/v1/model-register`, `/model-platform`,
+  `/fleet/load`, `/exams`; score source popover (exam run id, date, scorer); Try in a chat via new
+  `POST /api/v1/models/try` (local only, YUGA refused; `tests/models-try.test.ts`); Run exams; Compare; map change with
+  Confirm → promote, ↶ Undo → rollback; takeover alert from machine status (+ SIT-only "pretend a main model is down").
+- Said in place as "not built yet": download, promote as backup, retire, open as full chat. These join a later step.

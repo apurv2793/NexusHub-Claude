@@ -400,7 +400,7 @@ export interface RegisterModel {
   id: string; label: string; family: string | null; status: string; license: string | null; notes: string | null; roleLock: string[] | null;
   where: Array<{ model: string; provider: string; sizeGb: number | null; params: string | null; quant: string | null; arch: string | null; loaded: boolean }>;
   usedBy: Array<{ key: string; as: string }>;
-  exams: Array<{ useCase: string; name: string; value: number | null; status: string; finishedAt?: string }>;
+  exams: Array<{ useCase: string; name: string; value: number | null; status: string; finishedAt?: string; runId?: string }>;
 }
 
 export interface ModelPlatform {
@@ -494,6 +494,11 @@ export const api = {
   runExam: (useCase: string, target: ExamTarget) =>
     req<{ runId: string; label: string; total: number }>(`/api/v1/exams/${encodeURIComponent(useCase)}/runs`, { method: 'POST', body: JSON.stringify({ target }) }),
   modelRegister: () => req<{ models: RegisterModel[] }>('/api/v1/model-register'),
+  tryModel: (provider: string, model: string, message: string) =>
+    req<{ answer: string; model: string; machine: string; ms: number; tokens: number | null }>('/api/v1/models/try', { method: 'POST', body: JSON.stringify({ provider, model, message }) }),
+  promoteDeployment: (key: string, provider: string, model: string) =>
+    req(`/api/v1/deployments/${encodeURIComponent(key)}/promote`, { method: 'POST', body: JSON.stringify({ provider, model }) }),
+  rollbackDeployment: (key: string) => req(`/api/v1/deployments/${encodeURIComponent(key)}/rollback`, { method: 'POST' }),
   servicesOverview: () => req<{ services: ServiceOverview[] }>('/api/v1/services/overview'),
   createServiceKey: (service: string, caller: string) =>
     req<{ key: { id: string; keyPrefix: string }; apiKey: string }>(`/api/v1/services/${encodeURIComponent(service)}/keys`, { method: 'POST', body: JSON.stringify({ caller }) }),

@@ -46,7 +46,7 @@ export function GuidePlayer({ guide, onClose }: { guide: Guide; onClose: () => v
 
   return (
     <aside className="s2-guidebox" role="dialog" aria-label={`${guide.page} guide`}>
-      <div className="map">{guide.areas.map((a, n) => <span key={a} className={n === step.area ? 'on' : ''}>{n === step.area ? '📍 ' : ''}{a}</span>)}</div>
+      <div className="map">{guide.areas.map((a, n) => <div key={a} className={n === step.area ? 'on' : ''}>{n === step.area ? '📍 ' : ''}{a}</div>)}</div>
       <div className="cap">
         <div className="no">{i + 1}<small>of {guide.steps.length} · {step.title}</small></div>
         <div><b className="lb">YOU DO</b>{rich(step.youDo)}</div>
