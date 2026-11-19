@@ -648,6 +648,8 @@ export interface WorkflowTemplate {
     prerequisites: string[];
     clarificationPolicy: string;
   };
+  /** Studio v2 Recipe studio: stages, arrows, chat view, versions (shared/recipes.ts). */
+  recipe?: import('./recipes.ts').Recipe;
 }
 
 /** A caller's key for one use-case service (docs/SERVICES.md). Only the hash is stored. */

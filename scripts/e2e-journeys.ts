@@ -47,6 +47,11 @@ const PREP: Record<string, Record<number, () => Promise<unknown>>> = {
     19: async () => { await b.go('/settings', 3000); await click(g('s-9')); await sleep(500); },
     21: async () => { await setField(g('sbox'), 'quiet'); await sleep(400); },
   },
+  recipes: { // the Describe box is a textarea
+    4: () => js(`(() => { const e = document.querySelector('[data-guide="describe-box"]'); if (!e) return false;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, 'Every time we pick a seed count I want a draft from a local model, a second model to check it, then me to decide.');
+      e.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`),
+  },
 };
 const DUMMY_KEY = path.join(os.homedir(), '.nexushub-sit', 'keys', 'e2e-example.key');
 const START: Record<string, string> = { models: '/', machines: '/', settings: '/', recipes: '/' };
