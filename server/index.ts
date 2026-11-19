@@ -23,6 +23,7 @@ import { registerModelsTryRoutes } from './routes/modelsTry.ts';
 import { registerMachineRoutes } from './routes/machines.ts';
 import { registerSettingsRoutes } from './routes/settings.ts';
 import { registerModelLifecycleRoutes } from './routes/modelLifecycle.ts';
+import { registerProductRoutes } from './routes/products.ts';
 import { registerTailscaleRoutes } from './routes/tailscale.ts';
 import { registerAdvisorRoutes } from './routes/advisor.ts';
 import { registerGatewayRoutes } from './routes/gateway.ts';
@@ -134,6 +135,7 @@ registerModelsTryRoutes(app);
 registerMachineRoutes(app);
 registerSettingsRoutes(app);
 registerModelLifecycleRoutes(app);
+registerProductRoutes(app);
 registerTailscaleRoutes(app);
 registerAdvisorRoutes(app);
 registerGatewayRoutes(app);
@@ -248,7 +250,7 @@ async function setupServer() {
   const distPath = path.resolve(ROOT_DIR, 'web', 'dist');
   app.use(express.static(distPath));
   app.get('/{*splat}', (_req: Request, res: Response) => { // Express 5: wildcards are named
-    res.sendFile(path.resolve(distPath, 'index.html'));
+    res.sendFile('index.html', { root: distPath }); // root: a dot-folder above the app (.claude/worktrees) is not a "dotfile" 404
   });
 
   app.listen(config.port, config.host, () => {

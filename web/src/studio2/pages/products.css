@@ -1,0 +1,10 @@
+/* App-only fixes for the Products and Toolbelt pages: their mockup files reset every element's padding and margin,
+   which would also flatten the app's own boxes (panels, toasts, "not built yet" tags) drawn inside them. */
+.s2 .m-product .ov,.s2 .m-toolbelt .ov{padding:16px 18px}
+.s2 .m-product .toast{padding:9px 14px}
+.s2 .m-product .tag,.s2 .m-toolbelt .tag{padding:0 5px;margin-left:6px}
+.s2 .m-product .gt{padding:7px 0}
+.s2 .m-product .ov h3{margin-bottom:10px}
+.s2 .m-product .cv .md.bad{outline:2px solid #ff5a7a;outline-offset:-2px}
+.s2 .m-product .cv .md .rs{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;z-index:2}
+.s2 .m-product .cv .md::after{pointer-events:none}
