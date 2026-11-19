@@ -55,12 +55,12 @@ export function Settings() {
   const ch = (k: string, label = 'Change…', onClick?: () => void) => <span className="tbtn" data-guide={k} style={{ fontSize: 11, marginLeft: 8, cursor: 'pointer' }} onClick={onClick}>{label}</span>;
   const lock = <span className="dim">🔒 owner rule</span>;
   const quiet419 = '04:30–07:45 and 18:10–18:45 UAE';
-  const guidePages: Array<[string, string, string]> = [['models', 'Models', '/models'], ['machines', 'Machines', '/machines'], ['recipes', 'Recipe studio', '/recipes'], ['settings', 'Settings', '/settings']];
+  const guidePages: Array<[string, string, string]> = [['home', 'Home', '/'], ['workspace', 'Workspace', '/chats'], ['products', 'Products', '/products'], ['models', 'Models', '/models'], ['machines', 'Machines', '/machines'], ['recipes', 'Recipe studio', '/recipes'], ['settings', 'Settings', '/settings']];
 
   const rows = (i: number): Row[] => {
     switch (i) {
       case 0: return GUARDRAILS.map((g, n) => ({ t: g.words, v: <>🔒 enforced · test ✓ <span className="dim">· click for where</span></>, k: n === 0 ? 'gr-1' : undefined, find: g.words }));
-      case 1: return [{ t: 'Inbox', v: <>— <NotBuilt what="Toolbelt Library" /></> }, { t: 'Scouts', v: <>— <NotBuilt what="scouts" /></> }, { t: 'Lab', v: <>— <NotBuilt what="Lab" /></> }, { t: 'Trial spending', v: <>no paid APIs {lock}</> }];
+      case 1: return [{ t: 'Toolbelt Library', v: <>Library · Inbox · Scouting · Creator Lab{ch('tb-open', 'Open ▸', () => nav('/toolbelt'))}</> }, { t: 'Scouts', v: <>— <NotBuilt what="scouts" /></> }, { t: 'Trial spending', v: <>no paid APIs {lock}</> }];
       case 2: return [
         { t: 'Claude', v: 'subscription login · no key file' }, { t: 'Gemini', v: 'Google login · no key file' },
         ...d.keys.map((f, n) => ({ t: f.name, v: <>file ✓ · {f.readable ? 'readable ✓' : <span className="n">not readable ✗</span>} · last changed {ago(f.ageDays)} {f.ageDays > 90 && <span className="w">⚠ old</span>}{ch(n === 0 ? 'k-how' : `k-how-${n}`, 'How to replace', () => setKh(kh === f.name ? '' : f.name))}</>, find: f.name })),
@@ -96,7 +96,7 @@ export function Settings() {
       case 8: return guidePages.map(([p, name, to]) => {
         const res = Object.values(d.poc[p] ?? {}), pass = res.filter((x) => x.result === 'pass').length, fail = res.filter((x) => x.result === 'fail').length;
         return { t: name, v: <>{GUIDES[p]?.steps.length ?? '—'} steps · POC: {pass} passed, {fail} failed{ch(p === 'models' ? 'gd-models' : `gd-${p}`, '▶ Replay', () => nav(`${to}?guide=1`))}</> };
-      }).concat([{ t: 'Home · Workspace · Products', v: <>— <NotBuilt what="their pages" /></> }]);
+      });
       case 9: return [
         { t: 'Style', v: <>H2 Holo Glass Noir {lock}</> },
         ...SETTINGS.filter((s) => s.section === 'Appearance').map((s) => {
