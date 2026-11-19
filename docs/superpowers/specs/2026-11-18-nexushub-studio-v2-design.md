@@ -385,7 +385,8 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
 - **Guide mockups (also the test scripts):**
   - Models: `docs/superpowers/specs/mockups/models-guide.html`, 18 steps (first draft of final, 19 Nov).
   - Machines: `docs/superpowers/specs/mockups/machines-guide.html`, 17 steps (good draft, 19 Nov).
-  - Recipe studio: `docs/superpowers/specs/mockups/recipe-studio-guide.html`, 24 steps: build (Describe path), check, sandbox test, judge, publish, re-check badge, ⋯ menu, then Canvas (draft).
+  - Recipe studio: `docs/superpowers/specs/mockups/recipe-studio-guide.html`, 24 steps: build (Describe path), check, sandbox test, judge, publish, re-check badge, ⋯ menu, then Canvas (good draft, 19 Nov).
+  - Settings: `docs/superpowers/specs/mockups/settings-guide.html`, 21 steps: guardrails (enforced-by + test, no switch), keys (no values, no paste box), access, owner switches with Confirm, change log with Undo, notifications, schedules, Toolbelt, Trash restore, guide replay, appearance switch, search (draft).
   - Each step: YOU DO / THEN YOU SEE, a pink outline on the click, a POC test line with ✓ Pass / ✗ Fail / note.
 
 ## Next
@@ -395,5 +396,5 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   3. ~~Existing project (history and workspace window)~~ (final)
   4. ~~Toolbelt Library~~ (final, done early)
 - ~~Product template~~ (final).
-- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: ~~Models~~ → ~~Machines~~ → ~~Recipe studio~~ → ~~Settings~~ (final). Next: ? Guide walkthroughs (also the POC test scripts): ~~Models~~ (first draft of final) → ~~Machines~~ (good draft) → Recipe studio (draft) → Settings, then Mobile.
+- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: ~~Models~~ → ~~Machines~~ → ~~Recipe studio~~ → ~~Settings~~ (final). Next: ? Guide walkthroughs (also the POC test scripts): ~~Models~~ (first draft of final) → ~~Machines~~ (good draft) → ~~Recipe studio~~ (good draft) → Settings (draft), then Mobile.
 - Then mobile, reusing the compact patterns.
