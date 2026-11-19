@@ -1,0 +1,76 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Express, Request, Response } from '../http.ts';
+import { ROOT_DIR } from '../config.ts';
+import { writeJsonAtomic } from '../modelRegistry.ts';
+
+// Products › template grid (spec: Product template FINAL, PT2 free Mondrian grid). One layout per product; every
+// saved version is kept, and Undo moves the newest one aside (kept, never erased). YUGA is never a product here.
+// ponytail: a JSON file, not a table — four products, a few dozen versions at most.
+export const PRODUCTS = ['manifold', 'greyspace', 'cineforge', 'sideshow'];
+export const CORE = ['over', 'uses', 'health', 'proj', 'rules', 'hist'];
+export const MODULES = [...CORE, 'exams', 'req', 'code', 'mach', 'keys', 'pipe', 'gal', 'rec'];
+export const COLS = 12;
+export const ROWS = 7;
+type Tile = { m: string; x: number; y: number; w: number; h: number };
+type Version = { at: string; tiles: Tile[] };
+type Store = { products: Record<string, { versions: Version[]; undone: Version[] }> };
+const FILE = () => process.env.NEXUSHUB_PRODUCT_LAYOUTS_FILE || path.join(ROOT_DIR, 'data', 'product-layouts.json');
+
+function read(): Store {
+  try { return JSON.parse(fs.readFileSync(FILE(), 'utf8')) as Store; } catch { return { products: {} }; }
+}
+
+/** What is wrong with a layout, in plain words, or null when it fits the grid. */
+export function layoutProblem(tiles: unknown): string | null {
+  if (!Array.isArray(tiles) || tiles.length > MODULES.length) return 'tiles must be a list of modules';
+  const cells = new Set<number>();
+  for (const t of tiles as Tile[]) {
+    if (!t || !MODULES.includes(t.m)) return `unknown module "${t?.m}"`;
+    if (![t.x, t.y, t.w, t.h].every(Number.isInteger) || t.x < 0 || t.y < 0 || t.w < 1 || t.h < 1 || t.x + t.w > COLS || t.y + t.h > ROWS) return `${t.m} does not fit the ${COLS}×${ROWS} grid`;
+    for (let y = t.y; y < t.y + t.h; y++) for (let x = t.x; x < t.x + t.w; x++) {
+      if (cells.has(y * COLS + x)) return `${t.m} overlaps another module`;
+      cells.add(y * COLS + x);
+    }
+  }
+  const has = new Set((tiles as Tile[]).map((t) => t.m));
+  if (has.size !== tiles.length) return 'a module is on the grid twice';
+  const missing = CORE.filter((m) => !has.has(m));
+  return missing.length ? `core modules can be moved, not removed (missing: ${missing.join(', ')})` : null;
+}
+
+export function registerProductRoutes(app: Express) {
+  const view = (s: Store, p: string) => {
+    const r = s.products[p] ?? { versions: [], undone: [] };
+    return { tiles: r.versions.at(-1)?.tiles ?? null, versions: r.versions.map((v) => ({ at: v.at, modules: v.tiles.length })).reverse() };
+  };
+  app.get('/api/v1/products/layouts', (_req: Request, res: Response) => {
+    const s = read();
+    res.json({ cols: COLS, rows: ROWS, core: CORE, layouts: Object.fromEntries(PRODUCTS.map((p) => [p, view(s, p)])) });
+  });
+
+  app.put('/api/v1/products/:id/layout', (req: Request, res: Response) => {
+    const p = req.params.id;
+    if (!PRODUCTS.includes(p)) return void res.status(404).json({ error: `No product "${p}"` });
+    const tiles = req.body?.tiles;
+    const bad = layoutProblem(tiles);
+    if (bad) return void res.status(400).json({ error: bad });
+    const s = read();
+    const r = (s.products[p] ??= { versions: [], undone: [] });
+    r.versions.push({ at: new Date().toISOString(), tiles: (tiles as Tile[]).map(({ m, x, y, w, h }) => ({ m, x, y, w, h })) });
+    writeJsonAtomic(FILE(), s);
+    res.json(view(s, p));
+  });
+
+  app.post('/api/v1/products/:id/layout/undo', (req: Request, res: Response) => {
+    const p = req.params.id;
+    if (!PRODUCTS.includes(p)) return void res.status(404).json({ error: `No product "${p}"` });
+    const s = read();
+    const r = s.products[p];
+    const last = r?.versions.pop();
+    if (!r || !last) return void res.status(409).json({ error: 'Nothing to undo: this product still has its starting layout.' });
+    r.undone.push(last);
+    writeJsonAtomic(FILE(), s);
+    res.json(view(s, p));
+  });
+}
