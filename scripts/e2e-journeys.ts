@@ -10,7 +10,9 @@ import { BLOCK, openBrowser, sleep } from './e2e-cdp.mjs';
 import { GUIDES } from '../web/src/studio2/guide/registry.ts';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:3400';
-BLOCK.splice(BLOCK.findIndex((re) => String(re).includes('settings')), 1); // the Settings journey needs a real change to undo
+// Journeys need some real saves (a Settings change to undo, a chat to keep and move); their files are moved to the
+// Trash afterwards, so the SIT copy is left as it was.
+for (const name of ['settings', 'workspace']) BLOCK.splice(BLOCK.findIndex((re) => String(re).includes(name)), 1);
 
 const b = await openBrowser(BASE, Number(process.env.E2E_CDP_PORT || 9334));
 const js = (s: string) => b.evalJs(s);
@@ -96,8 +98,10 @@ for (const [page, guide] of Object.entries(GUIDES)) {
 b.close();
 // put back the Settings changes the journey made in the SIT copy, and its dummy key file
 if (fs.existsSync(DUMMY_KEY)) fs.renameSync(DUMMY_KEY, path.join(os.homedir(), '.nexushub-trash', `sit-e2e-example-key-${Date.now()}`));
-const prefs = path.join(os.homedir(), '.nexushub-sit', 'studio-prefs.json');
-if (fs.existsSync(prefs)) { const trash = path.join(os.homedir(), '.nexushub-trash', `sit-journey-prefs-${Date.now()}.json`); fs.mkdirSync(path.dirname(trash), { recursive: true }); fs.renameSync(prefs, trash); }
+for (const f of ['studio-prefs.json', 'workspace.json', 'product-layouts.json']) {
+  const from = path.join(os.homedir(), '.nexushub-sit', f);
+  if (fs.existsSync(from)) { const trash = path.join(os.homedir(), '.nexushub-trash', `sit-journey-${Date.now()}-${f}`); fs.mkdirSync(path.dirname(trash), { recursive: true }); fs.renameSync(from, trash); }
+}
 
 const out = path.join(process.env.E2E_OUT || os.tmpdir(), 'e2e-journeys.json');
 fs.writeFileSync(out, JSON.stringify({ rows, covered: Object.fromEntries(Object.entries(covered).map(([k, v]) => [k, [...v]])) }, null, 1));
