@@ -281,7 +281,7 @@ export function Recipes() {
   const at = (id: string) => draft.stages.find((s) => s.id === id);
   const firstDot = draft.stages.find((s) => issues[s.id])?.id;
   const dotS = draft.stages.find((s) => s.id === dot && issues[s.id]);
-  const W = Math.max(700, ...draft.stages.map((s) => s.x + NW + 140)), H = Math.max(560, ...draft.stages.map((s) => s.y + NH + 60));
+  const W = Math.max(400, ...draft.stages.map((s) => s.x + NW + 140)), H = Math.max(400, ...draft.stages.map((s) => s.y + NH + 60));
   const edges = draft.links.map((l, i) => {
     const a = at(l.from), b = at(l.to);
     if (!a || !b) return null;
