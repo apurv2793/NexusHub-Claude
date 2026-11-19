@@ -22,6 +22,7 @@ import { registerPocTestRoutes } from './routes/pocTests.ts';
 import { registerModelsTryRoutes } from './routes/modelsTry.ts';
 import { registerMachineRoutes } from './routes/machines.ts';
 import { registerSettingsRoutes } from './routes/settings.ts';
+import { registerWorkspaceRoutes } from './routes/workspace.ts';
 import { registerTailscaleRoutes } from './routes/tailscale.ts';
 import { registerAdvisorRoutes } from './routes/advisor.ts';
 import { registerGatewayRoutes } from './routes/gateway.ts';
@@ -132,6 +133,7 @@ registerPocTestRoutes(app);
 registerModelsTryRoutes(app);
 registerMachineRoutes(app);
 registerSettingsRoutes(app);
+registerWorkspaceRoutes(app);
 registerTailscaleRoutes(app);
 registerAdvisorRoutes(app);
 registerGatewayRoutes(app);
@@ -246,7 +248,8 @@ async function setupServer() {
   const distPath = path.resolve(ROOT_DIR, 'web', 'dist');
   app.use(express.static(distPath));
   app.get('/{*splat}', (_req: Request, res: Response) => { // Express 5: wildcards are named
-    res.sendFile(path.resolve(distPath, 'index.html'));
+    // dotfiles: a fixed path, so allowing a dot folder above it is safe (a checkout under .claude/worktrees otherwise 404s)
+    res.sendFile(path.resolve(distPath, 'index.html'), { dotfiles: 'allow' });
   });
 
   app.listen(config.port, config.host, () => {

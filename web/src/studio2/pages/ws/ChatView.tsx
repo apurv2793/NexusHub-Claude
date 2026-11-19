@@ -1,0 +1,159 @@
+import { useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
+import { ws, type Answer, type Chat } from '../../api/workspace';
+import { NotBuilt, Top } from '../../frame';
+import { icn, MODES, promptFor, ready, status, type AI, type Project } from './shared';
+
+// Existing chat (spec: Existing chat FINAL; mockup existing-chat-final.html): the view follows the run type (Single →
+// Notebook, Duel → Lanes, Debate / Ask all → Mondrian, Recipe → stages) with the E4 slim run strip on the right.
+// Local answers are real. A cloud AI's spot shows the prompt NexusHub built; until the live terminal is built the owner
+// copies it into their own terminal and pastes the answer back (the spec's "⧉ Copy" fallback).
+const TOOL: Record<string, string> = { 'cloud:alibaba': 'Qwen Code', 'cloud:claude': 'Claude Code', 'cloud:gemini': 'Gemini CLI' };
+const nb = { opacity: 0.5, cursor: 'not-allowed' } as const;
+
+type Props = { chat: Chat; project?: Project; ais: AI[]; busy?: string; banner: ReactNode; onChat: (c: Chat) => void; run: (id: string, n: number) => void; onMove: () => void; reload: () => void };
+export function ChatView({ chat, project, ais, busy, banner, onChat, run, onMove, reload }: Props) {
+  const nav = useNavigate();
+  const [panel, setPanel] = useState<'slim' | 'cards' | 'ws'>('slim');
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [follow, setFollow] = useState('');
+  const [edit, setEdit] = useState<Record<string, string>>({}); // "n:i:prompt" / "n:i:text" → draft
+  const [paste, setPaste] = useState<Record<string, string>>({});
+  const [err, setErr] = useState('');
+  const color = (k: string) => ais.find((a) => a.key === k)?.c ?? (k.startsWith('cloud:') ? '#ffd15a' : '#5affc0');
+  const save = async (n: number, i: number, b: Partial<Answer>) => { try { setErr(''); onChat((await ws.answer(chat.id, n, i, b)).chat); return true; } catch (e) { setErr(e instanceof Error ? e.message : String(e)); return false; } };
+  const draft = (k: string, v: string | undefined) => setEdit((o) => { const x = { ...o }; if (v === undefined) delete x[k]; else x[k] = v; return x; });
+  const copy = (t: string) => { navigator.clipboard?.writeText(t).catch(() => {}); };
+  const M = MODES[chat.mode];
+
+  const spot = (n: number, i: number): ReactNode => {
+    const a = chat.entries[n].answers[i], key = `${n}:${i}`, tool = TOOL[a.key] ?? 'its CLI';
+    if (a.state === 'done') {
+      const ek = `${key}:text`;
+      if (edit[ek] !== undefined) return <><textarea className="pv" rows={5} value={edit[ek]} onChange={(e) => draft(ek, e.target.value)} aria-label="Fix the captured answer" />
+        <div className="acts"><span className="btn pri" onClick={async () => { if (edit[ek].trim() && await save(n, i, { text: edit[ek] })) draft(ek, undefined); }}>✓ Save fix</span><span className="btn gh" onClick={() => draft(ek, undefined)}>Cancel</span></div></>;
+      return <>
+        <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{a.text}{a.by === 'pasted' && <span className="ok"> ⇣ captured</span>}</div>
+        <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{a.by === 'pasted' ? 'pasted by you' : `${a.machine ?? '—'} · ${a.ms === null ? '—' : `${(a.ms / 1000).toFixed(1)} s`} (measured)`}</div>
+        <div className="acts" style={{ marginTop: 6 }}>
+          <span className="btn gh" data-guide={n === 0 && i === 0 ? 'ch-keep' : undefined} aria-pressed={a.kept} onClick={() => save(n, i, { kept: !a.kept })}>{a.kept ? '★ kept' : '☆ Keep'}</span>
+          <span className="btn gh" onClick={() => draft(ek, a.text ?? '')}>✎ Fix capture</span>
+          <span className="btn gh" onClick={async () => { if (await save(n, i, { state: a.kind === 'cloud' ? 'paste' : 'pending', text: '', by: null, ms: null, machine: '', error: '', kept: false })) run(chat.id, n); }}>↻ Redo</span>
+          <span className="btn gh" onClick={() => copy(a.text ?? '')}>⧉ Copy</span>
+          {project && <span className="btn gh" onClick={() => nav(`/chats/new?project=${project.id}&q=${encodeURIComponent((a.text ?? '').slice(0, 300))}`)}>⤴ Spin off a thread</span>}
+        </div></>;
+    }
+    if (a.state === 'error') return <><div style={{ color: '#ff9cf7' }}>⚠ {a.error}</div><div className="acts" style={{ marginTop: 6 }}><span className="btn gh" onClick={async () => { if (await save(n, i, { state: 'pending', error: '' })) run(chat.id, n); }}>↻ Redo</span></div></>;
+    if (!ready(chat, n, i)) return <div className="dim">⧗ waits for the step before</div>;
+    if (a.kind === 'local') return busy === key ? <div className="dim">⧗ {a.label} is answering… (local)</div>
+      : <><div className="dim">Not answered yet.</div><div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={() => run(chat.id, n)}>▶ Run</span></div></>;
+    if (!a.prompt) return <><div className="dim">The prompt is built when this spot's turn comes.</div><div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={() => run(chat.id, n)}>▶ Build the prompt</span></div></>;
+    const pk = `${key}:prompt`;
+    if (edit[pk] !== undefined) return <><div className="dim" style={{ fontSize: 11 }}>Editing · only changes this turn</div><textarea className="pv" rows={4} value={edit[pk]} onChange={(e) => draft(pk, e.target.value)} aria-label="Edit the prompt" />
+      <div className="acts"><span className="btn pri" onClick={async () => { if (await save(n, i, { prompt: edit[pk] })) draft(pk, undefined); }}>✓ Done</span><span className="btn gh" onClick={() => draft(pk, promptFor(chat, n, i, project))}>↺ Reset to original</span><span className="btn gh" onClick={() => draft(pk, undefined)}>Cancel</span></div></>;
+    return <>
+      <div className="dim" style={{ fontSize: 11 }}>Prompt NexusHub will paste{project ? <span style={{ color: 'var(--cy)' }}> (project brief added as background ✓)</span> : null}:</div>
+      <div className="pv">{a.prompt}</div>
+      <div className="acts">
+        <span className="btn pri" style={nb} title="Needs the live terminal">⤓ Paste into {tool}</span><NotBuilt what="live terminal" />
+        <span className="btn gh" onClick={() => draft(pk, a.prompt ?? '')}>✎ Edit</span>
+        <span className="btn gh" onClick={() => copy(a.prompt ?? '')}>⧉ Copy</span>
+      </div>
+      <textarea className="pv" rows={3} style={{ marginTop: 8 }} placeholder={`Ran it in your own ${tool}? Paste the answer here…`} value={paste[key] ?? ''} onChange={(e) => setPaste((p) => ({ ...p, [key]: e.target.value }))} aria-label="Paste the answer" />
+      <div className="acts"><span className="btn pri" onClick={async () => { const t = (paste[key] ?? '').trim(); if (t && await save(n, i, { state: 'done', text: t, by: 'pasted' })) { setPaste((p) => ({ ...p, [key]: '' })); run(chat.id, n); } }}>⇣ Save the pasted answer</span></div>
+      <div className="strip">⌨ one {tool} session per chat · not connected yet: copy, run it in your own terminal, paste the answer back</div></>;
+  };
+  const U = (n: number, i: number, lab: string) => {
+    const a = chat.entries[n].answers[i], c = color(a.key);
+    return <div key={`${n}:${i}`} className={`u${a.state === 'paste' && a.prompt ? ' act' : ''}`} style={{ borderTopColor: c }}><div className="uh" style={{ color: c }}>{icn(a.kind)} {a.label}{lab && <> · <span className="dim">{lab}</span></>}</div>{spot(n, i)}</div>;
+  };
+  const view = chat.entries.map((e, n) => {
+    const idx = e.answers.map((_, i) => i);
+    if (chat.mode === 'single') return (
+      <div className="nb" key={n}><div className="cell"><h5>You · Q{n + 1}</h5>{e.q}</div>
+        {idx.map((i) => { const a = e.answers[i]; return <div key={i} className={`cell${a.kept ? ' k' : ''}`} style={a.state === 'paste' ? { borderLeftColor: 'var(--am)' } : undefined}><h5 style={a.state === 'paste' ? { color: 'var(--am)' } : undefined}>{a.kept ? '★ kept · ' : ''}{icn(a.kind)} {a.label} · answer to Q{n + 1}</h5>{spot(n, i)}</div>; })}</div>);
+    if (chat.mode === 'duel') return (
+      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · turn {n + 1} · {e.q}</div>
+        <div className="lanes" style={{ height: 'auto' }}>{idx.map((i) => { const a = e.answers[i]; return <div className="lane" key={i}><div className="lh" style={{ color: color(a.key) }}>{a.role} · {icn(a.kind)} {a.label}</div>{U(n, i, `turn ${n + 1}`)}</div>; })}</div></div>);
+    if (chat.mode === 'debate') {
+      const rounds = [...new Set(e.answers.filter((a) => a.role !== 'Judge').map((a) => a.round))], judge = idx.find((i) => e.answers[i].role === 'Judge');
+      const now = rounds.find((r) => e.answers.some((a) => a.round === r && a.role !== 'Judge' && a.state !== 'done'));
+      return (
+        <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}</div>
+          {rounds.map((r) => <div key={r}><div className="rl">ROUND {r}{r === now ? ' · now' : ''}</div><div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.filter((i) => e.answers[i].round === r && e.answers[i].role !== 'Judge').map((i) => U(n, i, e.answers[i].role))}</div></div>)}
+          <div className="rl">VERDICT</div><div className="mon">{judge !== undefined ? U(n, judge, 'Judge') : <div className="u" style={{ borderTopColor: '#e8fffd' }}><div className="uh" style={{ color: '#e8fffd' }}>Judge · <span className="dim">you</span></div><span className="dim">{now ? `⧗ after round ${rounds.at(-1)} · judge: you` : 'Your call: ★ keep the side you agree with.'}</span></div>}</div></div>);
+    }
+    if (chat.mode === 'recipe') return (
+      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}</div>
+        <div className="stg" style={{ height: 'auto' }}>{idx.map((i) => <div key={i} style={{ display: 'contents' }}>{i > 0 && <span className="arr">➜</span>}<div style={{ flex: 1, minWidth: 0, display: 'flex' }}>{U(n, i, `stage ${i + 1} · ${e.answers[i].role}`)}</div></div>)}</div></div>);
+    return (
+      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · Q{n + 1} · {e.q}</div>
+        <div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.map((i) => U(n, i, ''))}</div></div>);
+  });
+
+  const last = chat.entries.at(-1), kept = chat.entries.flatMap((e) => e.answers).filter((a) => a.kept).length;
+  const sending = !!busy;
+  const send = async () => {
+    const q = follow.trim();
+    if (!q) return;
+    try { const c = (await ws.ask(chat.id, q)).chat; setFollow(''); onChat(c); run(c.id, c.entries.length - 1); reload(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+  };
+  const rename = async () => {
+    if (!renaming?.trim()) return;
+    try { onChat((await ws.rename(chat.id, renaming)).chat); setRenaming(null); reload(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+  };
+  const words = { pending: 'not answered yet', paste: 'waiting for your paste', done: 'done', error: 'did not answer' };
+  const side = panel === 'slim' ? (
+    <div className="panel slim" aria-label="Run strip">
+      <button title="Show the run cards" aria-label="Show the run cards" style={{ border: 0, padding: 0, fontSize: 16 }} onClick={() => setPanel('cards')}>{M.ic}</button>
+      {last?.answers.map((a, i) => <span key={i} title={`${a.label}: ${words[a.state]}`} style={{ color: color(a.key) }}>{busy?.startsWith(`${chat.entries.length - 1}:`) && busy.endsWith(`:${i}`) ? '⧗' : status(a)}</span>)}
+      <span title="Live terminals are not built yet" style={{ opacity: 0.45 }}>⌨</span>
+      {project && <button data-guide="ch-ws" title="Workspace window" aria-label="Workspace window" style={{ border: 0, padding: 0, fontSize: 16, color: 'var(--cy)' }} onClick={() => setPanel('ws')}>📁</button>}
+      <span title={`${kept} kept`}>★{kept ? <small style={{ fontSize: 10 }}>{kept}</small> : null}</span>
+    </div>
+  ) : panel === 'cards' ? (
+    <div className="panel" aria-label="Run cards">
+      <div className="card"><b>Run</b> · {M.l} · {M.view}{chat.mode === 'debate' ? ` · ${chat.rounds} rounds` : ''}</div>
+      {last?.answers.map((a, i) => <div className="card" key={i}><span style={{ color: color(a.key) }}>{status(a)} {icn(a.kind)} {a.label}</span> · {a.role}{chat.mode === 'debate' ? ` r${a.round}` : ''} · {words[a.state]}</div>)}
+      <div className="card">⌨ Sessions <NotBuilt what="live terminal" /></div>
+      <button onClick={() => setPanel('slim')}>» slim strip</button>
+    </div>
+  ) : (
+    <div style={{ borderLeft: '1px solid var(--ln)', display: 'grid', gridTemplateRows: '30px minmax(0,1fr)', minHeight: 0 }}>
+      <div className="tt" style={{ display: 'flex', gap: 12, padding: '5px 10px', fontSize: 11, borderBottom: '1px solid var(--ln)', alignItems: 'center' }}><span style={{ color: 'var(--cy)' }}>📁 Workspace · {project?.folder || '—'}</span><button style={{ marginLeft: 'auto', color: '#ff9cf7', fontSize: 11, padding: '1px 6px' }} onClick={() => setPanel('slim')}>📁 ✕ close</button></div>
+      <div style={{ padding: 14, color: 'var(--dim)', lineHeight: 1.6 }}>The project folder's files and the terminals working in it show here.<br /><NotBuilt what="folder files and terminals" /></div>
+    </div>
+  );
+
+  return (
+    <div className="m-chat" style={{ display: 'contents' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `minmax(0,1fr) ${panel === 'slim' ? 70 : panel === 'cards' ? 310 : 560}px`, minHeight: 0, minWidth: 0 }}>
+        <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr) 58px' }}>
+          <Top>
+            {project && <><a style={{ color: 'var(--cy)', cursor: 'pointer' }} onClick={() => nav(`/chats/p/${project.id}`)}>◂ {project.name}</a><span className="dim">›</span></>}
+            {renaming === null ? <b style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 380 }}>{chat.title}</b>
+              : <><input className="chip" autoFocus value={renaming} onChange={(e) => setRenaming(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setRenaming(null); }} aria-label="New title" style={{ background: 'transparent', color: 'var(--tx)', font: 'inherit', width: 260 }} />
+                <button className="chip" onClick={rename}>✓ Save</button><button className="chip" onClick={() => setRenaming(null)}>Cancel</button></>}
+            <span className="chip">{M.ic} {M.l} · {M.view}{project ? '' : ' · standalone'}</span>
+            <span className="chip" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 300 }}>{chat.slots.map((s) => `${icn(s.kind)} ${s.label}`).join(' · ')}</span>
+            <span style={{ flex: 1 }} />
+            {renaming === null && <button className="chip" data-guide="ch-rename" onClick={() => setRenaming(chat.title)}>✎ Rename</button>}
+            <button className="chip mv" data-guide="ch-move" onClick={onMove}>↗ Move to…</button>
+          </Top>
+          <div className="body"><div className="view" style={{ overflow: 'auto' }}>
+            {banner}
+            {err && <div className="q" role="alert">⚠ {err}</div>}
+            {view}
+            {!chat.entries.length && <div className="dim">No questions yet. Ask one below.</div>}
+          </div></div>
+          <div className="composer">
+            <input className="in" data-guide="ch-q" value={follow} onChange={(e) => setFollow(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} placeholder="Ask a follow-up…" aria-label="Ask a follow-up"
+              style={{ background: 'transparent', color: 'var(--tx)', font: 'inherit', outline: 'none' }} />
+            <button className="chip" data-guide="ch-send" disabled={sending || !follow.trim()} onClick={send}>{sending ? 'Answering…' : 'Send ▸'}</button>
+          </div>
+        </div>
+        {side}
+      </div>
+    </div>
+  );
+}
