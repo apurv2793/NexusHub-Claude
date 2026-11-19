@@ -316,7 +316,11 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   - **⊞ Use-case map (MO3):** use cases × models, main and backup, from the live registry. Change who serves what in place, with Confirm.
 - Dropped: the plain table (MO1) and lifecycle lanes (MO4). Candidate → live gates stay as buttons in a model's detail.
 - YUGA models are hidden and never offered. Unmeasured values show "—".
-- Feature lineup: under review next.
+- **Features (FINAL 19 Nov, owner confirmed all):**
+  - MUST: change who serves each use case (Confirm); YUGA hidden and locked; every score shows its source, "—" if unmeasured; download a model asks per model; ▶ Run exams on a model; Promote / retire with the owner's OK at each gate; alert in the Studio when a main model is down and its backup takes over; ? Guide.
+  - SHOULD: 💬 Try in a chat; ⇄ Compare two models; speed per model, measured live.
+  - LATER: cost/benefit notes per cloud trial.
+  - Already in the backend: exams per use case, model register, backup routing, fleet load, phone alert on outage. New: map editing, download flow, promote/retire gates, in-Studio takeover alert, compare, per-model speed.
 
 ## Machines (FINAL layout MX3; same mockup)
 - **Cards + shared schedule + live console** (combines MA1 cards, MA3 schedule, MA4 live numbers):
@@ -358,5 +362,5 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   3. ~~Existing project (history and workspace window)~~ (final)
   4. ~~Toolbelt Library~~ (final, done early)
 - ~~Product template~~ (final).
-- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: Models → Machines → Recipe studio → Settings.
+- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: ~~Models~~ (final) → Machines → Recipe studio → Settings.
 - Then mobile, reusing the compact patterns.
