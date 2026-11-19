@@ -237,7 +237,8 @@ function ChatDrawer({ m, close }: { m: RegisterModel; close: () => void }) {
         {log.map((x, i) => <div key={i} style={{ marginBottom: 10 }}><b>You</b><br />{x.q}<br /><b style={{ color: LC }}>{m.label}</b><br /><span style={{ whiteSpace: 'pre-wrap' }}>{x.a}</span><div className="dim" style={{ fontSize: 11 }}>{x.meta}</div></div>)}
         {busy && <div className="dim">waiting for {m.label}…</div>}
       </div>
-      <input className="inp" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder="Ask something… (Enter sends)" />
+      <div style={{ display: 'flex', gap: 6 }}><input className="inp" style={{ flex: 1, color: 'var(--tx)' }} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder="Ask something… (Enter sends)" />
+        <span className="btn pri" data-guide="ch-send" style={{ fontSize: 12, margin: 0, opacity: q.trim() && !busy ? 1 : 0.5 }} onClick={send}>Send</span></div>
       <div style={{ marginTop: 10 }}><span className="btn gh" style={{ fontSize: 12, opacity: 0.5 }}>Open as full chat ↗</span> <NotBuilt what="full chat (Workspace)" /></div>
     </div>
   );

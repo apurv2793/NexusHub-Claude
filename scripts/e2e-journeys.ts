@@ -57,7 +57,7 @@ const covered: Record<string, Set<string>> = {};
 for (const [page, guide] of Object.entries(GUIDES)) {
   covered[page] = new Set();
   await b.go(START[page] ?? '/', 3500);
-  let prevNotBuilt = false;
+  let prevNotBuilt = false; // once a step on this page is not built, later missing buttons count as blocked by it
   for (let i = 0; i < guide.steps.length; i++) {
     const st = guide.steps[i], n = i + 1;
     await PREP[page]?.[n]?.();
@@ -66,7 +66,7 @@ for (const [page, guide] of Object.entries(GUIDES)) {
     const pre = await js(`(() => { const e = document.querySelector('[data-guide="${st.target}"]'); if (!e) return null;
       const nb = /not built yet/.test(e.nextElementSibling?.className === 'tag' ? e.nextElementSibling.textContent : '') || getComputedStyle(e).opacity <= 0.55;
       window.__mut = 0; window.__obs?.disconnect(); window.__obs = new MutationObserver((m) => { window.__mut += m.length; }); window.__obs.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
-      window.__url = location.href; e.click(); return { nb }; })()`);
+      window.__url = location.href; window.__ov = [...document.querySelectorAll('.ov')].pop() || null; e.click(); return { nb }; })()`);
     if (!pre) {
       const pageBuilt = await js(`!document.querySelector('.s2 .body h1') || !/arrives in plan/.test(document.querySelector('.s2 .body')?.textContent || '')`);
       rows.push({ page, step: n, title: st.title, target: st.target, result: !pageBuilt ? 'page not built yet' : prevNotBuilt ? 'blocked by a step not built yet' : 'FAIL', note: !pageBuilt ? '' : 'its button is not on screen' });
@@ -75,13 +75,13 @@ for (const [page, guide] of Object.entries(GUIDES)) {
     covered[page].add(st.target);
     await sleep(1300);
     // a step whose click opens a box that only says the feature is not built yet (no main action) counts as not built
-    const after = await js(`(() => { const o = [...document.querySelectorAll('.ov')].pop(); return { mut: window.__mut || 0, url: location.href !== window.__url, toast: document.querySelector('.toast')?.textContent || '', stub: !!o && /not built yet/.test(o.textContent) && !o.querySelector('.pri') }; })()`);
+    const after = await js(`(() => { const o = [...document.querySelectorAll('.ov')].pop(); const fresh = o && o !== window.__ov; return { mut: window.__mut || 0, url: location.href !== window.__url, toast: document.querySelector('.toast')?.textContent || '', stub: !!fresh && /not built yet/.test(o.textContent) && !o.querySelector('.pri') }; })()`);
     if (after.stub) pre.nb = true;
     const { net, errors } = b.take();
     const look = /^Look at|^Nothing to do/.test(st.youDo);
     const effect = look || after.mut > 0 || after.url || net.length > 0;
     const result = errors.length ? 'FAIL' : pre.nb ? 'not built yet (declared)' : effect ? 'pass' : 'FAIL';
-    prevNotBuilt = pre.nb;
+    prevNotBuilt ||= pre.nb;
     const nextT = guide.steps[i + 1]?.target;
     const nextHere = nextT ? await js(`!!document.querySelector('[data-guide="${nextT}"]')`) : true;
     rows.push({ page, step: n, title: st.title, target: st.target, result,
