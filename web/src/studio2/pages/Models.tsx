@@ -95,7 +95,7 @@ export function Models() {
       </div>
       <div style={{ display: 'flex', gap: 7, minHeight: 0 }}>
         {live.map((m) => (
-          <div key={m.id} className={`md ${m.id === s?.id ? 'big' : ''}`} data-guide={`t-${short(m)}`} style={{ flex: m.id === s?.id ? 4 : 1, borderTopColor: isDown(m) ? '#ff5a7a' : LC }} onClick={() => setSel(m.id)}>
+          <div key={m.id} className={`md ${m.id === s?.id ? 'big' : ''}`} data-guide={`t-${short(m)}`} style={{ flex: m.id === s?.id ? 4 : 1, borderTopColor: isDown(m) ? '#ff5a7a' : LC }} onClick={() => { if (m.id !== s?.id) { setSel(m.id); setOv(null); } }}>
             <h4 style={{ color: LC }}>⌂ {m.label}<span className="lk2">{whereOf(m)}</span></h4>
             {isDown(m) && <div className="n" style={{ fontSize: 12 }}>● not answering</div>}
             {m.id === s?.id ? detail(m) : <span className="dim">main for {mainFor(m).length} · backup for {backupFor(m).length}</span>}
@@ -151,15 +151,15 @@ export function Models() {
     <>
       <Top>
         <b>Models</b>
-        <span className={`tbtn mch ${view === 'wall' ? 'on' : ''}`} data-guide="v-wall" onClick={() => setView('wall')}>▦ Wall</span>
-        <span className={`tbtn mch ${view === 'map' ? 'on' : ''}`} data-guide="v-map" onClick={() => setView('map')}>⊞ Use-case map</span>
+        <span className={`tbtn mch ${view === 'wall' ? 'on' : ''}`} data-guide="v-wall" onClick={() => { setView('wall'); setOv(null); }}>▦ Wall</span>
+        <span className={`tbtn mch ${view === 'map' ? 'on' : ''}`} data-guide="v-map" onClick={() => { setView('map'); setOv(null); }}>⊞ Use-case map</span>
         {sit && <span className="tbtn" onClick={() => setSimDown((x) => !x)} title="SIT only: test the backup-takeover alert">{simDown ? 'SIT: end the pretend outage' : 'SIT: pretend a main model is down'}</span>}
       </Top>
       <div className="body" style={{ minHeight: 0, overflow: 'hidden', position: 'relative', gridTemplateRows: downDeps.length ? 'auto minmax(0,1fr)' : 'minmax(0,1fr)' }}>
         {downDeps.length > 0 && (
           <div className="al">⚠ <b>{byId(downDeps[0].primary?.model)?.label} has stopped answering</b>{simDown && <span className="tag" style={{ color: '#ffd15a' }}>SIT pretend</span>}
             Its backups are serving {downDeps.length} use cases. Your phone gets an alert at 15 min.<span style={{ marginLeft: 'auto' }} />
-            <span className="btn gh" data-guide="al-see" style={{ fontSize: 12, margin: 0 }} onClick={() => { setSeeDown(true); setView('map'); }}>See which</span>
+            <span className="btn gh" data-guide="al-see" style={{ fontSize: 12, margin: 0 }} onClick={() => { setSeeDown(true); setView('map'); setOv(null); }}>See which</span>
           </div>
         )}
         {view === 'wall' ? wall : map}
