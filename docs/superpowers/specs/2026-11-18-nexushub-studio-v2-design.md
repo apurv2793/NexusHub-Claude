@@ -316,7 +316,11 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   - **⊞ Use-case map (MO3):** use cases × models, main and backup, from the live registry. Change who serves what in place, with Confirm.
 - Dropped: the plain table (MO1) and lifecycle lanes (MO4). Candidate → live gates stay as buttons in a model's detail.
 - YUGA models are hidden and never offered. Unmeasured values show "—".
-- Feature lineup: under review next.
+- **Features (FINAL 19 Nov, owner confirmed all):**
+  - MUST: change who serves each use case (Confirm); YUGA hidden and locked; every score shows its source, "—" if unmeasured; download a model asks per model; ▶ Run exams on a model; Promote / retire with the owner's OK at each gate; alert in the Studio when a main model is down and its backup takes over; ? Guide.
+  - SHOULD: 💬 Try in a chat; ⇄ Compare two models; speed per model, measured live.
+  - LATER: cost/benefit notes per cloud trial.
+  - Already in the backend: exams per use case, model register, backup routing, fleet load, phone alert on outage. New: map editing, download flow, promote/retire gates, in-Studio takeover alert, compare, per-model speed.
 
 ## Machines (FINAL layout MX3; same mockup)
 - **Cards + shared schedule + live console** (combines MA1 cards, MA3 schedule, MA4 live numbers):
@@ -324,11 +328,20 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   - Below: both machines' 24-hour schedules stacked to compare: quiet hours (419c 04:30–07:45 and 18:10–18:45 UAE), scouts, Lab, booked windows, a now-line.
   - Right: live console (calls per minute, queue, swaps, response times, errors, CI runner), switch 419c / Mac, plus alerts. "—" until measured.
 - Book a window checks quiet hours, the floor and bookings, then asks the owner to confirm.
+- **Features (FINAL 19 Nov, owner confirmed all):**
+  - MUST: machine cards with memory bar (loaded, free, 24 GB floor); load / unload with Confirm, refused below the floor; online/offline + phone alert after 15 min; live console (calls/min, response times, errors, "—" if unmeasured); shared 24 h schedule (quiet hours, scouts, Lab, bookings, now-line); Book a window (checks quiet hours, floor, clashes, then Confirm); ? Guide.
+  - SHOULD: Why slow? in plain words; ping / refresh / speed test; free GPU memory (Confirm); CI runner status; last backup time; temperature and power (419c: nvidia-smi + /sys/class/thermal, native, no installs; Mac shows "—", needs sudo).
+  - LATER: add a new machine.
+  - Already in the backend: fleet load, system monitor, unload, Tailscale ping/refresh/benchmark/purge-vram, live metrics, phone alert, last backup. New: schedule view, booking, floor check on load, Why slow?, CI runner status, temperature/power.
 
 ## Settings (FINAL layout; same mockup)
 - **Base: list on the left, panel on the right (SE1).** Guardrails first; locked rules are shown, never switched off here.
 - **Style switch in Settings › Appearance, both kept:** search on/off (type, then jump; also ⌘K) and the panel as rows or as Mondrian blocks.
 - Every change goes into the change log with undo.
+- **Features (FINAL 19 Nov, owner confirmed all):**
+  - MUST: 🔒 Guardrails (shown, never switchable here); 🔑 Keys (file exists / readable / last changed, values never shown, no paste box); 🎛 Owner switches shown; change log with undo; 👤 Access (admin token stored hashed); 🎨 Appearance (search on/off, rows or Mondrian, motion, density); ❓ Guides (replay any page's ? Guide, also the POC test checklist); 🔔 Notifications (Inbox and phone, alert quiet hours; phone channel address hidden like a key).
+  - SHOULD: 🗑 Trash & backups (view, restore, last backup); flip an owner switch with Confirm + log entry; ⏱ Schedules (same data as Machines); 🧰 Toolbelt Library settings; old-key reminder (90+ days); ℹ About.
+  - LATER: export / import settings.
 
 ## Recipe studio (FINAL; same mockup)
 - **What it is:** where recipes (reusable multi-AI workflows, the "Recipe" run type) are made. Not product templates.
@@ -345,6 +358,24 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   - Tidy, zoom / fit, mini-map, undo / redo, duplicate; ✦ Ask Claude makes a change you keep or undo. View only on a phone.
   - Shows in Stages as side-by-side blocks, a fork block and "↺ back to N, max R".
 - Dropped: RC4 "save a run as a recipe" (not picked).
+- **Features (FINAL 19 Nov, owner confirmed all):**
+  - MUST: ＋ New built one way (Describe / Stages / Canvas); save draft, edit, versions (old runs keep theirs); Chat view section with Claude's terminal suggestion; ✓ Check with fix ▸; ▶ Test run in a sandbox (no product data, paper money, pauses for paste steps); ★ rating at Decide unlocks Publish; Publish with Confirm → New chat → Recipe; loops need a max number of rounds; "⚠ needs re-check" badge; Canvas basics (palette, typed arrows, block editor, red dots with fix); ? Guide.
+  - SHOULD: Canvas extras (tidy, mini-map, undo / redo, duplicate, ✦ Ask Claude); ▶ Preview path; run history per recipe (cost "—" until measured); copy a recipe as a start; retire to Trash.
+  - LATER: export / share.
+  - Already in the backend: templates with versions, generate-from-prompt, workflow run / pause / respond / rating / stream / promote-to-template. New: Canvas, Check, sandbox walls, publish gate, re-check badge, loop limits.
+
+## Adding new rules, features and components later (owner question, 19 Nov)
+- **One list per kind, and the screens read that list.** Nothing is typed into a screen by hand:
+  - Guardrails: one file (`shared/guardrails.ts`). Each entry has plain words, where it is enforced in code, and the test that proves it.
+  - Owner switches, Settings panels, Toolbelt tools, recipe blocks and Models/Machines actions: same pattern, one list each.
+- **A new guardrail, step by step:**
+  1. The owner says it in chat.
+  2. It gets one new entry, its code check and its test, all in one PR.
+  3. CI fails if any entry has no check or no test ("no rule without a guard").
+  4. After merge it appears in Settings › Guardrails, the change log, and the ? Guide / POC checklist automatically.
+- **Removing or weakening a guardrail:** only on the owner's word in chat, through a PR. Never from a screen.
+- **A new feature:** first it is added to its page's lineup in this spec (MUST / SHOULD / LATER, backend yes / new), with a ? Guide step and a POC test row. Then it is built.
+- **A new component:** built only from the shared components (`web/src/components/ui`) and plain words from `words.ts`, so it matches the style without a redesign.
 
 ## Manual testing in the POC period (owner rule)
 - When the POC period starts, the owner manually tests **every feature and every user journey on every page** (Home, Workspace, Products, Models, Machines, Settings, Recipe studio, then mobile).
@@ -358,5 +389,5 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   3. ~~Existing project (history and workspace window)~~ (final)
   4. ~~Toolbelt Library~~ (final, done early)
 - ~~Product template~~ (final).
-- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: Models → Machines → Recipe studio → Settings.
+- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: ~~Models~~ → ~~Machines~~ → ~~Recipe studio~~ → ~~Settings~~ (final). Next: ? Guide walkthroughs (also the POC test scripts), then Mobile.
 - Then mobile, reusing the compact patterns.
