@@ -1,6 +1,6 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "nexushub-sit", "runtimeExecutable": "bash", "runtimeArgs": ["scripts/sit.sh"], "port": 3300 }
+    { "name": "nexushub-sit", "runtimeExecutable": "bash", "runtimeArgs": ["scripts/sit.sh"], "port": 3400 }
   ]
 }

@@ -4,7 +4,7 @@
 
 **Goal:** Give the owner a safe test copy of NexusHub (SIT) that runs the new Studio v2 frame, with the "? Guide" player that records POC pass/fail, so page-by-page building and testing can start.
 
-**Architecture:** SIT = a second NexusHub server on port 3300, run from its own git worktree (`~/NexusHub-SIT`) with its own data folder (`~/.nexushub-sit`, a snapshot of the live database). A `NEXUSHUB_SIT=true` flag turns the four fleet-changing actions (unload, free GPU memory, two benchmarks) into dry runs, so SIT can never change what 419c or the Mac have loaded. Studio v2 lives in `web/src/studio2/` and takes over `/`; Studio v1 moves to `/v1` as a fallback during UAT. The guide player reads guide steps from data files and stores results through a small `/api/v1/poc-tests` endpoint.
+**Architecture:** SIT = a second NexusHub server on port 3400, run from its own git worktree (`~/NexusHub-SIT`) with its own data folder (`~/.nexushub-sit`, a snapshot of the live database). A `NEXUSHUB_SIT=true` flag turns the four fleet-changing actions (unload, free GPU memory, two benchmarks) into dry runs, so SIT can never change what 419c or the Mac have loaded. Studio v2 lives in `web/src/studio2/` and takes over `/`; Studio v1 moves to `/v1` as a fallback during UAT. The guide player reads guide steps from data files and stores results through a small `/api/v1/poc-tests` endpoint.
 
 **Tech stack:** Node 22 + tsx server (`server/`), node:test integration tests on a real server (`tests/helpers.ts`), React 19 + react-router + Tailwind/shadcn (`web/`), bash.
 
@@ -32,7 +32,7 @@
 | `tests/sit.test.ts` | create | SIT dry-run + health env |
 | `tests/poc-tests.test.ts` | create | POC results API |
 | `tests/guardrails.test.ts` | create | "no rule without a guard" |
-| `scripts/sit.sh` | create | build + run SIT on :3300 from the worktree |
+| `scripts/sit.sh` | create | build + run SIT on :3400 from the worktree |
 | `.claude/launch.json` | create | `nexushub-sit` preview entry |
 | `docs/SIT.md` | create | what SIT is, how to start it, what is blocked |
 | `web/src/main.tsx` | modify | v2 at `/`, v1 at `/v1` |
@@ -354,7 +354,7 @@ export const GUARDRAILS: Guardrail[] = [
 
 ```bash
 #!/usr/bin/env bash
-# SIT: the owner's test copy of NexusHub (19 Nov 2026). Runs a branch from its own worktree on :3300 with its
+# SIT: the owner's test copy of NexusHub (19 Nov 2026). Runs a branch from its own worktree on :3400 with its
 # own data folder, so building or testing here never changes the live app on :3200 or its data.
 #   bash scripts/sit.sh [branch] [--fresh]   (default branch: the one checked out here; --fresh re-copies live data)
 # Fleet-changing actions are dry runs (NEXUSHUB_SIT=true). Phone alerts and provider keys are not copied.
@@ -382,7 +382,7 @@ fi
 
 npm --prefix "$WT/web" run build >/dev/null
 cd "$WT"
-exec env PORT=3300 HOST=127.0.0.1 NEXUSHUB_SIT=true NEXUSHUB_LOCAL_ONLY=true NEXUSHUB_ADMIN_TOKEN= \
+exec env PORT=3400 HOST=127.0.0.1 NEXUSHUB_SIT=true NEXUSHUB_LOCAL_ONLY=true NEXUSHUB_ADMIN_TOKEN= \
   NEXUSHUB_DB="$DATA/nexushub.db" \
   NEXUSHUB_ALERTS_FILE=/nonexistent/alerts.json NEXUSHUB_ALERT_STATE_FILE="$DATA/alert-state.json" \
   NEXUSHUB_BACKUP_LOG="$DATA/backup.log" NEXUSHUB_DEPLOYMENT_OVERRIDES="$DATA/deployment-overrides.json" \
@@ -399,7 +399,7 @@ Then `chmod +x scripts/sit.sh`.
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "nexushub-sit", "runtimeExecutable": "bash", "runtimeArgs": ["scripts/sit.sh"], "port": 3300 }
+    { "name": "nexushub-sit", "runtimeExecutable": "bash", "runtimeArgs": ["scripts/sit.sh"], "port": 3400 }
   ]
 }
 ```
@@ -409,7 +409,7 @@ Then `chmod +x scripts/sit.sh`.
 ```markdown
 # SIT — the test copy of NexusHub
 
-- **What:** a second NexusHub at http://127.0.0.1:3300, built from the branch being tested. The live one stays on :3200.
+- **What:** a second NexusHub at http://127.0.0.1:3400, built from the branch being tested. The live one stays on :3200.
 - **Data:** a copy of the live database taken when SIT was first started (`~/.nexushub-sit/COPIED_AT` says when).
   Nothing done in SIT reaches the live data. `bash scripts/sit.sh --fresh` takes a new copy.
 - **Models:** SIT can chat with and test the real models, but it can never load, unload, free GPU memory or run
@@ -418,9 +418,9 @@ Then `chmod +x scripts/sit.sh`.
 - **POC results** from each page's "? Guide" are saved in `~/.nexushub-sit/poc-tests.json`.
 ```
 
-- [ ] **Step 4: Smoke-run** — start the `nexushub-sit` preview; then `curl -s 127.0.0.1:3300/api/v1/system/health | python3 -c "import json,sys;print(json.load(sys.stdin)['env'])"` → `sit`. `curl -s -XPOST 127.0.0.1:3300/api/v1/system/benchmark` → `"dryRun": true`. Stop the preview.
+- [ ] **Step 4: Smoke-run** — start the `nexushub-sit` preview; then `curl -s 127.0.0.1:3400/api/v1/system/health | python3 -c "import json,sys;print(json.load(sys.stdin)['env'])"` → `sit`. `curl -s -XPOST 127.0.0.1:3400/api/v1/system/benchmark` → `"dryRun": true`. Stop the preview.
 
-- [ ] **Step 5: Commit** — `git add scripts/sit.sh .claude/launch.json docs/SIT.md && git commit -m "feat(sit): SIT runner on :3300 from its own worktree and data copy"`
+- [ ] **Step 5: Commit** — `git add scripts/sit.sh .claude/launch.json docs/SIT.md && git commit -m "feat(sit): SIT runner on :3400 from its own worktree and data copy"`
 
 ---
 
