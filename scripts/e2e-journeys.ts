@@ -12,7 +12,7 @@ import { GUIDES } from '../web/src/studio2/guide/registry.ts';
 const BASE = process.argv[2] || 'http://127.0.0.1:3400';
 BLOCK.splice(BLOCK.findIndex((re) => String(re).includes('settings')), 1); // the Settings journey needs a real change to undo
 
-const b = await openBrowser(BASE, 9334);
+const b = await openBrowser(BASE, Number(process.env.E2E_CDP_PORT || 9334));
 const js = (s: string) => b.evalJs(s);
 const click = (sel: string) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.click(); return true; })()`);
 const clickText = (text: string) => js(`(() => { const e = [...document.querySelectorAll('.s2 .tbtn,.s2 button,.s2 .btn')].find((x) => x.textContent.includes(${JSON.stringify(text)})); if (!e) return false; e.click(); return true; })()`);
