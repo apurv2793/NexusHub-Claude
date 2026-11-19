@@ -12,6 +12,7 @@ import './studio2-app.css';
 const Models = lazy(() => import('./pages/Models').then((m) => ({ default: m.Models })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
+const Workspace = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.Workspace })));
 const Machines = lazy(() => import('./pages/Machines').then((m) => ({ default: m.Machines })));
 const Products = lazy(() => import('./pages/Products').then((m) => ({ default: m.Products })));
 const Toolbelt = lazy(() => import('./pages/Toolbelt').then((m) => ({ default: m.Toolbelt })));
@@ -61,7 +62,7 @@ export default function StudioV2App() {
             <Suspense fallback={<><div className="top" /><div className="body" /></>}>
               <Routes>
                 <Route index element={<Home />} />
-                <Route path="chats/*" element={<Placeholder title="Workspace" status="Chats and projects arrive in plan 6." />} />
+                <Route path="chats/*" element={<Workspace />} />
                 <Route path="products/*" element={<Products />} />
                 <Route path="toolbelt/*" element={<Toolbelt />} />
                 <Route path="models/*" element={<Models />} />

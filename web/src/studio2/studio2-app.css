@@ -14,3 +14,9 @@
 /* only what does something looks clickable (e2e rule: a pointer that does nothing is a dud) */
 .s2 .md{cursor:default}
 .s2 .btn,.s2 .tbtn,.s2 .src{cursor:pointer}
+/* Workspace: the side rail tree (new-chat-final mockup) in the app frame */
+.s2 .m-newchat .tree{min-height:0;overflow:hidden}
+.s2 .m-newchat .tree .tn .tl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s2 .m-newchat .tree.dragging .dz2{display:block}
+.s2 .m-newchat .tree.dragging .tn.drop{outline:1px dashed rgba(255,61,242,.55);outline-offset:-2px}
+.s2 .m-newchat .send[disabled],.s2 .m-chat button[disabled]{opacity:.45;cursor:not-allowed}

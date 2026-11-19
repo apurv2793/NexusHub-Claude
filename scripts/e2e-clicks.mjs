@@ -14,7 +14,7 @@ const PAGES = (process.argv[3] || '/models,/machines,/settings,/,/chats,/product
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = Number(process.env.E2E_CDP_PORT || 9333); // give parallel runs different ports
 // Anything that starts real work or saves something is answered locally, so a test run changes nothing.
-const BLOCK = [/\/exams\/[^/]+\/runs/, /\/models\/try/, /\/providers\/[^/]+\/(load|unload)/, /purge-vram/, /benchmark/, /\/auth\/logout/, /\/settings\//, /\/poc-tests\//, /\/deployments\//, /\/models\/[^/]+\/(retire|restore)/, /\/today\/reviewed/];
+const BLOCK = [/\/exams\/[^/]+\/runs/, /\/models\/try/, /\/providers\/[^/]+\/(load|unload)/, /purge-vram/, /benchmark/, /\/auth\/logout/, /\/settings\//, /\/poc-tests\//, /\/deployments\//, /\/models\/[^/]+\/(retire|restore)/, /\/today\/reviewed/, /\/workspace/];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-e2e-'));
