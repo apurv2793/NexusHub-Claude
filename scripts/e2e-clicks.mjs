@@ -64,7 +64,7 @@ const CLICK = (sig, scope) => `(() => {
   const el = [...root.querySelectorAll(SEL)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.closest('.sitbar'); })
     .filter((e) => /^(A|BUTTON|INPUT|SELECT|LABEL)$/.test(e.tagName) || getComputedStyle(e).cursor === 'pointer')
     .find((e) => { const s = (e.dataset.guide || '') + '|' + e.tagName + '|' + (e.textContent || e.title || '').trim().slice(0, 40); const n = seen.get(s) || 0; seen.set(s, n + 1); return s + '#' + n === ${JSON.stringify(sig)}; });
-  if (!el) return 'missing';
+  if (!el) return 'missing @ ' + location.pathname + location.search + ' :: ' + (document.querySelector('.s2 .top')?.textContent || 'no app').slice(0, 40);
   if (el.tagName === 'SELECT') return 'select';
   if (el.disabled) return 'disabled';
   const current = el.classList.contains('on') || el.classList.contains('active') || el.getAttribute('aria-current') || (el.tagName === 'A' && el.getAttribute('href') === location.pathname);
@@ -112,11 +112,11 @@ for (const page of PAGES) {
   }
 }
 chrome.kill();
-const verdict = (r) => (r.how === 'missing' ? 'missing' : r.how === 'select' ? 'select (works by choosing)' : r.how === 'disabled' ? 'disabled (by design)' : r.how === 'clicked-current' && !r.effect ? 'already selected' : r.errors.length ? 'ERROR' : r.effect ? 'works' : r.how === 'clicked-nb' ? 'not built yet (declared)' : 'DUD');
+const verdict = (r) => (r.how?.startsWith('missing') ? r.how : r.how === 'select' ? 'select (works by choosing)' : r.how === 'disabled' ? 'disabled (by design)' : r.how === 'clicked-current' && !r.effect ? 'already selected' : r.errors.length ? 'ERROR' : r.effect ? 'works' : r.how === 'clicked-nb' ? 'not built yet (declared)' : 'DUD');
 const rows = report.map((r) => ({ page: r.page, path: r.path.replace(/#0$/, ''), verdict: verdict(r), requests: r.req.map((x) => `${x.method} ${x.url}${x.blocked ? ' (answered locally)' : ''}`).join('; '), errors: r.errors.join('; '), toast: r.toast }));
 const out = path.join(process.env.E2E_OUT || os.tmpdir(), 'e2e-clicks.json');
 fs.writeFileSync(out, JSON.stringify(rows, null, 1));
 const count = (v) => rows.filter((r) => r.verdict === v).length;
-console.log(`clicks ${rows.length} · works ${count('works')} · not built (declared) ${count('not built yet (declared)')} · DUD ${count('DUD')} · ERROR ${count('ERROR')} · missing ${count('missing')} → ${out}`);
-for (const r of rows.filter((x) => ['DUD', 'ERROR', 'missing'].includes(x.verdict))) console.log(`${r.verdict.padEnd(7)} ${r.page} ${r.path}${r.errors ? ' :: ' + r.errors : ''}`);
+console.log(`clicks ${rows.length} · works ${count('works')} · not built (declared) ${count('not built yet (declared)')} · DUD ${count('DUD')} · ERROR ${count('ERROR')} · missing ${rows.filter((r) => r.verdict.startsWith('missing')).length} → ${out}`);
+for (const r of rows.filter((x) => ['DUD', 'ERROR'].includes(x.verdict) || x.verdict.startsWith('missing'))) console.log(`${r.verdict.padEnd(7)} ${r.page} ${r.path}${r.errors ? ' :: ' + r.errors : ''}`);
 process.exit(0);

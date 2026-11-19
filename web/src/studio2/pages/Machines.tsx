@@ -139,7 +139,7 @@ export function Machines() {
         {tile('Model swaps, recent', fleet ? swaps(lc) : '—')}
         {tile('Running now, all machines', running ?? '—')}
         {tile('Errors last hour, all', errorsHour ?? '—')}
-        {lc === 'e' && tile('CI runner', <>— <NotBuilt what="runner status" /></>, 'ci')}
+        {tile('CI runner (419c)', <>— <NotBuilt what="runner status" /></>, 'ci')}
         {tile('Last backup', live?.backup.at ? new Date(live.backup.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')}
       </div>
       <div className="dim" style={{ fontSize: 10, marginTop: 3 }}>live from the NexusHub call log · "—" until measured</div>
