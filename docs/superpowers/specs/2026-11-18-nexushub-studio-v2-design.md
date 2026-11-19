@@ -354,6 +354,11 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   - Tidy, zoom / fit, mini-map, undo / redo, duplicate; ✦ Ask Claude makes a change you keep or undo. View only on a phone.
   - Shows in Stages as side-by-side blocks, a fork block and "↺ back to N, max R".
 - Dropped: RC4 "save a run as a recipe" (not picked).
+- **Features (FINAL 19 Nov, owner confirmed all):**
+  - MUST: ＋ New built one way (Describe / Stages / Canvas); save draft, edit, versions (old runs keep theirs); Chat view section with Claude's terminal suggestion; ✓ Check with fix ▸; ▶ Test run in a sandbox (no product data, paper money, pauses for paste steps); ★ rating at Decide unlocks Publish; Publish with Confirm → New chat → Recipe; loops need a max number of rounds; "⚠ needs re-check" badge; Canvas basics (palette, typed arrows, block editor, red dots with fix); ? Guide.
+  - SHOULD: Canvas extras (tidy, mini-map, undo / redo, duplicate, ✦ Ask Claude); ▶ Preview path; run history per recipe (cost "—" until measured); copy a recipe as a start; retire to Trash.
+  - LATER: export / share.
+  - Already in the backend: templates with versions, generate-from-prompt, workflow run / pause / respond / rating / stream / promote-to-template. New: Canvas, Check, sandbox walls, publish gate, re-check badge, loop limits.
 
 ## Manual testing in the POC period (owner rule)
 - When the POC period starts, the owner manually tests **every feature and every user journey on every page** (Home, Workspace, Products, Models, Machines, Settings, Recipe studio, then mobile).
@@ -367,5 +372,5 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   3. ~~Existing project (history and workspace window)~~ (final)
   4. ~~Toolbelt Library~~ (final, done early)
 - ~~Product template~~ (final).
-- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: ~~Models~~ → ~~Machines~~ (final) → Recipe studio → Settings.
+- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: ~~Models~~ → ~~Machines~~ → ~~Recipe studio~~ (final) → Settings.
 - Then mobile, reusing the compact patterns.
