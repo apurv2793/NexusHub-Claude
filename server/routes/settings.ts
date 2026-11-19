@@ -10,7 +10,7 @@ import { SETTINGS } from '../../shared/settings.ts';
 // undo adds a new log entry, nothing is erased. Key files and the Trash are shown by name, size and date only.
 type Change = { at: string; key: string; from: string; to: string; undoOf?: number };
 type Store = { values: Record<string, string>; log: Change[] };
-const FILE = () => process.env.NEXUSHUB_SETTINGS_FILE || path.join(ROOT_DIR, 'data', 'studio-settings.json');
+const FILE = () => process.env.NEXUSHUB_SETTINGS_FILE || path.join(ROOT_DIR, 'data', 'studio-prefs.json');
 const KEYS_DIR = () => process.env.NEXUSHUB_PROVIDER_KEYS_DIR || path.join(ROOT_DIR, 'data', 'provider-keys');
 const TRASH_DIR = () => process.env.NEXUSHUB_TRASH_DIR || path.join(os.homedir(), '.nexushub-trash');
 const read = (): Store => { try { return JSON.parse(fs.readFileSync(FILE(), 'utf8')) as Store; } catch { return { values: {}, log: [] }; } };

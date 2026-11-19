@@ -32,5 +32,5 @@ exec env PORT=3400 HOST=127.0.0.1 NEXUSHUB_SIT=true NEXUSHUB_LOCAL_ONLY=true NEX
   NEXUSHUB_ALERTS_FILE=/nonexistent/alerts.json NEXUSHUB_ALERT_STATE_FILE="$DATA/alert-state.json" \
   NEXUSHUB_BACKUP_LOG="$DATA/backup.log" NEXUSHUB_DEPLOYMENT_OVERRIDES="$DATA/deployment-overrides.json" \
   NEXUSHUB_PROVIDER_KEYS_DIR="$DATA/keys" NEXUSHUB_CLOUD_USAGE="$DATA/cloud-usage.json" \
-  NEXUSHUB_DESK_DIR="$DATA/desk" NEXUSHUB_POC_FILE="$DATA/poc-tests.json" NEXUSHUB_BOOKINGS_FILE="$DATA/bookings.json" NEXUSHUB_SETTINGS_FILE="$DATA/studio-settings.json" \
+  NEXUSHUB_DESK_DIR="$DATA/desk" NEXUSHUB_POC_FILE="$DATA/poc-tests.json" NEXUSHUB_BOOKINGS_FILE="$DATA/bookings.json" NEXUSHUB_SETTINGS_FILE="$DATA/studio-prefs.json" \
   npx tsx server/index.ts
