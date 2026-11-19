@@ -59,7 +59,7 @@ export function Settings() {
 
   const rows = (i: number): Row[] => {
     switch (i) {
-      case 0: return GUARDRAILS.map((g, n) => ({ t: g.words, v: <>🔒 enforced · test ✓ <span className="src" onClick={() => setGrx(grx === g.id ? '' : g.id)}>(where)</span></>, k: n === 0 ? 'gr-1' : undefined, find: g.words }));
+      case 0: return GUARDRAILS.map((g, n) => ({ t: g.words, v: <>🔒 enforced · test ✓ <span className="src">(where)</span></>, k: n === 0 ? 'gr-1' : undefined, find: g.words }));
       case 1: return [{ t: 'Inbox', v: <>— <NotBuilt what="Toolbelt Library" /></> }, { t: 'Scouts', v: <>— <NotBuilt what="scouts" /></> }, { t: 'Lab', v: <>— <NotBuilt what="Lab" /></> }, { t: 'Trial spending', v: <>no paid APIs {lock}</> }];
       case 2: return [
         { t: 'Claude', v: 'subscription login · no key file' }, { t: 'Gemini', v: 'Google login · no key file' },
@@ -125,7 +125,8 @@ export function Settings() {
     <div className="gt"><span>3</span><span>NexusHub reads it again; "last changed" updates here.</span></div></div>;
   const panel = mondrian
     ? <div className="pm" style={{ gridTemplateColumns: 'repeat(3,1fr)', gridAutoRows: 112, height: 'auto' }}>{R.map((r, i) => <div key={r.t} className="md" data-guide={r.k} style={{ borderTopColor: s[1], gridColumn: i === 0 ? 'span 2' : undefined }}><h4 style={{ color: s[1] }}>{r.t.toUpperCase()}</h4>{r.v}</div>)}</div>
-    : R.map((r, i) => <div key={r.t}><div className="fr" data-guide={r.k}><b>{r.t}</b><div>{r.v}</div></div>{i === 0 && ss === 0 && grBox}</div>);
+    : R.map((r, i) => <div key={r.t}><div className="fr" data-guide={r.k} style={ss === 0 ? { cursor: 'pointer' } : undefined}
+        onClick={ss === 0 ? () => { const id = GUARDRAILS.find((x) => x.words === r.t)?.id ?? ''; setGrx(grx === id ? '' : id); } : undefined}><b>{r.t}</b><div>{r.v}</div></div>{ss === 0 && GUARDRAILS[i]?.id === grx && grBox}</div>);
   const hits = q.length > 1 ? SEC.flatMap((sec, i) => rows(i).filter((r) => `${r.t} ${r.find ?? ''}`.toLowerCase().includes(q.toLowerCase())).map((r) => ({ i, sec: sec[0], t: r.t }))) : [];
 
   return (
