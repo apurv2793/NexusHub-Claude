@@ -161,7 +161,7 @@ QC2_SYSTEM = ('You are a strict visual quality inspector for a film studio. You 
               'logos or brand marks anywhere in the image, including on clothing. Answer ONLY with JSON.')
 
 
-def qc2(png, required, people, mood=None, action=None, sizes=None, belt=False):
+def qc2(png, required, people, mood=None, action=None, sizes=None, belt=False, size_minor=False):
     """Returns the model's checks plus pass (hard checks only), hardFails[] and minorIssues[]."""
     keys = ['people_count (int: clearly visible people, a blurred background crowd does not count)',
             'limbs_ok (bool: every person has exactly two arms and two legs, none extra or missing)',
@@ -187,15 +187,28 @@ def qc2(png, required, people, mood=None, action=None, sizes=None, belt=False):
     req = urllib.request.Request(OLLAMA + '/api/chat', data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(req, timeout=300) as r:
         v = json.loads(json.loads(r.read())['message']['content'])
-    hard = list(HARD) + [k for k in ('relative_size_ok', 'belt_ok', 'action_matches') if k in v]
+    hard = list(HARD) + [k for k in ('belt_ok', 'action_matches') + (() if size_minor else ('relative_size_ok',)) if k in v]
     v['hardFails'] = (['people_count'] if v.get('people_count') != people else []) + [k for k in hard if v.get(k) is not True]
-    v['minorIssues'] = [k for k in ('wardrobe_details_ok', 'mood_matches') if k in v and v.get(k) is not True]
+    v['minorIssues'] = [k for k in ('wardrobe_details_ok', 'mood_matches') + (('relative_size_ok',) if size_minor else ()) if k in v and v.get(k) is not True]
     v['pass'] = not v['hardFails']
     v['checker'] = 'gemma4:31b (QC v2)'
     return v
 
 
-def lastbell(deadline_hhmm, only=None, scene=None):
+def pair_qc(start_png, end_png, moved):
+    """CineForge 17 Nov: an end picture must keep its start's camera, ring and lighting AND show the move. Both hard."""
+    user = ('Image 1 is the START picture, image 2 the END picture of one shot. Return JSON with keys: same_camera (bool: image 2 '
+            'has the same camera position, framing, ring, ropes and lighting as image 1); moved_as_described (bool: compared with '
+            f'image 1, the people in image 2 have visibly moved like this: {moved}); issues (list of short strings).')
+    body = {'model': 'gemma4:31b', 'stream': False, 'think': False, 'format': 'json', 'options': {'temperature': 0},
+            'messages': [{'role': 'system', 'content': QC2_SYSTEM},
+                         {'role': 'user', 'content': user, 'images': [base64.b64encode(b).decode() for b in (start_png, end_png)]}]}
+    req = urllib.request.Request(OLLAMA + '/api/chat', data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return json.loads(json.loads(r.read())['message']['content'])
+
+
+def lastbell(deadline_hhmm, only=None, scene=None, variant='P1'):
     """Owner 27 Oct: Last Bell drafts (FLUX.2-klein distilled, the owner's pick) with the QC loop, from CineForge's prompts.json.
     v2+: line-up reference first, refs per frame, QC v2. A fresh record per prompts version; `only` = 'sample' (the sampleCut
     frames) or comma-separated frame ids. No new picture starts after deadline_hhmm (local; the window runs past midnight)."""
@@ -218,6 +231,7 @@ def lastbell(deadline_hhmm, only=None, scene=None):
             if name in old and name not in rec:
                 (work / f'{name}.png').write_bytes((prev / f'{name}.png').read_bytes())
                 rec[name] = {**old[name], 'candidates': [], 'reusedFrom': f'pictures-v{base}'}
+    run_tag = time.strftime('%d%H%M')
     def late():  # deadline before noon = the window runs past midnight; otherwise a same-day afternoon window
         hm = time.strftime('%H%M')
         return hm >= deadline_hhmm and (hm < '1200' or deadline_hhmm >= '1200')
@@ -239,8 +253,8 @@ def lastbell(deadline_hhmm, only=None, scene=None):
         who = [chars[i] for i in f['characters']]
         desc = ' '.join(f'{c["id"].capitalize()}: {c["lockedText"]}' for c in who)
         refs = tuple(r for r in f.get('refs', f['characters']))[:4]
-        extra = {'mood': f.get('mood'), 'action': f['prompt'][:300], 'belt': 'belt' in f['prompt'].lower(),
-                 'sizes': sizes if len(who) >= 2 else None}
+        extra = {'mood': f.get('mood'), 'action': f.get('action', f['prompt'])[:300], 'belt': 'belt' in f['prompt'].lower(),
+                 'sizes': sizes if len(who) >= 2 else None, 'size_minor': bool(f.get('sizeMinor')), 'pair': f.get('pair')}
         jobs.append((f['id'], f'{f["prompt"]} {desc}', f['seed'], (spec['size']['width'], spec['size']['height']), refs,
                      f'exactly {f["expectPeople"]} clearly visible people (blurred background crowd not counted). {desc} Scene: {f["prompt"][:500]}',
                      f['expectPeople'], extra, 2))
@@ -253,7 +267,7 @@ def lastbell(deadline_hhmm, only=None, scene=None):
                 break
             refs = []
             for r in ref_ids:
-                src = work / (f'{r}.png' if r == 'lineup' else f'portrait-{r}.png')
+                src = work / (f'{r}.png' if r == 'lineup' or r.endswith('-start') else f'portrait-{r}.png')  # stage 1: end pictures use their start picture
                 if src.exists():
                     code, resp = t.agent('PUT', f'/input/LB{ver}-{src.name}', src.read_bytes())
                     assert code == 200, resp
@@ -262,11 +276,16 @@ def lastbell(deadline_hhmm, only=None, scene=None):
             for rnd in range(rounds):
                 for k in range(4):
                     seed = seed0 * 100 + rnd * 4 + k
-                    files, st = t.render(g_flux('P1', prompt, seed, *size, refs=tuple(refs)), f'last-bell-v{ver}/{name} seed {seed}', timeout=600)
-                    p = work / f'{name}__seed{seed}.png'
+                    files, st = t.render(g_flux(variant, prompt, seed, *size, refs=tuple(refs)), f'last-bell-v{ver}/{name} {variant} seed {seed}', timeout=600)
+                    p = work / f'{name}__{"" if variant == "P1" else variant + run_tag}seed{seed}.png'  # never overwrite an earlier run's candidates (17 Nov: same seeds did)
                     p.write_bytes(files[0][1])
                     try:
-                        v = qc2(files[0][1], required, people, **extra)
+                        v = qc2(files[0][1], required, people, **{k: x for k, x in extra.items() if k != 'pair'})
+                        if extra.get('pair'):
+                            pv = pair_qc((work / f'{extra["pair"][0]}.png').read_bytes(), files[0][1], extra['pair'][1])
+                            v['pairCheck'] = pv
+                            v['hardFails'] += [k for k in ('same_camera', 'moved_as_described') if pv.get(k) is not True]
+                            v['pass'] = not v['hardFails']
                     except Exception as e:  # noqa: BLE001 — a QC failure must not count as a pass
                         v = {'pass': False, 'score': 0, 'hardFails': ['qc_error'], 'minorIssues': [], 'issues': [f'QC error: {e}']}
                     cands.append({'file': p.name, 'seed': seed, 'renderSeconds': st['renderSeconds'], 'minMemAvailableMB': st.get('minMemAvailableMB'), 'qc': v})
@@ -277,7 +296,7 @@ def lastbell(deadline_hhmm, only=None, scene=None):
             best = max(passing or cands, key=lambda c: c['qc'].get('score') or 0)
             (work / f'{name}.png').write_bytes((work / best['file']).read_bytes())
             rec[name] = {'candidates': cands, 'chosen': best['file'], 'chosenPassedQC': bool(passing), 'refs': list(ref_ids),
-                         'promptsVersion': ver, 'engine': 'FLUX.2-klein-4B distilled (4 steps) — draft',
+                         'promptsVersion': ver, 'engine': 'FLUX.2-klein-4B ' + ('base (20 steps, cfg 5, negative prompt)' if variant == 'P2' else 'distilled (4 steps) — draft'),
                          'licence': {'status': 'cleared', 'reasons': ['Apache-2.0']}}
             rec_path.write_text(json.dumps(rec, indent=1))
             t.log(f'last-bell-v{ver}/{name}: chose {best["file"]} (passed QC: {bool(passing)})')

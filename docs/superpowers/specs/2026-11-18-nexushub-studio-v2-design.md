@@ -328,6 +328,11 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   - Below: both machines' 24-hour schedules stacked to compare: quiet hours (419c 04:30–07:45 and 18:10–18:45 UAE), scouts, Lab, booked windows, a now-line.
   - Right: live console (calls per minute, queue, swaps, response times, errors, CI runner), switch 419c / Mac, plus alerts. "—" until measured.
 - Book a window checks quiet hours, the floor and bookings, then asks the owner to confirm.
+- **Features (FINAL 19 Nov, owner confirmed all):**
+  - MUST: machine cards with memory bar (loaded, free, 24 GB floor); load / unload with Confirm, refused below the floor; online/offline + phone alert after 15 min; live console (calls/min, response times, errors, "—" if unmeasured); shared 24 h schedule (quiet hours, scouts, Lab, bookings, now-line); Book a window (checks quiet hours, floor, clashes, then Confirm); ? Guide.
+  - SHOULD: Why slow? in plain words; ping / refresh / speed test; free GPU memory (Confirm); CI runner status; last backup time; temperature and power (419c: nvidia-smi + /sys/class/thermal, native, no installs; Mac shows "—", needs sudo).
+  - LATER: add a new machine.
+  - Already in the backend: fleet load, system monitor, unload, Tailscale ping/refresh/benchmark/purge-vram, live metrics, phone alert, last backup. New: schedule view, booking, floor check on load, Why slow?, CI runner status, temperature/power.
 
 ## Settings (FINAL layout; same mockup)
 - **Base: list on the left, panel on the right (SE1).** Guardrails first; locked rules are shown, never switched off here.
@@ -362,5 +367,5 @@ Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brain
   3. ~~Existing project (history and workspace window)~~ (final)
   4. ~~Toolbelt Library~~ (final, done early)
 - ~~Product template~~ (final).
-- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: ~~Models~~ (final) → Machines → Recipe studio → Settings.
+- ~~Models, Machines, Settings, Recipe studio layouts~~ (final). Next: feature lineups, one page at a time: ~~Models~~ → ~~Machines~~ (final) → Recipe studio → Settings.
 - Then mobile, reusing the compact patterns.
