@@ -18,6 +18,7 @@ import { registerPublishedApiRoutes } from './routes/publishedApis.ts';
 import { registerBatchRoutes } from './routes/batches.ts';
 import { registerTemplateRoutes } from './routes/templates.ts';
 import { registerSystemRoutes } from './routes/system.ts';
+import { registerPocTestRoutes } from './routes/pocTests.ts';
 import { registerTailscaleRoutes } from './routes/tailscale.ts';
 import { registerAdvisorRoutes } from './routes/advisor.ts';
 import { registerGatewayRoutes } from './routes/gateway.ts';
@@ -107,6 +108,7 @@ app.get('/api/v1/system/health', (_req: Request, res: Response) => {
     draining: draining(),
     persistence,
     localOnly: config.localOnly,
+    env: config.sit ? 'sit' : 'prod',
     brain: brainLabel(),
     referee: refereeHealth(),
     phoneAlert: phoneAlertStatus,
@@ -123,6 +125,7 @@ registerPublishedApiRoutes(app);
 registerBatchRoutes(app);
 registerTemplateRoutes(app);
 registerSystemRoutes(app);
+registerPocTestRoutes(app);
 registerTailscaleRoutes(app);
 registerAdvisorRoutes(app);
 registerGatewayRoutes(app);

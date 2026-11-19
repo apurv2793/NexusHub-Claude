@@ -67,6 +67,8 @@ export function testServer(port: number): TestServer {
           // never make tests touch real machines. Tests that need local-only
           // mode pass it explicitly via extraEnv.
           NEXUSHUB_LOCAL_ONLY: 'false',
+          NEXUSHUB_SIT: 'false', // a developer's .env must not switch tests into SIT mode
+          NEXUSHUB_POC_FILE: `${db}.poc-tests.json`, // POC results never touch the real data/
           LOCAL_BRAIN_PROVIDER: 'ollama-macbook',
           LOCAL_BRAIN_MODEL: 'stub-model',
           ALLOWED_PROVIDER_HOSTS: '',

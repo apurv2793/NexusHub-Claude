@@ -1,4 +1,5 @@
 import type { Express, Request, Response } from '../http.ts';
+import { sitDryRun } from '../sit.ts';
 import { state } from '../state.ts';
 import type { TailscaleNode } from '../../shared/types.ts';
 import { keyFor, openAiBaseUrl, redactProvider } from '../services/providerService.ts';
@@ -210,6 +211,7 @@ app.post('/api/v1/tailscale/nodes/:id/refresh', async (req: Request, res: Respon
 // Run a REAL micro-benchmark on a Tailscale node (Ollama only):
 // a short timed generation whose eval_count/eval_duration give true tok/s.
 app.post('/api/v1/tailscale/nodes/:id/benchmark', async (req: Request, res: Response) => {
+  if (sitDryRun(res, 'speed test')) return;
   const { id } = req.params;
   const node = state.tailscaleNodes.find((n) => n.id === id);
   if (!node) {
@@ -273,6 +275,7 @@ app.post('/api/v1/tailscale/nodes/:id/benchmark', async (req: Request, res: Resp
 // Purge VRAM on a specific Tailscale node — really unload models via Ollama
 // (keep_alive: 0), then re-measure. Honest error on non-Ollama/unreachable nodes.
 app.post('/api/v1/tailscale/nodes/:id/purge-vram', async (req: Request, res: Response) => {
+  if (sitDryRun(res, 'free GPU memory')) return;
   const { id } = req.params;
   const node = state.tailscaleNodes.find((n) => n.id === id);
   if (!node) {
@@ -337,6 +340,7 @@ app.post('/api/v1/tailscale/nodes/:id/purge-vram', async (req: Request, res: Res
 // Real benchmark on a provider: measures latency always; measures true tok/s
 // via a tiny timed generation on Ollama and OpenAI-compatible providers.
 app.post('/api/v1/system/benchmark', async (req: Request, res: Response) => {
+  if (sitDryRun(res, 'fleet benchmark')) return;
   const { providerId } = req.body;
   const provider = state.providers.find((p) => p.id === providerId);
   if (!provider) {
@@ -439,6 +443,7 @@ app.post('/api/v1/system/benchmark', async (req: Request, res: Response) => {
 
 // Unload models to free VRAM — real Ollama unload (keep_alive: 0).
 app.post('/api/v1/system/providers/:id/unload', async (req: Request, res: Response) => {
+  if (sitDryRun(res, 'unload models')) return;
   const { id } = req.params;
   const provider = state.providers.find((p) => p.id === id);
   if (!provider) {

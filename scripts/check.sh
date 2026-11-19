@@ -16,7 +16,13 @@ trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 set -e
 npm run -s lint
 npm --prefix web run -s lint
-npm run -s build >/dev/null
+# The live app serves web/dist straight from disk, so only main builds there (deploy.sh runs this on main). Any other
+# branch builds into a throwaway folder (19 Nov: a branch build briefly replaced the live Studio).
+if [ "$(git branch --show-current)" = main ]; then
+  npm run -s build >/dev/null
+else
+  OUT=$(mktemp -d) && npm --prefix web run -s build -- --outDir "$OUT" --emptyOutDir >/dev/null && rm -rf "$OUT"
+fi
 python3 scripts/419c/render/test_agent.py
 npm test 2>&1 | grep -E "^# (pass|fail)" | tee /dev/stderr | grep -q "^# fail 0" || { echo "tests failed"; exit 1; }
 echo "checks passed"
