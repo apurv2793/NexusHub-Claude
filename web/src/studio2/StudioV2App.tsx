@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { NavLink, Route, Routes, useLocation } from 'react-router';
+import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { req, type Health } from '@/lib/api';
 import { NAV } from './nav';
 import { Placeholder } from './pages/Placeholder';
@@ -10,6 +10,7 @@ import './studio2.css';
 import './studio2-app.css';
 
 const Models = lazy(() => import('./pages/Models').then((m) => ({ default: m.Models })));
+const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 const Machines = lazy(() => import('./pages/Machines').then((m) => ({ default: m.Machines })));
 
 /**
@@ -25,13 +26,25 @@ export default function StudioV2App() {
   const [health, setHealth] = useState<Health | null>(null);
   useEffect(() => { req<Health>('/api/v1/system/health').then(setHealth).catch(() => setHealth(null)); }, []);
   const [guideOpen, setGuideOpen] = useState(false);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const nav = useNavigate();
+  // Settings › Guides › ▶ Replay opens a page with ?guide=1
+  const replay = new URLSearchParams(search).get('guide') === '1';
+  const closeGuide = () => { setGuideOpen(false); if (replay) nav(pathname, { replace: true }); };
+  // Appearance: motion and density apply everywhere (Settings saves them; nx-settings says they changed)
+  const [look, setLook] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const get = () => { req<{ values: Record<string, string> }>('/api/v1/settings').then((r) => setLook(r.values)).catch(() => {}); };
+    const t = setTimeout(get, 0);
+    window.addEventListener('nx-settings', get);
+    return () => { clearTimeout(t); window.removeEventListener('nx-settings', get); };
+  }, []);
   const guide = guideFor(pathname);
   const sit = health?.env === 'sit';
 
   return (
     <GuideCtx.Provider value={{ open: () => setGuideOpen(true), has: !!guide, sit }}>
-      <div className="s2">
+      <div className={`s2${look['appearance.motion'] === 'reduced' ? ' reduced' : ''}${look['appearance.density'] === 'compact' ? ' compact' : ''}`}>
         <div className="app" style={{ gridTemplateColumns: '56px minmax(0,1fr)' }}>
           <nav className="rail" aria-label="Main">
             <span className="lg">N</span>
@@ -50,13 +63,13 @@ export default function StudioV2App() {
                 <Route path="models/*" element={<Models />} />
                 <Route path="machines/*" element={<Machines />} />
                 <Route path="recipes/*" element={<Placeholder title="Recipe studio" status="Recipe studio arrives in plan 5." />} />
-                <Route path="settings/*" element={<Placeholder title="Settings" status="Settings arrives in plan 4." />} />
+                <Route path="settings/*" element={<Settings />} />
                 <Route path="*" element={<Placeholder title="Not found" status="This address is not a NexusHub page." />} />
               </Routes>
             </Suspense>
           </div>
         </div>
-        {guideOpen && guide && <GuidePlayer guide={guide} onClose={() => setGuideOpen(false)} />}
+        {(guideOpen || replay) && guide && <GuidePlayer guide={guide} onClose={closeGuide} />}
       </div>
     </GuideCtx.Provider>
   );
