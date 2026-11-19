@@ -97,5 +97,5 @@ export function tidy(stages: Stage[], links: Link[]): Stage[] {
   for (const s of stages) if (depth[s.id] < 0) depth[s.id] = free++;
   const rows: Record<number, Stage[]> = {};
   for (const s of stages) (rows[depth[s.id]] ??= []).push(s);
-  return stages.map((s) => { const row = rows[depth[s.id]], i = row.indexOf(s); return { ...s, x: 220 + (i - (row.length - 1) / 2) * 210, y: 20 + depth[s.id] * 120 }; });
+  return stages.map((s) => { const row = rows[depth[s.id]], i = row.indexOf(s); return { ...s, x: Math.max(10, 220 + (i - (row.length - 1) / 2) * 210), y: 20 + depth[s.id] * 120 }; });
 }

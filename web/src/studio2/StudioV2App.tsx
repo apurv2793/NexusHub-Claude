@@ -12,6 +12,7 @@ import './studio2-app.css';
 const Models = lazy(() => import('./pages/Models').then((m) => ({ default: m.Models })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 const Machines = lazy(() => import('./pages/Machines').then((m) => ({ default: m.Machines })));
+const Recipes = lazy(() => import('./pages/Recipes').then((m) => ({ default: m.Recipes })));
 
 /**
  * NexusHub Studio v2 (spec 2026-11-18). The frame and pages reuse the owner-approved mockups' markup and classes
@@ -62,7 +63,7 @@ export default function StudioV2App() {
                 <Route path="products/*" element={<Placeholder title="Products" status="Products arrive in plan 6." />} />
                 <Route path="models/*" element={<Models />} />
                 <Route path="machines/*" element={<Machines />} />
-                <Route path="recipes/*" element={<Placeholder title="Recipe studio" status="Recipe studio arrives in plan 5." />} />
+                <Route path="recipes/*" element={<Recipes />} />
                 <Route path="settings/*" element={<Settings />} />
                 <Route path="*" element={<Placeholder title="Not found" status="This address is not a NexusHub page." />} />
               </Routes>
