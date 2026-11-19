@@ -13,7 +13,8 @@ outward-facing (deleting features, publishing, touching the real fleet).
 ```bash
 npm run lint      # strict type-check: server/, shared/, src/, tests/
 npm --prefix web run lint   # screens: style + React rules, zero findings
-npm run build     # Control Room (web/) build
+npm run build     # Studio (web/) build — ON MAIN ONLY: the live app serves web/dist from disk.
+                  # On a branch, scripts/check.sh builds into a throwaway folder instead.
 npm test          # real server on a temp DB, fully offline
 ```
 All three must pass. A bug fix lands with a test that fails without it.

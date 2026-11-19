@@ -59,6 +59,8 @@ export interface Health {
   /** Kimi switched off; all brain jobs run on a local model. */
   localOnly?: boolean;
   brain?: string;
+  /** 'sit' on the SIT test copy (docs/SIT.md). */
+  env?: 'sit' | 'prod';
   persistence: { lastPersistAt: string | null; lastPersistError: string | null };
 }
 
@@ -477,6 +479,9 @@ export interface Today {
 }
 
 export const api = {
+  pocTests: () => req<{ pages: Record<string, Record<string, { result: 'pass' | 'fail'; note: string; at: string }>> }>('/api/v1/poc-tests'),
+  setPocTest: (page: string, step: number, result: 'pass' | 'fail' | null, note = '') =>
+    req(`/api/v1/poc-tests/${page}/${step}`, { method: 'PUT', body: JSON.stringify({ result, note }) }),
   today: () => req<Today>('/api/v1/today'),
   markSeen: (kind: 'debate' | 'exam', id: string) =>
     req<{ id: string; reviewedAt: string }>('/api/v1/today/reviewed', { method: 'POST', body: JSON.stringify({ kind, id }) }),

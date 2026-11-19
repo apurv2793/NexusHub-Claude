@@ -8,6 +8,10 @@ import { studioRedirect } from '../../shared/paths.ts'
 // it). Both are separate downloads, so the first page paints without the other app's code (D2).
 const StudioApp = lazy(() => import('./studio/StudioApp.tsx'))
 const LegacyApp = lazy(() => import('./LegacyApp.tsx'))
+// Studio v2 (spec 2026-11-18) is the app at /. Studio v1 stays at /v1 until v2 passes UAT (owner, 19 Nov): it runs
+// under its own basename, so its links ("/runs", "/models"…) keep working unchanged.
+const StudioV2App = lazy(() => import('./studio2/StudioV2App.tsx'))
+const V1 = location.pathname === '/v1' || location.pathname.startsWith('/v1/')
 
 /** Old /studio/... links and bookmarks land on the same page at its new address (the server redirects too). */
 function OldStudioLink() {
@@ -27,12 +31,12 @@ function Loading() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={V1 ? '/v1' : undefined}>
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/legacy/*" element={<LegacyApp />} />
           <Route path="/studio/*" element={<OldStudioLink />} />
-          <Route path="*" element={<StudioApp />} />
+          <Route path="*" element={V1 ? <StudioApp /> : <StudioV2App />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

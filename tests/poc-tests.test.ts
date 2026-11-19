@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import { call, testServer } from './helpers.ts';
 
 // POC testing (owner rule): each "? Guide" step is marked pass / fail with a note; results survive a restart.
-const srv = testServer(3982);
+const srv = testServer(3980);
 before(() => srv.start());
 after(() => srv.stop());
 

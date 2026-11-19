@@ -1,0 +1,34 @@
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap');
+/* Studio v2 — H2 Holo Glass Noir (spec: Style, locked). Scoped so Studio v1 at /v1 keeps its own look. */
+html.studio2 { --cy:#00fff0; --mg:#ff3df2; --tx:#dffcff; --dim:#7fa9b2; --ln:rgba(0,255,240,.18); --am:#ffd15a;
+  --claude:#ff9a5a; --alibaba:#ffd15a; --gemini:#6fb6ff; --kimi:#3fe0d0; --local:#5affc0; }
+html.studio2 body { margin:0; background:#03050a; color:var(--tx); font-family:"Chakra Petch",system-ui,sans-serif; font-size:13px; }
+html.studio2 .mono { font-family:"JetBrains Mono",monospace; }
+html.studio2 h1, html.studio2 h2 { font-family:Unbounded,sans-serif; font-weight:300; color:var(--cy); }
+.s2-app { display:grid; grid-template-columns:56px minmax(0,1fr); height:100vh; }
+.s2-rail { display:flex; flex-direction:column; align-items:center; gap:14px; padding:12px 0; border-right:1px solid var(--ln); background:rgba(0,16,22,.6); }
+.s2-rail .lg { font-family:Unbounded; color:var(--cy); font-weight:500; }
+.s2-rail a { color:var(--dim); text-decoration:none; font-size:18px; width:40px; text-align:center; }
+.s2-rail a.active { color:var(--cy); }
+.s2-main { display:grid; grid-template-rows:auto 44px minmax(0,1fr); min-width:0; }
+.s2-top { display:flex; align-items:center; gap:10px; padding:0 14px; border-bottom:1px solid var(--ln); background:rgba(0,20,26,.5); }
+.s2-chip { border:1px solid var(--ln); padding:3px 8px; font-size:12px; background:none; color:var(--tx); cursor:pointer; font-family:inherit; }
+.s2-guide { margin-left:auto; border-color:var(--mg); color:#ff9cf7; }
+.s2-sit { background:#ffd15a; color:#000; font-weight:600; padding:4px 14px; font-size:12px; }
+.s2-body { overflow:auto; min-height:0; padding:18px 22px; }
+.s2-status { color:var(--dim); margin:6px 0 16px; }
+.guide-target { outline:2px solid var(--mg) !important; box-shadow:0 0 14px rgba(255,61,242,.6); }
+@media (prefers-reduced-motion: reduce) { html.studio2 * { animation:none !important; transition:none !important; } }
+
+.s2-guidebox { position:fixed; left:72px; right:16px; bottom:16px; z-index:50; background:#06141b; border:1px solid var(--mg); padding:12px 16px; box-shadow:0 0 30px rgba(255,61,242,.25); }
+.s2-guidebox .map { display:flex; gap:8px; margin-bottom:8px; } .s2-guidebox .map span { border:1px solid var(--ln); padding:4px 10px; font-size:12px; color:var(--dim); } .s2-guidebox .map span.on { border-color:var(--cy); color:var(--cy); }
+.s2-guidebox .cap { display:grid; grid-template-columns:150px 1fr 1fr; gap:16px; font-size:15px; line-height:1.5; }
+.s2-guidebox .cap .no { font-family:Unbounded; font-size:26px; color:#ff9cf7; } .s2-guidebox .cap .no small { display:block; font-size:11px; color:var(--dim); font-family:"Chakra Petch"; }
+.s2-guidebox .lb { display:block; color:#ff9cf7; font-size:11px; letter-spacing:.12em; font-weight:500; }
+.s2-guidebox .tst { display:grid; grid-template-columns:150px 1fr auto; gap:16px; align-items:center; border:1px solid var(--local); padding:8px 12px; margin:8px 0; } .s2-guidebox .tst>b { color:var(--local); font-size:11px; letter-spacing:.12em; }
+.s2-guidebox button { background:none; border:1px solid var(--ln); color:var(--tx); padding:5px 12px; font-family:inherit; cursor:pointer; }
+.s2-guidebox .ok.on { background:var(--local); color:#000; } .s2-guidebox .no.on { background:#ff5a7a; color:#000; }
+.s2-guidebox input { background:#03050a; border:1px solid var(--ln); color:var(--tx); padding:5px 8px; width:200px; font-family:inherit; }
+.s2-guidebox .nv { display:flex; gap:8px; align-items:center; } .s2-guidebox .dots { display:flex; gap:4px; margin-left:10px; }
+.s2-guidebox .dots span { width:18px; height:6px; background:#1b3340; cursor:pointer; } .s2-guidebox .dots span.on { background:var(--mg); } .s2-guidebox .dots span.pf { background:var(--local); } .s2-guidebox .dots span.ff { background:#ff5a7a; }
+.s2-guidebox .warn { color:#ffd15a; margin:4px 0; } .s2-guidebox .dim { color:var(--dim); }

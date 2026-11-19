@@ -51,7 +51,10 @@ test('W7: Studio is the app at /, the old Control Room at /legacy, old /studio l
   const main = read('web/src/main.tsx');
   assert.match(main, /path="\/legacy\/\*" element={<LegacyApp \/>}/);
   assert.match(main, /path="\/studio\/\*" element={<OldStudioLink \/>}/);
-  assert.match(main, /path="\*" element={<StudioApp \/>}/);
+  // Studio v2 at /, v1 kept at /v1 under its own basename until UAT signs v2 off (owner, 19 Nov).
+  assert.match(main, /path="\*" element={V1 \? <StudioApp \/> : <StudioV2App \/>}/);
+  assert.match(main, /basename={V1 \? '\/v1' : undefined}/);
+  assert.match(main, /lazy\(\(\) => import\('\.\/studio2\/StudioV2App\.tsx'\)\)/);
   // D2: both apps are separate downloads, and the page has a light loading screen and the right title from the start.
   assert.match(main, /lazy\(\(\) => import\('\.\/studio\/StudioApp\.tsx'\)\)/);
   assert.match(main, /lazy\(\(\) => import\('\.\/LegacyApp\.tsx'\)\)/);
