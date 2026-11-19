@@ -13,6 +13,7 @@ const norm = (id: string) => id.replace(/:latest$/, '');
 const isYuga = (m: RegisterModel) => !!m.roleLock?.some((u) => u.startsWith('yuga.')) || /koinon/i.test(m.id);
 const isCloudModel = (m: RegisterModel) => m.where.length === 0 && /^qwen(3-max|-plus|3-coder-plus)/.test(m.id);
 const whereText = (p?: string) => !p ? '—' : `${p.includes('419c') ? '419c' : p.includes('macbook') ? 'Mac' : p} · ${p.startsWith('lmstudio') ? 'LM Studio' : p.startsWith('ollama') ? 'Ollama' : p.split('-')[0]}`;
+const whereOf = (m: RegisterModel) => (m.id.startsWith('laya') && !m.where.length ? 'Mac · Laya service' : whereText(m.where[0]?.provider));
 const short = (m: RegisterModel) => m.label.split(' ')[0].toLowerCase();
 const pct = (v: number | null) => (v === null ? '—' : v <= 1 ? `${Math.round(v * 100)}%` : String(v));
 const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '—');
@@ -45,7 +46,7 @@ export function Models() {
   const [conf, setConf] = useState<{ dep: Dep; to: RegisterModel } | null>(null);
 
   const visible = reg.filter((m) => !isYuga(m));
-  const live = useMemo(() => visible.filter((m) => m.status === 'live' && m.where.length > 0)
+  const live = useMemo(() => visible.filter((m) => m.status === 'live' && (m.where.length > 0 || m.id.startsWith('laya')))
     .sort((a, b) => b.usedBy.filter((u) => u.as === 'primary').length - a.usedBy.filter((u) => u.as === 'primary').length), [visible]);
   const byId = (id?: string) => (id ? live.find((m) => norm(m.id) === norm(id) || m.where.some((w) => norm(w.model) === norm(id))) : undefined);
   const s = live.find((m) => m.id === sel) ?? live[0];
@@ -68,11 +69,11 @@ export function Models() {
         <b style={{ color: 'var(--cy)' }}>Backup for</b><br /><span className="dim">{backupFor(m).map((u) => <div key={u.key}>{u.key}</div>)}{!backupFor(m).length && '—'}</span>
       </div>
       <div>
-        <b style={{ color: 'var(--cy)' }}>Where</b> {whereText(m.where[0]?.provider)}{m.where[0]?.sizeGb ? ` · ${m.where[0].sizeGb} GB` : ''}<br />
+        <b style={{ color: 'var(--cy)' }}>Where</b> {whereOf(m)}{m.where[0]?.sizeGb ? ` · ${m.where[0].sizeGb} GB` : ''}<br />
         <b style={{ color: 'var(--cy)' }}>Exam scores</b> {m.exams.length ? `${m.exams.length} measured` : '—'} <span className="src" data-guide="src" onClick={() => setOv('src')}>(source)</span><br />
         <b style={{ color: 'var(--cy)' }}>Response time</b> {speed(m) === null ? '—' : `${(speed(m)! / 1000).toFixed(1)} s`} <span className="dim">median, last hour, measured</span>
         <div className="acts" style={{ marginTop: 10 }}>
-          <span className="btn pri" data-guide="a-chat" style={{ fontSize: 12, marginRight: 6 }} onClick={() => setOv('chat')}>💬 Try in a chat</span>
+          {m.where.length > 0 && <span className="btn pri" data-guide="a-chat" style={{ fontSize: 12, marginRight: 6 }} onClick={() => setOv('chat')}>💬 Try in a chat</span>}
           <span className="btn gh" data-guide="a-exam" style={{ fontSize: 12, marginRight: 6 }} onClick={() => setOv('exam')}>▶ Run exams</span>
           <span className="btn gh" data-guide="a-cmp" style={{ fontSize: 12, marginRight: 6 }} onClick={() => setOv('cmp')}>⇄ Compare</span>
           <span className="btn gh" data-guide="a-retire" style={{ fontSize: 12 }} onClick={() => setOv('ret')}>Retire…</span>
@@ -95,7 +96,7 @@ export function Models() {
       <div style={{ display: 'flex', gap: 7, minHeight: 0 }}>
         {live.map((m) => (
           <div key={m.id} className={`md ${m.id === s?.id ? 'big' : ''}`} data-guide={`t-${short(m)}`} style={{ flex: m.id === s?.id ? 4 : 1, borderTopColor: isDown(m) ? '#ff5a7a' : LC }} onClick={() => setSel(m.id)}>
-            <h4 style={{ color: LC }}>⌂ {m.label}<span className="lk2">{whereText(m.where[0]?.provider)}</span></h4>
+            <h4 style={{ color: LC }}>⌂ {m.label}<span className="lk2">{whereOf(m)}</span></h4>
             {isDown(m) && <div className="n" style={{ fontSize: 12 }}>● not answering</div>}
             {m.id === s?.id ? detail(m) : <span className="dim">main for {mainFor(m).length} · backup for {backupFor(m).length}</span>}
           </div>
@@ -131,7 +132,7 @@ export function Models() {
                   const guide = i === deps.findIndex((x) => (x.fallbacks ?? []).length) && bi === 0 ? 'cell' : undefined;
                   return (
                     <td key={m.id} data-guide={guide} style={{ cursor: isMain ? 'default' : 'pointer' }} title={isMain ? '' : `Make ${m.label} the main for ${d.key}`}
-                      onClick={() => { if (!isMain) { setConf({ dep: d, to: m }); setOv('conf'); } }}>
+                      onClick={() => { if (!isMain && m.where.length) { setConf({ dep: d, to: m }); setOv('conf'); } }}>
                       {isMain ? <span className={down ? 'F' : 'P'}>{down ? 'main · down' : 'main'}</span>
                         : bi >= 0 ? (down && bi === 0 ? <span className="sv">serving now</span> : <span className="F">backup</span>) : ''}
                     </td>
@@ -261,7 +262,8 @@ function ExamDrawer({ m, close, ctx }: { m: RegisterModel; close: () => void; ct
       <div className="dim">Runs on the model's machine, one exam at a time. Results appear on its tile with their source; "—" until each finishes.</div>
       <div style={{ marginTop: 10 }}>
         <span className="btn pri" data-guide="ex-start" style={{ fontSize: 12, marginRight: 6 }} onClick={async () => {
-          const t = { kind: 'model' as const, provider: m.where[0].provider, model: m.where[0].model };
+          if (!m.where.length) return setMsg('This model is run by its own service; its exams start from the Laya page.');
+            const t = { kind: 'model' as const, provider: m.where[0].provider, model: m.where[0].model };
           const out = await Promise.allSettled([...pick].map((uc) => api.runExam(uc, t)));
           setMsg(out.map((o, i) => `${[...pick][i]}: ${o.status === 'fulfilled' ? 'started' : `not started (${(o as PromiseRejectedResult).reason?.message ?? 'error'})`}`).join(' · '));
           await load();
@@ -284,7 +286,7 @@ function CompareDrawer({ a, close, ctx }: { a: RegisterModel; close: () => void;
       <div className="kv" style={{ borderTop: 0 }}>
         <div /><div><b style={{ color: LC }}>{a.label}</b></div>
         <div><select value={bId} onChange={(e) => setB(e.target.value)} style={{ background: '#06141b', color: LC, border: '1px solid var(--ln)', font: 'inherit' }}>{live.filter((m) => m.id !== a.id).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
-        {row('Where', (m) => whereText(m.where[0]?.provider))}
+        {row('Where', (m) => whereOf(m))}
         {row('Main for', (m) => mainFor(m).length)}
         {row('Backup for', (m) => backupFor(m).length)}
         {ucs.map((uc) => row(`Exam · ${uc}`, (m) => pct(m.exams.find((e) => e.useCase === uc)?.value ?? null)))}
