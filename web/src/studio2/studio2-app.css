@@ -25,3 +25,5 @@
 .s2 .m-newchat .tree.dragging .dz2{display:block}
 .s2 .m-newchat .tree.dragging .tn.drop{outline:1px dashed rgba(255,61,242,.55);outline-offset:-2px}
 .s2 .m-newchat .send[disabled],.s2 .m-chat button[disabled]{opacity:.45;cursor:not-allowed}
+/* Home: wider side lanes, the centre picture gives up its empty margins (owner, 20 Nov) */
+.s2 .m-home main.main{grid-template-columns:clamp(260px,27vw,400px) minmax(0,1fr) clamp(260px,27vw,400px)}

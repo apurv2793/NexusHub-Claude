@@ -1,4 +1,6 @@
+import { execFile } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import type { Express, Request, Response } from '../http.ts';
 import { ROOT_DIR } from '../config.ts';
@@ -37,6 +39,20 @@ function trainedLayers() {
   return out;
 }
 
+/** LM Studio's API does not report a loaded model's size; its own `lms ps --json` does (bytes on disk, which is what
+ *  sits in memory). Only for LM Studio on this Mac; {} when the tool is missing or slow (→ size stays unmeasured). */
+export function lmsSizes(): Promise<Record<string, number>> {
+  const bin = process.env.NEXUSHUB_LMS_BIN || path.join(os.homedir(), '.lmstudio', 'bin', 'lms');
+  return new Promise((resolve) => execFile(bin, ['ps', '--json'], { timeout: 3000 }, (err, out) => {
+    if (err) return resolve({});
+    try {
+      const sizes: Record<string, number> = {};
+      for (const m of JSON.parse(out)) if (m.sizeBytes) for (const k of [m.identifier, m.modelKey]) if (k) sizes[k] = Math.round(m.sizeBytes / 1e8) / 10;
+      resolve(sizes);
+    } catch { resolve({}); }
+  }));
+}
+
 /** What a machine has in memory right now (measured; null = could not ask). */
 export async function loadedOn(baseUrl: string, type: string): Promise<Array<{ model: string; gb: number | null; unloadsAt: string | null }> | null> {
   try {
@@ -50,7 +66,10 @@ export async function loadedOn(baseUrl: string, type: string): Promise<Array<{ m
       const res = await fetch(`${baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '')}/api/v0/models`, { signal: AbortSignal.timeout(3000) });
       if (!res.ok) return null;
       const d = await res.json();
-      return (d.data ?? []).filter((m: any) => m.state === 'loaded').map((m: any) => ({ model: m.id, gb: null, unloadsAt: null }));
+      const local = /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(baseUrl);
+      const loaded = (d.data ?? []).filter((m: any) => m.state === 'loaded');
+      const sizes = local && loaded.length ? await lmsSizes() : {};
+      return loaded.map((m: any) => ({ model: m.id, gb: sizes[m.id] ?? null, unloadsAt: null }));
     }
   } catch {
     /* machine unreachable → unmeasured */
