@@ -54,8 +54,9 @@ export default function StudioV2App() {
           <nav className="rail" aria-label="Main">
             <span className="lg">N</span>
             {NAV.map((n) => (
-              <NavLink key={n.to} to={n.to} end={n.to === '/'} title={n.label} aria-label={n.label} data-guide={n.guide}
-                className={({ isActive }) => (isActive ? 'active' : '')}>{n.icon}</NavLink>
+              <NavLink key={n.to} to={n.to} end={n.to === '/'} aria-label={n.label} data-l={n.label} data-guide={n.guide}
+                className={({ isActive }) => (isActive ? 'active' : '')}>
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={n.icon} /></svg></NavLink>
             ))}
           </nav>
           <div className="main" style={{ gridTemplateRows: `${sit ? 'auto ' : ''}44px minmax(0,1fr)` }}>

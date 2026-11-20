@@ -2,7 +2,12 @@
 /* the app fills the window instead of the mockups' fixed 1440x900 frame */
 .s2{min-height:100vh;padding:0;background:radial-gradient(ellipse at 50% 20%,#0f2840,#03050a 70%) fixed}
 .s2 .app{height:100vh}
-.s2 .rail a{color:inherit;text-decoration:none}.s2 .rail a.active{color:var(--cy)}
+.s2 .rail{position:relative;z-index:40;overflow:visible;gap:10px}
+.s2 .rail a{position:relative;width:40px;height:40px;display:grid;place-items:center;color:inherit;text-decoration:none;border-radius:6px}
+.s2 .rail a:hover{color:#dffcff;background:rgba(0,255,240,.06)}
+.s2 .rail a.active{color:var(--cy);background:rgba(0,255,240,.1);box-shadow:inset 2px 0 0 var(--cy)}
+/* the page name on hover (owner, 20 Nov), drawn by the page so it is never clipped like a browser tooltip */
+.s2 .rail a:hover::after{content:attr(data-l);position:absolute;left:48px;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:12px;padding:4px 9px;background:rgba(4,14,22,.97);border:1px solid rgba(0,255,240,.4);color:#dffcff;letter-spacing:.04em;pointer-events:none;z-index:60}
 .s2 .sitbar{background:#ffd15a;color:#000;font-weight:600;padding:4px 14px;font-size:12px}
 .s2 .guide-target,.s2 .click{outline:2px solid var(--mg)!important;box-shadow:0 0 14px rgba(255,61,242,.6)}
 @media (prefers-reduced-motion: reduce){.s2 *{animation:none!important;transition:none!important}}
