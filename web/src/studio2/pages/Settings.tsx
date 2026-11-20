@@ -80,7 +80,6 @@ export function Settings() {
       ];
       case 5: return [
         { t: 'Kimi', v: <>{d.health?.localOnly ? 'local-only (off)' : 'on'}{ch('sw-kimi', 'Change…', () => setOv('switch'))}</> },
-        { t: 'Cloud trials', v: <>not routed{ch('sw-trials', 'Change…', () => setOv('switch'))}</> },
         { t: 'Paid API scope', v: <>none{ch('sw-paid', 'Change…', () => setOv('switch'))}</> },
       ];
       case 6: return [
@@ -156,7 +155,7 @@ export function Settings() {
           {!d.log.length && <p className="dim">No changes yet.</p>}
           <div className="dim" style={{ marginTop: 10 }}>Every change made in Settings is listed here. Undo adds a new entry; nothing is erased.</div></div>}
         {ov === 'switch' && <><div className="shade" onClick={() => setOv(null)} /><div className="ov dlg"><h3>Owner switches</h3>
-          <div className="gt"><span>🔒</span><span>Kimi, cloud trials and the paid-API allowance change how NexusHub routes and spends. Today they change only when you ask Claude in chat, through a PR.</span></div>
+          <div className="gt"><span>🔒</span><span>Kimi and the paid-API allowance change how NexusHub routes and spends. Today they change only when you ask Claude in chat, through a PR.</span></div>
           <div className="gt"><span>⏳</span><span>Changing them here, with Confirm and a log entry, comes next. <NotBuilt what="owner switch changes" /></span></div>
           <div style={{ marginTop: 12 }}><span className="btn gh" data-guide="c-ok" style={{ fontSize: 12 }} onClick={() => setOv(null)}>Close</span></div></div></>}
         {toast && <div className="toast">{toast}</div>}

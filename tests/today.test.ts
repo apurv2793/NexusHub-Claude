@@ -17,12 +17,12 @@ const p = (id: string, type: string, status: string, enabled?: boolean) => ({ id
 test('H2: one machine count — Kimi switched off in local-only mode is "switched off", never down or counted', () => {
   const fleet = [
     p('ollama-419c', 'ollama', 'online'), p('ollama-macbook', 'ollama', 'online'), p('lmstudio-macbook', 'lmstudio', 'online'),
-    p('kimi-cloud', 'kimi', 'offline'), p('alibaba-intl', 'custom_openai', 'untested', false), p('simulation-dryrun', 'simulation', 'online'),
+    p('kimi-cloud', 'kimi', 'offline'), p('spare-box', 'custom_openai', 'untested', false), p('simulation-dryrun', 'simulation', 'online'),
   ];
   const c = countMachines(fleet, true);
   assert.deepEqual([c.online, c.counted], [3, 3], 'the audit saw "3 of 4" and "4 of 5" for this fleet');
   assert.deepEqual(c.down, [], 'nothing is down');
-  assert.deepEqual(c.switchedOff.map((r) => [r.id, r.offBecause]), [['kimi-cloud', 'local_only'], ['alibaba-intl', 'disabled']]);
+  assert.deepEqual(c.switchedOff.map((r) => [r.id, r.offBecause]), [['kimi-cloud', 'local_only'], ['spare-box', 'disabled']]);
   assert.ok(!c.rows.some((r) => r.id === 'simulation-dryrun'), 'the simulator is not a machine');
   // Without local-only mode an offline Kimi really is down.
   const open = countMachines(fleet, false);
@@ -73,7 +73,7 @@ function input(over: Partial<TodayInput> = {}): TodayInput {
     now: NOW,
     workflows: [],
     examRuns: [],
-    providers: [p('ollama-419c', 'ollama', 'online'), { ...p('alibaba-intl', 'custom_openai', 'untested', false), hasApiKey: false, apiKeyFile: 'data/provider-keys/alibaba.key' }],
+    providers: [p('ollama-419c', 'ollama', 'online'), { ...p('spare-box', 'custom_openai', 'untested', false), hasApiKey: false, apiKeyFile: 'data/provider-keys/spare.key' }],
     services: {
       'manifold.supervisor': { label: 'Manifold supervisor', kind: 'model', stage: 'live', deadlineSeconds: 60, dataRule: '' },
       'sideshow.unity_code': { label: 'Sideshow C# draft', kind: 'model', stage: 'live', deadlineSeconds: 60, dataRule: '' },
@@ -123,11 +123,11 @@ test('Today · needs you: each item from a record; seen, superseded and old item
     providers: [...input().providers, p('kimi-cloud', 'kimi', 'offline'), p('simulation-dryrun', 'simulation', 'online', false)],
   }));
   const keys = items.map((i) => i.key);
-  assert.deepEqual(keys, ['q:wf-q', 'exam:exam-stopped', 'cand:kolibri-1', 'fail:wf-f', 'prov:alibaba-intl', 'key:sideshow.unity_code']);
+  assert.deepEqual(keys, ['q:wf-q', 'exam:exam-stopped', 'cand:kolibri-1', 'fail:wf-f', 'prov:spare-box', 'key:sideshow.unity_code']);
   const stopped = items.find((i) => i.kind === 'exam_stopped')!;
   assert.ok(stopped.kind === 'exam_stopped' && stopped.done === 4 && stopped.total === 10 && stopped.modelLabel === 'Qwen3.8 27B');
   const off = items.find((i) => i.kind === 'provider_off')!;
-  assert.ok(off.kind === 'provider_off' && off.hasKey === false && off.keyFile === 'data/provider-keys/alibaba.key');
+  assert.ok(off.kind === 'provider_off' && off.hasKey === false && off.keyFile === 'data/provider-keys/spare.key');
   const failed = items.find((i) => i.kind === 'failed_debate')!;
   assert.ok(failed.kind === 'failed_debate' && failed.error === 'fetch failed');
 });
@@ -151,11 +151,13 @@ test('Today · recent results: exams with their headline number, debates with sc
   assert.ok(deb.kind === 'debate' && deb.score === 82 && deb.scoringSource === 'laya');
 });
 
-test('Today endpoint: the three machines, honest "—" for anything not asked, and the switched-off trial in "needs you"', async () => {
+test('Today endpoint: the three machines, honest "—" for anything not asked, and a switched-off provider in "needs you"', async () => {
   // Offline: the machines point at a dead port, so nothing real is asked what it has loaded.
   for (const id of ['ollama-419c', 'ollama-macbook', 'lmstudio-macbook']) {
     assert.equal((await call(srv.base, 'PUT', `/api/v1/providers/${id}`, { baseUrl: 'http://127.0.0.1:1' })).status, 200);
   }
+  const spare = await call(srv.base, 'POST', '/api/v1/providers', { name: 'Spare box', type: 'custom_openai', baseUrl: 'http://127.0.0.1:1' });
+  assert.equal((await call(srv.base, 'PUT', `/api/v1/providers/${spare.body.provider.id}`, { enabled: false })).status, 200);
   const r = await call(srv.base, 'GET', '/api/v1/today');
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.machines.map((m: any) => m.providerId).sort(), ['lmstudio-macbook', 'ollama-419c', 'ollama-macbook']);
@@ -164,7 +166,8 @@ test('Today endpoint: the three machines, honest "—" for anything not asked, a
     assert.deepEqual(m.work, []);
   }
   const keys = r.body.needsYou.map((n: any) => n.key);
-  assert.ok(keys.includes('prov:alibaba-intl'), 'the Alibaba trial is set up but switched off');
+  assert.ok(keys.includes(`prov:${spare.body.provider.id}`), 'a provider set up but switched off');
+  assert.ok(!keys.includes('prov:alibaba-intl'), 'the removed Alibaba trial is gone');
   assert.ok(!keys.includes('prov:kimi-cloud'));
   assert.ok(keys.includes('key:sideshow.unity_code'), 'SS-01: a live service with no caller key');
   assert.ok(Array.isArray(r.body.recent) && Array.isArray(r.body.elsewhere));

@@ -27,7 +27,7 @@ export function localBrain(): { provider: ModelProvider; model: string } {
   if (provider.type === 'kimi' || provider.type === 'simulation' || provider.type === 'gemini') {
     throw new Error(`LOCAL_BRAIN_PROVIDER "${provider.id}" is a ${provider.type} provider; local-only mode needs an Ollama, LM Studio or OpenAI-compatible one.`);
   }
-  // W6: the brain stays on the owner's machines; the cloud trial reaches Think Tank only through seats.
+  // The brain stays on the owner's machines.
   if (isCloudProvider(provider)) throw new Error(`LOCAL_BRAIN_PROVIDER "${provider.id}" is a cloud provider; the brain must be a local model.`);
   const model = config.localBrain.model || provider.defaultModel;
   if (!model) throw new Error(`No LOCAL_BRAIN_MODEL set and provider "${provider.id}" has no default model.`);

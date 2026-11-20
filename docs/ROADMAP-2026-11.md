@@ -29,7 +29,7 @@ Claude Code can use all of this. When it has heavy work, it hands it to NexusHub
 | W3 | **Workbench: Projects** | Project = folder + goal + chat. The local agent can read and search files, plan, and propose edits as diffs. You (or Claude) approve. Checks run in a sandbox. No network, and nothing outside its folder. | large (staged) |
 | W4 | **Workbench: Flows** | Saved recipes on the existing debate engine; triggers: schedule, button, API. First flows: nightly log triage, Greyspace draft → compile → review | medium |
 | W5 | **419c scheduler** | The priority queue, booked swap slots, auto reload after reboot, a "who's using 419c" view | medium |
-| W6 | **Alibaba Cloud narrow trial** | A cloud provider limited to Think Tank, planning and exams; never Manifold data. Free quota first, then a daily spend cap. Also fixes NH-19 (one model in every seat when 419c is down). | small, once you share the key |
+| W6 | ~~**Alibaba Cloud narrow trial**~~ | Removed by the owner, 20 Nov: Alibaba is the Qwen Code Token Plan only (paste-only). The Manifold local-only rule it brought stays. | — |
 | W7 | **UI/UX redesign** | A walk-through of every screen, then a plain-language **Today** page (what's running, what needs you, with buttons), then every screen restyled. The Workbench screens are designed in the new style from day one. | large (staged) |
 | W8 | **Product requests** | CineForge: end keyframe, quality check, two-stage video, character sheets. Greyspace per-folder rules. SIDESHOW keys (SS-01). | medium each |
 | W9 | **Backlog and reviews** | Study 2 code claims (read-only check), NH-20 (Qwen effort level), T-FLAKY, Ettin referee promotion, the Kimi and other study items | ongoing |
@@ -47,7 +47,7 @@ Claude Code can use all of this. When it has heavy work, it hands it to NexusHub
   2. a **reserved factory block** 05:30–07:00 UAE (ornith, gemma and qwen resident), or an explicit "unavailable", with no silent fallback;
   3. the **exact model and version** on every answer;
   4. the scheduler **counts Manifold's 419c CPU and memory jobs** (07:15 merge, about 6.6 GB);
-  5. a **hard local-only rule, plus a test, for every `manifold.*` use case** before the Alibaba trial.
+  5. a **hard local-only rule, plus a test, for every `manifold.*` use case** (done with W6; it stays after the trial's removal).
 
 ## Order
 
@@ -61,7 +61,6 @@ Claude Code can use all of this. When it has heavy work, it hands it to NexusHub
 **Phase 2: next week**
 - W7 Today page.
 - W2 Prompts.
-- W6 Alibaba, once the key and region are in.
 - W8 CineForge end keyframe.
 
 **Phase 3: after that**
@@ -80,7 +79,7 @@ Each step is its own PR with green CI. I check in with you after each phase. Not
 1. **W1:** OK to add the NexusHub connector to Claude Code's settings on this Mac?
 2. **W3:** may Projects ever *apply* changes by themselves, or always wait for an approval? (Recommended: always wait, at least to start.)
 3. **W3:** which folders may a Project use? (Recommended: one folder per project that you pick. Never the product repos' live copies without your yes.)
-4. **W6:** your Alibaba region, and the key placed in a file (I'll send the one-line command).
+4. ~~**W6:** your Alibaba region and key~~ (the trial was removed, 20 Nov).
 5. **Priority:** is the order above right, or should something move up (for example the UI before the Workbench)?
 
 ## Safety rules that carry over

@@ -29,7 +29,7 @@ test('try: YUGA models are refused before any call', async () => {
 });
 
 test('try: a cloud provider is refused', async () => {
-  const r = await call(srv.base, 'POST', '/api/v1/models/try', { provider: 'alibaba-intl', model: 'qwen3-max', message: 'hi' });
+  const r = await call(srv.base, 'POST', '/api/v1/models/try', { provider: 'kimi-cloud', model: 'kimi-code/k3 (cli default)', message: 'hi' });
   assert.equal(r.status, 400);
   assert.match(r.body.error, /local/i);
 });

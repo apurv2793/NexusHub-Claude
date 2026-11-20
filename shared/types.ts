@@ -67,7 +67,7 @@ export interface ModelProvider {
   apiKey?: string;
   /** Read the key from this file at call time (only its name counts: always data/provider-keys/<name>). The key is never stored or returned. */
   apiKeyFile?: string;
-  /** Leaves the owner's machines (W6 cloud trial). Hosts off the owner's network count as cloud even without it. */
+  /** Leaves the owner's machines. Hosts off the owner's network count as cloud even without it. */
   cloud?: boolean;
   /** Cloud only: today's (UTC) prompt + completion tokens at which calls stop (server/cloudSpend.ts). */
   dailyTokenCap?: number;

@@ -11,7 +11,6 @@ const LC = '#5affc0';
 const CLOUD: Array<[string, string, string]> = [['☁ Claude', '#ff9a5a', 'Claude Code · subscription'], ['☁ Alibaba', '#ffd15a', 'Token Plan · paste only'], ['☁ Gemini', '#6fb6ff', 'Gemini CLI · Google login'], ['☁ Kimi', '#3fe0d0', 'off · local-only setting']];
 const norm = (id: string) => id.replace(/:latest$/, '');
 const isYuga = (m: RegisterModel) => !!m.roleLock?.some((u) => u.startsWith('yuga.')) || /koinon/i.test(m.id);
-const isCloudModel = (m: RegisterModel) => m.where.length === 0 && /^qwen(3-max|-plus|3-coder-plus)/.test(m.id);
 const whereText = (p?: string) => !p ? '—' : `${p.includes('419c') ? '419c' : p.includes('macbook') ? 'Mac' : p} · ${p.startsWith('lmstudio') ? 'LM Studio' : p.startsWith('ollama') ? 'Ollama' : p.split('-')[0]}`;
 const whereOf = (m: RegisterModel) => (m.id.startsWith('laya') && !m.where.length ? 'Mac · Laya service' : whereText(m.where[0]?.provider));
 const short = (m: RegisterModel) => m.label.split(' ')[0].toLowerCase();
@@ -81,8 +80,7 @@ export function Models() {
       </div>
     </div>
   );
-  const candidates = visible.filter((m) => m.status === 'candidate' && !isCloudModel(m));
-  const trials = visible.filter(isCloudModel);
+  const candidates = visible.filter((m) => m.status === 'candidate');
   const wall = (
     <div className="pm" style={{ gridTemplateRows: '96px minmax(0,1fr) 112px' }}>
       <div style={{ display: 'flex', gap: 7 }}>
@@ -90,8 +88,6 @@ export function Models() {
           const off = n.includes('Kimi') && health?.localOnly !== false;
           return <div key={n} className="md" style={{ flex: 1, borderTopColor: c, opacity: off ? 0.45 : 1 }}><h4 style={{ color: c }}>{n}</h4><span className="dim">{d}</span></div>;
         })}
-        <div className="md" style={{ flex: 1.3, borderTopColor: '#ffd15a' }}><h4 style={{ color: '#ffd15a' }}>☁ ALIBABA CLOUD TRIALS</h4>
-          <span className="dim">{trials.map((t) => t.label.replace(/ \(.*/, '')).join(' · ') || '—'}<br />candidate · not routed until you promote</span></div>
       </div>
       <div style={{ display: 'flex', gap: 7, minHeight: 0 }}>
         {live.map((m) => (
@@ -143,7 +139,7 @@ export function Models() {
           })}
         </tbody>
       </table>
-      <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>From the live registry. Click a cell to change who serves what (with Confirm). Cloud trials appear here once promoted.</div>
+      <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>From the live registry. Click a cell to change who serves what (with Confirm).</div>
     </div>
   );
 

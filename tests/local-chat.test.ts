@@ -21,6 +21,7 @@ const seen: Array<{ url: string; auth: string; body: any }> = [];
 const qwenDir = `${srv.db}.qwen`;
 let local: http.Server;
 let cloud: Stub;
+let cloudId = ''; // the cloud stand-in's provider id, made by the server
 let key = '';
 
 const sse = [
@@ -88,19 +89,20 @@ before(async () => {
   // localOnlyUseCases. The doorway's own code must still refuse it.
   const reg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config/model-registry.json'), 'utf8'));
   reg.localOnlyUseCases = [];
-  reg.deployments['local.chat'].fallbacks.push({ provider: 'alibaba-intl', model: 'stub-model' });
   fs.writeFileSync(`${srv.db}.registry.json`, JSON.stringify(reg));
   writeFakeQwen();
-  fs.mkdirSync(`${srv.db}.keys`, { recursive: true });
-  fs.writeFileSync(path.join(`${srv.db}.keys`, 'alibaba-modelstudio.key'), 'sk-test-cloud-key\n'); // so the cloud stand-in shows online
   await srv.start({ NEXUSHUB_MODEL_REGISTRY: `${srv.db}.registry.json` });
+  const made0 = await call(BASE, 'POST', '/api/v1/providers', { name: 'Cloud stand-in', type: 'custom_openai', baseUrl: cloud.url, networkRoute: 'cloud_internet' });
+  assert.equal(made0.status, 201, made0.text);
+  cloudId = made0.body.provider.id;
+  reg.deployments['local.chat'].fallbacks.push({ provider: cloudId, model: 'stub-model' });
+  fs.writeFileSync(`${srv.db}.registry.json`, JSON.stringify(reg)); // read fresh on every call
   const origin = `http://127.0.0.1:${(local.address() as AddressInfo).port}`;
   for (const p of ['ollama-419c', 'lmstudio-macbook']) {
     assert.equal((await call(BASE, 'PUT', `/api/v1/providers/${p}`, { baseUrl: origin })).status, 200);
     await call(BASE, 'POST', `/api/v1/providers/${p}/test`);
   }
-  assert.equal((await call(BASE, 'PUT', '/api/v1/providers/alibaba-intl', { baseUrl: cloud.url, enabled: true })).status, 200);
-  assert.equal((await call(BASE, 'POST', '/api/v1/providers/alibaba-intl/test')).body.status, 'online');
+  assert.equal((await call(BASE, 'POST', `/api/v1/providers/${cloudId}/test`)).body.status, 'online');
   const made = await call(BASE, 'POST', '/api/v1/services/local.chat/keys', { caller: 'qwen-code' });
   assert.equal(made.status, 201, made.text);
   key = made.body.apiKey;
@@ -192,7 +194,7 @@ test('logging: one timing line per call with tokens, and no prompt or answer tex
   assert.deepEqual(ok[1].usage, { promptTokens: 21, completionTokens: 4, totalTokens: 25 }, 'from the final stream chunk');
   assert.ok(ok.every((x) => typeof x.latencyMs === 'number' && x.deadlineSeconds === 600));
   assert.ok(rows.some((x) => x.outcome === 'error' && x.model === 'qwen3.8:27b' && x.reason === 'HTTP 500 from ollama-419c'));
-  assert.ok(rows.some((x) => x.outcome === 'refused' && x.provider === 'alibaba-intl'));
+  assert.ok(rows.some((x) => x.outcome === 'refused' && x.provider === cloudId));
   for (const text of [SECRET, ANSWER.slice(0, 6), ANSWER.slice(6)]) {
     assert.ok(!log.includes(text), 'timing log holds no call text');
     for (const f of fs.readdirSync(path.dirname(srv.db)).filter((n) => n.startsWith(path.basename(srv.db)) && !n.endsWith('.qwen'))) {

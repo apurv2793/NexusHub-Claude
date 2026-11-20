@@ -100,7 +100,7 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
   if (target.kind === 'model') {
     const provider = state.providers.find((p) => p.id === target.provider);
     if (!provider) throw new Error(`Unknown provider "${target.provider}".`);
-    assertModelAllowed(target.model, useCase, { exam: true }); // role locks: koinon can't sit an exam for another job
+    assertModelAllowed(target.model, useCase); // role locks: koinon can't sit an exam for another job
     assertLocalOnly(useCase, provider); // W6: a manifold.* exam never runs on a cloud provider (each call checks again)
     if (modelRegistry().models[target.model]?.status === 'retired') throw new Error(`${target.model} is retired from NexusHub use.`);
     if (target.modeTag !== undefined && !hasMode(target.model, target.modeTag)) throw new Error(`"${target.modeTag}" is not one of ${target.model}'s prompt modes (models.modes in config/model-registry.json).`);

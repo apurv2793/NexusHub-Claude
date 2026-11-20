@@ -1,6 +1,6 @@
 import type { ServiceCall } from './services/retention.ts';
 import type { ExamRun } from './exams/runner.ts';
-import { assignSeatDeployments } from './modelRegistry.ts';
+import { assignSeatDeployments, dropProviderFromOverrides } from './modelRegistry.ts';
 import {
   initialTailscaleNodes,
   defaultProviders,
@@ -31,7 +31,7 @@ import type {
  *  - Same version: collections load exactly as persisted, even if the user
  *    deliberately emptied one (an empty collection stays empty).
  */
-const SEED_VERSION = '4'; // v3: adds the Think Tank — Converge panel; v4: the Alibaba trial provider (W6, off by default)
+const SEED_VERSION = '4'; // v3: adds the Think Tank — Converge panel; v4: the Alibaba trial provider (removed 20 Nov, see the cleanup below)
 const previousSeedVersion = getMeta('seed_version');
 const seedChanged = previousSeedVersion !== SEED_VERSION;
 
@@ -68,6 +68,16 @@ export const state = {
   contentFiles: loadOrSeed<ContentFile>('content_files', []),
   deskTasks: loadOrSeed<DeskTask>('desk_tasks', []),
 };
+
+// Owner, 20 Nov: the Alibaba Model Studio trial is removed (Alibaba is the Token Plan only). A database seeded
+// earlier still holds its provider: drop it and any deployment override naming it. Nothing else is touched.
+const REMOVED_PROVIDER = 'alibaba-intl';
+const removedAt = state.providers.findIndex((p) => p.id === REMOVED_PROVIDER);
+if (removedAt !== -1) {
+  state.providers.splice(removedAt, 1);
+  console.log(`[state] providers: removed ${REMOVED_PROVIDER} (the Alibaba trial, removed by the owner)`);
+}
+for (const change of dropProviderFromOverrides(REMOVED_PROVIDER)) console.log(`[deployments] ${change}`);
 
 // Role-based templates (owner, 2026-10-07): built-in panel seats resolve their
 // model through the deployment map; demo seats on uninstalled models are rebuilt.

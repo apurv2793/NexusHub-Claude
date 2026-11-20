@@ -153,10 +153,10 @@ function sourceFiles(dir: string): string[] {
 }
 const code = (file: string) => fs.readFileSync(file, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
 
-test('no server code calls an Alibaba URL except the W6 pay-as-you-go trial seed, and none reads Qwen Code settings', () => {
+test('no server code calls an Alibaba URL (the Model Studio trial is removed, owner 20 Nov), and none reads Qwen Code settings', () => {
   const files = [...sourceFiles(path.join(ROOT, 'server')), ...sourceFiles(path.join(ROOT, 'shared'))];
   const alibaba = files.filter((f) => /aliyuncs\.com|dashscope|alibabacloud\.com/i.test(code(f))).map((f) => path.relative(ROOT, f));
-  assert.deepEqual(alibaba, ['server/seed.ts'], 'only the seeded, off-by-default W6 trial provider may name an Alibaba host');
+  assert.deepEqual(alibaba, [], 'no server code names an Alibaba host');
   for (const f of files) {
     const c = code(f);
     assert.doesNotMatch(c, /settings\.json|oauth_creds/, `${path.relative(ROOT, f)} must not open Qwen Code's settings or keys`);

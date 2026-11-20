@@ -1,5 +1,7 @@
 # NexusHub Studio v2: design decisions (piece 1, look, layout and pages)
 
+20 Nov: Alibaba trial removed by owner; Alibaba = Token Plan only.
+
 Owner round-table sessions, 17–18 Nov 2026. Mockups are in `.superpowers/brainstorm/34054-1794944506/content/` (local only, not committed).
 
 ## Direction

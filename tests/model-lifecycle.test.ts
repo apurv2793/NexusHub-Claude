@@ -19,7 +19,9 @@ test('backup: a local model joins a job as its last backup, once, and can be tak
 });
 
 test('backup: a cloud model never backs up a Manifold job; YUGA is refused', async () => {
-  assert.equal((await call(srv.base, 'POST', '/api/v1/deployments/manifold.validator/backup', { provider: 'alibaba-intl', model: 'qwen3-max' })).status, 400);
+  const cloud = await call(srv.base, 'POST', '/api/v1/deployments/manifold.validator/backup', { provider: 'kimi-cloud', model: 'gemma4:31b' });
+  assert.equal(cloud.status, 400);
+  assert.match(cloud.body.error, /local-only/);
   assert.equal((await call(srv.base, 'POST', '/api/v1/deployments/manifold.validator/backup', { provider: 'ollama-419c', model: 'qwen3-koinon-t1' })).status, 400);
 });
 
