@@ -188,7 +188,8 @@ export function Home() {
   }, []);
 
   const { today, live, health, cloud, qwen, ts, svc, at } = d;
-  const needs = (today?.needsYou ?? []).map(needRow);
+  // owner, 20 Nov: Alibaba is the Token Plan only; the old switched-off Model Studio trial is not something to act on
+  const needs = (today?.needsYou ?? []).filter((n) => !(n.kind === 'provider_off' && /trial|alibaba-intl/i.test(`${n.name} ${n.providerId}`))).map(needRow);
   const runs = runsOf(today);
   const running = runs.filter((r) => !r.waiting);
   const byService = (re: RegExp) => (live?.day.byService ?? []).filter((s) => re.test(s.key));
@@ -252,13 +253,14 @@ export function Home() {
   // ---------- products today
   const products = PRODUCTS.map(([name, re]) => {
     const n = needs.filter((x) => x.from[0] === name).length, f = fails(re), cl = calls(re), problem = (svc ?? []).find((s) => re.test(s.id) && s.problem)?.problem;
-    const [col, text] = problem ? [COL.failed, problem] : f ? [COL.failed, `${f} failed today`] : n ? [COL.needs, `${n} need${n === 1 ? 's' : ''} you`] : cl ? [COL.running, `ok · ${cl} calls today`] : [COL.quiet, cl === null ? '—' : 'idle · no calls today'];
-    return { name, col, text };
+    const [col, text] = problem ? [COL.failed, '1 problem'] : f ? [COL.failed, `${f} failed today`] : n ? [COL.needs, `${n} need${n === 1 ? 's' : ''} you`] : cl ? [COL.running, `ok · ${cl} calls today`] : [COL.quiet, cl === null ? '—' : 'idle · no calls today'];
+    return { name, col, text, full: problem ?? text };
   });
 
   // ---------- plan usage, health
   const localCalls = live ? live.day.total.calls - (claudeCalls ?? 0) : null;
-  const capped = (cloud?.providers ?? []).filter((p) => p.dailyTokenCap);
+  // owner, 20 Nov: Alibaba is the Token Plan only (its own row above), so no separate Alibaba trial row
+  const capped = (cloud?.providers ?? []).filter((p) => p.dailyTokenCap && !/alibaba|qwen/i.test(p.name));
   const n419 = ts?.find((x) => x.id === 'ts-419c');
   const f419 = free([E419]), t419 = total([E419]), fMac = free(MAC), tMac = total(MAC);
   const gate = { ok: live ? byService(/^manifold\./).reduce((n, s) => n + s.ok, 0) : null, failed: fails(/^manifold\./) };
@@ -305,11 +307,11 @@ export function Home() {
     const P = (fr: number, r = 48) => [60 - r * Math.cos(Math.PI * fr), 70 - r * Math.sin(Math.PI * fr)].map((x) => x.toFixed(1)).join(' ');
     const used = t && f !== null ? Math.min(1, Math.max(0.001, (t - f) / t)) : null, low = f !== null && f < FLOOR;
     return (<div className="g" data-t={key} onMouseMove={(e) => showTip(e, <>{tipHead(`${name} memory`, f === null ? 'not measured' : low ? 'below the floor' : 'ok', f === null ? TOOL.grey : low ? COL.failed : color)}{f === null ? 'free memory is not measured yet (a loaded model does not report its size)' : `${f.toFixed(1)} GB free of ${t} (memory minus loaded models)`}{floor && ` · floor ${FLOOR} GB`}</>)} onMouseLeave={() => setTip(null)}>
-      <svg viewBox="0 0 120 80"><path d="M12 70 A48 48 0 0 1 108 70" fill="none" stroke="rgba(0,255,240,.12)" strokeWidth="10" />
+      <svg viewBox="0 0 120 96"><path d="M12 70 A48 48 0 0 1 108 70" fill="none" stroke="rgba(0,255,240,.12)" strokeWidth="10" />
         {used !== null && <path d={`M12 70 A48 48 0 0 1 ${P(used)}`} fill="none" stroke={low ? 'var(--red)' : color} strokeWidth="10" />}
         {floor && t && <path d={`M${P((t - FLOOR) / t, 55)} L${P((t - FLOOR) / t, 41)}`} stroke="var(--mg)" strokeWidth="3" style={{ filter: 'drop-shadow(0 0 3px var(--mg))' }} />}
-        <text x="60" y="62" textAnchor="middle" style={{ fontFamily: 'Unbounded', fontSize: 14, fill: '#e8fdff' }}>{f === null ? '—' : f.toFixed(1)}</text>
-        <text x="60" y="75" textAnchor="middle" className="cs">{f === null ? 'free · not measured' : `GB free of ${t}`}</text></svg><div className="small">{name}</div></div>);
+        <text x="60" y="60" textAnchor="middle" style={{ fontFamily: 'Unbounded', fontSize: 14, fill: '#e8fdff' }}>{f === null ? '—' : f.toFixed(1)}</text>
+        <text x="60" y="92" textAnchor="middle" className="cs">{f === null ? 'not measured' : `GB free of ${t}`}</text></svg><div className="small">{name}</div></div>);
   };
   const usage = (key: string, dot: ReactNode, right: string, fill: number | null, color: string, extra?: ReactNode) => (
     <div className="item" style={{ display: 'block' }} key={key}><div style={{ display: 'flex', justifyContent: 'space-between' }}><span>{dot}</span><span className="muted small">{right}</span></div>
@@ -337,7 +339,7 @@ export function Home() {
 
         <section className="col" id="leftCol">
           <div className="panel"><div className="lbl">Products today <span className="r">{PRODUCTS.length}</span></div>
-            {products.map((p) => <div className="item" key={p.name}><span>{dot(p.col)}{p.name}</span><span className="muted small ell">{p.text}</span></div>)}</div>
+            {products.map((p) => <div className="item" key={p.name} title={p.full}><span style={{ whiteSpace: 'nowrap' }}>{dot(p.col)}{p.name}</span><span className="muted small ell" style={{ minWidth: 0 }}>{p.text}</span></div>)}</div>
           <div className="panel" id="dialPanel" data-guide="dial">
             <div className="dhead"><span className="lbl" style={{ margin: 0 }}>Activity</span><span className="day">
               <button data-guide="day-prev" disabled={di === 0} onClick={() => setDi((x) => Math.max(0, x - 1))}>◀</button>
@@ -402,9 +404,10 @@ export function Home() {
             <div className="gauges">{gauge('memmac', 'Mac', tMac, fMac, TOOL.mac, false)}{gauge('mem419', '419c', t419, f419, TOOL.c419, true)}</div></div>
           <div className="panel" data-guide="usage"><div className="lbl">Plan usage today</div>
             {usage('claude', <>{dot(TOOL.claude)}Claude</>, `${claudeCalls ?? '—'} hand-offs · window —`, null, TOOL.claude)}
-            {usage('ali', <>{dot(TOOL.ali)}Alibaba</>, qwen?.found ? `${qwen.totals.requests} asks · limit —` : '—', null, TOOL.ali)}
-            {capped.map((p) => usage(p.id, <>{dot(TOOL.ali)}{/alibaba/i.test(p.name) ? `Alibaba${/trial/i.test(p.name) ? ' trial' : ''}` : p.name.replace(/\s*\(.*\)/, '')}</>, `${k(p.usedToday)} / ${k(p.dailyTokenCap!)} tokens${p.enabled ? '' : ' · off'}`, p.usedToday / p.dailyTokenCap!, TOOL.ali))}
-            {usage('kg', <>{dot(TOOL.kimi)}Kimi · {dot(TOOL.gem)}Gemini</>, '—', null, TOOL.kimi)}
+            {usage('ali', <>{dot(TOOL.ali)}Alibaba Token Plan</>, qwen?.found ? `${qwen.totals.requests} asks · limit —` : '—', null, TOOL.ali)}
+            {capped.map((p) => usage(p.id, <>{dot(TOOL.ali)}{p.name.replace(/\s*\(.*\)/, '')}</>, `${k(p.usedToday)} / ${k(p.dailyTokenCap!)} tokens${p.enabled ? '' : ' · off'}`, p.usedToday / p.dailyTokenCap!, TOOL.ali))}
+            {usage('kimi', <>{dot(TOOL.kimi)}Kimi</>, localOnly ? 'off · local-only' : '—', null, TOOL.kimi)}
+            {usage('gemini', <>{dot(TOOL.gem)}Gemini</>, 'not set up', null, TOOL.gem)}
             {usage('local', <>{dot(TOOL.c419)}Local</>, localCalls === null ? '—' : `${localCalls} calls · free`, localCalls === null ? null : 1, TOOL.c419)}</div>
           <div className="panel" data-guide="health"><div className="lbl">Health <span className="r">{today ? `${okN} / ${chips.length} ok` : '—'}</span></div>
             <div className="chips">{chips.map(([t, v]) => <span key={t} style={v === false ? { borderColor: 'var(--red)', color: '#ffb3c1' } : v === null ? { borderColor: '#3d4b58', color: '#7fb6be' } : undefined}>{t} {v === true ? '✓' : v === false ? '✗' : '—'}</span>)}</div>
