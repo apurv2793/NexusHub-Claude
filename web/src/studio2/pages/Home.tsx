@@ -356,7 +356,13 @@ export function Home() {
                   strokeOpacity={it.st === 'future' ? 0.45 : undefined} strokeDasharray={quiet ? '2 3' : undefined} style={{ color: COL[it.st] }}
                   className={`arc${it.st === 'running' || it.st === 'needs' ? ' pulse' : ''}${filter && it.st !== filter ? ' dim' : ''}${hl === i ? ' hl' : ''}`}
                   onMouseMove={(e) => { showTip(e, actTip(it)); if (hl !== i) link(i); }} onMouseLeave={() => { setTip(null); setHl(null); }} />; })}
-              {nowH !== undefined && (() => { const [x, y] = pt(c, 160, nowH - 12); return <line x1={c} y1={c} x2={x} y2={y} stroke="#fff" strokeWidth={2.5} style={{ filter: 'drop-shadow(0 0 5px #fff)' }} />; })()}
+              {nowH !== undefined && (() => { // the hand is an arrow that reaches the ring of the current half (owner, 20 Nov): AM = inner, PM = outer
+                const h = nowH % 12, am = nowH < 12, tipR = (am ? R.am.p : R.pm.p) + 6, col = am ? '#00fff0' : '#ff7af5';
+                const [tx, ty] = pt(c, tipR, h), [bx, by] = pt(c, tipR - 16, h), [sx, sy] = pt(c, 34, h);
+                const ux = (tx - bx) / 16, uy = (ty - by) / 16; // unit vector along the hand
+                return <g style={{ filter: `drop-shadow(0 0 5px ${col})` }} pointerEvents="none">
+                  <line x1={sx} y1={sy} x2={bx} y2={by} stroke="#fff" strokeWidth={2.5} strokeLinecap="round" />
+                  <path d={`M${tx} ${ty} L${bx - uy * 7} ${by + ux * 7} L${bx + uy * 7} ${by - ux * 7} Z`} fill={col} stroke="#fff" strokeWidth={1} /></g>; })()}
               <circle cx={c} cy={c} r={34} fill="rgba(0,255,240,.08)" stroke="rgba(0,255,240,.4)" />
               <text x={c} y={c + 2} textAnchor="middle" style={{ fontFamily: 'Unbounded', fontSize: 17, fill: '#e8fdff' }}>{nowH !== undefined ? hm(nowH) : dayLabel(dayN).split(' ')[0]}</text>
               <text x={c} y={c + 17} textAnchor="middle" className="cs">{nowH !== undefined ? 'now' : dayLabel(dayN).split(' ')[1]}</text>
