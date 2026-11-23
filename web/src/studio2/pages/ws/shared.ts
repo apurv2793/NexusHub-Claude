@@ -1,12 +1,12 @@
 import type { FleetLoad, RegisterModel, ServiceOverview } from '@/lib/api';
-import type { Answer, Chat, ChatSummary, Listing, Mode, Project, Slot } from '../../api/workspace';
+import type { Answer, Chat, ChatSummary, CliTool, Listing, Mode, Project, Slot } from '../../api/workspace';
 
 // Workspace helpers shared by the side rail, the New chat launcher, the chat and project screens.
-export interface AI { key: string; n: string; k: 'cloud' | 'local'; c: string; note: string; dis?: string; provider?: string; model?: string; machine?: string }
+export interface AI { key: string; n: string; k: 'cloud' | 'local'; c: string; note: string; dis?: string; provider?: string; model?: string; machine?: string; models?: string[] }
 export const MODES: Record<Mode, { l: string; ic: string; d: string; min: number; max: number; view: string }> = {
   single: { l: 'Single', ic: '◉', d: 'one AI', min: 1, max: 1, view: 'Notebook' },
   duel: { l: 'Duel', ic: '⇆', d: '2 side by side', min: 2, max: 2, view: 'Lanes' },
-  debate: { l: 'Debate', ic: '⚔', d: 'turns, N rounds', min: 2, max: 3, view: 'Mondrian' },
+  debate: { l: 'Debate', ic: '⚔', d: 'turns, N rounds', min: 2, max: 4, view: 'Mondrian' },
   all: { l: 'Ask all', ic: '✶', d: '3–5 at once', min: 3, max: 5, view: 'Mondrian' },
   recipe: { l: 'Recipe', ic: '⛓', d: 'chain in order', min: 2, max: 4, view: 'Stages' },
 };
@@ -16,13 +16,19 @@ export const icn = (k: string) => (k === 'cloud' ? '☁' : k === 'local' ? '⌂'
 export const HOUSE_RULES = ['Paper money only', 'No paid APIs without scope', 'Keys in files only', 'Never touch YUGA models', 'Downloads need your OK'];
 
 const isYuga = (m: RegisterModel) => !!m.roleLock?.some((u) => u.startsWith('yuga.')) || /koinon|yuga/i.test(m.id);
-/** Every AI the launcher can offer: the cloud tools (copy / paste until live terminals are built) and live local models. */
-export function aiList(reg: RegisterModel[], fleet: FleetLoad | null, localOnly: boolean | undefined): AI[] {
+/** Every AI the launcher can offer: the subscription CLIs (piece 3: Claude, Gemini, Kimi answer through their CLI;
+ *  Qwen Code is a terminal you drive) and live local models. Each cloud AI lists the models its own CLI offers. */
+export function aiList(reg: RegisterModel[], fleet: FleetLoad | null, tools: CliTool[] | null, qwen: { models: string[]; prefix: string } | null): AI[] {
+  const t = (name: string) => tools?.find((x) => x.tool === name);
+  const viaCli = (name: string, a: Omit<AI, 'note' | 'models'>): AI => {
+    const x = t(name);
+    return { ...a, note: x?.installed ? 'answers in its CLI' : '—', models: x?.models ?? [], dis: tools && !x?.installed ? `${name} CLI is not installed` : undefined };
+  };
   const cloud: AI[] = [
-    { key: 'cloud:claude', n: 'Claude', k: 'cloud', c: '#ff9a5a', note: 'copy · paste back' },
-    { key: 'cloud:alibaba', n: 'Qwen · Alibaba', k: 'cloud', c: '#ffd15a', note: 'paste only' },
-    { key: 'cloud:gemini', n: 'Gemini', k: 'cloud', c: '#6fb6ff', note: 'copy · paste back' },
-    { key: 'cloud:kimi', n: 'Kimi', k: 'cloud', c: '#3fe0d0', note: 'off for now', dis: localOnly === false ? 'off for now (K3 later)' : 'off for now (local-only)' },
+    viaCli('claude', { key: 'cloud:claude', n: 'Claude', k: 'cloud', c: '#ff9a5a' }),
+    { key: 'cloud:alibaba', n: 'Qwen · Alibaba', k: 'cloud', c: '#ffd15a', note: 'you press Enter', models: qwen ? qwen.models.map((m) => qwen.prefix + m) : [] },
+    viaCli('gemini', { key: 'cloud:gemini', n: 'Gemini', k: 'cloud', c: '#6fb6ff' }),
+    { ...viaCli('kimi', { key: 'cloud:kimi', n: 'Kimi', k: 'cloud', c: '#3fe0d0' }), note: 'off · switch on per chat' },
   ];
   const online = (p: string) => fleet?.machines.find((x) => x.providerId === p)?.online ?? true;
   const local = reg.filter((m) => !isYuga(m) && m.status === 'live' && m.where.length > 0).map((m): AI => {
@@ -32,7 +38,7 @@ export function aiList(reg: RegisterModel[], fleet: FleetLoad | null, localOnly:
   }).sort((a, b) => Number(b.note.endsWith(' loaded')) - Number(a.note.endsWith(' loaded')));
   return [...cloud, ...local.slice(0, 6)];
 }
-export const slotOf = (a: AI, role: string): Slot => ({ role, key: a.key, label: a.n, kind: a.k });
+export const slotOf = (a: AI, role: string, model?: string): Slot => ({ role, key: a.key, label: model ? `${a.n} · ${model.replace(/^.*\//, '')}` : a.n, kind: a.k, ...(model ? { model } : {}) });
 
 /** Products (spec: Manifold, Greyspace, CineForge, SIDESHOW) from what NexusHub serves. YUGA is never shown. */
 export function productsOf(services: ServiceOverview[]): Array<{ name: string; services: number }> {

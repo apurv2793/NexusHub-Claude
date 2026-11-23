@@ -124,3 +124,11 @@ test('terminal: the answer file in the task folder is picked up', async () => {
   assert.equal((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=r1-against`)).body.text, 'Against: no.');
   await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);
 });
+
+test('a chat reviews CLI prompts first unless "send automatically" is on; it can be switched later', async () => {
+  const c = await chat();
+  assert.equal(c.autoSend, false);
+  const on = (await call(srv.base, 'PATCH', `${W}/chats/${c.id}`, { autoSend: true })).body.chat;
+  assert.equal(on.autoSend, true);
+  assert.equal(on.title, 'cli', 'title kept');
+});
