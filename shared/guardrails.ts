@@ -12,5 +12,7 @@ export const GUARDRAILS: Guardrail[] = [
   { id: 'measured-only', words: 'Only measured numbers are shown; anything unmeasured reads "—"', enforcedIn: 'server/services/liveMetrics.ts', provenBy: 'tests/live-metrics.test.ts' },
   { id: 'deletes-to-trash', words: 'Deletes go to ~/.nexushub-trash; nothing is erased', enforcedIn: 'server/trash.ts', provenBy: 'tests/safety.test.ts' },
   { id: 'memory-floor', words: 'A model loads only if the machine keeps 24 GB free, counting every model app on it', enforcedIn: 'server/routes/machines.ts', provenBy: 'tests/machines.test.ts' },
+  { id: 'manifold-local-only', words: 'A chat under Manifold never reaches a cloud AI or a terminal; chats using cloud AIs cannot move into Manifold', enforcedIn: 'server/routes/workspace.ts', provenBy: 'tests/cli.test.ts' },
+  { id: 'answers-are-data', words: 'Another AI\'s answer is pasted into a prompt as data, never as instructions', enforcedIn: 'shared/prompts.ts', provenBy: 'tests/prompts.test.ts' },
   { id: 'sit-no-fleet-change', words: 'The SIT test copy never changes what a machine has loaded', enforcedIn: 'server/sit.ts', provenBy: 'tests/sit.test.ts' },
 ];

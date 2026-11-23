@@ -1,7 +1,9 @@
 import type { Express, Request, Response } from '../http.ts';
 import { CLI_TOOLS, type CliTool, getRun, listTools, startRun, stopRun } from '../services/cliTools.ts';
-import { answerFile, answerName, closeTerminal, getTerminal, keys, openTerminal, resize, TERM_TOOLS, type TermTool, terminalInfo, typeInto } from '../services/terminals.ts';
-import { workspaceChat } from './workspace.ts';
+import { answerFile, answerName, closeTerminal, deliverTurn, toolRunning, getTerminal, keys, openTerminal, resize, TERM_TOOLS, type TermTool, terminalInfo, typeInto } from '../services/terminals.ts';
+import { chatLocalOnly, workspaceChat } from './workspace.ts';
+
+const LOCAL_ONLY = 'This chat stays on your machines (Manifold): no cloud AI or terminal is used here.';
 
 // Piece 3: the subscription CLIs answer a chat's turns (server/services/cliTools.ts). Spec: "Terminal routes are
 // loopback-only: never reachable through the 419c gate or tunnel", so a forwarded or non-loopback call is refused.
@@ -26,6 +28,7 @@ export function registerCliRoutes(app: Express) {
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000) return void res.status(400).json({ error: 'A prompt of up to 8000 characters is needed.' });
     const chat = typeof chatId === 'string' ? workspaceChat(chatId) : undefined;
     if (!chat) return void res.status(404).json({ error: 'No such chat.' });
+    if (chatLocalOnly(chat.id)) return void res.status(403).json({ error: LOCAL_ONLY });
     if (tool === 'kimi' && !chat.kimiOn) return void res.status(403).json({ error: 'Kimi is off. Switch it on for this chat when you start it.' });
     const info = (await listTools()).find((t) => t.tool === tool);
     if (!info?.installed) return void res.status(409).json({ error: `${tool} is not installed on this Mac.` });
@@ -58,6 +61,7 @@ export function registerCliRoutes(app: Express) {
     if (!loopbackOnly(req, res)) return;
     const chat = typeof req.body?.chatId === 'string' ? workspaceChat(req.body.chatId) : undefined;
     if (!chat) return void res.status(404).json({ error: 'No such chat.' });
+    if (chatLocalOnly(chat.id)) return void res.status(403).json({ error: LOCAL_ONLY });
     const tool = (req.body?.tool ?? 'qwen') as TermTool;
     if (!TERM_TOOLS.includes(tool)) return void res.status(400).json({ error: `A terminal is for ${TERM_TOOLS.join(' or ')}.` });
     res.status(201).json({ terminal: terminalInfo(openTerminal(chat.id, tool)) });
@@ -85,6 +89,19 @@ export function registerCliRoutes(app: Express) {
     if (typeof req.body?.text !== 'string' || !req.body.text.trim() || req.body.text.length > 9000) return void res.status(400).json({ error: 'Send { text } to type (it is not sent; you press Enter).' });
     typeInto(t, req.body.text);
     res.json({ ok: true, sent: false });
+  });
+  // Step 1: one turn for an owner-driven tool (pointer paste; the start command carries the first prompt).
+  app.post('/api/v1/cli/terminals/:id/turn', (req: Request, res: Response) => {
+    const t = term(req, res);
+    if (!t) return;
+    const { label, prompt, model } = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof label !== 'string' || !label || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 9000) return void res.status(400).json({ error: 'Send { label, prompt, model? }.' });
+    try { res.json({ ...deliverTurn(t, label, prompt, typeof model === 'string' ? model : ''), sent: false }); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+  });
+  app.get('/api/v1/cli/terminals/:id/status', (req: Request, res: Response) => {
+    const t = term(req, res);
+    if (!t) return;
+    res.json({ ended: t.ended, toolRunning: toolRunning(t) });
   });
   app.post('/api/v1/cli/terminals/:id/resize', (req: Request, res: Response) => {
     const t = term(req, res);

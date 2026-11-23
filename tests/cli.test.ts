@@ -128,6 +128,8 @@ test('terminal: the answer file in the task folder is picked up', async () => {
   assert.equal((await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id, tool: 'gemini' })).status, 400);
   await call(srv.base, 'POST', `/api/v1/cli/terminals/${g.id}/close`);
   fs.writeFileSync(path.join(dir, 'tasks', c.id, a0.file), 'Against: no.\n');
+  assert.equal((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=r1-against`)).body.text, null, 'not taken until it stops growing');
+  await sleep(1700);
   assert.equal((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=r1-against`)).body.text, 'Against: no.');
   await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);
 });
@@ -138,4 +140,60 @@ test('a chat reviews CLI prompts first unless "send automatically" is on; it can
   const on = (await call(srv.base, 'PATCH', `${W}/chats/${c.id}`, { autoSend: true })).body.chat;
   assert.equal(on.autoSend, true);
   assert.equal(on.title, 'cli', 'title kept');
+});
+
+test('privacy tier: a Manifold chat never reaches a cloud AI or a terminal; cloud chats cannot move in', async () => {
+  const proj = (await call(srv.base, 'POST', `${W}/projects`, { name: 'M', goal: 'g', folder: '/tmp/m', product: 'Manifold' })).body.project;
+  const local = { role: 'AI', key: 'local:ollama-macbook/stub', label: 'Stub', kind: 'local' };
+  const cloudSlot = { role: 'AI', key: 'cloud:claude', label: 'Claude', kind: 'cloud', model: 'opus' };
+  const refused = await call(srv.base, 'POST', `${W}/chats`, { title: 'm', mode: 'single', projectId: proj.id, slots: [cloudSlot] });
+  assert.equal(refused.status, 400);
+  assert.match(refused.body.error, /stays on your machines/);
+  const ok = (await call(srv.base, 'POST', `${W}/chats`, { title: 'm', mode: 'single', projectId: proj.id, slots: [local] })).body.chat;
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: ok.id, tool: 'claude', model: 'opus', prompt: 'x' })).status, 403);
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: ok.id, tool: 'qwen' })).status, 403);
+  const c = await chat();
+  const mv = await call(srv.base, 'POST', `${W}/move`, { kind: 'chat', id: c.id, to: 'product', product: 'Manifold', ack: true });
+  assert.equal(mv.status, 400);
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'claude', model: 'opus', prompt: 'still allowed outside Manifold' })).status, 201);
+});
+
+test('turn: tool not running → its start command carries the prompt; running → a one-line pointer; never Enter', async () => {
+  const c = await chat();
+  const t = (await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id, tool: 'qwen' })).body.terminal;
+  await sleep(400);
+  const first = (await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/turn`, { label: 'q1-r1-against', prompt: 'Line one\nLine two', model: 'token-plan/qwen3.8-max' })).body;
+  assert.equal(first.mode, 'start');
+  assert.equal(first.typed, `qwen -m token-plan/qwen3.8-max -i "$(cat 'q1-r1-against-qwen.prompt.md')"`);
+  assert.equal(first.sent, false);
+  const file = fs.readFileSync(path.join(dir, 'tasks', c.id, 'q1-r1-against-qwen.prompt.md'), 'utf8');
+  assert.match(file, /^Line one\nLine two\n\nWhen you have answered, also save your full answer, and nothing else, to the file q1-r1-against-qwen\.answer\.md/);
+  assert.ok(!(await screen(t.id, 500)).includes('Line two'), 'the prompt itself is never typed');
+  // the owner starts something in the terminal (a stand-in for the tool)
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/keys`, { data: '\x15sleep 20\r' });
+  await sleep(600);
+  assert.equal((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/status`)).body.toolRunning, true);
+  const next = (await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/turn`, { label: 'q1-r2-against', prompt: 'Round two', model: 'token-plan/qwen3.8-max' })).body;
+  assert.equal(next.mode, 'pointer');
+  assert.equal(next.typed, 'Read q1-r2-against-qwen.prompt.md in this folder and follow it. Save your full answer, and nothing else, to q1-r2-against-qwen.answer.md in this folder.');
+  assert.equal((await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/turn`, { label: 'x', prompt: 'y', model: 'bad model; rm -rf' })).status, 400);
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);
+});
+
+test('step 1b stand-in: a whole Qwen turn and a pointer turn are answered and picked up with no clicks but Enter', async () => {
+  const c = await chat();
+  const t = (await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id, tool: 'qwen' })).body.terminal;
+  await sleep(400);
+  const env = { standin: path.resolve('scripts/paste-standin.sh') };
+  // the server was started without NEXUSHUB_QWEN_CMD, so type the stand-in's start line by hand as the owner would
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/keys`, { data: `\x15${env.standin} -i "Round one. Save your answer to the file q1-r1-x-qwen.answer.md in this folder."\r` });
+  for (let i = 0; i < 20 && !(await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=q1-r1-x`)).body.text; i++) await sleep(500);
+  assert.match((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=q1-r1-x`)).body.text, /\[stand-in standin\] Round one/);
+  assert.equal((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/status`)).body.toolRunning, true);
+  const next = (await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/turn`, { label: 'q1-r2-x', prompt: 'Round two' })).body;
+  assert.equal(next.mode, 'pointer');
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/keys`, { data: '\r' }); // the owner's Enter
+  for (let i = 0; i < 20 && !(await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=q1-r2-x`)).body.text; i++) await sleep(500);
+  assert.match((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=q1-r2-x`)).body.text, /Round two/);
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);
 });

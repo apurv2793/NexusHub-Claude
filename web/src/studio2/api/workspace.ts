@@ -3,7 +3,7 @@ import { req } from '@/lib/api';
 // Studio v2 › Workspace calls (server/routes/workspace.ts). Local models answer through /api/v1/models/try.
 export type Mode = 'single' | 'duel' | 'debate' | 'all' | 'recipe';
 export interface Slot { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string }
-export interface Answer extends Slot { round: number; state: 'pending' | 'paste' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean }
+export interface Answer extends Slot { round: number; state: 'pending' | 'paste' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null }
 export interface Entry { q: string; at: string; answers: Answer[] }
 export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Chat extends ChatBase { entries: Entry[] }
@@ -26,7 +26,7 @@ export const ws = {
   move: (b: MoveBody) => req<Listing & { dest: string; fresh: string }>(`${W}/move`, json('POST', b)),
   undo: () => req<Listing & { undone: string }>(`${W}/undo`, json('POST', {})),
   /** one question to one local model (local only; YUGA refused by the server) */
-  tryLocal: (provider: string, model: string, message: string) => req<{ answer: string; ms: number; machine: string }>('/api/v1/models/try', json('POST', { provider, model, message })),
+  tryLocal: (provider: string, model: string, message: string) => req<{ answer: string; ms: number; machine: string; tokens: number | null }>('/api/v1/models/try', json('POST', { provider, model, message })),
 };
 
 // Piece 3: subscription CLIs (server/routes/cli.ts). Claude and Kimi answer in one-prompt mode; Qwen Code and
@@ -51,6 +51,8 @@ export const cli = {
   stop: (id: string) => req<{ stopped: boolean }>(`${C}/runs/${id}/stop`, json('POST', {})),
   openTerminal: (chatId: string, tool: TermToolName) => req<{ terminal: { id: string; ended: boolean } }>(`${C}/terminals`, json('POST', { chatId, tool })),
   type: (id: string, text: string) => req<{ ok: boolean }>(`${C}/terminals/${id}/type`, json('POST', { text })),
+  /** Step 1: one turn for an owner-driven tool: the start command carrying the prompt, or a one-line pointer. Never sent. */
+  turn: (id: string, label: string, prompt: string, model?: string) => req<{ mode: 'start' | 'pointer'; promptFile: string; answerFile: string; typed: string }>(`${C}/terminals/${id}/turn`, json('POST', { label, prompt, model })),
   keys: (id: string, data: string) => req<{ ok: boolean }>(`${C}/terminals/${id}/keys`, json('POST', { data })),
   resize: (id: string, cols: number, rows: number) => req<{ ok: boolean }>(`${C}/terminals/${id}/resize`, json('POST', { cols, rows })),
   answer: (id: string, label: string) => req<{ file: string; text: string | null }>(`${C}/terminals/${id}/answer?label=${encodeURIComponent(label)}`),
