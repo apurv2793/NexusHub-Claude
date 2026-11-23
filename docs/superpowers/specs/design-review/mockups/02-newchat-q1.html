@@ -1,0 +1,44 @@
+<style>
+.nx{background:#05121a;color:#dffcff;font:12px/1.45 "Chakra Petch",system-ui,sans-serif;padding:10px;border:1px solid #13414a}
+.nx .blk{display:inline-block;padding:6px 8px;margin:2px;border:3px solid #000;min-width:70px}
+.nx .c{color:#7fa9b2}.nx .ok{color:#5affc0}.nx .w{color:#ffd15a}.nx .m{color:#ff9cf7}
+.nx .run{border-top:1px solid #13414a;margin-top:8px;padding-top:6px;font-size:11px}
+.nx .chip{display:inline-block;border:1px solid #13414a;padding:1px 6px;margin:2px;border-radius:2px}
+.nx .card{border:1px solid #ff3df2;padding:8px;margin-top:8px}
+.nx .ban{border:1px solid #5affc0;padding:4px 8px;margin-bottom:6px;font-size:11px}
+.strip{font-size:12px;color:#7fa9b2;margin:4px 0 10px}
+.strip b{color:#00fff0}
+</style>
+<div class="strip">Page 1 of 10 · <b>New chat</b> · coverage: baseline ✔ · points ✔ · mockups ◐ · functions ○ · backend ○ · fit ○ · journey ○ · tests ○ · guide ○ · decisions ○</div>
+<h2>New chat · Question 1 of 4: where do the "before you start" facts go?</h2>
+<p class="subtitle">Today the launcher has the Mondrian blocks, model menus, the Kimi switch, review / auto, and a one-line "You'll run". The review adds four facts you should see before pressing Start: <b>privacy tier</b> (AP-06/18), <b>Enters you'll owe</b> (AP-24), <b>tokens: NexusHub's share only</b> (AP-16/44), <b>lessons / exam notes on new models</b> (AP-60).</p>
+
+<div class="cards">
+  <div class="card" data-choice="runline" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="nx">
+      <span class="blk" style="background:#ff9a5a;color:#000">Claude</span><span class="blk" style="background:#ffd15a;color:#000">Qwen</span><span class="blk" style="background:#0d2230">Gemini</span><span class="blk" style="background:#3fe0d0;color:#000">Kimi</span>
+      <div class="run"><b style="color:#00fff0">YOU'LL RUN</b> Debate · 4 speakers · 3 rounds
+        <span class="chip ok">☁ cloud allowed</span><span class="chip w">⏎ you press Enter 3×</span><span class="chip">tokens: NexusHub's share</span><span class="chip m">ⓘ 1 note</span></div>
+    </div></div>
+    <div class="card-body"><h3>A · Chips on the "You'll run" line</h3><p>Smallest change: the line you already have grows chips; hover a chip for detail. Easy to miss when the line is long.</p></div>
+  </div>
+  <div class="card" data-choice="card" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="nx">
+      <span class="c">Step 3 · Ask &amp; start</span><br><span class="c">[ your question… ]</span>
+      <div class="card"><b class="m">Before you start</b><br>
+        <span class="ok">✓ Cloud allowed</span> (this chat isn't in Manifold)<br>
+        <span class="w">⏎ You'll press Enter 3 times</span> (Qwen: 3 rounds; start command carries round 1)<br>
+        Tokens: NexusHub's share only · Kimi: "—"<br>
+        <span class="m">ⓘ Inkling 2 Mini: candidate, exams 4/4 run</span><br>
+        <span style="color:#00fff0">[ Start debate ➜ ]</span></div>
+    </div></div>
+    <div class="card-body"><h3>B · "Before you start" card on step 3 (recommended)</h3><p>One plain checklist right above Start, every fact in a sentence. You read it at the moment you decide. Steps 1–2 stay uncluttered.</p></div>
+  </div>
+  <div class="card" data-choice="blocks" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="nx">
+      <div class="ban ok">✓ Cloud allowed in this chat</div>
+      <span class="blk" style="background:#ff9a5a;color:#000">Claude<br><small>tokens ✓</small></span><span class="blk" style="background:#ffd15a;color:#000">Qwen<br><small>⏎ ×3</small></span><span class="blk" style="background:#0d2230">Gemini<br><small>⏎ ×3</small></span><span class="blk" style="background:#3fe0d0;color:#000">Kimi<br><small>tokens —</small></span>
+    </div></div>
+    <div class="card-body"><h3>C · On the blocks themselves</h3><p>Tier as a banner above the Mondrian; each block shows its own Enter count and token status. Visual, but crowds the blocks and repeats on every step.</p></div>
+  </div>
+</div>

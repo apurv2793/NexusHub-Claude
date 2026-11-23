@@ -1,0 +1,41 @@
+<style>
+.nx{background:#05121a;color:#dffcff;font:12px/1.45 "Chakra Petch",system-ui,sans-serif;padding:10px;border:1px solid #13414a}
+.nx .c{color:#7fa9b2}.nx .ok{color:#5affc0}.nx .w{color:#ffd15a}.nx .m{color:#ff9cf7}
+.nx table{border-collapse:collapse;width:100%;margin-top:6px}.nx td{border-bottom:1px solid #13414a;padding:3px 4px}
+.nx .pill{display:inline-block;border:1px solid #00fff0;color:#00fff0;padding:1px 6px;margin:2px}
+.strip{font-size:12px;color:#7fa9b2;margin:4px 0 10px}.strip b{color:#00fff0}
+</style>
+<div class="strip">Page 1 · <b>New chat</b> · Q1 ✔ card · Q2 ✔ seat list · Q3 ✔ greyed · now Q4 of 4 (last for this page)</div>
+<h2>New chat · Question 4 of 4: the Recipe run type</h2>
+<p class="subtitle">AP-11: today the "⛓ Recipe" run type is a fixed Draft → Review → Check → Polish chain; the recipes you design and publish in the Recipe studio don't drive chats. Making them drive chats is a large build (step 6b, last). This decides the <b>target</b> design for the launcher; until 6b is built, the fixed chain stays and is labelled honestly.</p>
+
+<div class="cards">
+  <div class="card" data-choice="pick" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="nx">
+      <span class="c">Run type: ⛓ Recipe ▾</span><br>
+      <span class="pill">Code review v3 ★4</span><span class="pill">Strategy draft v1 ★5</span><span class="pill">Debate + judge v2 ★4</span>
+      <table>
+        <tr><td class="c">Seats come from the recipe:</td></tr>
+        <tr><td>1 Draft · <span style="color:#5affc0">Laguna</span> <span class="c">(recipe's choice, change ▾)</span></td></tr>
+        <tr><td>2 Review · <span style="color:#ff9a5a">Claude sonnet</span></td></tr>
+        <tr><td>3 Decide · <span class="m">You</span></td></tr>
+      </table>
+    </div></div>
+    <div class="card-body"><h3>A · Pick a published recipe; it fills the seat list (recommended)</h3><p>Choosing Recipe shows your published recipes; picking one fills the step-2 seat list (NC-2) with its stages and their AIs, which you can swap. Before-you-start (NC-1) shows the stages and Enters owed.</p></div>
+  </div>
+  <div class="card" data-choice="fromrecipes" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="nx">
+      <span class="c">Recipe studio › Code review v3</span><br>
+      <span class="pill">▶ Run in a new chat</span><br><br>
+      <span class="c">New chat launcher: run types Single · Duel · Debate · Ask all</span><br><span class="c">(no Recipe type here)</span>
+    </div></div>
+    <div class="card-body"><h3>B · Start recipes only from the Recipe studio</h3><p>Launcher keeps 4 run types; each recipe has "▶ Run in a new chat". Simpler launcher, but two different ways to start a run.</p></div>
+  </div>
+  <div class="card" data-choice="both" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="nx">
+      <span class="c">Launcher:</span> <span class="pill">⛓ Recipe ▾</span> (as A)<br>
+      <span class="c">Recipe studio:</span> <span class="pill">▶ Run in a new chat</span> → opens the launcher with that recipe picked
+    </div></div>
+    <div class="card-body"><h3>C · Both doors, one launcher</h3><p>A, plus "▶ Run in a new chat" on each recipe that opens the same launcher pre-filled. Two doors, one place where runs are set up.</p></div>
+  </div>
+</div>

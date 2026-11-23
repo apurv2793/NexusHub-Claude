@@ -1,0 +1,37 @@
+<style>
+.nx{background:#05121a;color:#dffcff;font:12px/1.45 "Chakra Petch",system-ui,sans-serif;padding:10px;border:1px solid #13414a}
+.nx .blk{display:inline-block;padding:6px 8px;margin:2px;border:3px solid #000;min-width:64px;vertical-align:top}
+.nx .off{background:#0d2230;color:#5c7a82;opacity:.55}
+.nx .c{color:#7fa9b2}.nx .ok{color:#5affc0}.nx .w{color:#ffd15a}
+.nx .ban{border:1px solid #5affc0;padding:4px 8px;margin-bottom:6px;font-size:11px}
+.strip{font-size:12px;color:#7fa9b2;margin:4px 0 10px}.strip b{color:#00fff0}
+</style>
+<div class="strip">Page 1 · <b>New chat</b> · Q1 ✔ Before-you-start card · Q2 ✔ seat list · now Q3 of 4</div>
+<h2>New chat · Question 3 of 4: starting a chat inside Manifold (stays on your machines)</h2>
+<p class="subtitle">Built in PR 183: a chat whose project is in Manifold refuses every cloud AI. AP-06/18 asks how the launcher should <b>show</b> this before you try. Today it only refuses when you press Start. The "Before you start" card (Q1) will say it too; this question is about the AI blocks.</p>
+
+<div class="cards">
+  <div class="card" data-choice="grey" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="nx">
+      <div class="ban ok">🔒 Stays on your machines (Manifold): cloud AIs can't be used here</div>
+      <span class="blk off">Claude<br><small>stays local</small></span><span class="blk off">Qwen<br><small>stays local</small></span><span class="blk off">Gemini<br><small>stays local</small></span><span class="blk off">Kimi<br><small>stays local</small></span><br>
+      <span class="blk" style="background:#5affc0;color:#000">Laguna<br><small>Mac</small></span><span class="blk" style="background:#0d2230">Qwen3.8 27B<br><small>419c</small></span>
+    </div></div>
+    <div class="card-body"><h3>A · Greyed with the reason (recommended)</h3><p>Same pattern the launcher already uses for any AI that can't run: blocks stay visible, greyed, labelled "stays local", plus one line above. You always see the whole picture and why.</p></div>
+  </div>
+  <div class="card" data-choice="hide" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="nx">
+      <div class="ban ok">🔒 Stays on your machines (Manifold): only local models are shown</div>
+      <span class="blk" style="background:#5affc0;color:#000">Laguna<br><small>Mac</small></span><span class="blk" style="background:#0d2230">Qwen3.8 27B<br><small>419c</small></span><span class="blk" style="background:#0d2230">Gemma 4<br><small>419c</small></span>
+    </div></div>
+    <div class="card-body"><h3>B · Hide the cloud row</h3><p>Only local models appear; the blocks grow to fill the space. Cleanest, but the page looks different from every other chat and you can't see what you're missing.</p></div>
+  </div>
+  <div class="card" data-choice="lock" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="nx">
+      <span class="blk off">🔒 Claude</span><span class="blk off">🔒 Qwen</span><span class="blk off">🔒 Gemini</span><span class="blk off">🔒 Kimi</span><br>
+      <span class="c">Click a 🔒 block: "Manifold data stays on your machines. Start this chat outside Manifold to use cloud AIs."</span><br>
+      <span class="blk" style="background:#5affc0;color:#000">Laguna</span>
+    </div></div>
+    <div class="card-body"><h3>C · Lock icons, explained on click</h3><p>No banner; each cloud block shows 🔒 and explains itself when clicked. Quieter, but the reason is one click away.</p></div>
+  </div>
+</div>

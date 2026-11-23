@@ -1,0 +1,38 @@
+<style>
+.nx{background:#05121a;color:#dffcff;font:12px/1.45 "Chakra Petch",system-ui,sans-serif;padding:10px;border:1px solid #13414a}
+.nx .blk{display:inline-block;padding:6px 8px;margin:2px;border:3px solid #000;min-width:64px;vertical-align:top}
+.nx .c{color:#7fa9b2}.nx .ok{color:#5affc0}.nx .w{color:#ffd15a}
+.nx table{border-collapse:collapse;width:100%;margin-top:6px}.nx td{border-bottom:1px solid #13414a;padding:3px 4px}
+.nx .sel{border:1px solid #13414a;padding:0 4px}
+.strip{font-size:12px;color:#7fa9b2;margin:4px 0 10px}.strip b{color:#00fff0}
+</style>
+<div class="strip">Page 1 · <b>New chat</b> · Q1 ✔ "Before you start" card · now Q2 of 4</div>
+<h2>New chat · Question 2 of 4: picking the same tool twice</h2>
+<p class="subtitle">Review point AP-19: today each tool is one block, so you can't have <b>Claude opus vs Claude sonnet</b>, or two Qwen models, in one run. Backend (decided in plan v3): a <b>seat</b> is a slot in the run, each with its own model, folder and (for Qwen / Antigravity) its own terminal. How should you add the second seat?</p>
+
+<div class="cards">
+  <div class="card" data-choice="plus" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="nx">
+      <span class="blk" style="background:#ff9a5a;color:#000">Claude<br><small>FOR · opus</small><br><small>＋ another</small></span><span class="blk" style="background:#ff9a5a;color:#000;opacity:.85">Claude ②<br><small>AGAINST · sonnet</small></span><span class="blk" style="background:#ffd15a;color:#000">Qwen<br><small>FOR</small></span>
+    </div></div>
+    <div class="card-body"><h3>A · "＋ another" on a picked block</h3><p>Click ＋ on a picked block: a second, slightly lighter copy appears beside it. Fast, but the Mondrian gets crowded with 4 speakers.</p></div>
+  </div>
+  <div class="card" data-choice="seats" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="nx">
+      <span class="c">Step 2 · Roles &amp; extras — Seats</span>
+      <table>
+        <tr><td>1</td><td style="color:#ff9a5a">☁ Claude</td><td><span class="sel">opus ▾</span></td><td>For</td></tr>
+        <tr><td>2</td><td style="color:#ff9a5a">☁ Claude</td><td><span class="sel">sonnet ▾</span></td><td>Against</td></tr>
+        <tr><td>3</td><td style="color:#ffd15a">☁ Qwen</td><td><span class="sel">qwen3.8-max ▾</span></td><td>For</td></tr>
+        <tr><td colspan="4" class="ok">＋ Add a seat (pick a tool, then its model)</td></tr>
+      </table>
+    </div></div>
+    <div class="card-body"><h3>B · A seat list in step 2 (recommended)</h3><p>The Mondrian stays a tool picker (step 1). Step 2 lists every seat with its model and role; "＋ Add a seat" repeats any tool. One clear place for models, roles and order.</p></div>
+  </div>
+  <div class="card" data-choice="split" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="nx">
+      <span class="blk" style="background:#ff9a5a;color:#000;min-width:110px">Claude<br><span style="display:inline-block;border-right:2px solid #000;padding-right:6px">opus · FOR</span> <span>sonnet · AGAINST</span></span><span class="blk" style="background:#ffd15a;color:#000">Qwen<br><small>FOR</small></span>
+    </div></div>
+    <div class="card-body"><h3>C · Split the block</h3><p>A block divides into halves, one per model. Compact and visual, but small to read and hard past two models.</p></div>
+  </div>
+</div>

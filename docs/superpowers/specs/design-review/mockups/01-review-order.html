@@ -1,0 +1,41 @@
+<h2>How should we walk through the pages?</h2>
+<p class="subtitle">Each page gets the same decision pack: today's page → the review points that hit it → 2–3 mockup options → functions, backend dependencies and how it serves the goal → your choice → sign-off. Nothing is built until every page is signed off.</p>
+
+<div class="section">
+  <div class="label">The pages and how many review points land on each (from the 60-point register)</div>
+  <div class="mockup"><div class="mockup-body" style="font-size:13px;line-height:1.7">
+    <b>Existing chat</b> — 14 points (turn states, your-turn strip, review, judge, rating, resume, tokens, run folder)<br>
+    <b>New chat (launcher)</b> — 6 points (privacy line, Enters owed, same-tool seats, quota line, recipes, new models)<br>
+    <b>Projects (new + home)</b> — 4 points (tier, history, rating, retention)<br>
+    <b>Recipes</b> — 5 points (prompt blanks, context rule, recipes drive chats, privacy check, score scale)<br>
+    <b>Settings</b> — 5 points (terms page, memory page, retention, alert wording)<br>
+    <b>Home</b> — 4 points (usage "NexusHub's share", needs you, running now, Antigravity branch)<br>
+    <b>Machines</b> — 2 points (one local turn per machine, parked turns) · <b>Models</b> — 2 (new models via exams, Antigravity models)<br>
+    <b>Products</b> — 1 (Manifold stays local) · <b>Frame</b> — 2 (your-turn badge, runs keep going) · <b>Guides</b> — every page<br>
+    <b>Backend</b> (behind every page) — runs service, runner, metering, digests, memory, ops
+  </div></div>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="journey" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Follow the journey (recommended)</h3>
+      <p>Walk one real run from start to finish: New chat → Existing chat → Projects → Recipes → Products → Models / Machines → Home → Settings → Frame & Guides. Each page is decided in the order you meet it, so every choice fits the one before it. The backend part for each page is shown alongside.</p>
+    </div>
+  </div>
+  <div class="option" data-choice="rail" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>Side-rail order</h3>
+      <p>Home → Workspace → Products → Models → Machines → Recipes → Settings, as they sit in the rail. Familiar, but Home depends on decisions made later in the chat pages.</p>
+    </div>
+  </div>
+  <div class="option" data-choice="risk" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>Biggest risk first</h3>
+      <p>Existing chat and the backend runner first (14 points + the core unknowns), then the rest. Fastest to the hard decisions, but you decide chat details before seeing how a run is set up.</p>
+    </div>
+  </div>
+</div>

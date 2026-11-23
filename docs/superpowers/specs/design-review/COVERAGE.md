@@ -15,7 +15,7 @@ Legend: ✔ done · ◐ in progress · ○ not started · — not applicable
 
 | # | Page | Baseline (today) | Review points mapped | Mockup options | Functions | Backend deps | Objective fit | Journey step | Tests (existing + new) | Guide steps | Decisions made | Signed off |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | New chat | ✔ | ✔ | ◐ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| 1 | New chat | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (NC-1..4) | ◐ awaiting owner |
 | 2 | Existing chat | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | 3 | Projects | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | 4 | Recipes | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
@@ -33,7 +33,7 @@ Baseline = the page's rows in `docs/REQUIREMENTS-TRACE-2026-11-23.md` Appendix A
 
 | Page | Points | Covered in session |
 |---|---|---|
-| 1 New chat | AP-06, 11, 16, 18, 19, 24, 44, 60 | ○ |
+| 1 New chat | AP-06, 11, 16, 18, 19, 24, 44, 60 | ✔ (NC-1: 16/24/44/60 · NC-2: 19 · NC-3: 06/18 · NC-4: 11) |
 | 2 Existing chat | AP-01, 02, 03, 14, 21, 26, 27, 30, 36, 37, 38, 41, 42, 48, 56 | ○ |
 | 3 Projects | AP-06, 28, 30, 32 | ○ |
 | 4 Recipes | AP-06, 11, 17, 33, 34, 35, 38 | ○ |
