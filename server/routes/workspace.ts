@@ -8,14 +8,15 @@ import { uid } from '../util.ts';
 // Studio v2 › Workspace (spec: Workspace structure, Side rail, New chat, Moving, Existing chat/project; 19 Nov).
 // Stores chats, projects and their answers in one JSON file. It never calls a model: the screen asks local models
 // through POST /api/v1/models/try and saves what came back here; cloud answers are pasted back by the owner.
-// Moves never delete anything and can be undone for 10 minutes. YUGA models and Kimi (off) are refused.
+// Moves never delete anything and can be undone for 10 minutes. YUGA models are refused; Kimi only when the owner
+// switches it on for that chat (owner, 23 Nov: "on when required for the debate or any mandate").
 const MODES = ['single', 'duel', 'debate', 'all', 'recipe'] as const;
 const STATES = ['pending', 'paste', 'done', 'error'] as const;
 type Mode = (typeof MODES)[number];
 type Answer = { role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean };
 type Entry = { q: string; at: string; answers: Answer[] };
-type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local' };
-type Chat = { id: string; title: string; mode: Mode; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
+type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string };
+type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
 type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
@@ -33,18 +34,20 @@ const str = (v: unknown, what: string, max: number, required = true): string => 
   return v.trim();
 };
 const forbidden = (s: string) => /yuga|koinon/i.test(s);
-function slot(v: unknown): Slot {
+function slot(v: unknown, kimiOn = false): Slot {
   const o = (v ?? {}) as Record<string, unknown>;
   const key = str(o.key, 'An AI', 200), label = str(o.label, 'An AI name', 80), role = str(o.role, 'A role', 30, false) || 'AI';
   if (forbidden(key) || forbidden(label)) throw new Bad('YUGA models are never offered.');
-  if (key === 'cloud:kimi') throw new Bad('Kimi is off for now (local-only setting).');
+  if (key === 'cloud:kimi' && !kimiOn) throw new Bad('Kimi is off. Switch it on for this chat to use it.');
   if (o.kind !== 'cloud' && o.kind !== 'local') throw new Bad('An AI is cloud or local.');
   if (o.kind === 'local' && !/^local:[^/]+\/.+/.test(key)) throw new Bad('A local AI key is local:<provider>/<model>.');
-  return { role, key, label, kind: o.kind };
+  const model = str(o.model, 'A model', 80, false);
+  if (model && !/^[\w.:/-]+$/.test(model)) throw new Bad('A model name is letters, digits and . : / - only.');
+  return { role, key, label, kind: o.kind, ...(model ? { model } : {}) };
 }
-const slots = (v: unknown, min: number, max: number) => {
+const slots = (v: unknown, min: number, max: number, kimiOn = false) => {
   if (!Array.isArray(v) || v.length < min || v.length > max) throw new Bad(`Pick ${min}–${max} AIs.`);
-  return v.map(slot);
+  return v.map((x) => slot(x, kimiOn));
 };
 const mode = (v: unknown): Mode => { if (!MODES.includes(v as Mode)) throw new Bad(`The run type is one of ${MODES.join(', ')}.`); return v as Mode; };
 const product = (v: unknown) => { const p = str(v, 'A product', 40); if (forbidden(p)) throw new Bad('YUGA is never shown or used.'); return p; };
@@ -64,6 +67,9 @@ function newProject(s: Store, b: Record<string, unknown>, from?: Chat): Project 
   return p;
 }
 
+/** One chat as stored (the CLI routes check its Kimi switch). */
+export const workspaceChat = (id: string): Chat | undefined => read().chats.find((c) => c.id === id);
+
 export function registerWorkspaceRoutes(app: Express) {
   const route = (fn: (req: Request, s: Store) => unknown, status = 200) => (req: Request, res: Response) => {
     try {
@@ -80,10 +86,11 @@ export function registerWorkspaceRoutes(app: Express) {
 
   app.post('/api/v1/workspace/chats', route((req, s) => {
     const b = (req.body ?? {}) as Record<string, unknown>, m = mode(b.mode);
-    const lim = { single: [1, 1], duel: [2, 2], debate: [2, 2], all: [3, 5], recipe: [2, 4] }[m];
+    // Debate: up to 4 speakers (owner, 23 Nov; the spec said 2–3).
+    const lim = { single: [1, 1], duel: [2, 2], debate: [2, 4], all: [3, 5], recipe: [2, 4] }[m], kimiOn = b.kimiOn === true;
     const projectId = b.projectId ? findProject(s, String(b.projectId)).id : null;
-    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, slots: slots(b.slots, lim[0], lim[1]), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
-      judge: m === 'debate' && b.judge ? slot(b.judge) : null, projectId, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
+    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: b.autoSend === true, slots: slots(b.slots, lim[0], lim[1], kimiOn), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
+      judge: m === 'debate' && b.judge ? slot(b.judge, kimiOn) : null, projectId, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
     s.chats.unshift(c);
     save(s);
     return { chat: c };
@@ -92,8 +99,10 @@ export function registerWorkspaceRoutes(app: Express) {
   app.get('/api/v1/workspace/chats/:id', route((req, s) => ({ chat: findChat(s, req.params.id) })));
 
   app.patch('/api/v1/workspace/chats/:id', route((req, s) => {
-    const c = findChat(s, req.params.id);
-    c.title = str(req.body?.title, 'A title', 120);
+    const c = findChat(s, req.params.id), b = (req.body ?? {}) as Record<string, unknown>;
+    // Owner, 23 Nov: CLI prompts can be reviewed and edited before they go ("not always instant answering").
+    if (b.autoSend !== undefined) c.autoSend = b.autoSend === true;
+    if (b.title !== undefined || b.autoSend === undefined) c.title = str(b.title, 'A title', 120);
     c.updatedAt = now();
     save(s);
     return { chat: c };

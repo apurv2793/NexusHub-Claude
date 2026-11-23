@@ -1,0 +1,107 @@
+import type { Express, Request, Response } from '../http.ts';
+import { CLI_TOOLS, type CliTool, getRun, listTools, startRun, stopRun } from '../services/cliTools.ts';
+import { answerFile, answerName, closeTerminal, getTerminal, keys, openTerminal, resize, terminalInfo, typeInto } from '../services/terminals.ts';
+import { workspaceChat } from './workspace.ts';
+
+// Piece 3: the subscription CLIs answer a chat's turns (server/services/cliTools.ts). Spec: "Terminal routes are
+// loopback-only: never reachable through the 419c gate or tunnel", so a forwarded or non-loopback call is refused.
+const LOOP = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+export function loopbackOnly(req: Request, res: Response): boolean {
+  const fwd = req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.headers.forwarded;
+  if (LOOP.has(req.socket.remoteAddress ?? '') && !fwd) return true;
+  res.status(403).json({ error: 'CLI windows work only on this Mac.' });
+  return false;
+}
+
+export function registerCliRoutes(app: Express) {
+  app.get('/api/v1/cli/tools', async (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    res.json({ tools: await listTools(req.query.fresh === '1') });
+  });
+
+  app.post('/api/v1/cli/runs', async (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    const { chatId, tool, model, prompt, label } = (req.body ?? {}) as Record<string, unknown>;
+    if (!CLI_TOOLS.includes(tool as CliTool)) return void res.status(400).json({ error: `The tool is one of ${CLI_TOOLS.join(', ')}. Qwen Code is never started by NexusHub.` });
+    if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000) return void res.status(400).json({ error: 'A prompt of up to 8000 characters is needed.' });
+    const chat = typeof chatId === 'string' ? workspaceChat(chatId) : undefined;
+    if (!chat) return void res.status(404).json({ error: 'No such chat.' });
+    if (tool === 'kimi' && !chat.kimiOn) return void res.status(403).json({ error: 'Kimi is off. Switch it on for this chat when you start it.' });
+    const info = (await listTools()).find((t) => t.tool === tool);
+    if (!info?.installed) return void res.status(409).json({ error: `${tool} is not installed on this Mac.` });
+    if (typeof model !== 'string' || !info.models.includes(model)) return void res.status(400).json({ error: `Pick one of ${tool}'s models: ${info.models.join(', ')}.` });
+    const r = startRun(tool as CliTool, model, prompt, chat.id, typeof label === 'string' && label ? label : 'turn');
+    res.status(201).json({ run: r });
+  });
+
+  app.get('/api/v1/cli/runs/:id', (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    const r = getRun(req.params.id);
+    if (!r) return void res.status(404).json({ error: 'No such run (runs are kept until NexusHub restarts).' });
+    const { kill: _k, ...out } = r as typeof r & { kill?: unknown };
+    res.json({ run: out });
+  });
+
+  app.post('/api/v1/cli/runs/:id/stop', (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    res.json({ stopped: stopRun(req.params.id) });
+  });
+
+  // ---- live terminals (Qwen Code's tile; the owner drives it) ----
+  const term = (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return null;
+    const t = getTerminal(req.params.id);
+    if (!t) res.status(404).json({ error: 'No such terminal (it ends when NexusHub restarts).' });
+    return t ?? null;
+  };
+  app.post('/api/v1/cli/terminals', (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    const chat = typeof req.body?.chatId === 'string' ? workspaceChat(req.body.chatId) : undefined;
+    if (!chat) return void res.status(404).json({ error: 'No such chat.' });
+    res.status(201).json({ terminal: terminalInfo(openTerminal(chat.id)) });
+  });
+  app.get('/api/v1/cli/terminals/:id/stream', (req: Request, res: Response) => {
+    const t = term(req, res);
+    if (!t) return;
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    const send = (b64: string) => res.write(b64 ? `data: ${b64}\n\n` : 'event: end\ndata: \n\n');
+    if (t.buffer) send(Buffer.from(t.buffer, 'latin1').toString('base64'));
+    if (t.ended) { send(''); return void res.end(); }
+    t.listeners.add(send);
+    req.on('close', () => t.listeners.delete(send));
+  });
+  app.post('/api/v1/cli/terminals/:id/keys', (req: Request, res: Response) => {
+    const t = term(req, res);
+    if (!t) return;
+    if (typeof req.body?.data !== 'string' || req.body.data.length > 10_000) return void res.status(400).json({ error: 'Send { data } (the keys pressed).' });
+    keys(t, req.body.data);
+    res.json({ ok: true });
+  });
+  app.post('/api/v1/cli/terminals/:id/type', (req: Request, res: Response) => {
+    const t = term(req, res);
+    if (!t) return;
+    if (typeof req.body?.text !== 'string' || !req.body.text.trim() || req.body.text.length > 9000) return void res.status(400).json({ error: 'Send { text } to type (it is not sent; you press Enter).' });
+    typeInto(t, req.body.text);
+    res.json({ ok: true, sent: false });
+  });
+  app.post('/api/v1/cli/terminals/:id/resize', (req: Request, res: Response) => {
+    const t = term(req, res);
+    if (!t) return;
+    const cols = Number(req.body?.cols), rows = Number(req.body?.rows);
+    if (!(cols >= 20 && cols <= 400 && rows >= 5 && rows <= 200)) return void res.status(400).json({ error: 'cols 20–400, rows 5–200.' });
+    resize(t, Math.round(cols), Math.round(rows));
+    res.json({ ok: true });
+  });
+  app.get('/api/v1/cli/terminals/:id/answer', (req: Request, res: Response) => {
+    const t = term(req, res);
+    if (!t) return;
+    const label = typeof req.query.label === 'string' ? req.query.label : 'turn';
+    res.json({ file: answerName(label), text: answerFile(t, label) });
+  });
+  app.post('/api/v1/cli/terminals/:id/close', (req: Request, res: Response) => {
+    const t = term(req, res);
+    if (!t) return;
+    closeTerminal(t);
+    res.json({ ok: true });
+  });
+}

@@ -1,18 +1,21 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { ws, type Answer, type Chat } from '../../api/workspace';
+import { cli, cliOf, turnLabel, ws, type Answer, type Chat } from '../../api/workspace';
+import { Term } from './Term';
 import { NotBuilt, Top } from '../../frame';
 import { icn, MODES, promptFor, ready, status, type AI, type Project } from './shared';
 
 // Existing chat (spec: Existing chat FINAL; mockup existing-chat-final.html): the view follows the run type (Single →
 // Notebook, Duel → Lanes, Debate / Ask all → Mondrian, Recipe → stages) with the E4 slim run strip on the right.
-// Local answers are real. A cloud AI's spot shows the prompt NexusHub built; until the live terminal is built the owner
-// copies it into their own terminal and pastes the answer back (the spec's "⧉ Copy" fallback).
-const TOOL: Record<string, string> = { 'cloud:alibaba': 'Qwen Code', 'cloud:claude': 'Claude Code', 'cloud:gemini': 'Gemini CLI' };
+// Local answers are real. A cloud AI's spot shows the prompt NexusHub built (✎ Edit before it goes; owner, 23 Nov).
+// Claude, Gemini and Kimi answer through their CLI on ▶ Send (or by themselves after the Ready check when the chat
+// sends automatically), with the CLI's output shown live. Qwen Code's spot is a live terminal you drive: NexusHub
+// types the start command and the prompt, you press Enter, and the answer file in the task folder is picked up.
+const TOOL: Record<string, string> = { 'cloud:alibaba': 'Qwen Code', 'cloud:claude': 'Claude Code', 'cloud:gemini': 'Gemini CLI', 'cloud:kimi': 'Kimi Code' };
 const nb = { opacity: 0.5, cursor: 'not-allowed' } as const;
 
-type Props = { chat: Chat; project?: Project; ais: AI[]; busy?: string; banner: ReactNode; onChat: (c: Chat) => void; run: (id: string, n: number) => void; onMove: () => void; reload: () => void };
-export function ChatView({ chat, project, ais, busy, banner, onChat, run, onMove, reload }: Props) {
+type Props = { chat: Chat; project?: Project; ais: AI[]; busy?: string; live: Record<string, { out: string; id: string }>; started: boolean; sendCli: (id: string, n: number, i: number) => void; startAuto: (id: string, n: number) => void; banner: ReactNode; onChat: (c: Chat) => void; run: (id: string, n: number) => void; onMove: () => void; reload: () => void };
+export function ChatView({ chat, project, ais, busy, live, started, sendCli, startAuto, banner, onChat, run, onMove, reload }: Props) {
   const nav = useNavigate();
   const [panel, setPanel] = useState<'slim' | 'cards' | 'ws'>('slim');
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -20,6 +23,9 @@ export function ChatView({ chat, project, ais, busy, banner, onChat, run, onMove
   const [edit, setEdit] = useState<Record<string, string>>({}); // "n:i:prompt" / "n:i:text" → draft
   const [paste, setPaste] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
+  const [term, setTerm] = useState<string | null>(null); // this chat's Qwen Code terminal
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const [look, setLook] = useState('');
   const color = (k: string) => ais.find((a) => a.key === k)?.c ?? (k.startsWith('cloud:') ? '#ffd15a' : '#5affc0');
   const save = async (n: number, i: number, b: Partial<Answer>) => { try { setErr(''); onChat((await ws.answer(chat.id, n, i, b)).chat); return true; } catch (e) { setErr(e instanceof Error ? e.message : String(e)); return false; } };
   const draft = (k: string, v: string | undefined) => setEdit((o) => { const x = { ...o }; if (v === undefined) delete x[k]; else x[k] = v; return x; });
@@ -34,7 +40,7 @@ export function ChatView({ chat, project, ais, busy, banner, onChat, run, onMove
         <div className="acts"><span className="btn pri" onClick={async () => { if (edit[ek].trim() && await save(n, i, { text: edit[ek] })) draft(ek, undefined); }}>✓ Save fix</span><span className="btn gh" onClick={() => draft(ek, undefined)}>Cancel</span></div></>;
       return <>
         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{a.text}{a.by === 'pasted' && <span className="ok"> ⇣ captured</span>}</div>
-        <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{a.by === 'pasted' ? 'pasted by you' : `${a.machine ?? '—'} · ${a.ms === null ? '—' : `${(a.ms / 1000).toFixed(1)} s`} (measured)`}</div>
+        <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{a.by === 'pasted' ? 'pasted by you' : `${a.machine ?? '—'} · ${a.ms === null ? 'time not measured' : `${(a.ms / 1000).toFixed(1)} s (measured)`}`}</div>
         <div className="acts" style={{ marginTop: 6 }}>
           <span className="btn gh" data-guide={n === 0 && i === 0 ? 'ch-keep' : undefined} aria-pressed={a.kept} onClick={() => save(n, i, { kept: !a.kept })}>{a.kept ? '★ kept' : '☆ Keep'}</span>
           <span className="btn gh" onClick={() => draft(ek, a.text ?? '')}>✎ Fix capture</span>
@@ -48,20 +54,33 @@ export function ChatView({ chat, project, ais, busy, banner, onChat, run, onMove
     if (a.kind === 'local') return busy === key ? <div className="dim">⧗ {a.label} is answering… (local)</div>
       : <><div className="dim">Not answered yet.</div><div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={() => run(chat.id, n)}>▶ Run</span></div></>;
     if (!a.prompt) return <><div className="dim">The prompt is built when this spot's turn comes.</div><div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={() => run(chat.id, n)}>▶ Build the prompt</span></div></>;
-    const pk = `${key}:prompt`;
+    const pk = `${key}:prompt`, tl = cliOf(a.key), lv = live[`${chat.id}:${key}`];
+    if (lv) return <><div className="dim" style={{ fontSize: 11 }}>⧗ {tool} is answering · its output, live:</div>
+      <pre className="pv" data-guide="ch-live" style={{ maxHeight: 220, overflow: 'auto', fontFamily: 'JetBrains Mono, monospace', fontSize: 11, background: '#020608' }}>{lv.out || '…starting'}</pre>
+      <div className="acts"><span className="btn gh" onClick={() => cli.stop(lv.id).catch(() => {})}>■ Stop</span></div></>;
     if (edit[pk] !== undefined) return <><div className="dim" style={{ fontSize: 11 }}>Editing · only changes this turn</div><textarea className="pv" rows={4} value={edit[pk]} onChange={(e) => draft(pk, e.target.value)} aria-label="Edit the prompt" />
       <div className="acts"><span className="btn pri" onClick={async () => { if (await save(n, i, { prompt: edit[pk] })) draft(pk, undefined); }}>✓ Done</span><span className="btn gh" onClick={() => draft(pk, promptFor(chat, n, i, project))}>↺ Reset to original</span><span className="btn gh" onClick={() => draft(pk, undefined)}>Cancel</span></div></>;
     return <>
       <div className="dim" style={{ fontSize: 11 }}>Prompt NexusHub will paste{project ? <span style={{ color: 'var(--cy)' }}> (project brief added as background ✓)</span> : null}:</div>
       <div className="pv">{a.prompt}</div>
       <div className="acts">
-        <span className="btn pri" style={nb} title="Needs the live terminal">⤓ Paste into {tool}</span><NotBuilt what="live terminal" />
+        {tl && tl !== 'qwen' && <span className="btn pri" data-guide="ch-send-cli" onClick={() => sendCli(chat.id, n, i)}>▶ Send to {tool}</span>}
+        {tl === 'qwen' && term && <span className="btn pri" data-guide="ch-paste" onClick={() => cli.type(term, `${a.prompt} (When you have answered, also save your full answer, and nothing else, to the file ${turnLabel(a, n)}-qwen.answer.md in this folder.)`).catch((e) => setErr(String(e)))}>⤓ Paste into {tool}</span>}
+        {tl === 'qwen' && !term && <span className="btn pri" data-guide="ch-open-term" onClick={async () => { try { setTerm((await cli.openTerminal(chat.id)).terminal.id); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } }}>⌨ Open the Qwen Code terminal</span>}
         <span className="btn gh" onClick={() => draft(pk, a.prompt ?? '')}>✎ Edit</span>
         <span className="btn gh" onClick={() => copy(a.prompt ?? '')}>⧉ Copy</span>
       </div>
-      <textarea className="pv" rows={3} style={{ marginTop: 8 }} placeholder={`Ran it in your own ${tool}? Paste the answer here…`} value={paste[key] ?? ''} onChange={(e) => setPaste((p) => ({ ...p, [key]: e.target.value }))} aria-label="Paste the answer" />
+      {tl === 'qwen' && term && <>
+        <div className="acts" style={{ marginTop: 6 }}>
+          <span className="btn gh" onClick={() => { const m = [...chat.slots, ...(chat.judge ? [chat.judge] : [])].find((s) => s.key === a.key)?.model; cli.type(term, m ? `qwen -m ${m}` : 'qwen').catch(() => {}); }}>⌨ Type the start command</span>
+          <span className="btn gh" data-guide="ch-get" onClick={async () => { const r = await cli.answer(term, turnLabel(a, n)); if (r.text) { if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: 'Qwen Code (you pressed Enter)' })) run(chat.id, n); } else setLook(`No answer file yet (${r.file}). Approve Qwen's save, then try again.`); }}>⇣ Get Qwen's answer</span>
+          <span className="dim" style={{ fontSize: 11 }}>NexusHub types; you press Enter, always.</span>
+        </div>
+        {look && <div className="dim" style={{ fontSize: 11 }}>{look}</div>}
+        <Term id={term} /></>}
+      <textarea className="pv" rows={3} style={{ marginTop: 8 }} placeholder={`Or paste ${tool}'s answer here yourself…`} value={paste[key] ?? ''} onChange={(e) => setPaste((p) => ({ ...p, [key]: e.target.value }))} aria-label="Paste the answer" />
       <div className="acts"><span className="btn pri" onClick={async () => { const t = (paste[key] ?? '').trim(); if (t && await save(n, i, { state: 'done', text: t, by: 'pasted' })) { setPaste((p) => ({ ...p, [key]: '' })); run(chat.id, n); } }}>⇣ Save the pasted answer</span></div>
-      <div className="strip">⌨ one {tool} session per chat · not connected yet: copy, run it in your own terminal, paste the answer back</div></>;
+      <div className="strip">{tl === 'qwen' ? `⌨ one ${tool} terminal per chat, in its task folder · you start Qwen and press Enter` : `☁ ${tool} answers in one-prompt mode in this chat's task folder · ✎ edit the prompt first if you like`}</div></>;
   };
   const U = (n: number, i: number, lab: string) => {
     const a = chat.entries[n].answers[i], c = color(a.key);
@@ -91,6 +110,17 @@ export function ChatView({ chat, project, ais, busy, banner, onChat, run, onMove
         <div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.map((i) => U(n, i, ''))}</div></div>);
   });
 
+  // Ready check (owner, 23 Nov): with "send automatically", the CLIs wait until you have checked each one.
+  const seats = [...chat.slots, ...(chat.judge ? [chat.judge] : [])].filter((s) => cliOf(s.key));
+  const lastN = chat.entries.length - 1;
+  const pendingCli = lastN >= 0 && chat.entries[lastN].answers.some((x) => cliOf(x.key) && x.state !== 'done');
+  const gate = chat.autoSend && !started && seats.length > 0 && pendingCli ? (
+    <div className="q" data-guide="ch-ready" style={{ border: '1px solid var(--mg)', padding: '8px 12px', color: 'var(--tx)' }}>
+      <b style={{ color: '#ff9cf7' }}>Ready check</b> · this chat sends CLI prompts automatically. Tick each one when it is set:
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', margin: '6px 0' }}>{seats.map((s) => <label key={s.key} style={{ color: color(s.key) }}><input type="checkbox" checked={!!checked[s.key]} onChange={(e) => setChecked((r) => ({ ...r, [s.key]: e.target.checked }))} /> {s.label}{cliOf(s.key) === 'qwen' ? ' (you press Enter)' : ''}</label>)}</div>
+      <span className="btn pri" style={seats.every((s) => checked[s.key]) ? undefined : nb} onClick={() => { if (seats.every((s) => checked[s.key])) startAuto(chat.id, lastN); }}>▶ Start {chat.mode === 'debate' ? 'round 1' : 'now'}</span>
+    </div>
+  ) : null;
   const last = chat.entries.at(-1), kept = chat.entries.flatMap((e) => e.answers).filter((a) => a.kept).length;
   const sending = !!busy;
   const send = async () => {
@@ -107,7 +137,7 @@ export function ChatView({ chat, project, ais, busy, banner, onChat, run, onMove
     <div className="panel slim" aria-label="Run strip">
       <button title="Show the run cards" aria-label="Show the run cards" style={{ border: 0, padding: 0, fontSize: 16 }} onClick={() => setPanel('cards')}>{M.ic}</button>
       {last?.answers.map((a, i) => <span key={i} title={`${a.label}: ${words[a.state]}`} style={{ color: color(a.key) }}>{busy?.startsWith(`${chat.entries.length - 1}:`) && busy.endsWith(`:${i}`) ? '⧗' : status(a)}</span>)}
-      <span title="Live terminals are not built yet" style={{ opacity: 0.45 }}>⌨</span>
+      <span title={term ? 'Qwen Code terminal open' : 'No terminal open'} style={{ opacity: term ? 1 : 0.45 }}>⌨</span>
       {project && <button data-guide="ch-ws" title="Workspace window" aria-label="Workspace window" style={{ border: 0, padding: 0, fontSize: 16, color: 'var(--cy)' }} onClick={() => setPanel('ws')}>📁</button>}
       <span title={`${kept} kept`}>★{kept ? <small style={{ fontSize: 10 }}>{kept}</small> : null}</span>
     </div>
@@ -115,7 +145,7 @@ export function ChatView({ chat, project, ais, busy, banner, onChat, run, onMove
     <div className="panel" aria-label="Run cards">
       <div className="card"><b>Run</b> · {M.l} · {M.view}{chat.mode === 'debate' ? ` · ${chat.rounds} rounds` : ''}</div>
       {last?.answers.map((a, i) => <div className="card" key={i}><span style={{ color: color(a.key) }}>{status(a)} {icn(a.kind)} {a.label}</span> · {a.role}{chat.mode === 'debate' ? ` r${a.round}` : ''} · {words[a.state]}</div>)}
-      <div className="card">⌨ Sessions <NotBuilt what="live terminal" /></div>
+      <div className="card">⌨ Sessions · {term ? 'Qwen Code terminal open' : 'no terminal open'}{chat.kimiOn ? ' · Kimi on for this chat' : ''}</div>
       <button onClick={() => setPanel('slim')}>» slim strip</button>
     </div>
   ) : (
@@ -137,12 +167,14 @@ export function ChatView({ chat, project, ais, busy, banner, onChat, run, onMove
             <span className="chip">{M.ic} {M.l} · {M.view}{project ? '' : ' · standalone'}</span>
             <span className="chip" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 300 }}>{chat.slots.map((s) => `${icn(s.kind)} ${s.label}`).join(' · ')}</span>
             <span style={{ flex: 1 }} />
+            {seats.some((s) => cliOf(s.key) !== 'qwen') && <button className="chip" data-guide="ch-auto" aria-pressed={!!chat.autoSend} title="Owner, 23 Nov: CLI prompts can be reviewed before they go" onClick={async () => { try { onChat((await ws.setAutoSend(chat.id, !chat.autoSend)).chat); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } }}>{chat.autoSend ? '⚡ sends automatically' : '✎ you review each prompt'}</button>}
             {renaming === null && <button className="chip" data-guide="ch-rename" onClick={() => setRenaming(chat.title)}>✎ Rename</button>}
             <button className="chip mv" data-guide="ch-move" onClick={onMove}>↗ Move to…</button>
           </Top>
           <div className="body"><div className="view" style={{ overflow: 'auto' }}>
             {banner}
             {err && <div className="q" role="alert">⚠ {err}</div>}
+            {gate}
             {view}
             {!chat.entries.length && <div className="dim">No questions yet. Ask one below.</div>}
           </div></div>

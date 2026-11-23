@@ -1,0 +1,60 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT_DIR } from '../config.ts';
+import { uid } from '../util.ts';
+import { TASKS_DIR } from './cliTools.ts';
+
+// Piece 3: a real terminal in a chat tile (spec: "Every tool window is a live terminal"; Qwen paste flow). It opens
+// the owner's shell in the chat's task folder through scripts/pty-bridge.py (Python's own pty, nothing native).
+// NexusHub only TYPES into it (⤓ Paste, and the start command for Qwen Code); it never presses Enter for the owner,
+// so Qwen Code on the Token Plan is always started and driven by the owner (interactive use only).
+type Term = { id: string; chatId: string; folder: string; child: ChildProcess; buffer: string; listeners: Set<(b64: string) => void>; ended: boolean; bracketed: boolean; startedAt: string };
+const terms = new Map<string, Term>();
+const BRIDGE = path.join(ROOT_DIR, 'scripts', 'pty-bridge.py');
+const shell = () => process.env.NEXUSHUB_TERMINAL_SHELL || process.env.SHELL || '/bin/zsh';
+const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 80);
+
+/** One terminal per chat (spec: one session per paste-only AI per chat, kept across rounds). */
+export function openTerminal(chatId: string): Term {
+  const live = [...terms.values()].find((t) => t.chatId === chatId && !t.ended);
+  if (live) return live;
+  const folder = path.join(TASKS_DIR(), safe(chatId));
+  fs.mkdirSync(folder, { recursive: true });
+  const child = spawn('python3', [BRIDGE, shell()], { cwd: folder, stdio: ['pipe', 'pipe', 'pipe', 'pipe'], env: { ...process.env, TERM: 'xterm-256color' } });
+  const t: Term = { id: uid('term'), chatId, folder, child, buffer: '', listeners: new Set(), ended: false, bracketed: false, startedAt: new Date().toISOString() };
+  const out = (c: Buffer) => {
+    const s = c.toString('latin1');
+    // Like a real terminal: wrap a paste only while the program asked for it (ESC[?2004h on, ESC[?2004l off).
+    const on = s.lastIndexOf('\x1b[?2004h'), off = s.lastIndexOf('\x1b[?2004l');
+    if (on !== off) t.bracketed = on > off;
+    t.buffer = (t.buffer + s).slice(-200_000);
+    const b64 = c.toString('base64');
+    for (const l of t.listeners) l(b64);
+  };
+  child.stdout!.on('data', out);
+  child.stderr!.on('data', out);
+  child.on('close', () => { t.ended = true; for (const l of t.listeners) l(''); });
+  child.on('error', () => { t.ended = true; });
+  terms.set(t.id, t);
+  return t;
+}
+
+export const getTerminal = (id: string) => terms.get(id);
+export const terminalInfo = (t: Term) => ({ id: t.id, chatId: t.chatId, ended: t.ended, startedAt: t.startedAt });
+/** Keys the owner pressed in the tile (xterm.js), passed through as they are. */
+export function keys(t: Term, data: string) { if (!t.ended) t.child.stdin!.write(data); }
+/** ⤓ Paste: typed (as a bracketed paste when the program supports it) and NOT sent. Line ends are dropped so nothing presses Enter for the owner. */
+export function typeInto(t: Term, text: string) {
+  if (t.ended) return;
+  const clean = text.replace(/\r?\n+/g, ' ').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').trim();
+  t.child.stdin!.write(t.bracketed ? `\x1b[200~${clean}\x1b[201~` : clean);
+}
+export function resize(t: Term, cols: number, rows: number) { if (!t.ended) (t.child.stdio[3] as NodeJS.WritableStream).write(`\x00R${cols}x${rows}\n`); }
+export function closeTerminal(t: Term) { if (!t.ended) t.child.stdin!.end(); }
+/** The answer file Qwen Code was asked to write in the task folder (spec: answers come back through task folders). */
+export function answerFile(t: Term, label: string): string | null {
+  const f = path.join(t.folder, `${safe(label)}-qwen.answer.md`);
+  try { const s = fs.readFileSync(f, 'utf8').trim(); return s || null; } catch { return null; }
+}
+export const answerName = (label: string) => `${safe(label)}-qwen.answer.md`;

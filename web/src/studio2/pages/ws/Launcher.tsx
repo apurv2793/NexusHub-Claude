@@ -31,6 +31,11 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
   const [typeOpen, setTypeOpen] = useState(false);
   const [err, setErr] = useState('');
   const [starting, setStarting] = useState(false);
+  // Piece 3 (owner, 23 Nov): pick each CLI's model here; Kimi only when switched on for this chat; CLI prompts wait
+  // for your review unless "send automatically" is chosen (then a Ready check comes first).
+  const [models, setModels] = useState<Record<string, string>>({});
+  const [kimiOn, setKimiOn] = useState(false);
+  const [autoSend, setAutoSend] = useState(false);
 
   const by = (k: string) => (k === 'you' ? YOU : ais.find((a) => a.key === k) ?? { ...YOU, key: k, n: k });
   const n = picked.length;
@@ -45,7 +50,7 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
   const setMode = (k: Mode) => { if (okModes()[k]) { setModeS(k); setTypeOpen(false); } };
   const slots = (): Array<[string, string]> => {
     if (mode === 'all') return picked.map((k, i) => [String(i + 1), k]);
-    if (mode === 'debate') return [['For', picked[0]], ['Against', picked[1]], ['Judge', picked[2] ?? judge]];
+    if (mode === 'debate') return [...picked.map((k, i): [string, string] => [i % 2 ? 'Against' : 'For', k]), ['Judge', judge]];
     const r = ROLES[mode] ?? ['AI'];
     return picked.slice(0, r.length).map((k, i) => [r[i], k]);
   };
@@ -76,7 +81,7 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
         {locals.length === 4 && <div style={{ ...box(400, 200, 160, 50), background: '#0a1b26' }} />}
         {!locals.length && <div style={{ ...box(60, 200, 600, 110), background: '#0a1b26', color: 'var(--dim)', display: 'grid', placeItems: 'center', fontSize: u(12) }}>⌂ no local models are live right now</div>}
         <span style={{ position: 'absolute', left: `${(20 / 616) * 100}%`, top: `${(141 / 316) * 100}%`, color: '#2c6a76', fontSize: u(10), fontFamily: 'JetBrains Mono', lineHeight: 1.8, pointerEvents: 'none', zIndex: 3 }}>☁ CLOUD ▲<br />⌂ LOCAL ▼</span>
-        {ais.filter((a) => a.k === 'cloud').map((a) => block(a, CLOUD_R[a.key]))}
+        {ais.filter((a) => a.k === 'cloud').map((a) => block(a, CLOUD_R[a.key], a.key === 'cloud:claude' ? 'lc-claude' : undefined))}
         {locals.map((a, i) => block(a, LOCAL_R[a.key], i === locals.findIndex((x) => !x.dis && !picked.includes(x.key)) ? 'lc-ai' : undefined))}
         <button data-guide="lc-type" aria-expanded={typeOpen} onClick={() => setTypeOpen((t) => !t)} style={{ ...box(250, 120, 220, 80), background: '#e8fffd', color: '#03050a', zIndex: 3, textAlign: 'center' }}>
           <b style={{ display: 'block', fontSize: u(15), fontWeight: 600 }}>{MODES[mode].ic} {MODES[mode].l} ▾</b>
@@ -102,13 +107,27 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
     <div className="who-row"><span style={{ color: 'var(--dim)' }}>Quick picks:</span>{MIX.map(([l, xs]) => <button key={l} className="mix" onClick={() => setPick(xs)}>{l}</button>)}
       <span style={{ color: 'var(--dim)', marginLeft: 8 }}>Templates:</span>{TPL.map(([l, m, xs]) => <button key={l} className="mix" onClick={() => setPick(xs, m)}>{MODES[m].ic} {l}</button>)}</div>
   );
-  const judges = [YOU, ...okL.filter((a) => !picked.includes(a.key))];
+  const judges = [YOU, ...okA.filter((a) => !picked.includes(a.key))];
+  const modelOf = (k: string) => models[k] ?? by(k).models?.[0] ?? '';
+  const inRun = [...new Set(slots().map(([, k]) => k))].map(by).filter((a) => a.key !== 'you');
+  const cloudIn = inRun.filter((a) => a.k === 'cloud' && a.models?.length), cliIn = inRun.filter((a) => ['cloud:claude', 'cloud:gemini', 'cloud:kimi'].includes(a.key));
+  const kimiIn = inRun.some((a) => a.key === 'cloud:kimi');
+  const cliRows = (cloudIn.length > 0 || kimiIn) && (
+    <div className="who-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+      {cloudIn.length > 0 && <span style={{ color: 'var(--dim)' }}>Models:</span>}
+      {cloudIn.map((a) => <span key={a.key} style={{ color: a.c }}>☁ {a.n} <select className="sel" data-guide={a.key === cloudIn[0].key ? 'lc-model' : undefined} aria-label={`${a.n} model`} value={modelOf(a.key)} onChange={(e) => setModels((m) => ({ ...m, [a.key]: e.target.value }))}>{a.models!.map((m) => <option key={m} value={m}>{m.replace(/^token-plan\//, '')}</option>)}</select></span>)}
+      {kimiIn && <label data-guide="lc-kimi" style={{ color: kimiOn ? '#3fe0d0' : '#ffd15a' }}><input type="checkbox" checked={kimiOn} onChange={(e) => setKimiOn(e.target.checked)} /> {kimiOn ? 'Kimi is on for this chat only' : 'Kimi is off by your rule: switch it on for this chat'}</label>}
+      {cliIn.length > 0 && <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><span style={{ color: 'var(--dim)' }}>CLI prompts:</span>
+        <button className={`mix${!autoSend ? ' on' : ''}`} data-guide="lc-review" aria-pressed={!autoSend} onClick={() => setAutoSend(false)}>✎ I review each one first</button>
+        <button className={`mix${autoSend ? ' on' : ''}`} aria-pressed={autoSend} onClick={() => setAutoSend(true)}>⚡ Send automatically (after a Ready check)</button></span>}
+    </div>
+  );
   const roles = (
     <div className="rolem">
       {slots().map(([r, k], i) => { const m = by(k); return [
-        <div key={`${r}k`} className="rk">{r.toUpperCase()}</div>,
-        <div key={`${r}v`}><span className="sw" style={{ background: m.c }} /><span style={{ color: m.c }}>{k === 'you' ? '●' : icn(m.k)} {m.n}</span>
-          {r === 'Judge' && n < 3 ? <select className="sel" style={{ marginLeft: 'auto' }} aria-label="Judge" value={judge} onChange={(e) => setJudge(e.target.value)}>{judges.map((j) => <option key={j.key} value={j.key}>{j.key === 'you' ? 'You decide' : `⌂ ${j.n}`}</option>)}</select>
+        <div key={`${i}k`} className="rk">{r.toUpperCase()}</div>,
+        <div key={`${i}v`}><span className="sw" style={{ background: m.c }} /><span style={{ color: m.c }}>{k === 'you' ? '●' : icn(m.k)} {m.n}</span>
+          {r === 'Judge' ? <select className="sel" style={{ marginLeft: 'auto' }} aria-label="Judge" value={judge} onChange={(e) => setJudge(e.target.value)}>{judges.map((j) => <option key={j.key} value={j.key}>{j.key === 'you' ? 'You decide' : `${icn(j.k)} ${j.n}`}</option>)}</select>
             : i > 0 && mode !== 'all' && r !== 'Judge' ? <button className="mix" style={{ marginLeft: 'auto' }} onClick={() => swap(i)}>⇅ swap with {slots()[i - 1][0]}</button> : null}</div>,
       ]; })}
       {mode === 'debate' && <><div className="rk">ROUNDS</div><div><select className="sel" aria-label="Rounds" value={rounds} onChange={(e) => setRounds(+e.target.value)}>{[2, 3, 4, 5].map((r) => <option key={r} value={r}>{r}</option>)}</select></div></>}
@@ -127,10 +146,12 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
   const start = async () => {
     setErr(''); setStarting(true);
     try {
-      const sl = slots(), real = sl.filter(([r]) => r !== 'Judge').map(([r, k]): Slot => slotOf(by(k), r));
+      if (kimiIn && !kimiOn) { setErr('Kimi is off by your rule. Tick "switch it on for this chat", or take Kimi out.'); setStarting(false); return; }
+      const mo = (k: string) => (by(k).k === 'cloud' && by(k).models?.length ? modelOf(k) : undefined);
+      const sl = slots(), real = sl.filter(([r]) => r !== 'Judge').map(([r, k]): Slot => slotOf(by(k), r, mo(k)));
       const jk = mode === 'debate' ? sl.find(([r]) => r === 'Judge')?.[1] : undefined;
       const title = q.trim().replace(/\s+/g, ' ').slice(0, 80) || `New ${MODES[mode].l.toLowerCase()}`;
-      const c = (await ws.createChat({ title, mode, slots: real, rounds, judge: jk && jk !== 'you' ? slotOf(by(jk), 'Judge') : null, projectId: project?.id ?? null })).chat;
+      const c = (await ws.createChat({ title, mode, slots: real, rounds, judge: jk && jk !== 'you' ? slotOf(by(jk), 'Judge', mo(jk)) : null, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend })).chat;
       onStart((await ws.ask(c.id, q.trim() || title)).chat);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setStarting(false); }
   };
@@ -145,12 +166,12 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
   });
   const runline: ReactNode = (
     <><b className="k">YOU'LL RUN</b><span>{MODES[mode].ic} {MODES[mode].l}</span> · {sl.map(([r, k], i) => { const m = by(k); return <span key={i}>{i ? ' · ' : ''}<span style={{ color: 'var(--dim)' }}>{r}:</span> <span style={{ color: m.c }}>{k === 'you' ? '●' : icn(m.k)} {m.n}</span></span>; })}
-      {mode === 'debate' && ` · ${rounds} rounds`}{cloud.length > 0 && <> · ☁ tokens — {asks > 0 && `· Alibaba asks: ${asks}`} · <span className="warn">☁ answers wait for your paste</span></>}{machines}
+      {mode === 'debate' && ` · ${rounds} rounds`}{cloud.length > 0 && <> · ☁ tokens — {asks > 0 && `· Alibaba asks: ${asks}`} · <span className="warn">{cliIn.length ? (autoSend ? '☁ CLIs answer after your Ready check' : '☁ you review each CLI prompt, then ▶ Send') : ''}{ms.some((m) => m.key === 'cloud:alibaba') ? `${cliIn.length ? ' · ' : ''}Qwen: you press Enter` : ''}</span></>}{machines}
       {ms.every((m) => !m.dis) ? <> · <span className="ok">✓ all can run</span></> : <> · <span className="warn">⚠ one AI cannot run</span></>}
       <span style={{ marginLeft: 'auto', color: 'var(--dim)', fontSize: 11 }}>machines: measured now · tokens: not measured</span></>
   );
 
-  const body = step === 1 ? <>{mondrian(820)}{typeChips}{mixRow}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{roles}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}</>;
+  const body = step === 1 ? <>{mondrian(820)}{typeChips}{mixRow}{cliRows}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{roles}{cliRows}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}{cliRows}</>;
   return (
     <div className="m-newchat" style={{ display: 'contents' }}>
       <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr)' }}>
