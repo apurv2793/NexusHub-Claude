@@ -1,0 +1,131 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Debate With CLI Windows</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);
+--claude:#ff8a3d;--ali:#ffd15a;--gem:#4d9bff;--kimi:#2fe0c0;--mac:#a8e6ff;--g419:#5aff7a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:22px 16px 60px;line-height:1.45}
+.pg{max-width:1280px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:22px;color:var(--cy)}
+h2{font-family:Unbounded;font-weight:300;font-size:15px;color:var(--cy);margin:34px 0 4px}
+.lead{color:var(--dim);margin:6px 0 14px;max-width:900px}
+.new{background:var(--mg);color:#000;font:600 10px "JetBrains Mono";padding:1px 6px;margin-left:6px;vertical-align:middle}
+.spec{border:1px solid var(--ln);color:var(--dim);font:600 10px "JetBrains Mono";padding:1px 6px;margin-left:6px;vertical-align:middle}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 4px;color:var(--dim);font-size:12px}
+.frame{border:1px solid #234;background:rgba(0,16,22,.55);padding:14px;position:relative;
+ clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
+/* launcher mondrian */
+.mon{display:grid;grid-template-columns:1.3fr 1fr 1fr 1.1fr;grid-template-rows:auto auto auto;gap:7px;background:#000;border:7px solid #000}
+.b{padding:10px;min-height:96px;display:flex;flex-direction:column;gap:6px;background:rgba(0,20,26,.75);border-top:6px solid}
+.b h4{font-size:12px;letter-spacing:.08em}
+.b .role{font-size:11px;color:var(--dim)}
+.b.pick{background:color-mix(in srgb,var(--c) 18%,#02080c)}
+.sel{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--c);color:var(--c);font:12px "JetBrains Mono";padding:4px 8px;background:#020608}
+.sel small{color:var(--dim);font-family:"Chakra Petch"}
+.tog{display:flex;align-items:center;gap:8px;font-size:11px}
+.sw{width:30px;height:16px;border-radius:9px;background:var(--kimi);position:relative;flex:none}.sw:after{content:"";position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#000}
+.centre{grid-column:2/4;grid-row:2;background:#f4f8f8;color:#03050a;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:80px;border-top:6px solid #f4f8f8}
+.centre b{font-family:Unbounded;font-weight:500;font-size:16px}.centre span{font-size:11px}
+.loc{grid-row:3}
+.youll{margin-top:10px;border:1px solid var(--ln);padding:9px 12px;font-size:12px}
+.youll b{color:var(--cy)}
+.warn{color:var(--ali)}
+/* run view */
+.run{display:grid;grid-template-columns:1fr 1fr;gap:7px;background:#000;border:7px solid #000}
+.t{display:flex;flex-direction:column;background:#020608;border-top:6px solid var(--c);min-height:200px}
+.t.tall{min-height:250px}
+.th{display:flex;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid color-mix(in srgb,var(--c) 40%,transparent);font-size:11px;color:var(--c);flex-wrap:wrap}
+.th .sel{padding:1px 6px;font-size:11px}
+.th .st{margin-left:auto;color:var(--dim)}
+.tb{flex:1;padding:8px 10px;font:12px/17px "JetBrains Mono",monospace;color:#cfe;white-space:pre-wrap}
+.tf{display:flex;gap:8px;padding:6px 8px;border-top:1px solid rgba(255,255,255,.06);font-size:11px;align-items:center}
+.btn{border:1px solid var(--c,var(--cy));color:var(--c,var(--cy));padding:3px 9px;font-size:11px;background:none;font-family:inherit}
+.btn.fill{background:var(--cy);color:#000;border-color:var(--cy)}
+.ok{color:#5affc0}.dimt{color:var(--dim)}.inl{background:rgba(255,209,90,.16);color:#ffe9a8}
+.ready{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;border:1px solid var(--mg);padding:9px 12px}
+.ready b{color:#ff9cf7}
+/* flow */
+.flow{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.fs{border:1px solid var(--ln);padding:10px;position:relative}
+.fs .n{font:600 11px "JetBrains Mono";color:#000;background:var(--cy);padding:1px 6px;display:inline-block;margin-bottom:6px}
+.fs:not(:last-child):after{content:"▸";position:absolute;right:-10px;top:40%;color:var(--cy)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cmp div{border:1px solid var(--ln);padding:10px 12px}.cmp h5{font-size:12px;margin-bottom:6px;color:var(--cy)}
+.cmp li{margin-left:16px;margin-bottom:3px}
+@media (max-width:820px){.mon{grid-template-columns:1fr 1fr}.centre{grid-column:1/3}.run,.cmp{grid-template-columns:1fr}.flow{grid-template-columns:1fr}.fs:after{display:none}}
+</style></head><body><div class="pg">
+
+<h1>Sample debate with every subscription AI</h1>
+<p class="lead">This is the New chat → Debate flow you already approved (v2 spec, 19 Nov: Mondrian launcher, live CLI windows inside NexusHub, Qwen paste flow). Only three small things are new. They are marked <span class="new">NEW</span>. Everything marked <span class="spec">SPEC</span> is already decided.</p>
+<div class="legend"><span style="color:var(--claude)">■ Claude</span><span style="color:var(--ali)">■ Qwen · Alibaba Token Plan</span><span style="color:var(--gem)">■ Gemini</span><span style="color:var(--kimi)">■ Kimi</span><span style="color:var(--mac)">■ Mac</span><span style="color:var(--g419)">■ 419c</span></div>
+
+<h2>1 · Pick the team <span class="spec">SPEC</span> + model pick in each block <span class="new">NEW</span></h2>
+<p class="lead">Click a block to add that AI. A picked block shows a model menu filled from that CLI's own model list, so you choose here in the app. You can still change it later in the window itself.</p>
+<div class="frame"><div class="mon">
+ <div class="b pick" style="--c:var(--claude);border-color:var(--claude)"><h4 style="color:var(--claude)">☁ CLAUDE</h4><div class="role">For · round speaker</div><div class="sel">opus <small>▾ opus · sonnet · haiku</small></div></div>
+ <div class="b pick" style="--c:var(--ali);border-color:var(--ali)"><h4 style="color:var(--ali)">☁ QWEN · ALIBABA</h4><div class="role">Against · you press Enter</div><div class="sel">qwen3.8-max <small>▾ your plan's models</small></div></div>
+ <div class="b pick" style="--c:var(--gem);border-color:var(--gem)"><h4 style="color:var(--gem)">☁ GEMINI</h4><div class="role">For</div><div class="sel">gemini-3-pro <small>▾ from <i>gemini models</i></small></div></div>
+ <div class="b pick" style="--c:var(--kimi);border-color:var(--kimi)"><h4 style="color:var(--kimi)">☁ KIMI</h4><div class="role">Against</div><div class="sel">k3 <small>▾</small></div><div class="tog"><span class="sw"></span>On for this debate <span class="new">NEW</span></div></div>
+ <div class="b" style="border-color:var(--claude)"><h4 class="dimt">Judge</h4><div class="role">You, or one AI</div><div class="sel" style="--c:var(--cy)">You <small>▾</small></div></div>
+ <div class="centre"><b>DEBATE</b><span>4 speakers + judge · 3 rounds · click to change</span></div>
+ <div class="b" style="border-color:#334"><h4 class="dimt">Rounds</h4><div class="sel" style="--c:var(--cy)">3 <small>▾</small></div></div>
+ <div class="b loc" style="border-color:var(--mac)"><h4 style="color:var(--mac)">⌂ MAC</h4><div class="role dimt">not picked</div></div>
+ <div class="b loc" style="border-color:var(--g419)"><h4 style="color:var(--g419)">⌂ 419c</h4><div class="role dimt">not picked · quiet hours checked</div></div>
+ <div class="b loc" style="grid-column:3/5;border-color:#334"><h4 class="dimt">Paid pay-per-use APIs</h4><div class="role dimt">not offered: you allowed subscriptions + Token Plan only</div></div>
+</div>
+<div class="youll"><b>You'll run:</b> Debate · Claude opus + Gemini 3 Pro <i>For</i> · Qwen + Kimi k3 <i>Against</i> · judge: you · 3 rounds · subscriptions only · Qwen: 3 asks of your Token Plan, each one you send · <span class="warn">⚠ Spec says a debate has 2–3 AIs. This one has 4 <span class="new">NEW</span></span></div>
+</div>
+
+<h2>2 · The debate starts: one live window per AI <span class="spec">SPEC</span> + "Ready" check <span class="new">NEW</span></h2>
+<p class="lead">Each tile is the real CLI running inside NexusHub. Before round 1, each window waits. You can type <b>/model</b> in it to change the model, then tick Ready. Round 1 starts when every window is ready.</p>
+<div class="frame"><div class="run">
+ <div class="t" style="--c:var(--claude)"><div class="th">☁ CLAUDE CODE <span class="sel">opus ▾</span><span class="st ok">✓ ready</span></div>
+  <div class="tb"><span class="dimt">$ claude --model opus</span>
+<span class="ok">●</span> Claude Code · model opus
+<span class="dimt">&gt; waiting for round 1…</span></div>
+  <div class="tf"><button class="btn">Terminal ↔ Clean</button><span class="dimt">answer saved to the task folder</span></div></div>
+ <div class="t tall" style="--c:var(--ali)"><div class="th">☁ QWEN CODE · ALIBABA <span class="sel">set in window ▾</span><span class="st">paste-only</span></div>
+  <div class="tb"><span class="dimt">$ qwen      (you started it)</span>
+<span class="inl">Round 1 · You argue AGAINST: "…your topic…". Reply in 200 words.</span>▌
+<span class="dimt">NexusHub typed this in. It is not sent. Press Enter to send it.</span></div>
+  <div class="tf"><button class="btn">⤓ Paste</button><button class="btn">✎ Edit</button><button class="btn">⧉ Copy</button><span class="dimt">you press Enter, always</span></div></div>
+ <div class="t" style="--c:var(--gem)"><div class="th">☁ GEMINI CLI <span class="sel">gemini-3-pro ▾</span><span class="st">○ not ready</span></div>
+  <div class="tb"><span class="dimt">$ gemini -m gemini-3-pro</span>
+<span class="ok">●</span> signed in with Google
+<span class="dimt">&gt; /model</span>   <span class="dimt">← you can change it here</span></div>
+  <div class="tf"><button class="btn">Ready ✓</button></div></div>
+ <div class="t" style="--c:var(--kimi)"><div class="th">☁ KIMI CODE <span class="sel">k3 ▾</span><span class="st ok">✓ ready · on for this debate</span></div>
+  <div class="tb"><span class="dimt">$ kimi -m k3</span>
+<span class="ok">●</span> Kimi Code · k3
+<span class="dimt">&gt; waiting for round 1…</span></div>
+  <div class="tf"><button class="btn">Terminal ↔ Clean</button></div></div>
+</div>
+<div class="ready"><span><b>3 of 4 windows ready.</b> Gemini is still open for a model change.</span><button class="btn fill">▶ Start round 1</button></div>
+</div>
+
+<h2>3 · What happens each round <span class="spec">SPEC</span></h2>
+<div class="flow">
+ <div class="fs"><span class="n">1</span><br>NexusHub writes the round's prompt: your topic, the side, and what the others said.</div>
+ <div class="fs"><span class="n">2</span><br>Claude, Gemini and Kimi get it in their windows and answer by themselves.</div>
+ <div class="fs"><span class="n">3</span><br>Qwen: the prompt is typed into its line. <b>You</b> press Enter (Token Plan rule).</div>
+ <div class="fs"><span class="n">4</span><br>Each answer is saved to the task folder and shown in its tile. The current round's tile is drawn taller.</div>
+ <div class="fs"><span class="n">5</span><br>After the last round the judge (you, or one AI) scores it and picks a verdict.</div>
+</div>
+
+<h2>What's already decided, and the three new details</h2>
+<div class="cmp">
+ <div><h5>Already decided (v2 spec)</h5><ul>
+  <li>Mondrian launcher, cloud on top, local below</li>
+  <li>Debate view = Mondrian tiles</li>
+  <li>Every CLI is a live window inside NexusHub (Terminal ↔ Clean)</li>
+  <li>Qwen: ⤓ Paste, you press Enter, ⧉ Copy fallback</li>
+  <li>Answers come back through task folders</li>
+  <li>Windows only reachable from this Mac</li></ul></div>
+ <div><h5>New, for this test</h5><ul>
+  <li><b>Model menu in each block</b>, filled from the CLI's own list, plus /model in the window before round 1</li>
+  <li><b>"Ready" check</b>: round 1 waits until every window is ready</li>
+  <li><b>Kimi "on for this debate"</b> switch (your word today). Off everywhere else</li>
+  <li>Debate allows <b>4 speakers</b> (spec: 2–3)</li></ul>
+  <p class="dimt" style="margin-top:8px">Not built yet: the live windows (gap P-1 in the trace). Today every cloud answer is pasted by hand. This test needs them built.</p></div>
+</div>
+</div></body></html>
