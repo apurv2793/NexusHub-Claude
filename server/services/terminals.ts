@@ -66,7 +66,8 @@ export function toolRunning(t: Term): boolean {
 }
 // SIT can point these at scripts/paste-standin.sh (NEXUSHUB_QWEN_CMD / NEXUSHUB_AGY_CMD) to play whole chats without
 // the real tools; the command is still only TYPED, never run by NexusHub.
-const cmd = (t: TermTool) => (t === 'qwen' ? process.env.NEXUSHUB_QWEN_CMD : process.env.NEXUSHUB_AGY_CMD) || t;
+// A path with spaces ("Claude only") is quoted so the shell keeps it whole.
+const cmd = (t: TermTool) => { const c = (t === 'qwen' ? process.env.NEXUSHUB_QWEN_CMD : process.env.NEXUSHUB_AGY_CMD) || t; return /\s/.test(c) ? `'${c.replace(/'/g, `'\\''`)}'` : c; };
 const START: Record<TermTool, (model: string, file: string) => string> = {
   qwen: (m, f) => `${cmd('qwen')}${m ? ` -m ${m}` : ''} -i "$(cat '${f}')"`,
   agy: (m, f) => `${cmd('agy')}${m ? ` --model ${m}` : ''} -i "$(cat '${f}')"`,
