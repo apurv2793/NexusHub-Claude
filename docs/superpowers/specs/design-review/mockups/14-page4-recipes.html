@@ -1,0 +1,54 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Page 4 Recipes pack</title><link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--cl:#ff9a5a;--qw:#ffd15a;--gm:#6fb6ff;--km:#3fe0d0;--mac:#9be7ff;--g4:#5affc0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 70px;line-height:1.45}
+.pg{max-width:1260px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}h2{font-family:Unbounded;font-weight:300;font-size:15px;color:var(--cy);margin:26px 0 6px}
+.lead{color:var(--dim);margin:6px 0 10px;max-width:1100px}
+.strip{font-size:12px;color:var(--dim);margin:2px 0 10px}.strip b{color:var(--cy)}
+.base{display:grid;grid-template-columns:1fr 1fr;gap:12px}.base div{border:1px solid var(--ln);padding:10px 12px}.base h4{color:var(--cy);font-size:11.5px;letter-spacing:.08em;margin-bottom:4px}.base li{margin-left:16px;font-size:12px}
+.qh{font-size:14px;color:var(--qw);margin:22px 0 2px}.qs{color:var(--dim);font-size:12px;margin-bottom:8px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.card{border:1px solid var(--ln);cursor:pointer;position:relative;display:flex;flex-direction:column}.card.sel{border-color:var(--cy);box-shadow:0 0 0 1px var(--cy)}
+.card .rec{position:absolute;top:8px;right:8px;font:600 10px "JetBrains Mono";background:var(--cy);color:#000;padding:0 5px;z-index:2}
+.nx{background:#05121a;color:var(--tx);font-size:11.5px;padding:10px;min-height:150px;border-bottom:1px solid var(--ln)}
+.nx .d{color:var(--dim)}.nx .g{color:var(--g4)}.nx .a{color:var(--qw)}.nx .p{color:#ff9cf7}.nx .c{color:var(--cy)}
+.nx .row{border-bottom:1px solid #13414a;padding:3px 0}.nx .box{border:1px solid #13414a;padding:6px;margin:4px 0;background:#0a1c25}
+.nx .btn{display:inline-block;border:1px solid var(--cy);color:var(--cy);padding:0 6px;margin:2px 2px 0 0}.nx .btn.f{background:var(--cy);color:#000}
+.nx .chip{display:inline-block;border:1px solid #13414a;padding:0 5px;margin:1px}
+.nx .bar{display:inline-block;height:7px;background:var(--cy);vertical-align:middle;margin-right:4px}
+.body{padding:10px}.body h3{font-size:12.5px;color:var(--cy);margin-bottom:3px}.body p{color:var(--dim);font-size:11.5px}
+.prev{border:1px solid #234;background:rgba(0,16,22,.6);padding:14px;margin-top:8px}
+.warn{border:1px solid var(--mg);color:#ff9cf7;padding:6px 10px;margin:6px 0;font-size:12px}
+.pack{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}.pack div{border:1px solid var(--ln);padding:10px 12px}.pack h4{color:var(--cy);font-size:11.5px;letter-spacing:.06em;margin-bottom:4px}.pack li{margin-left:16px;font-size:12px;margin-bottom:2px}
+@media(max-width:900px){.cards,.base,.pack{grid-template-columns:1fr}}
+</style></head><body><div class='pg'>
+<div class='strip'>Design review · page 4 of 10 · <b>Recipes</b> · decision pack (prepared; nothing decided)</div>
+<h1>Page 4 · Recipes</h1>
+<div class='base'><div><h4>TODAY (baseline)</h4><ul><li>Recipe studio: Describe / Stages / Canvas; ✓ Check with fixes; ▶ Test run; ★ to publish; versions; Retire to Trash</li><li>Chat run type Recipe is a fixed chain today (NC-4 decided: published recipes drive chats, two doors)</li><li>Claude drafting and Ask Claude declared "not built yet"</li></ul></div>
+<div><h4>REVIEW POINTS ON THIS PAGE</h4><ul><li>AP-11 recipes drive chats (plan step 6b)</li><li>AP-17 context rule per stage</li><li>AP-33/34/35 prompt blanks, size limits, fill once</li><li>AP-38 judge / reviewer score 0–100</li><li>AP-06 stays-inside check on recipes</li></ul></div></div>
+<div class='qh'>RC-1 · Editing a stage's prompt</div><div class='qs'>Each stage gets its own prompt template with blanks.</div><div class='cards'>
+<div class='card'><span class=rec>RECOMMENDED</span><div class='nx'><div class='c'>Stage 2 · Review</div><div class='box'>Review <span class='chip c'>previous</span> against <span class='chip c'>brief</span>. Note <span class='chip c'>steer</span>. Score 0–100.</div><div class='d'>Blanks: question · brief · previous · opponent's last point · summary · steer · <span class='p'>{lessons} after D-4</span></div></div><div class='body'><h3>A · Prompt box with blank chips</h3><p>Free writing; blanks are clickable chips; unknown ones flagged red by ✓ Check.</p></div></div>
+<div class='card'><div class='nx'><div class='row'>Goal: [ ]</div><div class='row'>Reads: [previous ▾]</div><div class='row'>Tone: [ ] · Length: [ ]</div></div><div class='body'><h3>B · Form fields</h3><p>Guided; less freedom.</p></div></div>
+<div class='card'><div class='nx'><div class='box'>"Check the draft for missing risks"</div><div class='d'>→ drafted prompt (local model) · edit</div></div><div class='body'><h3>C · Describe it; prompt drafted</h3><p>Fastest; you trust the draft.</p></div></div>
+</div>
+<div class='qh'>RC-2 · How much a stage sees (context rule)</div><div class='qs'>Controls tokens and depth (AP-17).</div><div class='cards'>
+<div class='card'><span class=rec>RECOMMENDED</span><div class='nx'><div class='box'>Sees: <span class='chip'>full answers</span> <span class='chip c'>summary</span> <span class='chip'>none</span></div><div class='d'>summary = written by a local model, labelled</div></div><div class='body'><h3>A · Three choices</h3><p>Plain and testable.</p></div></div>
+<div class='card'><div class='nx'><div>less ●──────○ more</div><div class='d'>tokens —</div></div><div class='body'><h3>B · Slider</h3><p>Fine control; harder to explain.</p></div></div>
+<div class='card'><div class='nx'><div class='box'>Auto: summary after round 2 · <span class='btn'>override</span></div></div><div class='body'><h3>C · Automatic with override</h3><p>Least work; less predictable.</p></div></div>
+</div>
+<div class='qh'>RC-3 · A recipe's track record</div><div class='qs'>So you can tell good recipes from weak ones.</div><div class='cards'>
+<div class='card'><div class='nx'><div class='row'>24 Nov · ★4 · 78</div><div class='row'>22 Nov · ★3 · 64</div></div><div class='body'><h3>A · Run list</h3><p>Every run, linked.</p></div></div>
+<div class='card'><div class='nx'><div class='box'>12 runs · ★4.3 · judge avg 76 · tokens —</div></div><div class='body'><h3>B · Stats card</h3><p>At a glance.</p></div></div>
+<div class='card'><span class=rec>RECOMMENDED</span><div class='nx'><div class='box'>12 runs · ★4.3 · avg 76 <span class='btn'>see all runs</span></div></div><div class='body'><h3>C · Both</h3><p>Card on top, list one click away.</p></div></div>
+</div>
+<div class='qh'>RC-4 · Starting a recipe (NC-4 two doors)</div><div class='qs'>How "▶ Run in a new chat" behaves.</div><div class='cards'>
+<div class='card'><span class=rec>RECOMMENDED</span><div class='nx'><div class='box'><span class='btn f'>▶ Run in a new chat</span> → New chat with this recipe, seats filled</div></div><div class='body'><h3>A · Opens the launcher pre-filled</h3><p>Same launcher as New chat (decided NC-4); you check seats and press Start.</p></div></div>
+<div class='card'><div class='nx'><div class='box'>▶ Run → asks the question → runs</div></div><div class='body'><h3>B · Starts immediately</h3><p>One click fewer; skips Before-you-start.</p></div></div>
+<div class='card'><div class='nx'><div class='box'>▶ Run · ▶ Run with checks</div></div><div class='body'><h3>C · Choose each time</h3><p>Two buttons.</p></div></div>
+</div>
+<h2>Preview with the recommendations applied (not decided)</h2><div class='warn'>Shows the page if every recommended option is chosen; change any in the review.</div>
+<div class='prev'><div style='display:grid;grid-template-columns:1fr 280px;gap:12px'><div class='nx' style='min-height:260px'><div class='c'>⧉ Code review v3 · published ★4 <span class='btn f'>▶ Run in a new chat</span></div><div class='box'>Stage 1 · Draft · ⌂ Laguna · sees: full</div><div class='box'>Stage 2 · Review · ☁ Claude sonnet · sees: <span class='chip c'>summary</span><br>Prompt: Review <span class='chip c'>previous</span> against <span class='chip c'>brief</span>. Score 0–100.</div><div class='box'>Stage 3 · Decide · ● You</div><div class='d'>✓ Check: blanks known · uses cloud AIs → can't run in stays-inside chats</div></div><div class='nx'><div class='c'>Track record</div><div class='box'>12 runs · ★4.3 · judge avg 76 · tokens —</div><span class='btn'>see all runs</span></div></div></div>
+<h2>Sign-off pack</h2><div class='pack'><div><h4>WHAT IT DOES</h4><ul><li>Per-stage prompt with blank chips</li><li>Context rule per stage (full / summary / none)</li><li>Stats card + run list</li><li>▶ Run in a new chat opens the launcher pre-filled</li></ul></div><div><h4>BACKEND</h4><ul><li>Prompt templates in shared/prompts.ts (fill once, unknown refused, size limits)</li><li>Recipe interpreter runs stages in chats (step 6b, large)</li><li>Summaries via local models only</li><li>Run stats from run.json / meta.json</li></ul></div><div><h4>FIT WITH THE GOAL</h4><ul><li>Recipes become the reusable way to run work</li><li>Token use controlled per stage</li><li>Quality visible per recipe</li></ul></div><div><h4>YOUR JOURNEY</h4><ul><li>Recipes → open → edit stage prompt (chips)</li><li>Set what each stage sees</li><li>▶ Run in a new chat → check seats → Start</li></ul></div><div><h4>TESTS</h4><ul><li>Existing: recipes.test, journeys</li><li>New: unknown blank flagged; context rule respected; published recipe runs end to end; stats match runs</li></ul></div><div><h4>GUIDE STEPS</h4><ul><li>Edit a stage prompt</li><li>Set what a stage sees</li><li>Run a recipe in a chat</li></ul></div></div>
+<script>document.querySelectorAll('.cards').forEach(g=>g.querySelectorAll('.card').forEach(c=>c.onclick=()=>g.querySelectorAll('.card').forEach(x=>x.classList.toggle('sel',x===c))));</script></div></body></html>

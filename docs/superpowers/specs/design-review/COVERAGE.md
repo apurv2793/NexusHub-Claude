@@ -16,7 +16,7 @@ Legend: ✔ done · ◐ in progress · ○ not started · — not applicable
 | # | Page | Baseline (today) | Review points mapped | Mockup options | Functions | Backend deps | Objective fit | Journey step | Tests (existing + new) | Guide steps | Decisions made | Signed off |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | New chat | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (NC-1..4) | ✔ concept approved 24 Nov (visual system and helper to follow) |
-| 2 | Existing chat | ✔ | ✔ | ◐ pack ready (EC-1..6) | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| 2 | Existing chat | ✔ | ✔ | ◐ pack + preview ready (EC-1..6; 09, 12) | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | 3 | Projects | ✔ | ✔ | ◐ pack ready | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | 4 | Recipes | ✔ | ✔ | ◐ pack ready | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | 5 | Products | ✔ | ✔ | ◐ pack ready | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
@@ -63,3 +63,6 @@ Check: AP-01 … AP-60 all appear above (verified 24 Nov).
 | 24 Nov | Cross-page | Helper look | Owner wants more options, more innovative and dynamic per page; rules decided page by page | next screen |
 | 24 Nov (night) | 2 Existing chat | Decision pack prepared: EC-1 turn states · EC-2 your turn · EC-3 review and steer · EC-4 judging and rating · EC-5 Stop for Qwen / Antigravity (D-6) · EC-6 after a restart | not yet decided | mockups/09-existing-chat-pack.html |
 | 24 Nov (night) | 3–10 | Decision packs prepared (mockups/10-packs-pages-3-10.html): PJ-1..4, RC-1..3, PR-1..3 (incl. Greyspace → Ashbound), MD-1..3 (incl. thinking level per model), MC-1..2, HM-1..2, ST-1..3, FG-1..2 | not yet decided | review in journey order |
+| 24 Nov (night) | 1 | Approved view updated: "Stays inside NexusHub" wording | v2 | mockups/11-page1-newchat-approved-v2.html |
+| 24 Nov (night) | 2 | Preview with every recommendation (not decided) | — | mockups/12-page2-existing-chat-preview.html |
+| 24 Nov (night) | 3–10 | Deep packs (page-1 depth): questions with 3 full options + recommendation, preview, sign-off pack | not yet decided | mockups/13-…20-*.html (gen_packs.py) |
