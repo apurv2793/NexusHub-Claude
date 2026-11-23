@@ -110,7 +110,7 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
   const judges = [YOU, ...okA.filter((a) => !picked.includes(a.key))];
   const modelOf = (k: string) => models[k] ?? by(k).models?.[0] ?? '';
   const inRun = [...new Set(slots().map(([, k]) => k))].map(by).filter((a) => a.key !== 'you');
-  const cloudIn = inRun.filter((a) => a.k === 'cloud' && a.models?.length), cliIn = inRun.filter((a) => ['cloud:claude', 'cloud:gemini', 'cloud:kimi'].includes(a.key));
+  const cloudIn = inRun.filter((a) => a.k === 'cloud' && a.models?.length), cliIn = inRun.filter((a) => ['cloud:claude', 'cloud:kimi'].includes(a.key));
   const kimiIn = inRun.some((a) => a.key === 'cloud:kimi');
   const cliRows = (cloudIn.length > 0 || kimiIn) && (
     <div className="who-row" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -166,7 +166,7 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
   });
   const runline: ReactNode = (
     <><b className="k">YOU'LL RUN</b><span>{MODES[mode].ic} {MODES[mode].l}</span> · {sl.map(([r, k], i) => { const m = by(k); return <span key={i}>{i ? ' · ' : ''}<span style={{ color: 'var(--dim)' }}>{r}:</span> <span style={{ color: m.c }}>{k === 'you' ? '●' : icn(m.k)} {m.n}</span></span>; })}
-      {mode === 'debate' && ` · ${rounds} rounds`}{cloud.length > 0 && <> · ☁ tokens — {asks > 0 && `· Alibaba asks: ${asks}`} · <span className="warn">{cliIn.length ? (autoSend ? '☁ CLIs answer after your Ready check' : '☁ you review each CLI prompt, then ▶ Send') : ''}{ms.some((m) => m.key === 'cloud:alibaba') ? `${cliIn.length ? ' · ' : ''}Qwen: you press Enter` : ''}</span></>}{machines}
+      {mode === 'debate' && ` · ${rounds} rounds`}{cloud.length > 0 && <> · ☁ tokens — {asks > 0 && `· Alibaba asks: ${asks}`} · <span className="warn">{cliIn.length ? (autoSend ? '☁ CLIs answer after your Ready check' : '☁ you review each CLI prompt, then ▶ Send') : ''}{ms.some((m) => m.key === 'cloud:alibaba' || m.key === 'cloud:gemini') ? `${cliIn.length ? ' · ' : ''}${ms.filter((m) => m.key === 'cloud:alibaba' || m.key === 'cloud:gemini').map((m) => m.n.split(' ')[0]).join(' and ')}: you press Enter` : ''}</span></>}{machines}
       {ms.every((m) => !m.dis) ? <> · <span className="ok">✓ all can run</span></> : <> · <span className="warn">⚠ one AI cannot run</span></>}
       <span style={{ marginLeft: 'auto', color: 'var(--dim)', fontSize: 11 }}>machines: measured now · tokens: not measured</span></>
   );

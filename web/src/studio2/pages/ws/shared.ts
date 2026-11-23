@@ -18,7 +18,7 @@ export const HOUSE_RULES = ['Paper money only', 'No paid APIs without scope', 'K
 const isYuga = (m: RegisterModel) => !!m.roleLock?.some((u) => u.startsWith('yuga.')) || /koinon|yuga/i.test(m.id);
 /** Every AI the launcher can offer: the subscription CLIs (piece 3: Claude, Gemini, Kimi answer through their CLI;
  *  Qwen Code is a terminal you drive) and live local models. Each cloud AI lists the models its own CLI offers. */
-export function aiList(reg: RegisterModel[], fleet: FleetLoad | null, tools: CliTool[] | null, qwen: { models: string[]; prefix: string } | null): AI[] {
+export function aiList(reg: RegisterModel[], fleet: FleetLoad | null, tools: CliTool[] | null, lanes: Record<'qwen' | 'agy', string[]> | null): AI[] {
   const t = (name: string) => tools?.find((x) => x.tool === name);
   const viaCli = (name: string, a: Omit<AI, 'note' | 'models'>): AI => {
     const x = t(name);
@@ -26,8 +26,9 @@ export function aiList(reg: RegisterModel[], fleet: FleetLoad | null, tools: Cli
   };
   const cloud: AI[] = [
     viaCli('claude', { key: 'cloud:claude', n: 'Claude', k: 'cloud', c: '#ff9a5a' }),
-    { key: 'cloud:alibaba', n: 'Qwen · Alibaba', k: 'cloud', c: '#ffd15a', note: 'you press Enter', models: qwen ? qwen.models.map((m) => qwen.prefix + m) : [] },
-    viaCli('gemini', { key: 'cloud:gemini', n: 'Gemini', k: 'cloud', c: '#6fb6ff' }),
+    { key: 'cloud:alibaba', n: 'Qwen · Alibaba', k: 'cloud', c: '#ffd15a', note: 'you press Enter', models: lanes?.qwen ?? [] },
+    // Gemini CLI stopped serving personal accounts (June 2026): Gemini now comes through Antigravity, driven by you.
+    { key: 'cloud:gemini', n: 'Gemini · Antigravity', k: 'cloud', c: '#6fb6ff', note: 'you press Enter', models: lanes?.agy ?? [] },
     { ...viaCli('kimi', { key: 'cloud:kimi', n: 'Kimi', k: 'cloud', c: '#3fe0d0' }), note: 'off · switch on per chat' },
   ];
   const online = (p: string) => fleet?.machines.find((x) => x.providerId === p)?.online ?? true;

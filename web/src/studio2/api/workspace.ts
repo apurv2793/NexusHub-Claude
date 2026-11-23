@@ -29,27 +29,35 @@ export const ws = {
   tryLocal: (provider: string, model: string, message: string) => req<{ answer: string; ms: number; machine: string }>('/api/v1/models/try', json('POST', { provider, model, message })),
 };
 
-// Piece 3: subscription CLIs (server/routes/cli.ts). Claude, Gemini and Kimi answer in one-prompt mode; Qwen Code's
-// tile is a live terminal the owner drives (NexusHub types, never presses Enter).
-export type CliToolName = 'claude' | 'gemini' | 'kimi';
+// Piece 3: subscription CLIs (server/routes/cli.ts). Claude and Kimi answer in one-prompt mode; Qwen Code and
+// Antigravity (Gemini) tiles are live terminals the owner drives (NexusHub types, never presses Enter).
+export type CliToolName = 'claude' | 'kimi';
+export type TermToolName = 'qwen' | 'agy';
+/** Paste-only tools: lane in config/desk-lanes.json, how the owner starts it, its name. */
+export const TERM: Record<TermToolName, { lane: string; name: string; start: (model?: string) => string }> = {
+  qwen: { lane: 'token-plan', name: 'Qwen Code', start: (m) => (m ? `qwen -m ${m}` : 'qwen') },
+  agy: { lane: 'antigravity', name: 'Antigravity', start: (m) => (m ? `agy --model ${m}` : 'agy') },
+};
 export interface CliTool { tool: CliToolName; installed: boolean; version: string | null; models: string[] }
 export interface CliRun { id: string; tool: CliToolName; model: string; state: 'running' | 'done' | 'error'; output: string; answer: string | null; error: string | null; ms: number | null; folder: string }
 const C = '/api/v1/cli';
 export const cli = {
   tools: () => req<{ tools: CliTool[] }>(`${C}/tools`),
-  qwenModels: () => req<{ lanes: Record<string, { models: string[]; modelPrefix?: string; defaultModel?: string }> }>('/api/v1/desk/lanes')
-    .then((r) => { const l = r.lanes['token-plan']; return { models: l?.models ?? [], prefix: l?.modelPrefix ?? '', def: l?.defaultModel ?? l?.models[0] ?? '' }; }),
+  /** Models of each paste-only tool's lane (Token Plan for Qwen, Antigravity for Gemini). */
+  laneModels: () => req<{ lanes: Record<string, { models: string[]; modelPrefix?: string; defaultModel?: string }> }>('/api/v1/desk/lanes')
+    .then((r) => Object.fromEntries(Object.entries(TERM).map(([t, x]) => { const l = r.lanes[x.lane]; return [t, (l?.models ?? []).map((m) => (l?.modelPrefix ?? '') + m)]; })) as Record<TermToolName, string[]>),
   start: (b: { chatId: string; tool: CliToolName; model: string; prompt: string; label: string }) => req<{ run: CliRun }>(`${C}/runs`, json('POST', b)),
   run: (id: string) => req<{ run: CliRun }>(`${C}/runs/${id}`),
   stop: (id: string) => req<{ stopped: boolean }>(`${C}/runs/${id}/stop`, json('POST', {})),
-  openTerminal: (chatId: string) => req<{ terminal: { id: string; ended: boolean } }>(`${C}/terminals`, json('POST', { chatId })),
+  openTerminal: (chatId: string, tool: TermToolName) => req<{ terminal: { id: string; ended: boolean } }>(`${C}/terminals`, json('POST', { chatId, tool })),
   type: (id: string, text: string) => req<{ ok: boolean }>(`${C}/terminals/${id}/type`, json('POST', { text })),
   keys: (id: string, data: string) => req<{ ok: boolean }>(`${C}/terminals/${id}/keys`, json('POST', { data })),
   resize: (id: string, cols: number, rows: number) => req<{ ok: boolean }>(`${C}/terminals/${id}/resize`, json('POST', { cols, rows })),
   answer: (id: string, label: string) => req<{ file: string; text: string | null }>(`${C}/terminals/${id}/answer?label=${encodeURIComponent(label)}`),
   streamUrl: (id: string) => `${C}/terminals/${id}/stream`,
 };
-/** Which CLI answers a cloud key: claude/gemini/kimi run by NexusHub; Qwen (Alibaba) is the owner's terminal. */
-export const cliOf = (key: string): CliToolName | 'qwen' | null => (key === 'cloud:claude' ? 'claude' : key === 'cloud:gemini' ? 'gemini' : key === 'cloud:kimi' ? 'kimi' : key === 'cloud:alibaba' ? 'qwen' : null);
+/** Which CLI answers a cloud key: claude/kimi run by NexusHub; Qwen (Alibaba) and Gemini (Antigravity) are the owner's terminals. */
+export const cliOf = (key: string): CliToolName | TermToolName | null => (key === 'cloud:claude' ? 'claude' : key === 'cloud:kimi' ? 'kimi' : key === 'cloud:alibaba' ? 'qwen' : key === 'cloud:gemini' ? 'agy' : null);
+export const isTerm = (t: string | null): t is TermToolName => t === 'qwen' || t === 'agy';
 /** The file name a turn's answer is saved under in the chat's task folder. */
 export const turnLabel = (a: { round: number; role: string }, n: number) => `q${n + 1}-r${a.round}-${a.role.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;

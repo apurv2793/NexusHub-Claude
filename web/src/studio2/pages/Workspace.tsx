@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { api, type FleetLoad, type Health, type RegisterModel, type ServiceOverview } from '@/lib/api';
-import { cli, cliOf, turnLabel, ws, type Chat, type CliTool, type CliToolName, type Listing, type MoveBody } from '../api/workspace';
+import { cli, cliOf, isTerm, turnLabel, ws, type Chat, type CliTool, type CliToolName, type Listing, type MoveBody } from '../api/workspace';
 import { NotBuilt, Top } from '../frame';
 import { aiList, ago, chained, HOUSE_RULES, MODES, productsOf, promptFor, ready, threadsOf, type Project } from './ws/shared';
 import { Launcher } from './ws/Launcher';
@@ -19,22 +19,22 @@ import '../mockup-css/existing-project-walkthrough.css';
 
 const PCOL: Record<string, string> = { Manifold: '#5affc0', CineForge: '#ff9cf7', Greyspace: '#9be7ff', SIDESHOW: '#ffd15a' };
 export type Dlg = { src: { k: 'chat' | 'project'; id: string }; mv: 'new' | 'existing' | 'product'; pname: string; proj: string; prod: string; inProd: string; ack: boolean; drop: string | null };
-type Data = { list: Listing; reg: RegisterModel[]; fleet: FleetLoad | null; services: ServiceOverview[]; health: Health | null; now: number; err: string ; tools: CliTool[] | null; qwen: { models: string[]; prefix: string } | null};
+type Data = { list: Listing; reg: RegisterModel[]; fleet: FleetLoad | null; services: ServiceOverview[]; health: Health | null; now: number; err: string ; tools: CliTool[] | null; lanes: Record<'qwen' | 'agy', string[]> | null};
 
 export function Workspace() {
   const nav = useNavigate();
   const { pathname, search } = useLocation();
   const [, , kind, id] = pathname.split('/'); // /chats/c/<id> · /chats/p/<id> · /chats/new · /chats/projects/new
-  const [d, setD] = useState<Data>({ list: { chats: [], projects: [], undo: null }, reg: [], fleet: null, services: [], health: null, now: 0, err: '', tools: null, qwen: null });
+  const [d, setD] = useState<Data>({ list: { chats: [], projects: [], undo: null }, reg: [], fleet: null, services: [], health: null, now: 0, err: '', tools: null, lanes: null });
   const load = useCallback(async () => {
-    const r = await Promise.allSettled([ws.list(), api.modelRegister(), api.fleetLoad(), api.servicesOverview(), api.health(), cli.tools(), cli.qwenModels()]);
+    const r = await Promise.allSettled([ws.list(), api.modelRegister(), api.fleetLoad(), api.servicesOverview(), api.health(), cli.tools(), cli.laneModels()]);
     const v = <T,>(x: PromiseSettledResult<T>, prev: T) => (x.status === 'fulfilled' ? x.value : prev);
-    setD((p) => ({ list: v(r[0], p.list), reg: v(r[1], { models: p.reg }).models, fleet: v(r[2], p.fleet), services: v(r[3], { services: p.services }).services, health: v(r[4], p.health), now: Date.now(), tools: v(r[5], { tools: p.tools ?? [] }).tools, qwen: v(r[6], p.qwen),
+    setD((p) => ({ list: v(r[0], p.list), reg: v(r[1], { models: p.reg }).models, fleet: v(r[2], p.fleet), services: v(r[3], { services: p.services }).services, health: v(r[4], p.health), now: Date.now(), tools: v(r[5], { tools: p.tools ?? [] }).tools, lanes: v(r[6], p.lanes),
       err: r[0].status === 'rejected' ? 'Your chats and projects could not be read; what is shown may be out of date.' : '' }));
   }, []);
   useEffect(() => { const t = setTimeout(load, 0), i = setInterval(load, 60_000); return () => { clearTimeout(t); clearInterval(i); }; }, [load]);
   const { list, reg, fleet, services, now } = d;
-  const ais = aiList(reg, fleet, d.tools, d.qwen);
+  const ais = aiList(reg, fleet, d.tools, d.lanes);
   const products = productsOf(services);
 
   // the open chat (its answers), kept fresh by the runner while local models answer
@@ -50,7 +50,7 @@ export function Workspace() {
   const startedRef = useRef(started);
   useEffect(() => { startedRef.current = started; }, [started]);
   const go = useRef(new Set<string>()), again = useRef(new Map<string, number>());
-  const TOOL_NAME: Record<CliToolName, string> = { claude: 'Claude Code', gemini: 'Gemini CLI', kimi: 'Kimi Code' };
+  const TOOL_NAME: Record<CliToolName, string> = { claude: 'Claude Code', kimi: 'Kimi Code' };
   const askCli = async (c: Chat, n: number, i: number): Promise<Chat> => {
     const a = c.entries[n].answers[i], tool = cliOf(a.key) as CliToolName, k = `${c.id}:${n}:${i}`;
     const model = [...c.slots, ...(c.judge ? [c.judge] : [])].find((s) => s.key === a.key)?.model ?? d.tools?.find((t) => t.tool === tool)?.models[0] ?? '';
@@ -84,7 +84,7 @@ export function Workspace() {
           if (!a.prompt) { c = (await ws.answer(chatId, n, i, { prompt: promptFor(c, n, i, project) })).chat; put(c); }
           const tool = cliOf(a.key), k = `${chatId}:${n}:${i}`;
           // Owner, 23 Nov: prompts wait for review (✎ Edit, ▶ Send) unless the chat sends automatically after Ready.
-          if (tool && tool !== 'qwen' && ((c.autoSend && startedRef.current.has(chatId)) || go.current.delete(k))) {
+          if (tool && !isTerm(tool) && ((c.autoSend && startedRef.current.has(chatId)) || go.current.delete(k))) {
             setBusy((b) => ({ ...b, [chatId]: `${n}:${i}` }));
             c = await askCli(c, n, i);
             put(c);

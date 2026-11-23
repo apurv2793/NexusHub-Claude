@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from '../http.ts';
 import { CLI_TOOLS, type CliTool, getRun, listTools, startRun, stopRun } from '../services/cliTools.ts';
-import { answerFile, answerName, closeTerminal, getTerminal, keys, openTerminal, resize, terminalInfo, typeInto } from '../services/terminals.ts';
+import { answerFile, answerName, closeTerminal, getTerminal, keys, openTerminal, resize, TERM_TOOLS, type TermTool, terminalInfo, typeInto } from '../services/terminals.ts';
 import { workspaceChat } from './workspace.ts';
 
 // Piece 3: the subscription CLIs answer a chat's turns (server/services/cliTools.ts). Spec: "Terminal routes are
@@ -22,7 +22,7 @@ export function registerCliRoutes(app: Express) {
   app.post('/api/v1/cli/runs', async (req: Request, res: Response) => {
     if (!loopbackOnly(req, res)) return;
     const { chatId, tool, model, prompt, label } = (req.body ?? {}) as Record<string, unknown>;
-    if (!CLI_TOOLS.includes(tool as CliTool)) return void res.status(400).json({ error: `The tool is one of ${CLI_TOOLS.join(', ')}. Qwen Code is never started by NexusHub.` });
+    if (!CLI_TOOLS.includes(tool as CliTool)) return void res.status(400).json({ error: `The tool is one of ${CLI_TOOLS.join(', ')}. Qwen Code and Antigravity are never started by NexusHub.` });
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000) return void res.status(400).json({ error: 'A prompt of up to 8000 characters is needed.' });
     const chat = typeof chatId === 'string' ? workspaceChat(chatId) : undefined;
     if (!chat) return void res.status(404).json({ error: 'No such chat.' });
@@ -58,7 +58,9 @@ export function registerCliRoutes(app: Express) {
     if (!loopbackOnly(req, res)) return;
     const chat = typeof req.body?.chatId === 'string' ? workspaceChat(req.body.chatId) : undefined;
     if (!chat) return void res.status(404).json({ error: 'No such chat.' });
-    res.status(201).json({ terminal: terminalInfo(openTerminal(chat.id)) });
+    const tool = (req.body?.tool ?? 'qwen') as TermTool;
+    if (!TERM_TOOLS.includes(tool)) return void res.status(400).json({ error: `A terminal is for ${TERM_TOOLS.join(' or ')}.` });
+    res.status(201).json({ terminal: terminalInfo(openTerminal(chat.id, tool)) });
   });
   app.get('/api/v1/cli/terminals/:id/stream', (req: Request, res: Response) => {
     const t = term(req, res);
@@ -96,7 +98,7 @@ export function registerCliRoutes(app: Express) {
     const t = term(req, res);
     if (!t) return;
     const label = typeof req.query.label === 'string' ? req.query.label : 'turn';
-    res.json({ file: answerName(label), text: answerFile(t, label) });
+    res.json({ file: answerName(label, t.tool), text: answerFile(t, label) });
   });
   app.post('/api/v1/cli/terminals/:id/close', (req: Request, res: Response) => {
     const t = term(req, res);

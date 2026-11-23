@@ -22,6 +22,34 @@
         "qwen3.7-plus"
       ],
       "_models_doc": "Text models from the Token Plan's own /models list (15 Nov 2026). Image/video/voice models (wan2.7-image, qwen-image-3.0-pro, wan3.0-video, qwen-audio-*) are on the plan too but Qwen Code is a text/code tool."
+    },
+    "antigravity": {
+      "label": "Antigravity (Gemini)",
+      "tool": "Antigravity CLI (agy)",
+      "plan": "Google account (Antigravity)",
+      "rule": "Owner, 23 Nov: Gemini CLI stopped serving personal accounts (June 2026); Antigravity is driven by the owner in its own terminal, never by NexusHub (Antigravity terms bar third-party tools using its sign-in).",
+      "command": "agy --model {model} -i \"$(cat TASK.md)\"",
+      "modelPrefix": "",
+      "defaultModel": "gemini-3.8-flash-medium",
+      "models": [
+        "gemini-4-neon-high",
+        "gemini-4-neon-xhigh",
+        "gemini-4-neon-medium",
+        "gemini-4-neon-low",
+        "gemini-4-argon-medium",
+        "gemini-4-argon-high",
+        "gemini-4-argon-low",
+        "gemini-4-hydrogen-high",
+        "gemini-4-hydrogen-xhigh",
+        "gemini-4-hydrogen-medium",
+        "gemini-4-hydrogen-low",
+        "gemini-pro-orchestrator-neon",
+        "gemini-pro-orchestrator-g1-pro",
+        "gemini-3.8-flash-high",
+        "gemini-3.8-flash-medium",
+        "gemini-3.8-flash-low"
+      ],
+      "_models_doc": "From `agy models`, run by the owner's session on 23 Nov 2026 (agy 1.5.15). NexusHub never runs agy; refresh this list by hand."
     }
   }
 }
