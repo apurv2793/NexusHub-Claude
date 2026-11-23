@@ -65,8 +65,9 @@ export const config = {
    * Local-only mode: Kimi is never called. Kimi's agent seats and every
    * "brain" job (final answer, judge fallback, advisor) run on the local
    * model below instead. See server/services/brain.ts.
+   * Owner rule (Kimi off): ON unless the env says exactly "false", so a lost .env line can't turn Kimi back on.
    */
-  localOnly: process.env.NEXUSHUB_LOCAL_ONLY === 'true',
+  localOnly: process.env.NEXUSHUB_LOCAL_ONLY !== 'false',
   /**
    * SIT (owner, 19 Nov 2026): this server is the test copy. It may read the fleet and call models, but actions
    * that change what a machine has loaded (unload, free GPU memory, benchmarks) are dry runs. See docs/SIT.md.

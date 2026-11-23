@@ -3,6 +3,7 @@ import { state } from '../state.ts';
 import type { BatchJob } from '../../shared/types.ts';
 import { executeBatchJob, isBatchExecuting } from '../engine/batches.ts';
 import { uid } from '../util.ts';
+import { toTrash } from '../trash.ts';
 
 export function registerBatchRoutes(app: Express) {
 // -------------------------------------------------------------
@@ -156,6 +157,7 @@ app.delete('/api/v1/orchestrator/batches/:id', (req: Request, res: Response) => 
     res.status(404).json({ error: 'Batch job not found' });
     return;
   }
+  toTrash('batch', id, state.batchJobs[index]);
   state.batchJobs.splice(index, 1);
   res.json({ success: true });
 });

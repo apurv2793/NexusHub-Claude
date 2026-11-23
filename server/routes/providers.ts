@@ -5,10 +5,15 @@ import { assertProviderUrl } from '../net.ts';
 import { redactProvider, refreshProvider, refreshAllProviders } from '../services/providerService.ts';
 import { isCloudProvider } from '../modelRegistry.ts';
 import { cloudUsageReport } from '../cloudSpend.ts';
+import { toTrash } from '../trash.ts';
+
+/** Owner rule: keys live in files only. A request that carries a key is refused, never stored. */
+const carriesKey = (b: unknown) => !!b && typeof b === 'object' && typeof (b as any).apiKey === 'string' && (b as any).apiKey.trim() !== '';
+const KEY_REFUSED = 'Keys are never saved in NexusHub. Put the key in data/provider-keys/<file> and send { apiKeyFile: "<file>" } instead.';
 
 /** Fields a caller may set on a provider. id, status, and measured resources are server-owned. */
 const PROVIDER_EDITABLE = [
-  'name', 'type', 'baseUrl', 'apiKey', 'enabled', 'defaultModel', 'availableModels',
+  'name', 'type', 'baseUrl', 'apiKeyFile', 'enabled', 'defaultModel', 'availableModels',
   'tailscaleNodeId', 'networkRoute', 'dailyTokenCap',
 ] as const satisfies readonly (keyof ModelProvider)[];
 import type { ModelProvider } from '../../shared/types.ts';
@@ -72,7 +77,7 @@ app.put('/api/v1/providers/:id', (req: Request, res: Response) => {
   const updates: Partial<ModelProvider> = pick<ModelProvider>(req.body, PROVIDER_EDITABLE);
   // Keys are never sent to the client, so an edit form posts an empty key
   // when it was not changed: treat empty as "keep the stored key".
-  if (!updates.apiKey) delete updates.apiKey;
+  if (carriesKey(req.body)) return void res.status(400).json({ error: KEY_REFUSED });
   if (updates.dailyTokenCap !== undefined && !(Number.isInteger(updates.dailyTokenCap) && updates.dailyTokenCap >= 0)) {
     res.status(400).json({ error: 'dailyTokenCap must be a whole number of tokens (0 or more).' });
     return;
@@ -103,6 +108,7 @@ app.put('/api/v1/providers/:id', (req: Request, res: Response) => {
 
 app.post('/api/v1/providers', (req: Request, res: Response) => {
   const payload = req.body || {};
+  if (carriesKey(payload)) return void res.status(400).json({ error: KEY_REFUSED });
   if (!payload.name || !payload.baseUrl) {
     res.status(400).json({ error: 'name and baseUrl are required' });
     return;
@@ -137,7 +143,7 @@ app.post('/api/v1/providers', (req: Request, res: Response) => {
     name: payload.name,
     type: payload.type || 'ollama',
     baseUrl,
-    apiKey: payload.apiKey,
+    apiKeyFile: typeof payload.apiKeyFile === 'string' && payload.apiKeyFile ? payload.apiKeyFile : undefined,
     enabled: true,
     // Honesty: nothing is measured until the watchdog (or /providers/:id/test)
     // actually probes the endpoint. No invented models, latency, or resources.
@@ -173,6 +179,7 @@ app.delete('/api/v1/providers/:id', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Provider not found' });
     return;
   }
+  toTrash('provider', id, state.providers[index]);
   state.providers.splice(index, 1);
   res.json({ success: true });
 });

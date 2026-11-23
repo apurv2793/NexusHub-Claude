@@ -149,7 +149,7 @@ function ProviderActions({ id, name }: { id: string; name: string }) {
 function AddProvider() {
   const { refresh } = useStudio();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', type: 'ollama', baseUrl: 'http://localhost:11434', apiKey: '', defaultModel: '' });
+  const [form, setForm] = useState({ name: '', type: 'ollama', baseUrl: 'http://localhost:11434', apiKeyFile: '', defaultModel: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
@@ -158,12 +158,12 @@ function AddProvider() {
     setBusy(true);
     setError(null);
     try {
-      const { provider } = await api.addProvider({ ...form, apiKey: form.apiKey || undefined, defaultModel: form.defaultModel || undefined });
+      const { provider } = await api.addProvider({ ...form, apiKeyFile: form.apiKeyFile || undefined, defaultModel: form.defaultModel || undefined });
       await api.testProvider(provider.id).catch(() => undefined); // check it straight away
       await refresh();
       toast.success(`${provider.name} added`);
       setOpen(false);
-      setForm({ name: '', type: 'ollama', baseUrl: 'http://localhost:11434', apiKey: '', defaultModel: '' });
+      setForm({ name: '', type: 'ollama', baseUrl: 'http://localhost:11434', apiKeyFile: '', defaultModel: '' });
     } catch (e) {
       setError(errorText(e, 'Could not add the provider'));
     } finally {
@@ -211,8 +211,8 @@ function AddProvider() {
               <Input id="p-model" value={form.defaultModel} onChange={(e) => set('defaultModel')(e.target.value)} placeholder="qwen2.5:7b" />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="p-key">API key <span className="font-normal text-muted-foreground">(optional)</span></Label>
-              <Input id="p-key" type="password" autoComplete="off" value={form.apiKey} onChange={(e) => set('apiKey')(e.target.value)} />
+              <Label htmlFor="p-key">Key file <span className="font-normal text-muted-foreground">(optional · in data/provider-keys/, keys are never typed here)</span></Label>
+              <Input id="p-key" autoComplete="off" value={form.apiKeyFile} onChange={(e) => set('apiKeyFile')(e.target.value)} placeholder="openrouter.key" />
             </div>
           </div>
           <InlineError>{error}</InlineError>

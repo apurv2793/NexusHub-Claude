@@ -20,6 +20,8 @@ before(async () => {
       if (req.url === '/api/ps') return void res.end(JSON.stringify({ models: loaded }));
       if (req.url === '/api/tags') return void res.end(JSON.stringify({ models: [{ name: 'big:1', size: 90e9 }, { name: 'small:1', size: 1e9 }, { name: 'resident:1', size: 30e9 }] }));
       if (req.url === '/api/generate') { generated.push(b); return void res.end('{"done":true}'); }
+      // Stand-in LM Studio (same port): one loaded model whose size `lms` can't report in tests.
+      if (req.url === '/api/v0/models') return void res.end(JSON.stringify({ data: [{ id: 'laguna-stub', state: 'loaded' }] }));
       res.end('{}');
     });
   });
@@ -88,4 +90,28 @@ test('unload: one model only', async () => {
   assert.deepEqual(r.body.unloadedModels, ['small:1']);
   assert.equal(generated.length, 1);
   assert.equal(JSON.parse(generated[0]).model, 'small:1');
+});
+
+test('unload all: YUGA models stay loaded; unloading one by name is refused', async () => {
+  loaded = [{ name: 'resident:1', size_vram: 30e9 }, { name: 'qwen3-koinon-t1:latest', size_vram: 19e9 }, { name: 'qwen3:30b-a3b-q4_K_M', size_vram: 19e9 }];
+  generated.length = 0;
+  const all = await call(srv.base, 'POST', '/api/v1/system/providers/ollama-419c/unload');
+  assert.equal(all.status, 200);
+  assert.deepEqual(all.body.unloadedModels, ['resident:1']);
+  assert.deepEqual(generated.map((g) => JSON.parse(g).model), ['resident:1']);
+  const one = await call(srv.base, 'POST', '/api/v1/system/providers/ollama-419c/unload', { model: 'qwen3-koinon-t1:latest' });
+  assert.equal(one.status, 400);
+  assert.equal(generated.length, 1);
+});
+
+test('load on the Mac: LM Studio shares the memory, so an unmeasured LM Studio means nothing loads', async () => {
+  loaded = [{ name: 'resident:1', size_vram: 30e9 }];
+  generated.length = 0;
+  const origin = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+  assert.equal((await call(srv.base, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: origin })).status, 200);
+  assert.equal((await call(srv.base, 'PUT', '/api/v1/providers/lmstudio-macbook', { baseUrl: `${origin}/v1` })).status, 200);
+  const r = await call(srv.base, 'POST', '/api/v1/system/providers/ollama-macbook/load', { model: 'small:1' });
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /LM Studio.*24 GB floor/);
+  assert.equal(generated.length, 0);
 });

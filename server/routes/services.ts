@@ -27,6 +27,7 @@ import { beginCall, endCall } from '../services/activeWork.ts';
 import { cancelJob, createJob, fileFor, jobFor, putFile, queuePosition, resultFile, UPLOAD_MAX_BYTES, UPLOAD_MIME } from '../services/content.ts';
 import { uid } from '../util.ts';
 import { expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
+import { toTrash } from '../trash.ts';
 
 // -------------------------------------------------------------
 // Use-case services (docs/SERVICES.md): one card per use case in
@@ -709,6 +710,7 @@ export function registerServiceRoutes(app: Express) {
   app.delete('/api/v1/services/keys/:keyId', (req: Request, res: Response) => {
     const i = state.serviceKeys.findIndex((k) => k.id === req.params.keyId);
     if (i < 0) return void res.status(404).json({ error: 'No such key' });
+    toTrash('service-key', req.params.keyId, state.serviceKeys[i]);
     state.serviceKeys.splice(i, 1);
     res.json({ revoked: req.params.keyId });
   });

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import { after, before, test } from 'node:test';
 import { ADMIN, JSON_ADMIN, KIMI_KEY, TOKEN, call, createApi, createWorkflow, openAiStub, testServer } from './helpers.ts';
 
@@ -78,29 +79,37 @@ test('O4: malformed JSON body returns a JSON 400, not a stack trace', async () =
 
 // ---- S2: provider keys never leave the server ----
 
-test('S2: provider keys are never returned (list, create, update, monitor)', async () => {
+test('S2: provider keys are never stored or returned (create, update, list, monitor)', async () => {
   const stub = await openAiStub();
-  const created = await call(BASE, 'POST', '/api/v1/providers', { name: 'keyed', type: 'custom_openai', baseUrl: stub.url, apiKey: 'sk-provider-secret-123' });
-  assert.equal(created.status, 201);
-  assert.equal(created.body.provider.hasApiKey, true);
-  assert.ok(!created.text.includes('sk-provider-secret-123'));
+  try {
+    // Owner rule: keys live in files only, so a key sent in a request is refused, never stored.
+    const refused = await call(BASE, 'POST', '/api/v1/providers', { name: 'keyed', type: 'custom_openai', baseUrl: stub.url, apiKey: 'sk-provider-secret-123' });
+    assert.equal(refused.status, 400);
+    fs.mkdirSync(`${srv.db}.keys`, { recursive: true });
+    fs.writeFileSync(`${srv.db}.keys/keyed.key`, 'sk-provider-secret-123\n');
+    const created = await call(BASE, 'POST', '/api/v1/providers', { name: 'keyed', type: 'custom_openai', baseUrl: stub.url, apiKeyFile: 'keyed.key' });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.provider.hasApiKey, true);
+    assert.ok(!created.text.includes('sk-provider-secret-123'));
 
-  // An edit form posts an empty key when unchanged — the stored key must survive.
-  const updated = await call(BASE, 'PUT', `/api/v1/providers/${created.body.provider.id}`, { name: 'renamed', apiKey: '' });
-  assert.equal(updated.body.provider.name, 'renamed');
-  assert.equal(updated.body.provider.hasApiKey, true);
+    // An edit form posts an empty key when unchanged: allowed, and the key file still counts.
+    const updated = await call(BASE, 'PUT', `/api/v1/providers/${created.body.provider.id}`, { name: 'renamed', apiKey: '' });
+    assert.equal(updated.body.provider.name, 'renamed');
+    assert.equal(updated.body.provider.hasApiKey, true);
 
-  for (const p of ['/api/v1/providers', '/api/v1/system/monitor']) {
-    const res = await call(BASE, 'GET', p);
-    assert.ok(!res.text.includes('sk-provider-secret-123'), p);
-    assert.ok(!res.text.includes('"apiKey"'), p);
-    assert.ok(!res.text.includes(KIMI_KEY), p);
+    for (const p of ['/api/v1/providers', '/api/v1/system/monitor']) {
+      const res = await call(BASE, 'GET', p);
+      assert.ok(!res.text.includes('sk-provider-secret-123'), p);
+      assert.ok(!res.text.includes('"apiKey"'), p);
+      assert.ok(!res.text.includes(KIMI_KEY), p);
+    }
+
+    // ...and the key from the file is the one actually used on the wire.
+    await call(BASE, 'POST', `/api/v1/providers/${created.body.provider.id}/test`);
+    assert.ok(stub.auth.includes('Bearer sk-provider-secret-123'));
+  } finally {
+    stub.close();
   }
-
-  // ...and the stored key is still the one actually used on the wire.
-  await call(BASE, 'POST', `/api/v1/providers/${created.body.provider.id}/test`);
-  assert.ok(stub.auth.includes('Bearer sk-provider-secret-123'));
-  stub.close();
 });
 
 test('S2: the env Kimi key is never sent to a re-pointed provider', async () => {

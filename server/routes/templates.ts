@@ -4,6 +4,7 @@ import { runWorkflowExecution } from '../engine/orchestrator.ts';
 import type { AgentConfig, WorkflowTemplate, WorkflowTemplateEdge, WorkflowTemplateNode } from '../../shared/types.ts';
 import { pick, uid } from '../util.ts';
 import { deployments } from '../modelRegistry.ts';
+import { toTrash } from '../trash.ts';
 
 /** Fields an operator may edit on a template. id, isBuiltIn, stats, and version lineage are server-owned. */
 const TEMPLATE_EDITABLE = [
@@ -107,6 +108,7 @@ app.delete('/api/v1/templates/:id', (req: Request, res: Response) => {
     res.status(403).json({ error: 'Built-in templates cannot be deleted' });
     return;
   }
+  toTrash('template', id, state.templates[index]);
   state.templates.splice(index, 1);
   res.json({ success: true });
 });

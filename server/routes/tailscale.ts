@@ -5,7 +5,8 @@ import type { TailscaleNode } from '../../shared/types.ts';
 import { keyFor, openAiBaseUrl, redactProvider } from '../services/providerService.ts';
 import { uid } from '../util.ts';
 import { assertIp } from '../net.ts';
-import { isCloudProvider } from '../modelRegistry.ts';
+import { isCloudProvider, isYugaModel } from '../modelRegistry.ts';
+import { toTrash } from '../trash.ts';
 import { assertUnderCap, recordCloudUsage } from '../cloudSpend.ts';
 
 // -------------------------------------------------------------
@@ -176,6 +177,7 @@ app.delete('/api/v1/tailscale/nodes/:id', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Tailscale node not found' });
     return;
   }
+  toTrash('machine', id, state.tailscaleNodes[index]);
   state.tailscaleNodes.splice(index, 1);
   res.json({ success: true });
 });
@@ -288,12 +290,15 @@ app.post('/api/v1/tailscale/nodes/:id/purge-vram', async (req: Request, res: Res
     const ps = await timedGet(`${ollama}/api/ps`, 6000);
     if (!ps.res.ok) throw new Error(`/api/ps returned ${ps.res.status}`);
     const psData = await ps.res.json();
-    const loaded: string[] = (psData.models || []).map((m: any) => m.name);
+    // Owner rule: YUGA's models stay loaded; Free GPU memory unloads everything else.
+    const all: string[] = (psData.models || []).map((m: any) => m.name);
+    const kept = all.filter(isYugaModel);
+    const loaded = all.filter((n) => !isYugaModel(n));
     const beforeMb = Math.round((psData.models || []).reduce((acc: number, m: any) => acc + (m.size_vram || 0), 0) / (1024 * 1024));
 
     if (loaded.length === 0) {
-      node.vramUsedMb = 0;
-      res.json({ success: true, message: `No models currently loaded on ${node.name} — nothing to purge.`, node, unloadedModels: [] });
+      if (!kept.length) node.vramUsedMb = 0;
+      res.json({ success: true, message: kept.length ? `Only YUGA's models are loaded on ${node.name}; they are never touched. Nothing unloaded.` : `No models currently loaded on ${node.name} — nothing to purge.`, node, unloadedModels: [], keptYuga: kept });
       return;
     }
 
@@ -323,6 +328,7 @@ app.post('/api/v1/tailscale/nodes/:id/purge-vram', async (req: Request, res: Res
     res.json({
       success: true,
       unloadedModels: loaded,
+      keptYuga: kept,
       vramBeforeMb: beforeMb,
       vramAfterMb: node.vramUsedMb,
       message: `Unloaded ${loaded.length} model(s) on ${node.name}: VRAM ${beforeMb}MB → ${node.vramUsedMb}MB (measured).`,
@@ -461,7 +467,12 @@ app.post('/api/v1/system/providers/:id/unload', async (req: Request, res: Respon
     const psData = await ps.res.json();
     // Studio v2 Machines: { model } unloads just that one; no body unloads everything (as before).
     const only = typeof req.body?.model === 'string' && req.body.model ? String(req.body.model) : null;
-    const loaded: string[] = (psData.models || []).map((m: any) => m.name).filter((n: string) => !only || n === only);
+    if (only && isYugaModel(only)) {
+      res.status(400).json({ success: false, error: 'YUGA models are never touched.' });
+      return;
+    }
+    // Owner rule: "unload all" never unloads YUGA's models.
+    const loaded: string[] = (psData.models || []).map((m: any) => m.name).filter((n: string) => (!only || n === only) && !isYugaModel(n));
     if (only && !loaded.length) {
       res.status(404).json({ success: false, error: `${only} is not loaded on ${provider.name}.` });
       return;

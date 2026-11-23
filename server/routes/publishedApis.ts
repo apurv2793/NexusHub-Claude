@@ -7,6 +7,7 @@ import { config } from '../config.ts';
 import { pick, uid } from '../util.ts';
 import { generateApiKey, keyPrefix, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
+import { toTrash } from '../trash.ts';
 
 /** Never send key material to a client. */
 export function redactApi(api: PublishedApi) {
@@ -150,6 +151,7 @@ app.delete('/api/v1/published-apis/:id', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Published API not found' });
     return;
   }
+  toTrash('published-api', id, state.publishedApis[index]);
   state.publishedApis.splice(index, 1);
   res.json({ success: true });
 });
