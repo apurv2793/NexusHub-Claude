@@ -21,4 +21,4 @@ D-3 Qwen session log · D-4 lessons into prompts · D-5 Kimi terms · D-6 Stop f
 ## Page sessions
 | # | Page | Status | Decisions |
 |---|---|---|---|
-| 1 | | not started | |
+| 1 | New chat | in session | NC-1: "Before you start" card on step 3 above Start lists privacy tier, Enters owed, tokens (NexusHub's share), notes on new models (24 Nov) |

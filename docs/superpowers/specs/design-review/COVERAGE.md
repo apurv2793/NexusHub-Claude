@@ -53,3 +53,4 @@ Check: AP-01 … AP-60 all appear above (verified 24 Nov).
 | Date | Page | Question | Choice | Notes |
 |---|---|---|---|---|
 | 24 Nov | (all) | Review order | **A: follow the journey**, plus this coverage tracker (dual axis) | owner |
+| 24 Nov | 1 New chat | Q1 Where the before-you-start facts go (tier, Enters owed, tokens, model notes) | **B: "Before you start" card on step 3, above Start** | AP-06/18, 24, 16/44, 60 |
