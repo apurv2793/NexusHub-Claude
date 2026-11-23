@@ -58,3 +58,6 @@ Check: AP-01 … AP-60 all appear above (verified 24 Nov).
 | 24 Nov | 1 New chat | Q3 Chat inside Manifold (stays local): how cloud blocks show | **A: greyed, labelled "stays local", one line above the blocks** | AP-06/18 |
 | 24 Nov | 1 New chat | Q4 Recipe run type (target; fixed chain stays, labelled, until step 6b) | **C: both doors: pick a published recipe in the launcher (fills the seat list) + "▶ Run in a new chat" on each recipe opens the same launcher pre-filled** | AP-11 |
 | 24 Nov | 1 New chat | Revised page (06-newchat-revised.html) | **Approved as the concept.** Owner correction: the privacy idea is about work staying inside NexusHub (on your machines), not "inside Manifold"; wording to become "Stays inside NexusHub" (to confirm) | next: modular visual system + animated helper |
+| 24 Nov | Cross-page | Visual system | **VS-1: C: one theme file + shared modules with style variants + layout presets per page** | flexibility in art style and colours |
+| 24 Nov | Cross-page | Privacy wording | **Confirmed: "Stays inside NexusHub"** (work never leaves the owner's machines; Manifold is the first product with the rule) | AP-06/18 |
+| 24 Nov | Cross-page | Helper look | Owner wants more options, more innovative and dynamic per page; rules decided page by page | next screen |

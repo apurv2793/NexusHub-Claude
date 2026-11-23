@@ -24,6 +24,6 @@ D-3 Qwen session log · D-4 lessons into prompts · D-5 Kimi terms · D-6 Stop f
 | 1 | New chat | **concept approved 24 Nov** | NC-1: "Before you start" card on step 3 above Start lists privacy tier, Enters owed, tokens (NexusHub's share), notes on new models (24 Nov); NC-2: seat list in step 2 with model and role per seat, "＋ Add a seat" repeats any tool; step 1 picks tools only (24 Nov); NC-3: in stays-local (Manifold) chats cloud blocks stay visible, greyed, labelled "stays local", with one line above (24 Nov); NC-4: Recipe run type lists published recipes and fills the seat list; each recipe also has "▶ Run in a new chat" opening the same launcher pre-filled (24 Nov) |
 
 ## Cross-page topics opened 24 Nov
-- **Privacy wording:** "Stays inside NexusHub" (work stays on the owner's machines) instead of "inside Manifold"; Manifold is the first product with the rule. To confirm.
-- **Modular visual system:** flexibility in artistic design and colours (options next).
-- **Animated helper** inside NexusHub that can be asked for help and advice (options next).
+- **Privacy wording (confirmed 24 Nov):** "Stays inside NexusHub": the chat's work never leaves the owner's machines; Manifold is the first product with the rule; any project could be set this way later.
+- **VS-1 Visual system (24 Nov): C.** One theme file (colours, fonts, corners, glow) + every page built from shared modules with style variants (glass / flat / outline) + layout presets per page (compact / comfortable / focus). Tool colours stay fixed across themes.
+- **Animated helper:** first options (orb / character / spark) not enough; owner wants more innovative, dynamic-per-page options. Helper rules decided page by page.
