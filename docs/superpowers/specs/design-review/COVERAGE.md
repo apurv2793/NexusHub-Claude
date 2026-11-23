@@ -55,3 +55,4 @@ Check: AP-01 … AP-60 all appear above (verified 24 Nov).
 | 24 Nov | (all) | Review order | **A: follow the journey**, plus this coverage tracker (dual axis) | owner |
 | 24 Nov | 1 New chat | Q1 Where the before-you-start facts go (tier, Enters owed, tokens, model notes) | **B: "Before you start" card on step 3, above Start** | AP-06/18, 24, 16/44, 60 |
 | 24 Nov | 1 New chat | Q2 Same tool twice (e.g. Claude opus vs sonnet) | **B: seat list in step 2 ("＋ Add a seat"); step 1 stays a tool picker** | AP-19; backend: per-seat model, folder, terminal |
+| 24 Nov | 1 New chat | Q3 Chat inside Manifold (stays local): how cloud blocks show | **A: greyed, labelled "stays local", one line above the blocks** | AP-06/18 |
