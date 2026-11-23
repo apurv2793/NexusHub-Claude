@@ -1,0 +1,55 @@
+# Design review: coverage tracker (axis 2)
+
+Owner, 24 Nov 2026: "follow the journey but separately also track progress per page in terms of coverage so we don't
+miss out on any aspect (dual axis review approach)."
+
+- **Axis 1, journey order** (how the sessions run): 1 New chat → 2 Existing chat → 3 Projects → 4 Recipes →
+  5 Products → 6 Models → 7 Machines → 8 Home → 9 Settings → 10 Frame & Guides. The backend (B) is reviewed with
+  each page that depends on it.
+- **Axis 2, coverage** (this file): every page × every aspect, and every analysis point (AP-01 to AP-60 from
+  `../2026-11-24-page-by-page-plan.md`) assigned to at least one page. A page is signed off only when every cell is ✔.
+
+Legend: ✔ done · ◐ in progress · ○ not started · — not applicable
+
+## A. Aspects per page
+
+| # | Page | Baseline (today) | Review points mapped | Mockup options | Functions | Backend deps | Objective fit | Journey step | Tests (existing + new) | Guide steps | Decisions made | Signed off |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | New chat | ✔ | ✔ | ◐ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| 2 | Existing chat | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| 3 | Projects | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| 4 | Recipes | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| 5 | Products | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| 6 | Models | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| 7 | Machines | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| 8 | Home | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| 9 | Settings | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| 10 | Frame & Guides | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| B | Backend (cross-cutting) | ✔ | ✔ | — | ○ | ○ | ○ | — | ○ | — | ○ | ○ |
+
+Baseline = the page's rows in `docs/REQUIREMENTS-TRACE-2026-11-23.md` Appendix A plus the live build.
+
+## B. Analysis points per page (every AP appears at least once)
+
+| Page | Points | Covered in session |
+|---|---|---|
+| 1 New chat | AP-06, 11, 16, 18, 19, 24, 44, 60 | ○ |
+| 2 Existing chat | AP-01, 02, 03, 14, 21, 26, 27, 30, 36, 37, 38, 41, 42, 48, 56 | ○ |
+| 3 Projects | AP-06, 28, 30, 32 | ○ |
+| 4 Recipes | AP-06, 11, 17, 33, 34, 35, 38 | ○ |
+| 5 Products | AP-06, 18 | ○ |
+| 6 Models | AP-48, 60 | ○ |
+| 7 Machines | AP-25, 26 | ○ |
+| 8 Home | AP-14, 16, 25, 44, 51 | ○ |
+| 9 Settings | AP-10, 15, 29, 31, 32, 51, 57 | ○ |
+| 10 Frame & Guides | AP-02, 51, 56 | ○ |
+| B Backend | AP-03, 04, 05, 07, 08, 09, 12, 13, 20, 21, 22, 25, 26, 28, 32, 33, 35, 36, 39, 40, 41, 42, 43, 45, 46, 47, 49, 50, 52, 53, 54, 55, 58, 59 | ○ |
+| Owner tests | AP-24, 59 (step 1b on the real tools) | ○ |
+| Document only | AP-23 (baseline count corrected) | ✔ |
+
+Check: AP-01 … AP-60 all appear above (verified 24 Nov).
+
+## C. Session log
+| Date | Page | Question | Choice | Notes |
+|---|---|---|---|---|
+| 24 Nov | (all) | Review order | **A: follow the journey**, plus this coverage tracker (dual axis) | owner |
