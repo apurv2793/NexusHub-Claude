@@ -70,6 +70,18 @@ function newProject(s: Store, b: Record<string, unknown>, from?: Chat): Project 
 /** One chat as stored (the CLI routes check its Kimi switch). */
 export const workspaceChat = (id: string): Chat | undefined => read().chats.find((c) => c.id === id);
 
+// Privacy tier (owner rule: Manifold data never leaves the owner's machines; step 0, 24 Nov). A chat is "stays on
+// your machines" when its project sits in a product on this list. No override: the rule is the owner's.
+export const LOCAL_ONLY_PRODUCTS = ['Manifold'];
+const localOnlyProject = (p: Project | undefined | null) => !!p?.product && LOCAL_ONLY_PRODUCTS.includes(p.product);
+const cloudIn = (slots: Slot[], judge?: Slot | null) => [...slots, ...(judge ? [judge] : [])].some((x) => x.kind === 'cloud');
+const STAYS = 'stays on your machines (Manifold), so cloud AIs are never used here';
+/** True when this chat must never reach a cloud AI. */
+export function chatLocalOnly(id: string): boolean {
+  const s = read(), c = s.chats.find((x) => x.id === id);
+  return !!c && localOnlyProject(s.projects.find((p) => p.id === c.projectId));
+}
+
 export function registerWorkspaceRoutes(app: Express) {
   const route = (fn: (req: Request, s: Store) => unknown, status = 200) => (req: Request, res: Response) => {
     try {
@@ -88,9 +100,10 @@ export function registerWorkspaceRoutes(app: Express) {
     const b = (req.body ?? {}) as Record<string, unknown>, m = mode(b.mode);
     // Debate: up to 4 speakers (owner, 23 Nov; the spec said 2–3).
     const lim = { single: [1, 1], duel: [2, 2], debate: [2, 4], all: [3, 5], recipe: [2, 4] }[m], kimiOn = b.kimiOn === true;
-    const projectId = b.projectId ? findProject(s, String(b.projectId)).id : null;
+    const proj = b.projectId ? findProject(s, String(b.projectId)) : null, projectId = proj?.id ?? null;
     const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: b.autoSend === true, slots: slots(b.slots, lim[0], lim[1], kimiOn), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
       judge: m === 'debate' && b.judge ? slot(b.judge, kimiOn) : null, projectId, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
+    if (localOnlyProject(proj) && cloudIn(c.slots, c.judge)) throw new Bad(`This project ${STAYS}. Pick local models only.`);
     s.chats.unshift(c);
     save(s);
     return { chat: c };
@@ -154,6 +167,7 @@ export function registerWorkspaceRoutes(app: Express) {
       const to = product(b.product), p = findProject(s, String(b.id));
       if (p.product) throw new Bad('This project is already inside a product.', 409);
       needAck(to);
+      if (LOCAL_ONLY_PRODUCTS.includes(to) && (cloudIn(p.team) || s.chats.some((c) => c.projectId === p.id && cloudIn(c.slots, c.judge)))) throw new Bad(`${to} ${STAYS}. This project uses cloud AIs; move it somewhere else or start a local-only project.`);
       Object.assign(undo, { projectId: p.id, prevProduct: p.product, label: `${p.name} → ${to}` });
       p.product = to; p.movedAt = p.updatedAt = now();
       dest = to; fresh = p.id;
@@ -166,6 +180,7 @@ export function registerWorkspaceRoutes(app: Express) {
       else throw new Bad('Move to a new project, an existing project or a product.');
       if (p.id === c.projectId) throw new Bad('The chat is already in that project.', 409);
       needAck(p.product);
+      if (localOnlyProject(p) && cloudIn(c.slots, c.judge)) throw new Bad(`${p.product} ${STAYS}. This chat uses cloud AIs, so it can't move there.`);
       Object.assign(undo, { chatId: c.id, prevProjectId: c.projectId, createdProjectId: b.to === 'project' ? null : p.id, label: `${c.title} → ${p.name}` });
       c.projectId = p.id; c.movedAt = c.updatedAt = p.updatedAt = now();
       dest = p.product && b.to === 'product' ? p.product : p.name; fresh = p.id;

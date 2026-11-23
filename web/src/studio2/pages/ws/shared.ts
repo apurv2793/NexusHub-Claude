@@ -58,28 +58,8 @@ export const ago = (iso: string, now: number) => {
   return s < 90 ? 'now' : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${Math.round(s / 3600)}h` : new Date(iso).toLocaleDateString('en-GB', { weekday: 'short' });
 };
 export const threadsOf = (l: Listing, p: Project) => l.chats.filter((c) => c.projectId === p.id);
-export const briefOf = (p: Project | null | undefined) => (p ? `Background (project "${p.name}"): goal: ${p.goal || '—'}${p.done ? ` · done looks like: ${p.done}` : ''}${p.rules.length ? ` · rules: ${p.rules.join('; ')}` : ''}\n` : '');
-const cut = (s: string | null, n: number) => (!s ? '' : s.length > n ? `${s.slice(0, n)}…` : s);
-
-/** The prompt for one answer spot: the question, the run type's rules and what the other AIs said (spec: Paste flow 1). */
-export function promptFor(chat: Chat, n: number, i: number, project?: Project | null): string {
-  const e = chat.entries[n], a = e.answers[i], before = e.answers.slice(0, i).filter((x) => x.state === 'done');
-  const earlier = chat.entries.slice(Math.max(0, n - 2), n).map((x) => `Earlier Q: ${cut(x.q, 300)}\nEarlier answer: ${cut(x.answers.find((y) => y.kept && y.text)?.text ?? x.answers.find((y) => y.text)?.text ?? '—', 500)}`).join('\n');
-  const head = briefOf(project) + (earlier ? `${earlier}\n` : '');
-  let body: string;
-  if (chat.mode === 'duel') body = `[Duel · you are ${a.role}] ${e.q}`;
-  else if (chat.mode === 'debate' && a.role === 'Judge') body = `[Debate · you are the judge]\nQuestion: ${e.q}\n${before.map((x) => `${x.role} (round ${x.round}, ${x.label}): ${cut(x.text, 500)}`).join('\n')}\nSay which side wins and why. Under 120 words.`;
-  else if (chat.mode === 'debate') {
-    const other = before.filter((x) => x.role !== a.role).pop();
-    body = `[Debate · ${a.role} · round ${a.round} of ${chat.rounds}]\nQuestion: ${e.q}\n${other ? `${other.label} (${other.role}) said: "${cut(other.text, 700)}"\nReply to that point.` : `Open the case ${a.role === 'For' ? 'for' : 'against'}.`} Under 150 words.`;
-  } else if (chat.mode === 'recipe') {
-    const prev = before.pop();
-    body = `[Recipe · stage ${i + 1} of ${e.answers.length}: ${a.role}]\nQuestion: ${e.q}\n${prev ? `The ${prev.role} stage wrote:\n${cut(prev.text, 1500)}\n` : ''}Do the ${a.role} step.`;
-  } else body = e.q;
-  return (head + body).slice(-4000);
-}
-/** Debate and Recipe answers wait for the ones before them; the others run side by side. */
-export const chained = (m: Mode) => m === 'debate' || m === 'recipe';
+export { briefOf, chained, promptFor } from '../../../../../shared/prompts.ts';
+import { chained } from '../../../../../shared/prompts.ts';
 export const ready = (chat: Chat, n: number, i: number) => !chained(chat.mode) || chat.entries[n].answers.slice(0, i).every((x) => x.state === 'done');
 export const status = (a: Answer) => (a.state === 'done' ? '▶' : a.state === 'paste' ? '⧗' : a.state === 'error' ? '✕' : '○');
 export type { Chat, ChatSummary, Listing, Project };

@@ -139,3 +139,19 @@ test('a chat reviews CLI prompts first unless "send automatically" is on; it can
   assert.equal(on.autoSend, true);
   assert.equal(on.title, 'cli', 'title kept');
 });
+
+test('privacy tier: a Manifold chat never reaches a cloud AI or a terminal; cloud chats cannot move in', async () => {
+  const proj = (await call(srv.base, 'POST', `${W}/projects`, { name: 'M', goal: 'g', folder: '/tmp/m', product: 'Manifold' })).body.project;
+  const local = { role: 'AI', key: 'local:ollama-macbook/stub', label: 'Stub', kind: 'local' };
+  const cloudSlot = { role: 'AI', key: 'cloud:claude', label: 'Claude', kind: 'cloud', model: 'opus' };
+  const refused = await call(srv.base, 'POST', `${W}/chats`, { title: 'm', mode: 'single', projectId: proj.id, slots: [cloudSlot] });
+  assert.equal(refused.status, 400);
+  assert.match(refused.body.error, /stays on your machines/);
+  const ok = (await call(srv.base, 'POST', `${W}/chats`, { title: 'm', mode: 'single', projectId: proj.id, slots: [local] })).body.chat;
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: ok.id, tool: 'claude', model: 'opus', prompt: 'x' })).status, 403);
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: ok.id, tool: 'qwen' })).status, 403);
+  const c = await chat();
+  const mv = await call(srv.base, 'POST', `${W}/move`, { kind: 'chat', id: c.id, to: 'product', product: 'Manifold', ack: true });
+  assert.equal(mv.status, 400);
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'claude', model: 'opus', prompt: 'still allowed outside Manifold' })).status, 201);
+});
