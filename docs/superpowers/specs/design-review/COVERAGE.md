@@ -15,7 +15,7 @@ Legend: ✔ done · ◐ in progress · ○ not started · — not applicable
 
 | # | Page | Baseline (today) | Review points mapped | Mockup options | Functions | Backend deps | Objective fit | Journey step | Tests (existing + new) | Guide steps | Decisions made | Signed off |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | New chat | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (NC-1..4) | ◐ awaiting owner |
+| 1 | New chat | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (NC-1..4) | ✔ concept approved 24 Nov (visual system and helper to follow) |
 | 2 | Existing chat | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | 3 | Projects | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | 4 | Recipes | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
@@ -57,3 +57,4 @@ Check: AP-01 … AP-60 all appear above (verified 24 Nov).
 | 24 Nov | 1 New chat | Q2 Same tool twice (e.g. Claude opus vs sonnet) | **B: seat list in step 2 ("＋ Add a seat"); step 1 stays a tool picker** | AP-19; backend: per-seat model, folder, terminal |
 | 24 Nov | 1 New chat | Q3 Chat inside Manifold (stays local): how cloud blocks show | **A: greyed, labelled "stays local", one line above the blocks** | AP-06/18 |
 | 24 Nov | 1 New chat | Q4 Recipe run type (target; fixed chain stays, labelled, until step 6b) | **C: both doors: pick a published recipe in the launcher (fills the seat list) + "▶ Run in a new chat" on each recipe opens the same launcher pre-filled** | AP-11 |
+| 24 Nov | 1 New chat | Revised page (06-newchat-revised.html) | **Approved as the concept.** Owner correction: the privacy idea is about work staying inside NexusHub (on your machines), not "inside Manifold"; wording to become "Stays inside NexusHub" (to confirm) | next: modular visual system + animated helper |

@@ -21,4 +21,9 @@ D-3 Qwen session log · D-4 lessons into prompts · D-5 Kimi terms · D-6 Stop f
 ## Page sessions
 | # | Page | Status | Decisions |
 |---|---|---|---|
-| 1 | New chat | in session | NC-1: "Before you start" card on step 3 above Start lists privacy tier, Enters owed, tokens (NexusHub's share), notes on new models (24 Nov); NC-2: seat list in step 2 with model and role per seat, "＋ Add a seat" repeats any tool; step 1 picks tools only (24 Nov); NC-3: in stays-local (Manifold) chats cloud blocks stay visible, greyed, labelled "stays local", with one line above (24 Nov); NC-4: Recipe run type lists published recipes and fills the seat list; each recipe also has "▶ Run in a new chat" opening the same launcher pre-filled (24 Nov) |
+| 1 | New chat | **concept approved 24 Nov** | NC-1: "Before you start" card on step 3 above Start lists privacy tier, Enters owed, tokens (NexusHub's share), notes on new models (24 Nov); NC-2: seat list in step 2 with model and role per seat, "＋ Add a seat" repeats any tool; step 1 picks tools only (24 Nov); NC-3: in stays-local (Manifold) chats cloud blocks stay visible, greyed, labelled "stays local", with one line above (24 Nov); NC-4: Recipe run type lists published recipes and fills the seat list; each recipe also has "▶ Run in a new chat" opening the same launcher pre-filled (24 Nov) |
+
+## Cross-page topics opened 24 Nov
+- **Privacy wording:** "Stays inside NexusHub" (work stays on the owner's machines) instead of "inside Manifold"; Manifold is the first product with the rule. To confirm.
+- **Modular visual system:** flexibility in artistic design and colours (options next).
+- **Animated helper** inside NexusHub that can be asked for help and advice (options next).
