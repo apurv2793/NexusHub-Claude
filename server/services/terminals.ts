@@ -64,9 +64,12 @@ export function toolRunning(t: Term): boolean {
   if (t.ended) return false;
   return kids(t.child.pid).some((shell) => kids(shell).length > 0);
 }
+// SIT can point these at scripts/paste-standin.sh (NEXUSHUB_QWEN_CMD / NEXUSHUB_AGY_CMD) to play whole chats without
+// the real tools; the command is still only TYPED, never run by NexusHub.
+const cmd = (t: TermTool) => (t === 'qwen' ? process.env.NEXUSHUB_QWEN_CMD : process.env.NEXUSHUB_AGY_CMD) || t;
 const START: Record<TermTool, (model: string, file: string) => string> = {
-  qwen: (m, f) => `qwen${m ? ` -m ${m}` : ''} -i "$(cat '${f}')"`,
-  agy: (m, f) => `agy${m ? ` --model ${m}` : ''} -i "$(cat '${f}')"`,
+  qwen: (m, f) => `${cmd('qwen')}${m ? ` -m ${m}` : ''} -i "$(cat '${f}')"`,
+  agy: (m, f) => `${cmd('agy')}${m ? ` --model ${m}` : ''} -i "$(cat '${f}')"`,
 };
 /** One turn for an owner-driven tool. The whole prompt goes to a file in the task folder; what gets TYPED is short:
  *  the tool's start command carrying this prompt when the tool isn't running yet (one Enter starts it and sends the

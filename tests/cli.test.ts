@@ -179,3 +179,21 @@ test('turn: tool not running â†’ its start command carries the prompt; running â
   assert.equal((await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/turn`, { label: 'x', prompt: 'y', model: 'bad model; rm -rf' })).status, 400);
   await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);
 });
+
+test('step 1b stand-in: a whole Qwen turn and a pointer turn are answered and picked up with no clicks but Enter', async () => {
+  const c = await chat();
+  const t = (await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id, tool: 'qwen' })).body.terminal;
+  await sleep(400);
+  const env = { standin: path.resolve('scripts/paste-standin.sh') };
+  // the server was started without NEXUSHUB_QWEN_CMD, so type the stand-in's start line by hand as the owner would
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/keys`, { data: `\x15${env.standin} -i "Round one. Save your answer to the file q1-r1-x-qwen.answer.md in this folder."\r` });
+  for (let i = 0; i < 20 && !(await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=q1-r1-x`)).body.text; i++) await sleep(500);
+  assert.match((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=q1-r1-x`)).body.text, /\[stand-in standin\] Round one/);
+  assert.equal((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/status`)).body.toolRunning, true);
+  const next = (await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/turn`, { label: 'q1-r2-x', prompt: 'Round two' })).body;
+  assert.equal(next.mode, 'pointer');
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/keys`, { data: '\r' }); // the owner's Enter
+  for (let i = 0; i < 20 && !(await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=q1-r2-x`)).body.text; i++) await sleep(500);
+  assert.match((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=q1-r2-x`)).body.text, /Round two/);
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);
+});
