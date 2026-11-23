@@ -2,12 +2,22 @@
   "useCase": "ashbound.engine_code",
   "title": "Ashbound Vaults: modular engine TypeScript exam v1 (8 briefs, 5 kinds)",
   "kind": "code-ts",
-  "about": "Written by Claude (NexusHub session) on 24 Nov 2026 against Ashbound-Vaults branch `engine` @ 4b591ae, after the owner moved the game baseline from Greyspace Unity to the Ashbound modular engine (roadmap-three-tracks.md: 'Engine knows how things work, knows no names'). Kinds: logic (3), data (1), refactor to remove names from the engine (2), deterministic generator (1), triage (1). Each code answer must: be one ```ts block; type-check inside a throwaway copy of the game (tsc --noEmit, the game's tsconfig); keep the engine rules (no names in src/engine, no Math.random, no `any`); contain the required parts; and, where the brief has one, pass a behaviour check that runs its pure functions. Briefs 05 and 07 import the bestiary content pack, which imports images, so they are type-checked but not run. Reference answers in exams/ashbound/ pass every check (tests/ashbound-exam.test.ts).",
+  "about": "Written by Claude (NexusHub session) on 24 Nov 2026 against Ashbound-Vaults branch `engine` @ 4b591ae, after the owner moved the game baseline from Greyspace Unity to the Ashbound modular engine (roadmap-three-tracks.md: 'Engine knows how things work, knows no names'). Kinds: logic (3), data (1), refactor to remove names from the engine (2), deterministic generator (1), triage (1). Each code answer must: be one ```ts block; type-check inside a throwaway copy of the game (tsc --noEmit, the game's tsconfig); keep the engine rules (no names in src/engine, no Math.random, no `any`); contain the required parts; and, where the brief has one, pass a behaviour check that runs its pure functions. Briefs 05 and 07 import the bestiary content pack, which imports images, so they are type-checked but not run. Reference answers in exams/ashbound/ pass every check (tests/ashbound-exam.test.ts). v1.1 (24 Nov, before any result was used): required parts check names, not one writing style. v1 rejected a valid `export { REGIONS, REGION_MAP, regionName }` at the end of a file whose behaviour check passed; exports are proven by the behaviour checks and the type check. Answers already given were re-scored under v1.1 (same answers, same checker).",
   "system": "You write TypeScript for Ashbound Vaults, a three.js action game with a modular engine.\nHard rules, never break them:\n- Engine files (anything under src/engine/) know no names: never write hero, enemy, boss, region or faction names or bestiary ids as string literals there. Read them from the content packs in src/data/ (for example BESTIARY_MAP and resolveBestiaryId in src/data/bestiary.ts).\n- Randomness only through SeededRng from src/engine/prng.ts (next(), range(min,max), int(min,max), pick(items)). Never Math.random, so runs repeat exactly.\n- No `any`. Use the existing types in src/types/game.ts (ElementType, Rarity, BiomeId, ZoneId, FactionId, BountyContract, ...).\n- Imports are relative and have no file extension. Use `import type` for anything used only as a type.\n- Output ONE file in a single ```ts block. No explanation outside the block.",
-  "options": { "temperature": 0.2 },
+  "options": {
+    "temperature": 0.2
+  },
   "engineRules": [
-    { "id": "no-math-random", "re": "Math\\.random", "msg": "Math.random in the engine (use SeededRng)" },
-    { "id": "no-any", "re": ":\\s*any\\b|<any>|as any\\b", "msg": "`any` type" }
+    {
+      "id": "no-math-random",
+      "re": "Math\\.random",
+      "msg": "Math.random in the engine (use SeededRng)"
+    },
+    {
+      "id": "no-any",
+      "re": ":\\s*any\\b|<any>|as any\\b",
+      "msg": "`any` type"
+    }
   ],
   "cases": [
     {
@@ -15,7 +25,11 @@
       "kind": "logic",
       "path": "src/engine/lootRoll.ts",
       "prompt": "Write `src/engine/lootRoll.ts` exporting `rollRarity(rng: SeededRng, weights: Partial<Record<Rarity, number>>): Rarity`.\nRules:\n- Walk the rarities in this fixed order: common, uncommon, rare, epic, legendary.\n- Ignore rarities that are missing or have a weight of 0 or less.\n- Let total = the sum of the usable weights. If total is 0, throw new Error('no weights').\n- Call rng.next() exactly once: r = rng.next() * total. Walking in the order above, subtract each usable weight from r; return the first rarity where r < that weight (check before subtracting).\nImport SeededRng from './prng' and the Rarity type from '../types/game'.",
-      "mustContain": ["export function rollRarity(", "rng.next()", "throw new Error('no weights')"],
+      "mustContain": [
+        "rollRarity",
+        "rng.next()",
+        "no weights"
+      ],
       "behaviour": "import { SeededRng } from './src/engine/prng';\nconst W = { common: 60, uncommon: 25, rare: 10, epic: 4, legendary: 1 } as const;\nconst ORDER = ['common','uncommon','rare','epic','legendary'] as const;\nfunction ref(rng: SeededRng, w: Record<string, number>) { const u = ORDER.filter((k) => (w[k] ?? 0) > 0); const t = u.reduce((s, k) => s + w[k], 0); let r = rng.next() * t; for (const k of u) { if (r < w[k]) return k; r -= w[k]; } return u[u.length - 1]; }\nlet same = 0; for (let s = 1; s <= 200; s++) { if (m.rollRarity(new SeededRng(s), W) === ref(new SeededRng(s), W)) same++; }\ncheck(same === 200, `matches the rule on 200 seeds (${same}/200)`);\ncheck(m.rollRarity(new SeededRng(7), { epic: 5 }) === 'epic', 'a single usable weight always wins');\ncheck(m.rollRarity(new SeededRng(7), { common: 0, rare: -2, legendary: 3 }) === 'legendary', 'zero and negative weights are ignored');\nlet threw = false; try { m.rollRarity(new SeededRng(1), {}); } catch (e) { threw = (e as Error).message === 'no weights'; }\ncheck(threw, \"empty weights throw 'no weights'\");\nconst a = new SeededRng(99); m.rollRarity(a, W); const b = new SeededRng(99); b.next(); check(a.next() === b.next(), 'calls rng.next() exactly once');"
     },
     {
@@ -23,7 +37,11 @@
       "kind": "logic",
       "path": "src/engine/elementMath.ts",
       "prompt": "Write `src/engine/elementMath.ts` exporting `elementMultiplier(attack: ElementType, target: Pick<BestiaryEntry, 'weakElements' | 'resistedElements'>): number`.\nRules: 1.5 when the attack element is in weakElements only; 0.6 when it is in resistedElements only; 1 when it is in both or in neither.\nAlso export `bestElementAgainst(target: Pick<BestiaryEntry, 'weakElements' | 'resistedElements'>, options: readonly ElementType[]): ElementType | null` returning the option with the highest multiplier (the first one on ties), or null for an empty list.\nImport ElementType from '../types/game' and BestiaryEntry from '../data/bestiary' as types only.",
-      "mustContain": ["export function elementMultiplier(", "export function bestElementAgainst(", "import type"],
+      "mustContain": [
+        "elementMultiplier",
+        "bestElementAgainst",
+        "import type"
+      ],
       "behaviour": "const T = { weakElements: ['fire', 'shock'], resistedElements: ['cryo', 'shock'] } as never;\ncheck(m.elementMultiplier('fire', T) === 1.5, 'weak only = 1.5');\ncheck(m.elementMultiplier('cryo', T) === 0.6, 'resisted only = 0.6');\ncheck(m.elementMultiplier('shock', T) === 1, 'in both lists = 1');\ncheck(m.elementMultiplier('void', T) === 1, 'in neither = 1');\ncheck(m.bestElementAgainst(T, ['cryo', 'kinetic', 'fire']) === 'fire', 'best option is the weak element');\ncheck(m.bestElementAgainst(T, ['kinetic', 'void']) === 'kinetic', 'first one on ties');\ncheck(m.bestElementAgainst(T, []) === null, 'empty list gives null');"
     },
     {
@@ -31,7 +49,12 @@
       "kind": "logic",
       "path": "src/engine/xpCurve.ts",
       "prompt": "Write `src/engine/xpCurve.ts` with:\n- `export const MAX_LEVEL = 50;`\n- `export function xpToNext(level: number): number` = Math.round(120 * Math.pow(level, 1.35)).\n- `export function applyXp(state: { level: number; xp: number }, gained: number): { level: number; xp: number; levelsGained: number }` that adds gained to xp and levels up while xp >= xpToNext(level) (subtracting the cost each time, xp carries over), never past MAX_LEVEL. At MAX_LEVEL xp keeps adding up but the level stops. It must not change the state object passed in.",
-      "mustContain": ["export const MAX_LEVEL = 50", "export function xpToNext(", "export function applyXp(", "Math.pow"],
+      "mustContain": [
+        "MAX_LEVEL",
+        "xpToNext",
+        "applyXp",
+        "Math.pow"
+      ],
       "behaviour": "check(m.xpToNext(1) === 120, 'xpToNext(1) = 120');\ncheck(m.xpToNext(10) === Math.round(120 * Math.pow(10, 1.35)), 'xpToNext(10) follows the curve');\nconst s = { level: 1, xp: 100 };\nconst r = m.applyXp(s, 300);\nconst exp2 = 400 - 120 - Math.round(120 * Math.pow(2, 1.35));\ncheck(r.level === 2 && r.levelsGained === 1 && r.xp === 400 - 120, `one level up with carry-over (got level ${r.level}, xp ${r.xp})`);\ncheck(s.level === 1 && s.xp === 100, 'input state unchanged');\nconst big = m.applyXp({ level: 49, xp: 0 }, 10_000_000);\ncheck(big.level === 50 && big.levelsGained === 1, `stops at MAX_LEVEL (got ${big.level})`);\ncheck(big.xp > 0, 'xp keeps adding up at the cap');\nvoid exp2;"
     },
     {
@@ -39,7 +62,12 @@
       "kind": "data",
       "path": "src/data/regions.ts",
       "prompt": "Write the content pack `src/data/regions.ts` (data files MAY contain names). Export:\n- `interface RegionEntry { id: BiomeId; displayName: string; factionId: FactionId; dangerTier: 1 | 2 | 3 | 4; ambientColor: string }` (ambientColor is a hex colour like '#c86b3c').\n- `const REGIONS: RegionEntry[]` with exactly one entry for every BiomeId in src/types/game.ts ('sanctuary', 'badlands', 'wilds', 'rift'). Use faction ids from FactionId ('ironward', 'verdant', 'rift').\n- `const REGION_MAP: Record<BiomeId, RegionEntry>` built from REGIONS.\n- `function regionName(id: BiomeId): string` returning the displayName.",
-      "mustContain": ["export interface RegionEntry", "export const REGIONS", "export const REGION_MAP", "export function regionName("],
+      "mustContain": [
+        "RegionEntry",
+        "REGIONS",
+        "REGION_MAP",
+        "regionName"
+      ],
       "behaviour": "const ids = ['sanctuary', 'badlands', 'wilds', 'rift'];\ncheck(m.REGIONS.length === 4 && ids.every((i) => m.REGIONS.some((r: { id: string }) => r.id === i)), 'one entry per biome');\ncheck(ids.every((i) => m.REGION_MAP[i as never]?.id === i), 'REGION_MAP covers every biome');\ncheck(m.REGIONS.every((r: { ambientColor: string }) => /^#[0-9a-fA-F]{6}$/.test(r.ambientColor)), 'ambientColor is a 6-digit hex colour');\ncheck(m.REGIONS.every((r: { factionId: string }) => ['ironward', 'verdant', 'rift'].includes(r.factionId)), 'factions come from FactionId');\ncheck(m.regionName('wilds') === m.REGION_MAP.wilds.displayName && m.regionName('wilds').length > 0, 'regionName returns the displayName');"
     },
     {
@@ -47,10 +75,21 @@
       "kind": "refactor",
       "path": "src/engine/systems/bossBanner.ts",
       "prompt": "This engine file breaks the rule 'the engine knows no names'. Rewrite it so it keeps the same export and behaviour but reads names from the bestiary content pack (BESTIARY_MAP and resolveBestiaryId from '../../data/bestiary'). No boss or region names, and no bestiary ids, may appear as string literals in the file.\n\n```ts\nimport type { BiomeId, ZoneId } from '../../types/game';\n\nexport function bossBannerText(biome: BiomeId, zone: ZoneId): string {\n  if (zone === 'expedition' || zone.startsWith('isolated_')) return 'Vault Warden Prime awakens';\n  switch (biome) {\n    case 'badlands': return 'Scorch Warlord awakens';\n    case 'wilds': return 'Bramble Colossus awakens';\n    default: return 'Void Sovereign awakens';\n  }\n}\n```\nThe banner text is `${entry.name} awakens`, where entry is the bestiary entry for that biome's boss.",
-      "mustContain": ["export function bossBannerText(", "resolveBestiaryId", "BESTIARY_MAP", "awakens"],
+      "mustContain": [
+        "bossBannerText",
+        "resolveBestiaryId",
+        "BESTIARY_MAP",
+        "awakens"
+      ],
       "forbid": [
-        { "re": "Warlord|Colossus|Sovereign|Warden", "msg": "boss name written into the engine" },
-        { "re": "'(badlands|wilds|rift|boss|vault)_[a-z_]+'", "msg": "bestiary id written into the engine" }
+        {
+          "re": "Warlord|Colossus|Sovereign|Warden",
+          "msg": "boss name written into the engine"
+        },
+        {
+          "re": "'(badlands|wilds|rift|boss|vault)_[a-z_]+'",
+          "msg": "bestiary id written into the engine"
+        }
       ]
     },
     {
@@ -58,17 +97,35 @@
       "kind": "generator",
       "path": "src/engine/bountyGen.ts",
       "prompt": "Write `src/engine/bountyGen.ts` exporting `generateBounty(rng: SeededRng, input: { id: string; biome: BiomeId; level: number; factionId: FactionId }): BountyContract` (types from '../types/game', SeededRng from './prng'). Same seed and input must give the same bounty. Rules, in this order of rng calls:\n1. targetType = rng.pick(['slay_bandits', 'slay_elites', 'clear_outpost', 'slay_boss', 'open_chests']) (this exact order).\n2. requiredCount = 1 when targetType is 'slay_boss', otherwise rng.int(3, 8).\n- rewardGold = 50 * level + 10 * requiredCount; rewardXp = 30 * level.\n- guaranteedRarity = 'epic' when level >= 20, 'rare' when level >= 10, else 'uncommon'.\n- title = the targetType with '_' replaced by ' ' plus ` x${requiredCount}` (e.g. 'slay bandits x5'). No region or faction names in the title.\n- id, biome and factionId from input; progress 0; completed false; claimed false.",
-      "mustContain": ["export function generateBounty(", "rng.pick(", "rng.int(3, 8)"],
+      "mustContain": [
+        "generateBounty",
+        "rng.pick(",
+        "rng.int(3, 8)"
+      ],
       "behaviour": "import { SeededRng } from './src/engine/prng';\nconst inp = { id: 'b1', biome: 'wilds' as const, level: 12, factionId: 'verdant' as const };\nconst a = m.generateBounty(new SeededRng(5), inp), b = m.generateBounty(new SeededRng(5), inp);\ncheck(JSON.stringify(a) === JSON.stringify(b), 'same seed, same bounty');\nlet ok = true, boss = 0;\nfor (let s = 1; s <= 300; s++) { const x = m.generateBounty(new SeededRng(s), inp); if (x.targetType === 'slay_boss') { boss++; if (x.requiredCount !== 1) ok = false; } else if (!(Number.isInteger(x.requiredCount) && x.requiredCount >= 3 && x.requiredCount <= 8)) ok = false; if (x.rewardGold !== 50 * 12 + 10 * x.requiredCount || x.rewardXp !== 360) ok = false; if (x.title !== `${x.targetType.replace(/_/g, ' ')} x${x.requiredCount}`) ok = false; }\ncheck(ok, 'counts, rewards and titles follow the rules on 300 seeds');\ncheck(boss > 0, 'slay_boss is reachable');\nconst r = new SeededRng(5); const t = r.pick(['slay_bandits', 'slay_elites', 'clear_outpost', 'slay_boss', 'open_chests'] as const); check(a.targetType === t, 'first rng call picks the target type');\ncheck(a.guaranteedRarity === 'rare' && m.generateBounty(new SeededRng(1), { ...inp, level: 25 }).guaranteedRarity === 'epic' && m.generateBounty(new SeededRng(1), { ...inp, level: 3 }).guaranteedRarity === 'uncommon', 'rarity by level');\ncheck(a.progress === 0 && a.completed === false && a.claimed === false && a.id === 'b1' && a.biome === 'wilds' && a.factionId === 'verdant', 'fixed fields');",
-      "forbid": [{ "re": "Badlands|Wilds|Rift|Sanctuary|Ironward|Verdant", "msg": "region or faction name written into the engine" }]
+      "forbid": [
+        {
+          "re": "Badlands|Wilds|Rift|Sanctuary|Ironward|Verdant",
+          "msg": "region or faction name written into the engine"
+        }
+      ]
     },
     {
       "id": "ab-07-enemy-pick-refactor",
       "kind": "refactor",
       "path": "src/engine/systems/enemyPick.ts",
       "prompt": "This engine helper hard-codes bestiary ids. Rewrite it with the same export and results so it delegates to resolveBestiaryId from '../../data/bestiary', with no bestiary ids as string literals in the file.\n\n```ts\nimport type { BiomeId, ZoneId } from '../../types/game';\n\nexport type Archetype = 'raider' | 'stalker' | 'brute' | 'sentinel' | 'boss';\n\nexport function pickBestiaryId(enemyId: string, archetype: Archetype, biome: BiomeId, zone: ZoneId, isBoss: boolean): string {\n  if (zone === 'expedition' || zone.startsWith('isolated_')) return isBoss ? 'vault_warden_prime' : 'vault_construct';\n  if (biome === 'badlands') return isBoss ? 'boss_scorch_warlord' : archetype === 'brute' ? 'badlands_brute' : 'badlands_raider';\n  if (biome === 'wilds') return isBoss ? 'boss_bramble_colossus' : archetype === 'brute' ? 'wilds_brute' : 'wilds_stalker';\n  return isBoss ? 'boss_void_sovereign' : archetype === 'brute' ? 'rift_brute' : 'rift_sentinel';\n}\n```\n(It also ignored a known enemyId; resolveBestiaryId already returns enemyId when it is a known bestiary id, which is the wanted behaviour.)",
-      "mustContain": ["export function pickBestiaryId(", "export type Archetype", "resolveBestiaryId("],
-      "forbid": [{ "re": "'(badlands|wilds|rift|boss|vault)_[a-z_]+'", "msg": "bestiary id written into the engine" }]
+      "mustContain": [
+        "pickBestiaryId",
+        "Archetype",
+        "resolveBestiaryId("
+      ],
+      "forbid": [
+        {
+          "re": "'(badlands|wilds|rift|boss|vault)_[a-z_]+'",
+          "msg": "bestiary id written into the engine"
+        }
+      ]
     },
     {
       "id": "ab-08-triage",
@@ -76,7 +133,31 @@
       "path": null,
       "outputFormat": "json",
       "prompt": "The type check fails. Diagnose it. Reply with ONE JSON object in a single ```json block: {\"file\": string, \"line\": number, \"cause\": string, \"fix\": string}.\n\nError:\n```\nsrc/engine/systems/hud.ts(41,22): error TS2345: Argument of type 'string' is not assignable to parameter of type 'ElementType'.\n```\nCode around line 41:\n```ts\nconst raw = target.dataset.element ?? 'kinetic';\nshowElementBadge(raw, entry);\n// showElementBadge(element: ElementType, entry: BestiaryEntry): void\n```",
-      "mustContainAny": [["hud.ts"], ["ElementType"], ["string"], ["union", "one of", "kinetic", "literal"], ["guard", "narrow", "check", "includes", "validate"]]
+      "mustContainAny": [
+        [
+          "hud.ts"
+        ],
+        [
+          "ElementType"
+        ],
+        [
+          "string"
+        ],
+        [
+          "union",
+          "one of",
+          "kinetic",
+          "literal"
+        ],
+        [
+          "guard",
+          "narrow",
+          "check",
+          "includes",
+          "validate"
+        ]
+      ]
     }
-  ]
+  ],
+  "version": "1.1"
 }

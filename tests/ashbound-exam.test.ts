@@ -49,3 +49,9 @@ test('a wrong answer that type-checks still fails its behaviour check', { skip: 
   assert.equal(r.compiles, true);
   assert.equal(r.behaviour, 0);
 });
+
+test('v1.1: a valid export list at the end of the file counts (it was wrongly failed in v1)', () => {
+  const c = def.cases.find((x: AshCase) => x.id === 'ab-04-region-pack');
+  const alt = ref(c).replace(/export (interface|const|function) /g, '$1 ').replace('```\n', '').replace(/\n```$/, '\nexport { REGIONS, REGION_MAP, regionName };\nexport type { RegionEntry };\n```');
+  assert.equal(staticCheck(alt, c, def).specComplete, true);
+});
