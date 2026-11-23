@@ -1,0 +1,8 @@
+import type { BiomeId, ZoneId } from '../../types/game';
+import { resolveBestiaryId } from '../../data/bestiary';
+
+export type Archetype = 'raider' | 'stalker' | 'brute' | 'sentinel' | 'boss';
+
+export function pickBestiaryId(enemyId: string, archetype: Archetype, biome: BiomeId, zone: ZoneId, isBoss: boolean): string {
+  return resolveBestiaryId({ enemyId, archetype, biome, zone, isBoss });
+}

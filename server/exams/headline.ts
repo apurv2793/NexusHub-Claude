@@ -7,5 +7,6 @@ export function headlineFor(kind: string | undefined, s: Record<string, any> | n
   if (kind === 'checker') return { name: 'passes checker cases', value: s?.passAll ?? null };
   if (kind === 'label') return { name: 'balanced accuracy', value: s?.balancedAccuracy ?? null };
   if (kind === 'code-static') return { name: 'compiles + passes house rules & spec', value: s?.passAll ?? null };
+  if (kind === 'code-ts') return { name: 'type-checks + engine rules + behaviour', value: s?.passAll ?? null };
   return { name: 'signed off', value: s?.signedOff ?? null };
 }

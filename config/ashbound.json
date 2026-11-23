@@ -1,0 +1,4 @@
+{
+  "_doc": "Ashbound Vaults engine exam (ashbound.engine_code). NexusHub only READS the game: each answer is type-checked inside a throwaway copy of src/ (assets left out) with the game's own tsconfig and TypeScript; behaviour checks run the answer's pure functions with tsx. The game repo is never written to. Owner, 24 Nov 2026: game baseline moved to the Ashbound modular engine (engine branch).",
+  "projectPath": "/Users/apurv2793/Claude only/Ashbound-Vaults"
+}

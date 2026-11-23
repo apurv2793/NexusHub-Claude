@@ -1,0 +1,7 @@
+import type { BiomeId, ZoneId } from '../../types/game';
+import { BESTIARY_MAP, resolveBestiaryId } from '../../data/bestiary';
+
+export function bossBannerText(biome: BiomeId, zone: ZoneId): string {
+  const id = resolveBestiaryId({ enemyId: '', archetype: 'boss', biome, zone, isBoss: true });
+  return `${BESTIARY_MAP[id].name} awakens`;
+}
