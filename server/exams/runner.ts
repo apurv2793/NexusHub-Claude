@@ -8,6 +8,7 @@ import { activeWindow, assertLocalOnly, assertModelAllowed, hasMode, loadSchema,
 import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
 import { uid } from '../util.ts';
 import { compileGreyspace } from '../greyspace/compile.ts';
+import { checkAshbound, type AshCase } from './ashbound.ts';
 import { playCheck } from '../greyspace/playcheck.ts';
 import { liveCallsInFlight } from '../routes/services.ts';
 import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, scoreRecipe, summariseHeartbeat, scoreStrategy, scoreSupervisor, scoreUnity, summariseChecker, summariseConverge, summariseLabels, summariseRecipe, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
@@ -26,7 +27,9 @@ export type ExamTarget =
 export interface ExamDef {
   useCase: string;
   title: string;
-  kind: 'strategy-format' | 'recipe-format' | 'yes-no' | 'converge' | 'code-static' | 'manifold-supervisor' | 'label' | 'checker' | 'heartbeat';
+  kind: 'strategy-format' | 'recipe-format' | 'yes-no' | 'converge' | 'code-static' | 'code-ts' | 'manifold-supervisor' | 'label' | 'checker' | 'heartbeat';
+  /** code-ts (Ashbound): regex rules every answer under src/engine/ must keep. */
+  engineRules?: Array<{ id?: string; re: string; msg: string }>;
   /** code-static: the house rules sent as the system prompt. */
   system?: string;
   about: string;
@@ -86,6 +89,7 @@ const ALLOWED: Record<ExamDef['kind'], ExamTarget['kind'][]> = {
   'yes-no': ['model', 'laya', 'laya-head'],
   converge: ['service'],
   'code-static': ['model'],
+  'code-ts': ['model'],
   'manifold-supervisor': ['model'],
   label: ['model'],
   checker: ['model'],
@@ -163,7 +167,7 @@ function summarise(def: ExamDef, cases: any[]) {
   if (def.kind === 'strategy-format') return summariseStrategy(cases);
   if (def.kind === 'recipe-format') return summariseRecipe(cases);
   if (def.kind === 'yes-no') return summariseYesNo(cases);
-  if (def.kind === 'code-static') return summariseUnity(cases);
+  if (def.kind === 'code-static' || def.kind === 'code-ts') return summariseUnity(cases);
   if (def.kind === 'manifold-supervisor') return summariseSupervisor(cases);
   if (def.kind === 'label') return summariseLabels(cases);
   if (def.kind === 'checker') return summariseChecker(cases);
@@ -267,6 +271,19 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     } catch (e) {
       const err = { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
       return def.kind === 'label' ? { ...err, expected: c.expected_verdict, got: null } : err;
+    }
+  }
+  // Ashbound engine exam (owner, 24 Nov 2026: the game baseline moved to the Ashbound modular engine).
+  if (def.kind === 'code-ts' && target.kind === 'model') {
+    const provider = state.providers.find((p) => p.id === target.provider)!;
+    const meta: { loadMs?: number; tokens?: number } = {};
+    try {
+      const text = await localComplete(provider, target.model, def.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 600_000, temperature: def.options?.temperature, meta });
+      const r = await checkAshbound(text, c as AshCase, def);
+      const ok = r.codeBlock && r.rulesClean && r.specComplete && r.compiles !== false && (r.behaviour === null || r.behaviour === 4);
+      return { id: c.id, ok, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: r, output: text.slice(0, 8000) } satisfies CaseResult;
+    } catch (e) {
+      return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
     }
   }
   if (def.kind === 'code-static' && target.kind === 'model') {

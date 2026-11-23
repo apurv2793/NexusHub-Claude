@@ -1,0 +1,17 @@
+import { SeededRng } from './prng';
+import type { Rarity } from '../types/game';
+
+const ORDER: readonly Rarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+
+export function rollRarity(rng: SeededRng, weights: Partial<Record<Rarity, number>>): Rarity {
+  const usable = ORDER.filter((k) => (weights[k] ?? 0) > 0);
+  const total = usable.reduce((s, k) => s + (weights[k] ?? 0), 0);
+  if (total === 0) throw new Error('no weights');
+  let r = rng.next() * total;
+  for (const k of usable) {
+    const w = weights[k] ?? 0;
+    if (r < w) return k;
+    r -= w;
+  }
+  return usable[usable.length - 1];
+}

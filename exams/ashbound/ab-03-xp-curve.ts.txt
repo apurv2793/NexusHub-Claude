@@ -1,0 +1,11 @@
+export const MAX_LEVEL = 50;
+
+export function xpToNext(level: number): number {
+  return Math.round(120 * Math.pow(level, 1.35));
+}
+
+export function applyXp(state: { level: number; xp: number }, gained: number): { level: number; xp: number; levelsGained: number } {
+  let level = state.level, xp = state.xp + gained, levelsGained = 0;
+  while (level < MAX_LEVEL && xp >= xpToNext(level)) { xp -= xpToNext(level); level++; levelsGained++; }
+  return { level, xp, levelsGained };
+}

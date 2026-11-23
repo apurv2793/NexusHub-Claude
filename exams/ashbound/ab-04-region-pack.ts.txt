@@ -1,0 +1,16 @@
+import type { BiomeId, FactionId } from '../types/game';
+
+export interface RegionEntry { id: BiomeId; displayName: string; factionId: FactionId; dangerTier: 1 | 2 | 3 | 4; ambientColor: string }
+
+export const REGIONS: RegionEntry[] = [
+  { id: 'sanctuary', displayName: 'The Sanctuary', factionId: 'ironward', dangerTier: 1, ambientColor: '#9fc6cc' },
+  { id: 'badlands', displayName: 'Sunscorch Badlands', factionId: 'ironward', dangerTier: 2, ambientColor: '#c86b3c' },
+  { id: 'wilds', displayName: 'Bramble Wilds', factionId: 'verdant', dangerTier: 3, ambientColor: '#4f8a3c' },
+  { id: 'rift', displayName: 'The Rift', factionId: 'rift', dangerTier: 4, ambientColor: '#6a3cc8' },
+];
+
+export const REGION_MAP = Object.fromEntries(REGIONS.map((r) => [r.id, r])) as Record<BiomeId, RegionEntry>;
+
+export function regionName(id: BiomeId): string {
+  return REGION_MAP[id].displayName;
+}

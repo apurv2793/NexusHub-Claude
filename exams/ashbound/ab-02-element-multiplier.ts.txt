@@ -1,0 +1,17 @@
+import type { ElementType } from '../types/game';
+import type { BestiaryEntry } from '../data/bestiary';
+
+type Target = Pick<BestiaryEntry, 'weakElements' | 'resistedElements'>;
+
+export function elementMultiplier(attack: ElementType, target: Target): number {
+  const weak = target.weakElements.includes(attack), resisted = target.resistedElements.includes(attack);
+  if (weak && !resisted) return 1.5;
+  if (resisted && !weak) return 0.6;
+  return 1;
+}
+
+export function bestElementAgainst(target: Target, options: readonly ElementType[]): ElementType | null {
+  let best: ElementType | null = null, bestM = -Infinity;
+  for (const o of options) { const m = elementMultiplier(o, target); if (m > bestM) { best = o; bestM = m; } }
+  return best;
+}
