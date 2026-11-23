@@ -1,0 +1,144 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Decision packs pages 3-10</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:#dffcff;font-size:13px;padding:18px 16px 80px;line-height:1.45}
+.pg{max-width:1240px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:#00fff0}
+.lead{color:#7fa9b2;margin:6px 0 12px;max-width:1100px}
+.nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.nav button{font:inherit;color:#dffcff;background:none;border:1px solid rgba(0,255,240,.2);padding:5px 10px;cursor:pointer}.nav button.on{border-color:#00fff0;color:#00fff0;background:rgba(0,255,240,.08)}
+section{display:none}section.on{display:block}
+h2{font-family:Unbounded;font-weight:300;font-size:15px;color:#00fff0;margin:6px 0}
+.base{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:6px}.base div{border:1px solid rgba(0,255,240,.18);padding:9px 12px}.base h4{color:#00fff0;font-size:11.5px;margin-bottom:3px;letter-spacing:.06em}.base li{margin-left:16px;font-size:12px}
+h3.q{font-size:13px;color:#ffd15a;margin:16px 0 4px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.opt{border:1px solid rgba(0,255,240,.18);padding:9px;cursor:pointer;position:relative}.opt.sel{border-color:#00fff0;box-shadow:0 0 0 1px #00fff0}
+.opt b{color:#00fff0;font-size:12px}.opt p{color:#7fa9b2;font-size:11.5px;margin-top:3px}
+.rec{position:absolute;top:6px;right:6px;font:600 9.5px "JetBrains Mono";background:#00fff0;color:#000;padding:0 4px}
+.mk{background:#05121a;border:1px solid #13414a;padding:6px;font-size:10.5px;margin-bottom:5px;min-height:58px;color:#cfeaf0}
+.mk .a{color:#ffd15a}.mk .g{color:#5affc0}.mk .p{color:#ff9cf7}.mk .d{color:#7fa9b2}
+.chip{display:inline-block;border:1px solid #13414a;padding:0 5px;margin:1px}
+.bar{display:inline-block;height:6px;background:#00fff0;vertical-align:middle}
+@media(max-width:900px){.opts,.base{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>Decision packs · pages 3 to 10 (prepared for review)</h1>
+<p class="lead">Every remaining page, ready for our one-by-one review in journey order. Each page: today, the review points that land on it, then 2–4 questions with 3 options and a recommendation. Nothing is decided. Already decided cross-page: VS-1 theme + modules + layout presets; "Stays inside NexusHub"; helper look still open (6 ideas).</p>
+<div class="nav" id="nav"></div>
+
+<section data-n="3 · Projects"><h2>Page 3 · Projects (new project board + project home)</h2>
+<div class="base"><div><h4>TODAY</h4><ul><li>5-block setup board: Brief, Team, Toolbelt, Space &amp; rules, Start</li><li>Project home: Progress, Threads, History, Workspace (📁 not built), Toolbelt &amp; rules</li></ul></div><div><h4>POINTS</h4><ul><li>AP-06 "Stays inside NexusHub" per project · AP-28 setup per question · AP-30 run rating · AP-32 history, retention</li></ul></div></div>
+<h3 class="q">PJ-1 · Where is "Stays inside NexusHub" set for a project?</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Space &amp; rules<br><span class="g">🔒 Stays inside NexusHub</span> <span class="d">(locked: Manifold)</span><br><span class="d">or for other projects: ☐ switch</span></div><b>A · In Space &amp; rules</b><p>Locked on when the product requires it (Manifold); a switch for any other project.</p></div>
+<div class="opt"><div class="mk">Product Manifold → every project inside it stays inside NexusHub<br><span class="d">no per-project switch</span></div><b>B · Only from the product</b><p>Simplest; a non-Manifold project can't choose it.</p></div>
+<div class="opt"><div class="mk">Brief: "Is this private work?" <span class="chip">Yes</span><span class="chip">No</span></div><b>C · Asked in the Brief</b><p>Asked once up front in plain words; same switch underneath.</p></div></div>
+<h3 class="q">PJ-2 · Project history</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Debate · 24 Nov · ★4 · 3.2k tokens · <span class="chip">Open files</span><br>Single · 23 Nov · ★5 · tokens —</div><b>A · List with filters</b><p>Run type, date, rating, tokens ("—"), open files; filter by type / rating.</p></div>
+<div class="opt"><div class="mk">23 ─●──●─── 24 ─●─●─<br><span class="d">dots = runs, size = tokens</span></div><b>B · Timeline</b><p>Visual over time; harder to scan details.</p></div>
+<div class="opt"><div class="mk">Thread 1: 3 runs · Thread 2: 1 run</div><b>C · Grouped by thread</b><p>Matches the project structure; runs inside threads.</p></div></div>
+<h3 class="q">PJ-3 · Comparing two runs</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Run A │ Run B<br>seats · answers · verdict · tokens side by side</div><b>A · Side by side</b><p>Two columns, same rows.</p></div>
+<div class="opt"><div class="mk"><span class="g">+ added</span> <span class="p">− removed</span> in the final answer</div><b>B · Differences highlighted</b><p>Shows what changed; best for prompt tweaks.</p></div>
+<div class="opt"><div class="mk">A ★4 78/100 3.2k · B ★5 84/100 2.1k</div><b>C · Scores only</b><p>Fast; no detail.</p></div></div>
+<h3 class="q">PJ-4 · Keeping old runs</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Runs older than 180 days → Trash (asks you first)</div><b>A · 180 days, then Trash with Confirm</b><p>Folders don't grow forever; nothing goes without your OK.</p></div>
+<div class="opt"><div class="mk">Keep everything; Trash by hand</div><b>B · Keep forever</b><p>Simplest; disk grows.</p></div>
+<div class="opt"><div class="mk">After 90 days: zip into an archive, keep ★ runs open</div><b>C · Archive, keep starred</b><p>Small and findable; one more step to reopen.</p></div></div></section>
+
+<section data-n="4 · Recipes"><h2>Page 4 · Recipes (Recipe studio)</h2>
+<div class="base"><div><h4>TODAY</h4><ul><li>Describe / Stages / Canvas; Check; Test run; ★ to publish; versions; Retire</li><li>Recipe run type in chats is a fixed chain (NC-4 will make published recipes drive chats)</li></ul></div><div><h4>POINTS</h4><ul><li>AP-11 recipes drive chats · AP-17 context rule · AP-33/34/35 prompt blanks, limits · AP-38 judge score 0–100 · AP-06 stays-inside check</li></ul></div></div>
+<h3 class="q">RC-1 · Editing a stage's prompt</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Prompt: "Review <span class="chip">previous</span> against <span class="chip">brief</span>; note for <span class="chip">steer</span>"<br><span class="d">click a chip to insert</span></div><b>A · Prompt box with blank chips</b><p>Write freely; the blanks are clickable chips, unknown ones flagged.</p></div>
+<div class="opt"><div class="mk">Goal: [ ] · Input: [previous ▾] · Tone: [ ] · Length: [ ]</div><b>B · Form fields</b><p>Guided; less freedom.</p></div>
+<div class="opt"><div class="mk">"Check the draft for missing risks" → <span class="d">prompt preview</span></div><b>C · Describe it, prompt is drafted</b><p>Fastest; you trust the drafted prompt (by a local model).</p></div></div>
+<h3 class="q">RC-2 · How much a stage sees (context rule)</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Sees: <span class="chip">full answers ▾</span> full / summary / none</div><b>A · Three choices</b><p>Plain and testable.</p></div>
+<div class="opt"><div class="mk">less ●──────○ more · tokens —</div><b>B · Slider</b><p>Fine control; harder to explain.</p></div>
+<div class="opt"><div class="mk">Auto (summary after round 2) · override</div><b>C · Automatic with override</b><p>Least work; less predictable.</p></div></div>
+<h3 class="q">RC-3 · A recipe's track record</h3><div class="opts">
+<div class="opt"><div class="mk">History: 12 runs · list</div><b>A · Run list</b><p>Every run, linked.</p></div>
+<div class="opt"><div class="mk">12 runs · ★4.3 · judge avg 76 · tokens —</div><b>B · Stats card</b><p>At a glance.</p></div>
+<div class="opt"><span class="rec">REC</span><div class="mk">Stats card + "see all runs"</div><b>C · Both</b><p>Card on top, list one click away.</p></div></div></section>
+
+<section data-n="5 · Products"><h2>Page 5 · Products</h2>
+<div class="base"><div><h4>TODAY</h4><ul><li>Control room per product (Manifold, Greyspace, CineForge, SIDESHOW), modules, keys, live calls</li></ul></div><div><h4>POINTS</h4><ul><li>AP-06/18 "Stays inside NexusHub" visible at product level</li><li>Owner note 24 Nov: Greyspace's game baseline moved to the Ashbound engine</li></ul></div></div>
+<h3 class="q">PR-1 · Showing "Stays inside NexusHub" on a product</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Manifold <span class="g">🔒 Stays inside NexusHub</span><br>Projects: each marked 🔒</div><b>A · Header badge + project marks</b><p>Visible everywhere you look at the product.</p></div>
+<div class="opt"><div class="mk">Module tile "Rules": stays inside · no cloud AIs · …</div><b>B · A Rules module</b><p>All product rules together; one more tile.</p></div>
+<div class="opt"><div class="mk">Banner across the control room</div><b>C · Banner</b><p>Loud; takes space.</p></div></div>
+<h3 class="q">PR-2 · Which products stay inside NexusHub?</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Manifold: 🔒 always · others: per project</div><b>A · Manifold always; others choose per project</b><p>Matches today's rule and PJ-1 A.</p></div>
+<div class="opt"><div class="mk">Manifold + Greyspace/Ashbound 🔒</div><b>B · Add the game too</b><p>Keeps game code off cloud AIs.</p></div>
+<div class="opt"><div class="mk">All 🔒; cloud is opt-in per project</div><b>C · Everything stays inside by default</b><p>Safest; more switching for cloud work.</p></div></div>
+<h3 class="q">PR-3 · Greyspace → Ashbound</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Product renamed "Ashbound" · exams: Ashbound engine exam · Unity exam retired</div><b>A · Rename and switch exams</b><p>The product follows the game.</p></div>
+<div class="opt"><div class="mk">Greyspace (Unity, paused) + new product Ashbound</div><b>B · Two products</b><p>Keeps history apart.</p></div>
+<div class="opt"><div class="mk">Greyspace name kept; content = Ashbound</div><b>C · Keep the name</b><p>Least change; confusing later.</p></div></div></section>
+
+<section data-n="6 · Models"><h2>Page 6 · Models</h2>
+<div class="base"><div><h4>TODAY</h4><ul><li>Wall + use-case map; exams with sources; promote / retire gates; Try; Compare</li></ul></div><div><h4>POINTS</h4><ul><li>AP-60 new models proven by exams (Inkling trial) · AP-48 Antigravity's extra models · thinking level as a test variable</li></ul></div></div>
+<h3 class="q">MD-1 · Trying a new model (like Inkling)</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Trial lane: Inkling vs Laguna · exams 5/5 · <span class="chip">promote?</span></div><b>A · Trial lane on the Wall</b><p>Downloaded candidates sit in a lane next to the model they'd replace, exams auto-queued.</p></div>
+<div class="opt"><div class="mk">Report page: scores, speed, memory, verdict</div><b>B · Trial report page</b><p>Deep detail; one more page.</p></div>
+<div class="opt"><div class="mk">Candidate row + Compare button</div><b>C · Keep today's flow</b><p>No new view.</p></div></div>
+<h3 class="q">MD-2 · Thinking level (high / medium) per local model</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Inkling · high ★ · medium · rows with their own exam scores</div><b>A · Each level is its own row</b><p>Exams and use-case picks per level; honest comparisons.</p></div>
+<div class="opt"><div class="mk">Inkling [high ▾]</div><b>B · One row, a switch</b><p>Tidier; scores mix.</p></div>
+<div class="opt"><div class="mk">Default only</div><b>C · No level choice</b><p>Simplest.</p></div></div>
+<h3 class="q">MD-3 · Antigravity's Claude / GPT models</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Gemini · Antigravity tile → "also offers Claude, GPT-OSS (you drive)"</div><b>A · Listed under the Antigravity tile</b><p>Clear they come through Antigravity.</p></div>
+<div class="opt"><div class="mk">Separate tiles "Claude via Antigravity"</div><b>B · Own tiles</b><p>Easier to pick; can be confused with Claude Code.</p></div>
+<div class="opt"><div class="mk">Not shown</div><b>C · Hidden</b><p>Avoids the terms question entirely.</p></div></div></section>
+
+<section data-n="7 · Machines"><h2>Page 7 · Machines</h2>
+<div class="base"><div><h4>TODAY</h4><ul><li>Cards with memory bar and 24 GB floor (Mac now counts LM Studio), load / unload, book, console, schedule</li></ul></div><div><h4>POINTS</h4><ul><li>AP-25 one local chat turn per machine · AP-26 parked turns (quiet hours, floor)</li></ul></div></div>
+<h3 class="q">MC-1 · Showing parked chat turns</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">419c card: <span class="a">Chat turns parked: 1 (quiet hours until 07:45)</span></div><b>A · A line on the card</b><p>Plain and where you look.</p></div>
+<div class="opt"><div class="mk">Console: queue ▮▮▯</div><b>B · Queue in the live console</b><p>Detailed; easy to miss.</p></div>
+<div class="opt"><div class="mk">24 h schedule: parked block at 07:45</div><b>C · On the schedule</b><p>Shows when it will run.</p></div></div>
+<h3 class="q">MC-2 · How many chat turns at once per machine</h3><div class="opts">
+<div class="opt"><div class="mk">1 per machine</div><b>A · One</b><p>Safest for memory.</p></div>
+<div class="opt"><div class="mk">419c: [2 ▾] · Mac: [1 ▾]</div><b>B · A limit per machine</b><p>You choose; 419c can do more.</p></div>
+<div class="opt"><span class="rec">REC</span><div class="mk">As many as fit above the floor · max [3]</div><b>C · Memory-aware with a cap</b><p>Uses the floor check already built; capped.</p></div></div></section>
+
+<section data-n="8 · Home"><h2>Page 8 · Home</h2>
+<div class="base"><div><h4>TODAY</h4><ul><li>Living Core, day dial, Running now / Needs you / Memory / Usage, health chips, ticker</li></ul></div><div><h4>POINTS</h4><ul><li>AP-14/16/44 usage as "NexusHub's share" · AP-51 needs you for paste turns · AP-25 running now · Gemini branch → Antigravity</li></ul></div></div>
+<h3 class="q">HM-1 · Usage per tool</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Claude <span class="bar" style="width:60px"></span> 41k today (NexusHub) · Kimi —</div><b>A · Bar per tool, NexusHub's share</b><p>Honest: only what NexusHub sent; "—" when unknown.</p></div>
+<div class="opt"><div class="mk">Claude ▁▂▅▃ this week</div><b>B · Sparkline over time</b><p>Shows trends.</p></div>
+<div class="opt"><div class="mk">Claude 12 calls · Qwen 5 · Kimi 3</div><b>C · Calls only</b><p>Always measurable.</p></div></div>
+<h3 class="q">HM-2 · A Qwen / Antigravity turn waiting for you</h3><div class="opts">
+<div class="opt"><div class="mk">Needs you: Qwen turn · chat X · <span class="chip">Open</span></div><b>A · A Needs-you item</b><p>In the list you already use.</p></div>
+<div class="opt"><span class="rec">REC</span><div class="mk">Core: Qwen branch pulses amber + Needs-you item</div><b>B · Branch pulses + item</b><p>Visible at a glance and actionable.</p></div>
+<div class="opt"><div class="mk">Ticker: "1 waiting for your Enter"</div><b>C · Ticker only</b><p>Quiet.</p></div></div></section>
+
+<section data-n="9 · Settings"><h2>Page 9 · Settings</h2>
+<div class="base"><div><h4>TODAY</h4><ul><li>Guardrails (incl. manifold-local-only, answers-are-data), keys, switches, appearance, notifications, Trash, schedules, guides</li></ul></div><div><h4>POINTS</h4><ul><li>AP-10/57 terms page · AP-15/29/31 memory page · AP-32 retention · AP-51 alert wording · VS-1 themes and presets</li></ul></div></div>
+<h3 class="q">ST-1 · Terms page</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Qwen Code · <span class="g">you press Enter</span> · Token Plan rule · checked 15 Nov</div><b>A · One dated card per tool</b><p>What NexusHub does, why it's allowed, when checked; "owner to confirm" highlighted.</p></div>
+<div class="opt"><div class="mk">Table: tool · use · basis · date</div><b>B · A table</b><p>Compact.</p></div>
+<div class="opt"><div class="mk">Inside Guardrails</div><b>C · Part of Guardrails</b><p>One place for rules.</p></div></div>
+<h3 class="q">ST-2 · Memory page</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Proposed (3) <span class="chip">Approve</span><span class="chip">Edit</span><span class="chip">Decline</span> · Approved (12) · Expired (2)</div><b>A · Inbox of proposals + library</b><p>Approve what's new; browse what's kept; expiry visible.</p></div>
+<div class="opt"><div class="mk">By model: Laguna (5) · Inkling (2)</div><b>B · Folders by model / template</b><p>Good for browsing; proposals harder to spot.</p></div>
+<div class="opt"><div class="mk">One long list</div><b>C · Flat list</b><p>Simplest.</p></div></div>
+<h3 class="q">ST-3 · Appearance (VS-1: themes, modules, layout presets)</h3><div class="opts">
+<div class="opt"><div class="mk">Theme cards: Holo · Daylight · Paper · Studio · per-page preset ▾</div><b>A · Pick themes and presets</b><p>Choose from made themes.</p></div>
+<div class="opt"><div class="mk">Colours · fonts · corners · glow editors</div><b>B · Theme editor</b><p>Make your own.</p></div>
+<div class="opt"><span class="rec">REC</span><div class="mk">Theme cards + "Customise" opens the editor with live preview</div><b>C · Both, with live preview</b><p>Quick picks and full control.</p></div></div></section>
+
+<section data-n="10 · Frame & Guides"><h2>Page 10 · Frame &amp; Guides</h2>
+<div class="base"><div><h4>TODAY</h4><ul><li>Icon rail, SIT banner, ? Guide on every page (122 steps played as journey tests), Inbox drawer</li></ul></div><div><h4>POINTS</h4><ul><li>AP-02 runs keep going · AP-51 your-turn badge · AP-56 guides follow the new flow · helper look (open)</li></ul></div></div>
+<h3 class="q">FG-1 · "Your turn" across NexusHub</h3><div class="opts">
+<div class="opt"><span class="rec">REC</span><div class="mk">Rail: ✦ Workspace <span class="a">②</span></div><b>A · Badge on the Workspace rail icon</b><p>Small, always visible, one click to the chat.</p></div>
+<div class="opt"><div class="mk">Top-right: ⏎ 2 waiting</div><b>B · Global counter</b><p>Bigger; a new frame element.</p></div>
+<div class="opt"><div class="mk">The helper carries it</div><b>C · Through the helper</b><p>Depends on the helper choice.</p></div></div>
+<h3 class="q">FG-2 · Guides and the helper</h3><div class="opts">
+<div class="opt"><div class="mk">? Guide button stays; helper separate</div><b>A · Keep them separate</b><p>Nothing changes for the guides.</p></div>
+<div class="opt"><span class="rec">REC</span><div class="mk">? Guide → the helper plays the guide ("show me")</div><b>B · The helper plays the guides</b><p>One assistant; guides stay the journey tests underneath.</p></div>
+<div class="opt"><div class="mk">Both entry points</div><b>C · Both</b><p>Two ways in.</p></div></div></section>
+
+<script>
+const secs=[...document.querySelectorAll('section')],nav=document.getElementById('nav');
+secs.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s.dataset.n;b.onclick=()=>{secs.forEach(x=>x.classList.toggle('on',x===s));[...nav.children].forEach(x=>x.classList.toggle('on',x===b))};nav.appendChild(b);if(!i){b.classList.add('on');s.classList.add('on')}});
+document.querySelectorAll('.opts').forEach(g=>g.querySelectorAll('.opt').forEach(o=>o.onclick=()=>g.querySelectorAll('.opt').forEach(x=>x.classList.toggle('sel',x===o))));
+</script></div></body></html>
