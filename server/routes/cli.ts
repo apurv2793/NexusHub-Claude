@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from '../http.ts';
 import { CLI_TOOLS, type CliTool, getRun, listTools, startRun, stopRun } from '../services/cliTools.ts';
-import { answerFile, answerName, closeTerminal, getTerminal, keys, openTerminal, resize, TERM_TOOLS, type TermTool, terminalInfo, typeInto } from '../services/terminals.ts';
+import { answerFile, answerName, closeTerminal, deliverTurn, toolRunning, getTerminal, keys, openTerminal, resize, TERM_TOOLS, type TermTool, terminalInfo, typeInto } from '../services/terminals.ts';
 import { chatLocalOnly, workspaceChat } from './workspace.ts';
 
 const LOCAL_ONLY = 'This chat stays on your machines (Manifold): no cloud AI or terminal is used here.';
@@ -89,6 +89,19 @@ export function registerCliRoutes(app: Express) {
     if (typeof req.body?.text !== 'string' || !req.body.text.trim() || req.body.text.length > 9000) return void res.status(400).json({ error: 'Send { text } to type (it is not sent; you press Enter).' });
     typeInto(t, req.body.text);
     res.json({ ok: true, sent: false });
+  });
+  // Step 1: one turn for an owner-driven tool (pointer paste; the start command carries the first prompt).
+  app.post('/api/v1/cli/terminals/:id/turn', (req: Request, res: Response) => {
+    const t = term(req, res);
+    if (!t) return;
+    const { label, prompt, model } = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof label !== 'string' || !label || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 9000) return void res.status(400).json({ error: 'Send { label, prompt, model? }.' });
+    try { res.json({ ...deliverTurn(t, label, prompt, typeof model === 'string' ? model : ''), sent: false }); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+  });
+  app.get('/api/v1/cli/terminals/:id/status', (req: Request, res: Response) => {
+    const t = term(req, res);
+    if (!t) return;
+    res.json({ ended: t.ended, toolRunning: toolRunning(t) });
   });
   app.post('/api/v1/cli/terminals/:id/resize', (req: Request, res: Response) => {
     const t = term(req, res);

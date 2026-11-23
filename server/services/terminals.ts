@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT_DIR } from '../config.ts';
@@ -54,9 +54,42 @@ export function typeInto(t: Term, text: string) {
 }
 export function resize(t: Term, cols: number, rows: number) { if (!t.ended) (t.child.stdio[3] as NodeJS.WritableStream).write(`\x00R${cols}x${rows}\n`); }
 export function closeTerminal(t: Term) { if (!t.ended) t.child.stdin!.end(); }
-/** The answer file the tool was asked to write in the task folder (spec: answers come back through task folders). */
-export function answerFile(t: Term, label: string): string | null {
+// ---- step 1 (owner, 24 Nov): pointer paste and automatic pick-up ----
+const kids = (pid: number | undefined): number[] => {
+  if (!pid) return [];
+  try { return execFileSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number); } catch { return []; }
+};
+/** True when something runs inside the terminal's shell (the tool the owner started). The bridge's child is the shell. */
+export function toolRunning(t: Term): boolean {
+  if (t.ended) return false;
+  return kids(t.child.pid).some((shell) => kids(shell).length > 0);
+}
+const START: Record<TermTool, (model: string, file: string) => string> = {
+  qwen: (m, f) => `qwen${m ? ` -m ${m}` : ''} -i "$(cat '${f}')"`,
+  agy: (m, f) => `agy${m ? ` --model ${m}` : ''} -i "$(cat '${f}')"`,
+};
+/** One turn for an owner-driven tool. The whole prompt goes to a file in the task folder; what gets TYPED is short:
+ *  the tool's start command carrying this prompt when the tool isn't running yet (one Enter starts it and sends the
+ *  turn), or a one-line pointer to the file when it is. Never a line end: the owner presses Enter, always. */
+export function deliverTurn(t: Term, label: string, prompt: string, model = '') {
+  if (!/^[\w.:/-]*$/.test(model)) throw new Error('A model name is letters, digits and . : / - only.');
+  const promptFile = `${safe(label)}-${t.tool}.prompt.md`, answer = answerName(label, t.tool);
+  const save = `When you have answered, also save your full answer, and nothing else, to the file ${answer} in this folder.`;
+  fs.writeFileSync(path.join(t.folder, promptFile), `${prompt}\n\n${save}\n`);
+  const mode = toolRunning(t) ? 'pointer' : 'start';
+  const line = mode === 'start' ? START[t.tool](model, promptFile) : `Read ${promptFile} in this folder and follow it. Save your full answer, and nothing else, to ${answer} in this folder.`;
+  typeInto(t, line);
+  return { mode, promptFile, answerFile: answer, typed: line };
+}
+const seen = new Map<string, { size: number; at: number }>();
+/** The answer file, once it has stopped growing (same size at least 1.5 s apart): a half-written file is never taken. */
+export function answerFile(t: Term, label: string, now = Date.now()): string | null {
   const f = path.join(t.folder, answerName(label, t.tool));
+  let size: number;
+  try { size = fs.statSync(f).size; } catch { return null; }
+  const prev = seen.get(f);
+  if (!prev || prev.size !== size) { seen.set(f, { size, at: now }); return null; }
+  if (now - prev.at < 1500 || size === 0) return null;
   try { const s = fs.readFileSync(f, 'utf8').trim(); return s || null; } catch { return null; }
 }
 export const answerName = (label: string, tool: TermTool = 'qwen') => `${safe(label)}-${tool}.answer.md`;

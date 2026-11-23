@@ -98,7 +98,7 @@ export function Workspace() {
         setBusy((b) => ({ ...b, [chatId]: `${n}:${i}` }));
         try {
           const r = await ws.tryLocal(provider, rest.join('/'), promptFor(c, n, i, project));
-          c = (await ws.answer(chatId, n, i, { state: 'done', text: r.answer || '(empty answer)', by: 'model', ms: r.ms ?? null, machine: r.machine ?? null, error: null })).chat;
+          c = (await ws.answer(chatId, n, i, { state: 'done', text: r.answer || '(empty answer)', by: 'model', ms: r.ms ?? null, machine: r.machine ?? null, error: null, tokens: r.tokens ?? null })).chat;
         } catch (e) {
           c = (await ws.answer(chatId, n, i, { state: 'error', error: e instanceof Error ? e.message : String(e) })).chat;
         }

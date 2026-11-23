@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { cli, cliOf, isTerm, TERM, turnLabel, ws, type Answer, type Chat, type TermToolName } from '../../api/workspace';
 import { Term } from './Term';
@@ -31,6 +31,37 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
   const draft = (k: string, v: string | undefined) => setEdit((o) => { const x = { ...o }; if (v === undefined) delete x[k]; else x[k] = v; return x; });
   const copy = (t: string) => { navigator.clipboard?.writeText(t).catch(() => {}); };
   const M = MODES[chat.mode];
+  // Step 1 (owner, 24 Nov): turns typed into an owner-driven terminal, waiting for the answer file (picked up by itself).
+  const [sent, setSent] = useState<Record<string, { term: string; label: string; mode: 'start' | 'pointer'; at: number; name: string; late?: boolean }>>({});
+  const sentRef = useRef(sent);
+  useEffect(() => { sentRef.current = sent; }, [sent]);
+  useEffect(() => {
+    const t = setInterval(async () => {
+      for (const [key, s] of Object.entries(sentRef.current)) {
+        const [n, i] = key.split(':').map(Number);
+        const r = await cli.answer(s.term, s.label).catch(() => null);
+        if (!r?.text) { if (!s.late && Date.now() - s.at > 15 * 60_000) setSent((x) => (x[key] ? { ...x, [key]: { ...x[key], late: true } } : x)); continue; }
+        setSent((x) => { const y = { ...x }; delete y[key]; return y; });
+        if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${s.name} (you pressed Enter)`, tokens: null })) run(chat.id, n);
+      }
+    }, 3000);
+    return () => clearInterval(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.id]);
+  /** ⤓ Type it in: open the tool's terminal if needed, then type its start command carrying this prompt (tool not
+   *  running) or a one-line pointer to the prompt file (tool running). The owner presses Enter. */
+  const typeTurn = async (n: number, i: number) => {
+    const a = chat.entries[n].answers[i], tt = cliOf(a.key);
+    if (!isTerm(tt) || !a.prompt) return;
+    try {
+      setErr('');
+      const id = terms[tt] ?? (await cli.openTerminal(chat.id, tt)).terminal.id;
+      if (!terms[tt]) setTerms((x) => ({ ...x, [tt]: id }));
+      const model = [...chat.slots, ...(chat.judge ? [chat.judge] : [])].find((s) => s.key === a.key)?.model;
+      const label = turnLabel(a, n), r = await cli.turn(id, label, a.prompt, model);
+      setSent((x) => ({ ...x, [`${n}:${i}`]: { term: id, label, mode: r.mode, at: Date.now(), name: TERM[tt].name } }));
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+  };
 
   const spot = (n: number, i: number): ReactNode => {
     const a = chat.entries[n].answers[i], key = `${n}:${i}`, tool = TOOL[a.key] ?? 'its CLI';
@@ -40,7 +71,7 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
         <div className="acts"><span className="btn pri" onClick={async () => { if (edit[ek].trim() && await save(n, i, { text: edit[ek] })) draft(ek, undefined); }}>✓ Save fix</span><span className="btn gh" onClick={() => draft(ek, undefined)}>Cancel</span></div></>;
       return <>
         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{a.text}{a.by === 'pasted' && <span className="ok"> ⇣ captured</span>}</div>
-        <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{a.by === 'pasted' ? 'pasted by you' : `${a.machine ?? '—'} · ${a.ms === null ? 'time not measured' : `${(a.ms / 1000).toFixed(1)} s (measured)`}`}</div>
+        <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{a.by === 'pasted' ? 'pasted by you' : `${a.machine ?? '—'} · ${a.ms === null ? 'time not measured' : `${(a.ms / 1000).toFixed(1)} s (measured)`} · tokens ${typeof a.tokens === 'number' ? `${a.tokens} out (measured)` : '—'}`}</div>
         <div className="acts" style={{ marginTop: 6 }}>
           <span className="btn gh" data-guide={n === 0 && i === 0 ? 'ch-keep' : undefined} aria-pressed={a.kept} onClick={() => save(n, i, { kept: !a.kept })}>{a.kept ? '★ kept' : '☆ Keep'}</span>
           <span className="btn gh" onClick={() => draft(ek, a.text ?? '')}>✎ Fix capture</span>
@@ -65,16 +96,15 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
       <div className="pv">{a.prompt}</div>
       <div className="acts">
         {tl && !tt && <span className="btn pri" data-guide="ch-send-cli" onClick={() => sendCli(chat.id, n, i)}>▶ Send to {tool}</span>}
-        {tt && term && <span className="btn pri" data-guide="ch-paste" onClick={() => cli.type(term, `${a.prompt} (When you have answered, also save your full answer, and nothing else, to the file ${turnLabel(a, n)}-${tt}.answer.md in this folder.)`).catch((e) => setErr(String(e)))}>⤓ Paste into {tool}</span>}
-        {tt && !term && <span className="btn pri" data-guide="ch-open-term" onClick={async () => { try { const id = (await cli.openTerminal(chat.id, tt)).terminal.id; setTerms((x) => ({ ...x, [tt]: id })); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } }}>⌨ Open the {tool} terminal</span>}
+        {tt && <span className="btn pri" data-guide="ch-paste" onClick={() => typeTurn(n, i)}>⤓ Type it into {tool}</span>}
         <span className="btn gh" onClick={() => draft(pk, a.prompt ?? '')}>✎ Edit</span>
         <span className="btn gh" onClick={() => copy(a.prompt ?? '')}>⧉ Copy</span>
       </div>
       {tt && term && <>
         <div className="acts" style={{ marginTop: 6 }}>
-          <span className="btn gh" onClick={() => { const m = [...chat.slots, ...(chat.judge ? [chat.judge] : [])].find((s) => s.key === a.key)?.model; cli.type(term, TERM[tt].start(m)).catch(() => {}); }}>⌨ Type the start command</span>
-          <span className="btn gh" data-guide="ch-get" onClick={async () => { const r = await cli.answer(term, turnLabel(a, n)); if (r.text) { if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${TERM[tt].name} (you pressed Enter)` })) run(chat.id, n); } else setLook(`No answer file yet (${r.file}). Approve ${TERM[tt].name}'s save, then try again.`); }}>⇣ Get {TERM[tt].name}'s answer</span>
-          <span className="dim" style={{ fontSize: 11 }}>NexusHub types; you press Enter, always.</span>
+          {sent[key] ? <span className="warn" data-guide="ch-wait">{sent[key].mode === 'start' ? `Typed ${tool}'s start command with this turn: press Enter in the terminal.` : 'Typed a one-line pointer to the prompt file: press Enter in the terminal.'} {sent[key].late ? `Still no answer file. If ${tool} answered on screen, paste it below.` : 'The answer is picked up by itself once saved.'}</span>
+            : <span className="dim" style={{ fontSize: 11 }}>NexusHub types; you press Enter, always.</span>}
+          <span className="btn gh" data-guide="ch-get" onClick={async () => { const r = await cli.answer(term, turnLabel(a, n)); if (r.text) { if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${TERM[tt].name} (you pressed Enter)` })) run(chat.id, n); } else setLook(`No finished answer file yet (${r.file}).`); }}>⇣ Check now</span>
         </div>
         {look && <div className="dim" style={{ fontSize: 11 }}>{look}</div>}
         <Term id={term} /></>}
@@ -119,6 +149,14 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
       <b style={{ color: '#ff9cf7' }}>Ready check</b> · this chat sends CLI prompts automatically. Tick each one when it is set:
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', margin: '6px 0' }}>{seats.map((s) => <label key={s.key} style={{ color: color(s.key) }}><input type="checkbox" checked={!!checked[s.key]} onChange={(e) => setChecked((r) => ({ ...r, [s.key]: e.target.checked }))} /> {s.label}{isTerm(cliOf(s.key)) ? ' (you press Enter)' : ''}</label>)}</div>
       <span className="btn pri" style={seats.every((s) => checked[s.key]) ? undefined : nb} onClick={() => { if (seats.every((s) => checked[s.key])) startAuto(chat.id, lastN); }}>▶ Start {chat.mode === 'debate' ? 'round 1' : 'now'}</span>
+    </div>
+  ) : null;
+  // "Your turn" strip (step 1): owner-driven turns ready to type, newest question only.
+  const waitingYou = lastN >= 0 ? chat.entries[lastN].answers.map((x, i) => ({ x, i })).filter(({ x, i }) => isTerm(cliOf(x.key)) && x.state === 'paste' && !!x.prompt && ready(chat, lastN, i)) : [];
+  const yourTurn = waitingYou.length ? (
+    <div className="q" data-guide="ch-yourturn" style={{ border: '1px solid #ffd15a', padding: '8px 12px', color: 'var(--tx)', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <b style={{ color: '#ffd15a' }}>Your turn</b>
+      {waitingYou.map(({ x, i }) => <span key={i}>{x.label} · {x.role}{chat.mode === 'debate' ? ` · round ${x.round}` : ''}: {sent[`${lastN}:${i}`] ? <span className="warn">typed: press Enter in its terminal</span> : <span className="btn pri" onClick={() => typeTurn(lastN, i)}>⤓ Type it in</span>}</span>)}
     </div>
   ) : null;
   const last = chat.entries.at(-1), kept = chat.entries.flatMap((e) => e.answers).filter((a) => a.kept).length;
@@ -174,6 +212,7 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
           <div className="body"><div className="view" style={{ overflow: 'auto' }}>
             {banner}
             {err && <div className="q" role="alert">⚠ {err}</div>}
+            {yourTurn}
             {gate}
             {view}
             {!chat.entries.length && <div className="dim">No questions yet. Ask one below.</div>}

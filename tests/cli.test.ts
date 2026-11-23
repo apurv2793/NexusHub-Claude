@@ -128,6 +128,8 @@ test('terminal: the answer file in the task folder is picked up', async () => {
   assert.equal((await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id, tool: 'gemini' })).status, 400);
   await call(srv.base, 'POST', `/api/v1/cli/terminals/${g.id}/close`);
   fs.writeFileSync(path.join(dir, 'tasks', c.id, a0.file), 'Against: no.\n');
+  assert.equal((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=r1-against`)).body.text, null, 'not taken until it stops growing');
+  await sleep(1700);
   assert.equal((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=r1-against`)).body.text, 'Against: no.');
   await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);
 });
@@ -154,4 +156,26 @@ test('privacy tier: a Manifold chat never reaches a cloud AI or a terminal; clou
   const mv = await call(srv.base, 'POST', `${W}/move`, { kind: 'chat', id: c.id, to: 'product', product: 'Manifold', ack: true });
   assert.equal(mv.status, 400);
   assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'claude', model: 'opus', prompt: 'still allowed outside Manifold' })).status, 201);
+});
+
+test('turn: tool not running → its start command carries the prompt; running → a one-line pointer; never Enter', async () => {
+  const c = await chat();
+  const t = (await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id, tool: 'qwen' })).body.terminal;
+  await sleep(400);
+  const first = (await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/turn`, { label: 'q1-r1-against', prompt: 'Line one\nLine two', model: 'token-plan/qwen3.8-max' })).body;
+  assert.equal(first.mode, 'start');
+  assert.equal(first.typed, `qwen -m token-plan/qwen3.8-max -i "$(cat 'q1-r1-against-qwen.prompt.md')"`);
+  assert.equal(first.sent, false);
+  const file = fs.readFileSync(path.join(dir, 'tasks', c.id, 'q1-r1-against-qwen.prompt.md'), 'utf8');
+  assert.match(file, /^Line one\nLine two\n\nWhen you have answered, also save your full answer, and nothing else, to the file q1-r1-against-qwen\.answer\.md/);
+  assert.ok(!(await screen(t.id, 500)).includes('Line two'), 'the prompt itself is never typed');
+  // the owner starts something in the terminal (a stand-in for the tool)
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/keys`, { data: '\x15sleep 20\r' });
+  await sleep(600);
+  assert.equal((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/status`)).body.toolRunning, true);
+  const next = (await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/turn`, { label: 'q1-r2-against', prompt: 'Round two', model: 'token-plan/qwen3.8-max' })).body;
+  assert.equal(next.mode, 'pointer');
+  assert.equal(next.typed, 'Read q1-r2-against-qwen.prompt.md in this folder and follow it. Save your full answer, and nothing else, to q1-r2-against-qwen.answer.md in this folder.');
+  assert.equal((await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/turn`, { label: 'x', prompt: 'y', model: 'bad model; rm -rf' })).status, 400);
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);
 });
