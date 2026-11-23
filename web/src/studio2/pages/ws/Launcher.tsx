@@ -171,7 +171,7 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
       <span style={{ marginLeft: 'auto', color: 'var(--dim)', fontSize: 11 }}>machines: measured now · tokens: not measured</span></>
   );
 
-  const body = step === 1 ? <>{mondrian(820)}{typeChips}{mixRow}{cliRows}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{roles}{cliRows}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}</>;
+  const body = step === 1 ? <>{mondrian(820)}{typeChips}{mixRow}{cliRows}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{roles}{cliRows}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}{cliRows}</>;
   return (
     <div className="m-newchat" style={{ display: 'contents' }}>
       <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr)' }}>
