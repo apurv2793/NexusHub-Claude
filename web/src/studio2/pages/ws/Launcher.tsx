@@ -81,7 +81,7 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
         {locals.length === 4 && <div style={{ ...box(400, 200, 160, 50), background: '#0a1b26' }} />}
         {!locals.length && <div style={{ ...box(60, 200, 600, 110), background: '#0a1b26', color: 'var(--dim)', display: 'grid', placeItems: 'center', fontSize: u(12) }}>⌂ no local models are live right now</div>}
         <span style={{ position: 'absolute', left: `${(20 / 616) * 100}%`, top: `${(141 / 316) * 100}%`, color: '#2c6a76', fontSize: u(10), fontFamily: 'JetBrains Mono', lineHeight: 1.8, pointerEvents: 'none', zIndex: 3 }}>☁ CLOUD ▲<br />⌂ LOCAL ▼</span>
-        {ais.filter((a) => a.k === 'cloud').map((a) => block(a, CLOUD_R[a.key]))}
+        {ais.filter((a) => a.k === 'cloud').map((a) => block(a, CLOUD_R[a.key], a.key === 'cloud:claude' ? 'lc-claude' : undefined))}
         {locals.map((a, i) => block(a, LOCAL_R[a.key], i === locals.findIndex((x) => !x.dis && !picked.includes(x.key)) ? 'lc-ai' : undefined))}
         <button data-guide="lc-type" aria-expanded={typeOpen} onClick={() => setTypeOpen((t) => !t)} style={{ ...box(250, 120, 220, 80), background: '#e8fffd', color: '#03050a', zIndex: 3, textAlign: 'center' }}>
           <b style={{ display: 'block', fontSize: u(15), fontWeight: 600 }}>{MODES[mode].ic} {MODES[mode].l} ▾</b>
@@ -116,7 +116,7 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
     <div className="who-row" style={{ flexWrap: 'wrap', gap: 8 }}>
       {cloudIn.length > 0 && <span style={{ color: 'var(--dim)' }}>Models:</span>}
       {cloudIn.map((a) => <label key={a.key} style={{ color: a.c }}>☁ {a.n} <select className="sel" data-guide={a.key === cloudIn[0].key ? 'lc-model' : undefined} aria-label={`${a.n} model`} value={modelOf(a.key)} onChange={(e) => setModels((m) => ({ ...m, [a.key]: e.target.value }))}>{a.models!.map((m) => <option key={m} value={m}>{m.replace(/^token-plan\//, '')}</option>)}</select></label>)}
-      {kimiIn && <label data-guide="lc-kimi" style={{ color: kimiOn ? '#3fe0d0' : '#ffd15a' }}><input type="checkbox" checked={kimiOn} onChange={(e) => setKimiOn(e.target.checked)} /> Kimi is off by your rule: switch it on for this chat</label>}
+      {kimiIn && <label data-guide="lc-kimi" style={{ color: kimiOn ? '#3fe0d0' : '#ffd15a' }}><input type="checkbox" checked={kimiOn} onChange={(e) => setKimiOn(e.target.checked)} /> {kimiOn ? 'Kimi is on for this chat only' : 'Kimi is off by your rule: switch it on for this chat'}</label>}
       {cliIn.length > 0 && <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><span style={{ color: 'var(--dim)' }}>CLI prompts:</span>
         <button className={`mix${!autoSend ? ' on' : ''}`} data-guide="lc-review" aria-pressed={!autoSend} onClick={() => setAutoSend(false)}>✎ I review each one first</button>
         <button className={`mix${autoSend ? ' on' : ''}`} aria-pressed={autoSend} onClick={() => setAutoSend(true)}>⚡ Send automatically (after a Ready check)</button></span>}
