@@ -7,22 +7,24 @@ import { TASKS_DIR } from './cliTools.ts';
 
 // Piece 3: a real terminal in a chat tile (spec: "Every tool window is a live terminal"; Qwen paste flow). It opens
 // the owner's shell in the chat's task folder through scripts/pty-bridge.py (Python's own pty, nothing native).
-// NexusHub only TYPES into it (⤓ Paste, and the start command for Qwen Code); it never presses Enter for the owner,
-// so Qwen Code on the Token Plan is always started and driven by the owner (interactive use only).
-type Term = { id: string; chatId: string; folder: string; child: ChildProcess; buffer: string; listeners: Set<(b64: string) => void>; ended: boolean; bracketed: boolean; startedAt: string };
+// NexusHub only TYPES into it (⤓ Paste, and the start command); it never presses Enter for the owner, so Qwen Code
+// (Token Plan) and Antigravity (agy) are always started and driven by the owner (interactive use only).
+export const TERM_TOOLS = ['qwen', 'agy'] as const;
+export type TermTool = (typeof TERM_TOOLS)[number];
+type Term = { id: string; chatId: string; tool: TermTool; folder: string; child: ChildProcess; buffer: string; listeners: Set<(b64: string) => void>; ended: boolean; bracketed: boolean; startedAt: string };
 const terms = new Map<string, Term>();
 const BRIDGE = path.join(ROOT_DIR, 'scripts', 'pty-bridge.py');
 const shell = () => process.env.NEXUSHUB_TERMINAL_SHELL || process.env.SHELL || '/bin/zsh';
 const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 80);
 
-/** One terminal per chat (spec: one session per paste-only AI per chat, kept across rounds). */
-export function openTerminal(chatId: string): Term {
-  const live = [...terms.values()].find((t) => t.chatId === chatId && !t.ended);
+/** One terminal per chat and tool (spec: one session per paste-only AI per chat, kept across rounds). */
+export function openTerminal(chatId: string, tool: TermTool = 'qwen'): Term {
+  const live = [...terms.values()].find((t) => t.chatId === chatId && t.tool === tool && !t.ended);
   if (live) return live;
   const folder = path.join(TASKS_DIR(), safe(chatId));
   fs.mkdirSync(folder, { recursive: true });
   const child = spawn('python3', [BRIDGE, shell()], { cwd: folder, stdio: ['pipe', 'pipe', 'pipe', 'pipe'], env: { ...process.env, TERM: 'xterm-256color' } });
-  const t: Term = { id: uid('term'), chatId, folder, child, buffer: '', listeners: new Set(), ended: false, bracketed: false, startedAt: new Date().toISOString() };
+  const t: Term = { id: uid('term'), chatId, tool, folder, child, buffer: '', listeners: new Set(), ended: false, bracketed: false, startedAt: new Date().toISOString() };
   const out = (c: Buffer) => {
     const s = c.toString('latin1');
     // Like a real terminal: wrap a paste only while the program asked for it (ESC[?2004h on, ESC[?2004l off).
@@ -41,7 +43,7 @@ export function openTerminal(chatId: string): Term {
 }
 
 export const getTerminal = (id: string) => terms.get(id);
-export const terminalInfo = (t: Term) => ({ id: t.id, chatId: t.chatId, ended: t.ended, startedAt: t.startedAt });
+export const terminalInfo = (t: Term) => ({ id: t.id, chatId: t.chatId, tool: t.tool, ended: t.ended, startedAt: t.startedAt });
 /** Keys the owner pressed in the tile (xterm.js), passed through as they are. */
 export function keys(t: Term, data: string) { if (!t.ended) t.child.stdin!.write(data); }
 /** ⤓ Paste: typed (as a bracketed paste when the program supports it) and NOT sent. Line ends are dropped so nothing presses Enter for the owner. */
@@ -52,9 +54,9 @@ export function typeInto(t: Term, text: string) {
 }
 export function resize(t: Term, cols: number, rows: number) { if (!t.ended) (t.child.stdio[3] as NodeJS.WritableStream).write(`\x00R${cols}x${rows}\n`); }
 export function closeTerminal(t: Term) { if (!t.ended) t.child.stdin!.end(); }
-/** The answer file Qwen Code was asked to write in the task folder (spec: answers come back through task folders). */
+/** The answer file the tool was asked to write in the task folder (spec: answers come back through task folders). */
 export function answerFile(t: Term, label: string): string | null {
-  const f = path.join(t.folder, `${safe(label)}-qwen.answer.md`);
+  const f = path.join(t.folder, answerName(label, t.tool));
   try { const s = fs.readFileSync(f, 'utf8').trim(); return s || null; } catch { return null; }
 }
-export const answerName = (label: string) => `${safe(label)}-qwen.answer.md`;
+export const answerName = (label: string, tool: TermTool = 'qwen') => `${safe(label)}-${tool}.answer.md`;

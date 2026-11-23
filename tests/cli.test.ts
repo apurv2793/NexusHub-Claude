@@ -21,7 +21,7 @@ fs.mkdirSync(path.join(dir, '.kimi-code'));
 fs.writeFileSync(path.join(dir, '.kimi-code', 'config.toml'), 'default_model = "kimi-code/k3"\n[models."kimi-code/fast"]\nmodel = "fast"\n[models."kimi-code/k3"]\nmodel = "k3"\n');
 const W = '/api/v1/workspace';
 
-before(() => srv.start({ NEXUSHUB_CLAUDE_BIN: fake, NEXUSHUB_GEMINI_BIN: fake, NEXUSHUB_KIMI_BIN: fake, NEXUSHUB_CLI_HOME: dir, NEXUSHUB_CLI_TASKS_DIR: path.join(dir, 'tasks'), NEXUSHUB_TERMINAL_SHELL: '/bin/sh' }));
+before(() => srv.start({ NEXUSHUB_CLAUDE_BIN: fake, NEXUSHUB_KIMI_BIN: fake, NEXUSHUB_CLI_HOME: dir, NEXUSHUB_CLI_TASKS_DIR: path.join(dir, 'tasks'), NEXUSHUB_TERMINAL_SHELL: '/bin/sh' }));
 after(() => srv.stop());
 
 const chat = async (extra: Record<string, unknown> = {}) => (await call(srv.base, 'POST', `${W}/chats`, { title: 'cli', mode: 'single', slots: [{ role: 'AI', key: 'cloud:claude', label: 'Claude', kind: 'cloud', model: 'opus' }], ...extra })).body.chat;
@@ -32,10 +32,9 @@ async function finished(id: string) {
 
 test('cli tools: each CLI and the models it offers', async () => {
   const t = (await call(srv.base, 'GET', '/api/v1/cli/tools')).body.tools;
-  assert.deepEqual(t.map((x: any) => [x.tool, x.installed]), [['claude', true], ['gemini', true], ['kimi', true]]);
+  assert.deepEqual(t.map((x: any) => [x.tool, x.installed]), [['claude', true], ['kimi', true]], 'Gemini CLI is gone (personal accounts, June 2026)');
   assert.deepEqual(t[0].models, ['opus', 'sonnet', 'haiku']);
-  assert.deepEqual(t[1].models, ['auto', 'fake-pro']);
-  assert.deepEqual(t[2].models, ['kimi-code/k3', 'kimi-code/fast'], 'default model first');
+  assert.deepEqual(t[1].models, ['kimi-code/k3', 'kimi-code/fast'], 'default model first');
 });
 
 test('cli run: the answer comes back clean and both files land in the chat task folder', async () => {
@@ -52,17 +51,19 @@ test('cli run: the answer comes back clean and both files land in the chat task 
 
 test('cli run: a failing CLI is an error with its own message, never an empty answer', async () => {
   const c = await chat();
-  const r = await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'gemini', model: 'fake-pro', prompt: 'FAIL please' });
+  const r = await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'claude', model: 'haiku', prompt: 'FAIL please' });
   const done = await finished(r.body.run.id);
   assert.equal(done.state, 'error');
   assert.match(done.error, /not signed in/);
   assert.equal(done.answer, null);
 });
 
-test('cli run: unknown model, Qwen, unknown chat and a forwarded call are refused', async () => {
+test('cli run: unknown model, Qwen, Antigravity, unknown chat and a forwarded call are refused', async () => {
   const c = await chat();
   assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'claude', model: '--dangerously-skip-permissions', prompt: 'x' })).status, 400);
   assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'qwen', model: 'x', prompt: 'x' })).status, 400);
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'agy', model: 'x', prompt: 'x' })).status, 400);
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'gemini', model: 'x', prompt: 'x' })).status, 400);
   assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: 'nope', tool: 'claude', model: 'opus', prompt: 'x' })).status, 404);
   const fwd = await fetch(`${srv.base}/api/v1/cli/tools`, { headers: { Authorization: 'Bearer test-admin-token', 'X-Forwarded-For': '100.64.0.9' } });
   assert.equal(fwd.status, 403);
@@ -120,6 +121,12 @@ test('terminal: the answer file in the task folder is picked up', async () => {
   const t = (await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id })).body.terminal;
   const a0 = (await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=r1-against`)).body;
   assert.equal(a0.text, null);
+  assert.equal(a0.file, 'r1-against-qwen.answer.md');
+  const g = (await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id, tool: 'agy' })).body.terminal;
+  assert.notEqual(g.id, t.id, 'Antigravity gets its own terminal in the same chat');
+  assert.equal((await call(srv.base, 'GET', `/api/v1/cli/terminals/${g.id}/answer?label=r1-for`)).body.file, 'r1-for-agy.answer.md');
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id, tool: 'gemini' })).status, 400);
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${g.id}/close`);
   fs.writeFileSync(path.join(dir, 'tasks', c.id, a0.file), 'Against: no.\n');
   assert.equal((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=r1-against`)).body.text, 'Against: no.');
   await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);

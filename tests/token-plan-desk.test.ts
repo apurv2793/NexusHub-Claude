@@ -161,6 +161,7 @@ test('no server code calls an Alibaba URL (the Model Studio trial is removed, ow
     const c = code(f);
     assert.doesNotMatch(c, /settings\.json|oauth_creds/, `${path.relative(ROOT, f)} must not open Qwen Code's settings or keys`);
     assert.doesNotMatch(c, /(spawn|execFile|execFileSync|exec|execSync|fork)\s*\(\s*['"`][^'"`]*\bqwen\b/, `${path.relative(ROOT, f)} must not start qwen`);
+    assert.doesNotMatch(c, /(spawn|execFile|execFileSync|exec|execSync|fork)\s*\(\s*['"`][^'"`]*\bagy\b/, `${path.relative(ROOT, f)} must not start agy (Antigravity is driven by the owner, 23 Nov)`);
   }
   for (const f of ['server/services/desk.ts', 'server/routes/desk.ts', 'web/src/studio/pages/TokenPlanDesk.tsx']) {
     const c = code(path.join(ROOT, f));

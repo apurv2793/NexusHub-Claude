@@ -6,18 +6,18 @@ import { ROOT_DIR } from '../config.ts';
 import { uid } from '../util.ts';
 
 // Piece 3 (owner, 23 Nov: "build it"): the subscription CLIs answer a chat's turns themselves. NexusHub runs the
-// real CLI in one-prompt mode (claude -p, gemini -p, kimi -p) inside the chat's task folder, shows its output live in
-// the tool's tile and keeps the answer. Qwen Code (Alibaba Token Plan) is never started here: its plan forbids
-// automated use, so its tile is a terminal the owner drives (server/services/terminals.ts).
-export const CLI_TOOLS = ['claude', 'gemini', 'kimi'] as const;
+// real CLI in one-prompt mode (claude -p, kimi -p) inside the chat's task folder, shows its output live in the tool's
+// tile and keeps the answer. Qwen Code (Token Plan) and Antigravity (Gemini; Gemini CLI stopped serving personal
+// accounts in June 2026) are never started here: their terms bar automated or third-party use, so their tiles are
+// terminals the owner drives (server/services/terminals.ts; owner chose this "safe" route, 23 Nov).
+export const CLI_TOOLS = ['claude', 'kimi'] as const;
 export type CliTool = (typeof CLI_TOOLS)[number];
 
 const HOME = () => process.env.NEXUSHUB_CLI_HOME || os.homedir();
-const DEFAULT_BIN: Record<CliTool, string> = { claude: '.local/bin/claude', gemini: '.local/bin/gemini', kimi: '.kimi-code/bin/kimi' };
+const DEFAULT_BIN: Record<CliTool, string> = { claude: '.local/bin/claude', kimi: '.kimi-code/bin/kimi' };
 export const binOf = (t: CliTool) => process.env[`NEXUSHUB_${t.toUpperCase()}_BIN`] || path.join(HOME(), DEFAULT_BIN[t]);
 const ARGS: Record<CliTool, (model: string, prompt: string) => string[]> = {
   claude: (m, p) => ['-p', '--model', m, p],
-  gemini: (m, p) => ['-m', m, '-p', p],
   kimi: (m, p) => ['-m', m, '-p', p],
 };
 export const TASKS_DIR = () => process.env.NEXUSHUB_CLI_TASKS_DIR || path.join(ROOT_DIR, 'data', 'cli-tasks');
@@ -30,11 +30,6 @@ const run = (bin: string, args: string[], ms = 8000) => new Promise<string | nul
 /** Models each CLI offers, read from the CLI itself (Claude's are its fixed aliases). */
 async function modelsOf(t: CliTool): Promise<string[]> {
   if (t === 'claude') return ['opus', 'sonnet', 'haiku'];
-  if (t === 'gemini') {
-    const out = await run(binOf('gemini'), ['models', 'list'], 15_000);
-    const ids = [...(out ?? '').matchAll(/^([a-z0-9][\w.-]*) \(/gm)].map((m) => m[1]);
-    return ids.length ? ids : ['auto'];
-  }
   try {
     const toml = fs.readFileSync(path.join(HOME(), '.kimi-code', 'config.toml'), 'utf8');
     const ids = [...toml.matchAll(/^\[models\."([^"]+)"\]/gm)].map((m) => m[1]);
@@ -94,7 +89,7 @@ export function startRun(tool: CliTool, model: string, prompt: string, chatId: s
     const answer = stdout.trim();
     if (!err && code === 0 && answer && !r.error) {
       r.state = 'done';
-      r.answer = answer;
+      r.answer = tool === 'kimi' ? answer.replace(/^•\s+/, '') : answer; // Kimi marks its reply with a bullet
       fs.writeFileSync(`${base}.answer.md`, answer);
     } else {
       r.state = 'error';
