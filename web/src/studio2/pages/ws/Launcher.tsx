@@ -115,7 +115,7 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
   const cliRows = (cloudIn.length > 0 || kimiIn) && (
     <div className="who-row" style={{ flexWrap: 'wrap', gap: 8 }}>
       {cloudIn.length > 0 && <span style={{ color: 'var(--dim)' }}>Models:</span>}
-      {cloudIn.map((a) => <label key={a.key} style={{ color: a.c }}>☁ {a.n} <select className="sel" data-guide={a.key === cloudIn[0].key ? 'lc-model' : undefined} aria-label={`${a.n} model`} value={modelOf(a.key)} onChange={(e) => setModels((m) => ({ ...m, [a.key]: e.target.value }))}>{a.models!.map((m) => <option key={m} value={m}>{m.replace(/^token-plan\//, '')}</option>)}</select></label>)}
+      {cloudIn.map((a) => <span key={a.key} style={{ color: a.c }}>☁ {a.n} <select className="sel" data-guide={a.key === cloudIn[0].key ? 'lc-model' : undefined} aria-label={`${a.n} model`} value={modelOf(a.key)} onChange={(e) => setModels((m) => ({ ...m, [a.key]: e.target.value }))}>{a.models!.map((m) => <option key={m} value={m}>{m.replace(/^token-plan\//, '')}</option>)}</select></span>)}
       {kimiIn && <label data-guide="lc-kimi" style={{ color: kimiOn ? '#3fe0d0' : '#ffd15a' }}><input type="checkbox" checked={kimiOn} onChange={(e) => setKimiOn(e.target.checked)} /> {kimiOn ? 'Kimi is on for this chat only' : 'Kimi is off by your rule: switch it on for this chat'}</label>}
       {cliIn.length > 0 && <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><span style={{ color: 'var(--dim)' }}>CLI prompts:</span>
         <button className={`mix${!autoSend ? ' on' : ''}`} data-guide="lc-review" aria-pressed={!autoSend} onClick={() => setAutoSend(false)}>✎ I review each one first</button>
