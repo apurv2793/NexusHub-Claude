@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { call, testServer } from './helpers.ts';
 
 // Studio v2 › Recipe studio (owner, 19 Nov): drafts with versions, ✓ Check (guardrails, loops need max rounds),
 // Publish only after a clean check and a ★, "needs re-check" when a model a recipe uses changes, Retire to Trash.
 const srv = testServer(3970);
-before(() => srv.start());
+// The real registry has no paid (cloud) model since the Alibaba trial was removed (owner, 20 Nov): this copy adds one,
+// a candidate on a cloud provider, so the "paid API" check has something to flag.
+before(() => {
+  const reg = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'config/model-registry.json'), 'utf8'));
+  reg.models['paid-stub'] = { label: 'Paid stub', status: 'candidate' };
+  reg.deployments['seat.qwen'].candidates = [{ provider: 'kimi-cloud', model: 'paid-stub', stage: 'candidate' }];
+  fs.writeFileSync(`${srv.db}.registry.json`, JSON.stringify(reg));
+  return srv.start({ NEXUSHUB_MODEL_REGISTRY: `${srv.db}.registry.json` });
+});
 after(() => srv.stop());
 
 const stage = (id: string, o: Record<string, unknown> = {}) => ({ id, kind: 'ai', name: id, ai: 'gemma4:31b', role: 'writes', gets: 'question', handsOn: 'plan', tools: [], timeLimitMin: 10, x: 0, y: 0, ...o });
@@ -22,7 +31,7 @@ test('recipes: old templates are listed as recipes; YUGA models are never offere
   assert.ok(r.body.recipes.length > 0);
   assert.ok(r.body.recipes.every((x: { label: string }) => /^v\d/.test(x.label)));
   assert.ok(!r.body.ais.some((a: { key: string }) => /koinon/i.test(a.key)));
-  assert.ok(r.body.ais.some((a: { key: string; kind: string }) => a.key === 'qwen3-max' && a.kind === 'paid'));
+  assert.ok(r.body.ais.some((a: { key: string; kind: string }) => a.key === 'paid-stub' && a.kind === 'paid'));
 });
 
 test('recipes: save draft makes a version; a loop without max rounds is refused', async () => {
@@ -38,7 +47,7 @@ test('recipes: save draft makes a version; a loop without max rounds is refused'
 });
 
 test('recipes: check flags missing tools, paid APIs and the chat view; guardrail lines are always there', async () => {
-  const bad = { ...good, stages: [stage('a', { tools: null, ai: 'qwen3-max' }), good.stages[1]], chatView: { turn: '', view: '', result: '', terminal: '' } };
+  const bad = { ...good, stages: [stage('a', { tools: null, ai: 'paid-stub' }), good.stages[1]], chatView: { turn: '', view: '', result: '', terminal: '' } };
   const lines = (await call(srv.base, 'POST', '/api/v1/recipes/check', bad)).body.lines as Array<{ s: string; t: string; fix?: object }>;
   assert.ok(lines.some((l) => l.s === 'n' && /no tools set/.test(l.t) && l.fix));
   assert.ok(lines.some((l) => l.s === 'n' && /paid API/.test(l.t)));

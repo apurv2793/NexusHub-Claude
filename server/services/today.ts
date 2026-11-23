@@ -137,7 +137,7 @@ export function needsYou(input: TodayInput): NeedItem[] {
     out.push({ kind: 'failed_debate', key: `fail:${w.id}`, at: w.updatedAt, workflowId: w.id, title: w.title, error: lastError(w), viaService: isServiceRun(w) });
   }
 
-  // Providers set up but switched off (e.g. the Alibaba trial). Kimi in local-only mode is off on purpose: not listed.
+  // Providers set up but switched off. Kimi in local-only mode is off on purpose: not listed.
   for (const p of input.providers) {
     if (p.enabled !== false || p.type === 'simulation') continue;
     out.push({ kind: 'provider_off', key: `prov:${p.id}`, at: null, providerId: p.id, name: p.name, hasKey: !!p.hasApiKey, keyFile: p.apiKeyFile ?? null });

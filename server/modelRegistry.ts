@@ -14,8 +14,6 @@ export interface ModelRegistry {
   /** The model register's curated facts (docs/STRATEGY.md §6a); live facts come from the machines. */
   models: Record<string, {
     label?: string; roleLock?: string[]; owner_note?: string;
-    /** Role-locked, but may still sit any exam (W6 cloud trial models). manifold.* exams stay refused on cloud by assertLocalOnly. */
-    allowExams?: boolean;
     family?: string; status?: 'live' | 'candidate' | 'reserved' | 'utility' | 'rejected' | 'watch' | 'retired';
     license?: string; notes?: string; verdict?: string;
     /** 'chatml-raw': call Ollama in raw mode with Qwen's chat layout (skips its tool-call reader). */
@@ -124,13 +122,13 @@ function baseName(modelId: string): string {
   return modelId.trim().toLowerCase().split(':')[0];
 }
 
-/** Throws when `modelId` is role-locked and `useCase` is not one of its jobs (an exam is allowed when the model has allowExams). */
-export function assertModelAllowed(modelId: string | undefined, useCase: string, opts: { exam?: boolean } = {}): void {
+/** Throws when `modelId` is role-locked and `useCase` is not one of its jobs. */
+export function assertModelAllowed(modelId: string | undefined, useCase: string): void {
   if (!modelId) return;
   const entry = Object.entries(modelRegistry().models).find(([id]) => baseName(id) === baseName(modelId));
   if (!entry) return;
   const [id, m] = entry;
-  if (m.roleLock && !m.roleLock.includes(useCase) && !(opts.exam && m.allowExams)) {
+  if (m.roleLock && !m.roleLock.includes(useCase)) {
     throw new Error(
       `Model "${modelId}" is role-locked to ${m.roleLock.join(', ')} (${m.label ?? id}) and may not be used for "${useCase}". Pick another model for this agent.`,
     );
@@ -276,6 +274,29 @@ export function setFallback(key: string, target: DeploymentTarget, remove = fals
   const next = { ...d, fallbacks: remove ? rest : [...rest, { provider: target.provider, model: target.model }] };
   writeJsonAtomic(OVERRIDES_PATH(), { ...readOverrides(), [key]: next });
   return next;
+}
+
+/** Takes a removed provider out of the owner's deployment overrides (candidates and backups; an override it serves is
+ *  dropped, so the git-tracked map serves again). Returns what changed, one line each. */
+export function dropProviderFromOverrides(providerId: string): string[] {
+  const all = readOverrides();
+  const changes: string[] = [];
+  const not = (t: DeploymentTarget) => t.provider !== providerId;
+  for (const [key, d] of Object.entries(all)) {
+    if (d.primary?.provider === providerId) {
+      delete all[key];
+      changes.push(`${key}: override served by ${providerId} dropped`);
+      continue;
+    }
+    const fallbacks = (d.fallbacks ?? []).filter(not);
+    const candidates = (d.candidates ?? []).filter(not);
+    const n = (d.fallbacks?.length ?? 0) - fallbacks.length + (d.candidates?.length ?? 0) - candidates.length;
+    if (n === 0) continue;
+    all[key] = { ...d, ...(d.fallbacks ? { fallbacks } : {}), ...(d.candidates ? { candidates } : {}) };
+    changes.push(`${key}: ${n} ${providerId} backup/candidate(s) removed`);
+  }
+  if (changes.length > 0) writeJsonAtomic(OVERRIDES_PATH(), all);
+  return changes;
 }
 
 /** Owner status changes (retire / bring back), on top of the git-tracked registry, like deployment overrides. */

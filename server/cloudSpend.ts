@@ -3,7 +3,7 @@ import path from 'path';
 import { ROOT_DIR } from './config.ts';
 
 // ---------------------------------------------------------------
-// W6 cloud trial (docs/ALIBABA-TRIAL.md): a small daily ledger of the tokens every cloud call used,
+// A small daily ledger of the tokens every cloud call used,
 // from the provider's own OpenAI-style `usage` field. A provider's `dailyTokenCap` stops calls for
 // the rest of the day (UTC) once today's prompt + completion tokens reach it.
 // Kept in data/cloud-usage.json, like the deployment overrides: no secrets, only counts.

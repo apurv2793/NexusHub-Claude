@@ -174,42 +174,6 @@
       "family": "nomic-bert",
       "status": "utility",
       "notes": "Embeddings, not a chat model."
-    },
-    "qwen3-max": {
-      "label": "Qwen3 Max (Alibaba Cloud, trial)",
-      "roleLock": [
-        "nexushub.debate",
-        "nexushub.decide"
-      ],
-      "allowExams": true,
-      "owner_note": "Owner, 15 Nov: cloud trial for Think Tank seats, planning and non-Manifold exams only. Never Manifold (manifold.* refuses cloud providers in code).",
-      "family": "Qwen3",
-      "status": "candidate",
-      "notes": "W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use. Provider alibaba-intl (Singapore, pay-as-you-go); daily token cap on the provider."
-    },
-    "qwen-plus": {
-      "label": "Qwen Plus (Alibaba Cloud, trial)",
-      "roleLock": [
-        "nexushub.debate",
-        "nexushub.decide"
-      ],
-      "allowExams": true,
-      "owner_note": "Owner, 15 Nov: cloud trial for Think Tank seats, planning and non-Manifold exams only. Never Manifold (manifold.* refuses cloud providers in code).",
-      "family": "Qwen3",
-      "status": "candidate",
-      "notes": "W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use. Provider alibaba-intl (Singapore, pay-as-you-go); daily token cap on the provider."
-    },
-    "qwen3-coder-plus": {
-      "label": "Qwen3 Coder Plus (Alibaba Cloud, trial)",
-      "roleLock": [
-        "nexushub.debate",
-        "nexushub.decide"
-      ],
-      "allowExams": true,
-      "owner_note": "Owner, 15 Nov: cloud trial for Think Tank seats, planning and non-Manifold exams only. Never Manifold (manifold.* refuses cloud providers in code).",
-      "family": "Qwen3",
-      "status": "candidate",
-      "notes": "W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use. Provider alibaba-intl (Singapore, pay-as-you-go); daily token cap on the provider."
     }
   },
   "useCases": {
@@ -303,27 +267,7 @@
           "model": "gemma4:31b"
         }
       ],
-      "stage": "live",
-      "candidates": [
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen3-max",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        },
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen-plus",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        },
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen3-coder-plus",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        }
-      ]
+      "stage": "live"
     },
     "seat.ornith": {
       "primary": {
@@ -341,21 +285,7 @@
         }
       ],
       "stage": "live",
-      "notes": "Ornith restored 2026-10-12 after OLLAMA_FLASH_ATTENTION=0 on 419c (Ollama GB10 CUDA fault, ollama#17596); cold-start probes at 1.1k-2k and 6k prompt tokens pass. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12).",
-      "candidates": [
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen3-max",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        },
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen-plus",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        }
-      ]
+      "notes": "Ornith restored 2026-10-12 after OLLAMA_FLASH_ATTENTION=0 on 419c (Ollama GB10 CUDA fault, ollama#17596); cold-start probes at 1.1k-2k and 6k prompt tokens pass. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "seat.qwen": {
       "primary": {
@@ -373,21 +303,7 @@
         }
       ],
       "stage": "live",
-      "notes": "Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12).",
-      "candidates": [
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen3-max",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        },
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen-plus",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        }
-      ]
+      "notes": "Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "seat.qwen-base": {
       "primary": {
@@ -405,21 +321,7 @@
         }
       ],
       "stage": "live",
-      "notes": "Same model as seat.qwen since 2026-10-08 (one Qwen3.8 name); kept so existing panels resolve. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12).",
-      "candidates": [
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen3-max",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        },
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen-plus",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        }
-      ]
+      "notes": "Same model as seat.qwen since 2026-10-08 (one Qwen3.8 name); kept so existing panels resolve. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "seat.gemma": {
       "primary": {
@@ -437,21 +339,7 @@
         }
       ],
       "stage": "live",
-      "notes": "Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12).",
-      "candidates": [
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen3-max",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        },
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen-plus",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        }
-      ]
+      "notes": "Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "seat.qwen3-mac": {
       "primary": {
@@ -469,21 +357,7 @@
         }
       ],
       "stage": "live",
-      "notes": "Seat name kept for existing panels. qwen3:30b retired from NexusHub (owner, 2026-10-07); served by Ornith. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12).",
-      "candidates": [
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen3-max",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        },
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen-plus",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        }
-      ]
+      "notes": "Seat name kept for existing panels. qwen3:30b retired from NexusHub (owner, 2026-10-07); served by Ornith. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "seat.coordinator": {
       "primary": {
@@ -505,21 +379,7 @@
         }
       ],
       "stage": "live",
-      "notes": "Panel seat labelled 'Kimi'. While Kimi is off, Gemma 4 sits here (Nemotron removed 2026-10-08; owner: four different models, not Qwen twice); Qwen3.8 only if Gemma is unavailable. Converge's coordinator (draft writer) is separate: the local brain. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12).",
-      "candidates": [
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen3-max",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        },
-        {
-          "provider": "alibaba-intl",
-          "model": "qwen-plus",
-          "stage": "candidate",
-          "notes": "W6 cloud trial; not routed until the owner promotes it. W6 Alibaba trial placeholder: id to be confirmed against the account's /models list (GET /compatible-mode/v1/models) before any use."
-        }
-      ]
+      "notes": "Panel seat labelled 'Kimi'. While Kimi is off, Gemma 4 sits here (Nemotron removed 2026-10-08; owner: four different models, not Qwen twice); Qwen3.8 only if Gemma is unavailable. Converge's coordinator (draft writer) is separate: the local brain. Last-resort fallback Laguna on the Mac so a debate survives 419c going offline (owner 2026-10-12)."
     },
     "manifold.supervisor": {
       "useCase": "manifold.supervisor",

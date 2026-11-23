@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { after, before, test } from 'node:test';
 import Database from 'better-sqlite3';
 import { call, createApi, createWorkflow, sleep, testServer, waitForWorkflow } from './helpers.ts';
@@ -149,4 +150,38 @@ test('D3: request history stays capped', async () => {
   assert.ok(requests.length <= 500, `kept ${requests.length} requests`);
   const clones = (await call(BASE, 'GET', '/api/v1/workflows')).body.workflows.filter((w: any) => w.id.startsWith('wf-exec-'));
   assert.ok(clones.length <= 100, `kept ${clones.length} cloned workflows`);
+});
+
+test('owner 20 Nov: a database that still holds the removed Alibaba trial starts without it; other providers survive', async () => {
+  await sleep(1000);
+  await srv.stop();
+  const db = new Database(srv.db);
+  const row = (id: string, extra = {}) => JSON.stringify({ id, name: id, type: 'custom_openai', baseUrl: 'http://127.0.0.1:1', enabled: false, status: 'untested', availableModels: [], defaultModel: '', ...extra });
+  db.prepare('INSERT OR REPLACE INTO providers (id, data, updated_at) VALUES (?, ?, ?)').run('alibaba-intl', row('alibaba-intl', { cloud: true, apiKeyFile: 'data/provider-keys/alibaba-modelstudio.key' }), 'x');
+  db.prepare('INSERT OR REPLACE INTO providers (id, data, updated_at) VALUES (?, ?, ?)').run('prov-keep', row('prov-keep'), 'x');
+  const before = (db.prepare('SELECT id FROM providers').all() as Array<{ id: string }>).map((r) => r.id);
+  db.close();
+  // Owner overrides naming the trial: a candidate and a backup on one deployment, the main on another.
+  const overrides = `${srv.db}.deployment-overrides.json`;
+  const keep = { provider: 'ollama-419c', model: 'gemma4:31b' };
+  const trial = { provider: 'alibaba-intl', model: 'qwen3-max' };
+  fs.writeFileSync(overrides, JSON.stringify({
+    'seat.gemma': { stage: 'live', primary: keep, fallbacks: [trial, { provider: 'kimi-cloud', model: 'k' }], candidates: [{ ...trial, stage: 'candidate' }] },
+    'seat.qwen': { stage: 'live', primary: trial, fallbacks: [keep] },
+    'seat.laguna': { stage: 'live', primary: keep, fallbacks: [] },
+  }));
+
+  await srv.start();
+  const ids = (await call(BASE, 'GET', '/api/v1/providers')).body.providers.map((p: any) => p.id);
+  assert.ok(!ids.includes('alibaba-intl'), 'the trial provider is gone');
+  assert.deepEqual(ids.sort(), before.filter((id) => id !== 'alibaba-intl').sort(), 'every other provider survives');
+  const saved = JSON.parse(fs.readFileSync(overrides, 'utf8'));
+  assert.deepEqual(saved['seat.gemma'], { stage: 'live', primary: keep, fallbacks: [{ provider: 'kimi-cloud', model: 'k' }], candidates: [] });
+  assert.equal(saved['seat.qwen'], undefined, 'an override the trial served is dropped (the git map serves again)');
+  assert.deepEqual(saved['seat.laguna'], { stage: 'live', primary: keep, fallbacks: [] }, 'untouched');
+  await sleep(1000);
+  const left = new Database(srv.db, { readonly: true });
+  const stored = (left.prepare('SELECT id FROM providers').all() as Array<{ id: string }>).map((r) => r.id);
+  left.close();
+  assert.ok(!stored.includes('alibaba-intl') && stored.includes('prov-keep'), 'the database row is gone too');
 });

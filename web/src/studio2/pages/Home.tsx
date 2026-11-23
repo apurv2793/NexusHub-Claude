@@ -188,8 +188,7 @@ export function Home() {
   }, []);
 
   const { today, live, health, cloud, qwen, ts, svc, at } = d;
-  // owner, 20 Nov: Alibaba is the Token Plan only; the old switched-off Model Studio trial is not something to act on
-  const needs = (today?.needsYou ?? []).filter((n) => !(n.kind === 'provider_off' && /trial|alibaba-intl/i.test(`${n.name} ${n.providerId}`))).map(needRow);
+  const needs = (today?.needsYou ?? []).map(needRow);
   const runs = runsOf(today);
   const running = runs.filter((r) => !r.waiting);
   const byService = (re: RegExp) => (live?.day.byService ?? []).filter((s) => re.test(s.key));
@@ -259,8 +258,7 @@ export function Home() {
 
   // ---------- plan usage, health
   const localCalls = live ? live.day.total.calls - (claudeCalls ?? 0) : null;
-  // owner, 20 Nov: Alibaba is the Token Plan only (its own row above), so no separate Alibaba trial row
-  const capped = (cloud?.providers ?? []).filter((p) => p.dailyTokenCap && !/alibaba|qwen/i.test(p.name));
+  const capped = (cloud?.providers ?? []).filter((p) => p.dailyTokenCap);
   const n419 = ts?.find((x) => x.id === 'ts-419c');
   const f419 = free([E419]), t419 = total([E419]), fMac = free(MAC), tMac = total(MAC);
   const gate = { ok: live ? byService(/^manifold\./).reduce((n, s) => n + s.ok, 0) : null, failed: fails(/^manifold\./) };
