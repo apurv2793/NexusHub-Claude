@@ -1,0 +1,118 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Visual system and helper</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&family=Fraunces:wght@400;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:#dffcff;font-size:13px;padding:18px 16px 80px;line-height:1.45}
+.pg{max-width:1240px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:#00fff0}
+h2{font-family:Unbounded;font-weight:300;font-size:15px;color:#00fff0;margin:26px 0 4px}
+.lead{color:#7fa9b2;margin:6px 0 10px;max-width:1000px}
+.confirm{border:1px solid #ff3df2;padding:8px 12px;margin:10px 0;max-width:1000px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:10px}
+.opt{border:1px solid rgba(0,255,240,.18);padding:12px;cursor:pointer;position:relative}
+.opt.sel{border-color:#00fff0;box-shadow:0 0 0 1px #00fff0}
+.opt h3{font-size:13px;color:#00fff0;margin-bottom:4px}.opt p{color:#7fa9b2;font-size:12px}
+.opt .rec{position:absolute;top:8px;right:8px;font:600 10px "JetBrains Mono";background:#00fff0;color:#000;padding:0 5px}
+.opt ul{margin:6px 0 0 16px;color:#cfeaf0;font-size:12px}
+/* ---- themed module demo ---- */
+.demo{margin-top:10px;display:grid;grid-template-columns:260px 1fr;gap:14px;align-items:start}
+.themes button{display:block;width:100%;margin-bottom:6px;font:inherit;text-align:left;background:none;border:1px solid rgba(0,255,240,.18);color:#dffcff;padding:6px 10px;cursor:pointer}
+.themes button.on{border-color:#00fff0;color:#00fff0}
+.sw{display:inline-block;width:12px;height:12px;margin-right:2px;vertical-align:middle;border:1px solid #0004}
+/* theme tokens on the module */
+.mod{--bg:#05121a;--panel:rgba(0,30,40,.6);--tx:#dffcff;--dim:#7fa9b2;--acc:#00fff0;--acc2:#ff3df2;--line:rgba(0,255,240,.2);--font:"Chakra Petch";--hfont:Unbounded;--radius:0px;--cut:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);
+  background:var(--bg);color:var(--tx);font-family:var(--font);padding:14px;border:1px solid var(--line);transition:all .4s}
+.mod[data-t=day]{--bg:#f4f7fb;--panel:#ffffff;--tx:#14202b;--dim:#5b6b7a;--acc:#0b7fd6;--acc2:#d6336c;--line:#d6dee8;--font:Inter;--hfont:Inter;--radius:10px;--cut:none}
+.mod[data-t=paper]{--bg:#f3eee4;--panel:#fbf8f1;--tx:#2b2620;--dim:#7a6f60;--acc:#3c6e47;--acc2:#a4572b;--line:#d9cfbd;--font:Inter;--hfont:Fraunces;--radius:4px;--cut:none}
+.mod[data-t=studio]{--bg:#101014;--panel:#18181f;--tx:#ececf1;--dim:#8b8b99;--acc:#a78bfa;--acc2:#f59e0b;--line:#2a2a35;--font:Inter;--hfont:Unbounded;--radius:14px;--cut:none}
+.mod h4{font-family:var(--hfont);font-weight:500;color:var(--acc);font-size:14px;margin-bottom:8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);clip-path:var(--cut);padding:10px 12px;margin-bottom:8px}
+.card b{color:var(--acc2)}.card .d{color:var(--dim)}
+.seat{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
+.pill{border:1px solid var(--line);border-radius:var(--radius);padding:1px 8px;font-size:11px}
+.btn{display:inline-block;background:var(--acc);color:var(--bg);border-radius:var(--radius);padding:5px 12px;font-weight:600;margin-top:6px}
+.tool{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+/* ---- helper demos ---- */
+.hdemo{height:190px;position:relative;background:#05121a;border:1px solid rgba(0,255,240,.15);margin-bottom:8px;overflow:hidden}
+.bubble{position:absolute;right:62px;bottom:58px;max-width:200px;background:#0b2431;border:1px solid #00fff0;padding:6px 9px;font-size:11.5px;color:#dffcff}
+.target{position:absolute;left:18px;top:22px;border:1px dashed #ff3df2;padding:4px 8px;font-size:11px;color:#ff9cf7}
+/* orb */
+.orb{position:absolute;right:16px;bottom:14px;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#b9fffb,#00fff0 40%,#007a80 75%);box-shadow:0 0 18px #00fff0;animation:breathe 2.6s ease-in-out infinite}
+.orb::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid #00fff0;opacity:.5;animation:ring 2.6s ease-out infinite}
+@keyframes breathe{50%{transform:scale(1.08);box-shadow:0 0 28px #00fff0}}
+@keyframes ring{from{transform:scale(.8);opacity:.7}to{transform:scale(1.6);opacity:0}}
+.beam{position:absolute;right:46px;bottom:40px;width:250px;height:2px;background:linear-gradient(90deg,transparent,#ff3df2);transform-origin:right;transform:rotate(18deg);animation:beam 2.6s ease-in-out infinite}
+@keyframes beam{0%,40%{opacity:0}60%,90%{opacity:1}}
+/* character */
+.bot{position:absolute;right:14px;bottom:10px;width:46px;height:52px;animation:bob 1.8s ease-in-out infinite}
+.bot .head{width:46px;height:34px;background:#0e3443;border:2px solid #00fff0;border-radius:12px;position:relative}
+.bot .eye{position:absolute;top:11px;width:8px;height:10px;background:#00fff0;border-radius:4px;animation:blink 3.5s infinite}
+.bot .eye.l{left:10px}.bot .eye.r{right:10px}
+.bot .ant{position:absolute;left:21px;top:-10px;width:2px;height:10px;background:#00fff0}.bot .ant::after{content:"";position:absolute;left:-3px;top:-5px;width:8px;height:8px;border-radius:50%;background:#ff3df2;animation:breathe 1.2s infinite}
+.bot .body{width:30px;height:16px;margin:2px auto 0;background:#0e3443;border:2px solid #00fff0;border-radius:6px}
+@keyframes bob{50%{transform:translateY(-4px)}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+/* spark */
+.spark{position:absolute;width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 0 12px 4px #00fff0;animation:travel 4s ease-in-out infinite}
+@keyframes travel{0%{right:20px;bottom:20px;left:auto;top:auto}45%{right:20px;bottom:20px}70%,90%{right:330px;bottom:150px}100%{right:20px;bottom:20px}}
+.ask{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);border:1px solid #00fff0;padding:3px 10px;font-size:11px;color:#7fa9b2;background:#03050a}
+.note{color:#7fa9b2;font-size:12px;margin-top:6px}
+.pack{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}.pack div{border:1px solid rgba(0,255,240,.18);padding:10px}.pack h4{color:#00fff0;font-size:12px;margin-bottom:4px}.pack li{margin-left:16px;font-size:12px}
+@media(max-width:900px){.opts,.pack{grid-template-columns:1fr}.demo{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>Cross-page design: modular visual system and an animated helper</h1>
+<p class="lead">You approved the New chat concept. Before the other pages, two choices that shape every page: how the look is built so you can change art style and colours freely, and what the in-app helper looks like.</p>
+<div class="confirm"><b style="color:#ff9cf7">Check my reading of your correction:</b> the privacy line means <b>"Stays inside NexusHub"</b>: the chat's work never leaves your machines (no cloud AI). Manifold is simply the first product with that rule; any project could be set this way later. Tell me in the terminal if that's right.</div>
+
+<h2>Question 1 · How should the look be built?</h2>
+<p class="lead">Try the theme buttons: the same module (the New chat "Before you start" card and seat list) changes art style, colours, fonts and shapes without the page being rebuilt.</p>
+<div class="demo">
+ <div class="themes" id="th">
+  <button class="on" data-t="holo"><span class="sw" style="background:#05121a"></span><span class="sw" style="background:#00fff0"></span><span class="sw" style="background:#ff3df2"></span> Holo Glass Noir (today)</button>
+  <button data-t="day"><span class="sw" style="background:#f4f7fb"></span><span class="sw" style="background:#0b7fd6"></span><span class="sw" style="background:#d6336c"></span> Daylight</button>
+  <button data-t="paper"><span class="sw" style="background:#f3eee4"></span><span class="sw" style="background:#3c6e47"></span><span class="sw" style="background:#a4572b"></span> Paper (calm, serif titles)</button>
+  <button data-t="studio"><span class="sw" style="background:#101014"></span><span class="sw" style="background:#a78bfa"></span><span class="sw" style="background:#f59e0b"></span> Studio (soft dark, rounded)</button>
+  <p class="note">Tool colours (Claude orange, Qwen amber, Gemini blue, Kimi teal) stay the same in every theme, as the spec says.</p>
+ </div>
+ <div class="mod" id="mod" data-t="holo">
+  <h4>Seats &amp; roles</h4>
+  <div class="card">
+   <div class="seat"><span class="tool" style="background:#ff9a5a"></span>Claude <span class="pill">opus</span> <span class="pill">For</span></div>
+   <div class="seat"><span class="tool" style="background:#ff9a5a"></span>Claude <span class="pill">sonnet</span> <span class="pill">Against</span></div>
+   <div class="seat"><span class="tool" style="background:#ffd15a"></span>Qwen · Alibaba <span class="pill">qwen3.8-max</span> <span class="pill">Against</span></div>
+   <div class="d" style="margin-top:4px">＋ Add a seat</div>
+  </div>
+  <div class="card"><b>Before you start</b><div>✓ Cloud allowed</div><div>⏎ You will press Enter 3 times</div><div class="d">Tokens: NexusHub's share only</div><span class="btn">Start debate ➜</span></div>
+ </div>
+</div>
+<div class="opts" id="q1">
+ <div class="opt" data-c="tokens"><h3>A · One theme file (tokens)</h3><p>Every colour, font, corner and glow lives in one theme file; pages read from it. Switch themes in Settings › Appearance.</p><ul><li>Smallest build; works on every page at once</li><li>Shapes and layouts stay the same in every theme</li></ul></div>
+ <div class="opt" data-c="modules"><span class="rec">RECOMMENDED</span><h3>B · Theme file + modules</h3><p>A + every page is built from shared modules (card, seat list, checklist, run line, blocks, terminal tile). Each module has a few style variants (glass / flat / outline) a theme can pick.</p><ul><li>Change art style per theme, not just colour</li><li>New pages reuse modules, so they look right in every theme</li><li>Matches how the Studio is already built (shared components)</li></ul></div>
+ <div class="opt" data-c="presets"><h3>C · B + layout presets</h3><p>B + density and layout presets per page (compact / comfortable / focus), saved per page.</p><ul><li>Most flexible</li><li>Most work and the most to test: every page × preset × theme</li></ul></div>
+</div>
+
+<h2>Question 2 · What should the helper look like?</h2>
+<p class="lead">An in-app helper you can ask "how do I…?" or "what should I use for…?". It answers from NexusHub's own guides, your setup and past runs, can point at the thing to click, and can start a page's ? Guide. Each demo shows it idle, then pointing.</p>
+<div class="opts" id="q2">
+ <div class="opt" data-c="orb"><span class="rec">RECOMMENDED</span>
+  <div class="hdemo"><div class="target">⤓ Type it in</div><div class="beam"></div><div class="bubble">Qwen is ready: click here, then press Enter in its terminal.</div><div class="orb"></div></div>
+  <h3>A · The Core orb</h3><p>A small version of Home's Living Core. It breathes when idle, sparks while thinking and sends a beam to what you should click. Fits the Synapse / Living Core look already in the spec.</p></div>
+ <div class="opt" data-c="bot">
+  <div class="hdemo"><div class="target">＋ Add a seat</div><div class="bubble">Want Claude twice? Add a seat and pick sonnet.</div><div class="bot"><div class="head"><div class="ant"></div><div class="eye l"></div><div class="eye r"></div></div><div class="body"></div></div></div>
+  <h3>B · A small character</h3><p>A friendly robot with expressions (blink, bob, antenna glow). More personality; can feel busy on serious pages.</p></div>
+ <div class="opt" data-c="spark">
+  <div class="hdemo"><div class="target">Before you start</div><div class="spark"></div><div class="ask">Ask NexusHub… (⌘ /)</div></div>
+  <h3>C · A travelling spark</h3><p>No figure: a spark flies to the thing it's explaining; you ask through a small box (⌘ /). Quietest; least "presence".</p></div>
+</div>
+
+<h2>What the helper would need (any look)</h2>
+<div class="pack">
+ <div><h4>WHAT IT DOES</h4><ul><li>Answers "how do I / what should I use" in plain words</li><li>Points at the control (pink outline, like ? Guide)</li><li>Starts a page's ? Guide or a single guide step</li><li>Suggests (e.g. "Inkling scored 68% on supervisor: keep Laguna as main"); never acts on its own</li></ul></div>
+ <div><h4>BACKEND</h4><ul><li>Answers with a <b>local model</b> (Laguna / Qwen3.8 on 419c) through the local-only path, so nothing leaves your machines</li><li>Knowledge: the ? Guides, the specs, exam results, your settings; no secrets, no keys</li><li>Pointing reuses the guide's targets (the same ids the journey tests use)</li></ul></div>
+ <div><h4>RULES</h4><ul><li>Reduce-motion switch turns animation off</li><li>Quiet by default: appears when asked (key or click), or with one tip when a page opens the first time</li><li>Every answer says where it came from (guide, exam, setting)</li></ul></div>
+</div>
+<script>
+document.querySelectorAll('#th button').forEach(b=>b.onclick=()=>{document.getElementById('mod').dataset.t=b.dataset.t;document.querySelectorAll('#th button').forEach(x=>x.classList.toggle('on',x===b))});
+['q1','q2'].forEach(q=>document.querySelectorAll('#'+q+' .opt').forEach(o=>o.onclick=()=>{document.querySelectorAll('#'+q+' .opt').forEach(x=>x.classList.toggle('sel',x===o));try{fetch('/events',{method:'POST',body:JSON.stringify({type:'click',choice:q+':'+o.dataset.c})})}catch(e){}}));
+</script>
+</div></body></html>

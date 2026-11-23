@@ -1,0 +1,71 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Existing chat pack</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:#dffcff;font-size:13px;padding:18px 16px 80px;line-height:1.45}
+.pg{max-width:1240px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:#00fff0}h2{font-family:Unbounded;font-weight:300;font-size:14px;color:#00fff0;margin:26px 0 4px}
+.lead{color:#7fa9b2;margin:6px 0 10px;max-width:1100px}
+.base{display:grid;grid-template-columns:1fr 1fr;gap:12px}.base div{border:1px solid rgba(0,255,240,.18);padding:10px 12px}.base h4{color:#00fff0;font-size:12px;margin-bottom:4px}.base li{margin-left:16px;font-size:12px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px}
+.opt{border:1px solid rgba(0,255,240,.18);padding:10px;cursor:pointer;position:relative}.opt.sel{border-color:#00fff0;box-shadow:0 0 0 1px #00fff0}
+.opt h3{font-size:12.5px;color:#00fff0;margin:8px 0 3px}.opt p{color:#7fa9b2;font-size:11.5px}
+.rec{position:absolute;top:8px;right:8px;font:600 10px "JetBrains Mono";background:#00fff0;color:#000;padding:0 5px}
+.m{background:#05121a;border:1px solid #13414a;padding:8px;font-size:11px;min-height:120px}
+.tile{border-top:3px solid;background:#0a1c25;padding:5px 7px;margin:4px 0}
+.say{color:#ffd15a}.ok{color:#5affc0}.dim{color:#7fa9b2}.pk{color:#ff9cf7}
+.track{display:flex;gap:3px;margin-bottom:6px}.track span{flex:1;height:14px;font-size:9px;text-align:center;color:#000;line-height:14px}
+.btn{display:inline-block;border:1px solid #00fff0;color:#00fff0;padding:1px 7px;margin:2px 2px 0 0;font-size:10.5px}
+.dimbg{background:repeating-linear-gradient(45deg,#03050a 0 6px,#071018 6px 12px)}
+@media(max-width:900px){.opts,.base{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>Page 2 · Existing chat: decision pack (prepared for review)</h1>
+<p class="lead">The busiest page: 15 review points. Six questions below, each with options and a recommendation. Nothing is decided; we go through them together. Built already (PR 183): "⤓ Type it in", the Your-turn strip, automatic answer pick-up, the 15-min hint, local token counts, answers quoted as data.</p>
+<div class="base">
+ <div><h4>TODAY (baseline)</h4><ul><li>Views by run type: Notebook, Lanes, Mondrian, Stages</li><li>Claude / Kimi: ▶ Send, live output, ■ Stop, ↻ Redo; review-first or auto after Ready check</li><li>Qwen / Antigravity: live terminal, NexusHub types, you press Enter</li><li>✎ Edit prompt per turn; ✎ Fix capture; ★ keep; ⧉ Copy; Move to…</li></ul></div>
+ <div><h4>REVIEW POINTS ON THIS PAGE</h4><ul><li>AP-02/03 run keeps going with tab closed; resume after restart</li><li>AP-14/48 token chip; "via Antigravity"</li><li>AP-21/26 waiting, parked and refused states</li><li>AP-27 Stop for Qwen / Antigravity (D-6) · AP-30 run rating · AP-37 review and steer · AP-38 judge score · AP-41 early stop · AP-56 guide</li></ul></div>
+</div>
+
+<h2>EC-1 · How do you see where every turn stands?</h2>
+<div class="opts">
+ <div class="opt"><div class="m"><div class="tile" style="border-color:#ff9a5a">Claude · For · <span class="ok">answered 8 s · 412 tokens</span></div><div class="tile" style="border-color:#ffd15a">Qwen · Against · <span class="say">Typed: press Enter in its terminal</span></div><div class="tile" style="border-color:#3fe0d0">Kimi · For · <span class="dim">waits for Qwen</span></div></div><h3>A · One plain sentence on each tile</h3><p>Each answer tile says its state in words. Simple; you scroll to see far tiles.</p></div>
+ <div class="opt"><span class="rec">RECOMMENDED</span><div class="m"><div class="track"><span style="background:#5affc0">R1 C</span><span style="background:#ffd15a">R1 Q</span><span style="background:#334">R1 K</span><span style="background:#223">R2 C</span><span style="background:#223">R2 Q</span><span style="background:#223">R2 K</span><span style="background:#ff3df2">Judge</span></div><div class="tile" style="border-color:#ffd15a">Qwen · Against · <span class="say">Typed: press Enter</span></div><span class="dim">Track: green done · amber needs you · grey waiting · click a cell to jump</span></div><h3>B · A run track across the top + the sentence on each tile</h3><p>The whole run at a glance as a strip of cells (round × seat), colours plus words; click jumps to that tile. Tiles keep their sentence.</p></div>
+ <div class="opt"><div class="m"><span class="dim">Right panel · Run</span><br>✓ R1 Claude 8 s<br><span class="say">⏎ R1 Qwen: press Enter</span><br>· R1 Kimi waits<br>· R2 …<br>· Judge</div><h3>C · A list in the right panel</h3><p>The run strip on the right grows into a full list of turns. Out of the way; one more place to look.</p></div>
+</div>
+
+<h2>EC-2 · When it's your turn (Qwen / Antigravity)</h2>
+<div class="opts">
+ <div class="opt"><div class="m"><div class="tile" style="border-color:#ffd15a;background:#1d1708"><b class="say">Your turn</b> · Qwen · round 1 · <span class="btn">⤓ Type it in</span></div><span class="dim">(built today)</span></div><h3>A · The strip at the top (today)</h3><p>Stays as built. Works when you're on the chat; easy to miss when scrolled.</p></div>
+ <div class="opt"><span class="rec">RECOMMENDED</span><div class="m dimbg"><div style="background:#05121a;border:1px solid #ffd15a;padding:6px;margin-top:30px"><b class="say">Qwen · round 1</b><br>Typed into its terminal: <span class="pk">"Read q1-r1-against-qwen.prompt.md…"</span><br>Press <b>Enter</b> there ↘</div></div><h3>B · Spotlight</h3><p>Clicking "Type it in" dims the rest of the page and brings Qwen's terminal to the centre with one sentence; Esc or the answer arriving lifts it. Impossible to miss; still only one Enter.</p></div>
+ <div class="opt"><div class="m"><div style="position:relative;height:100px"><div style="position:absolute;bottom:0;right:0;border:1px solid #ffd15a;padding:6px;background:#1d1708"><b class="say">Your turn (2)</b><br>Qwen r1 · Antigravity r1<br><span class="btn">Go</span></div></div></div><h3>C · A dock in the corner, on every page</h3><p>A small "Your turn (N)" card follows you across NexusHub; Go opens the right terminal. Overlaps the frame badge question (page 10).</p></div>
+</div>
+
+<h2>EC-3 · Reviewing answers and steering between rounds</h2>
+<div class="opts">
+ <div class="opt"><div class="m"><div class="tile" style="border-color:#ff9a5a">Claude answered · <span class="btn">✎ Edit before the next speaker sees it</span></div><div class="dim">Between rounds: <span class="btn">✎ Add a note for round 2</span></div></div><h3>A · Inline buttons</h3><p>An edit button on each answer, a note box between rounds. Lightweight; easy to skip.</p></div>
+ <div class="opt"><span class="rec">RECOMMENDED</span><div class="m"><b class="pk">Round 1 review</b> (review mode)<br>✓ Claude · ✎ edit · keep as is<br>✓ Qwen · ✎ edit<br>✓ Kimi · ✎ edit<br>Note for round 2: <span class="dim">[ focus on cost ]</span><br><span class="btn">Continue to round 2 ▶</span></div><h3>B · A round-review card at each round's end</h3><p>In review mode the run pauses after each round on one card: edit any answer (original kept), add a note for the next round, then continue. In auto mode the card shows but doesn't wait.</p></div>
+ <div class="opt"><div class="m"><span class="dim">Side panel · Next prompt (live)</span><br>[Debate · For · round 2]<br>Question…<br>Qwen said: <span class="pk">&lt;&lt;&lt;…&gt;&gt;&gt;</span><br>Your note: focus on cost</div><h3>C · Live preview of the next prompt</h3><p>A panel always shows exactly what the next speaker will receive, editable. Most transparent; heavier to read.</p></div>
+</div>
+
+<h2>EC-4 · Judging and rating</h2>
+<div class="opts">
+ <div class="opt"><span class="rec">RECOMMENDED</span><div class="m"><b class="pk">Verdict</b><br>Winner: <span class="btn">For</span><span class="btn">Against</span><span class="btn">Draw</span><br>Score 0–100: <span class="dim">[ 78 ]</span> (sign-off 70)<br>Why: <span class="dim">[ two lines ]</span><br>Run rating ★★★★☆</div><h3>A · Verdict form + run rating</h3><p>When you judge: winner, score, why. When an AI judges: the same fields filled in, you can override. Close the question with a 1–5 ★ run rating.</p></div>
+ <div class="opt"><div class="m"><b>Scoreboard</b><br>R1: For 62 · Against 70<br>R2: For 71 · Against 66<br>Final: <b class="ok">For 74</b></div><h3>B · Per-round scoreboard</h3><p>The judge scores every round; the board shows momentum. Richer, more judge calls (more tokens).</p></div>
+ <div class="opt"><div class="m">★ keep answers (today)<br>+ 👍 / 👎 per answer</div><h3>C · Keep it light</h3><p>Stars and thumbs only, no structured verdict. Fast; gives memory and comparisons little to learn from.</p></div>
+</div>
+
+<h2>EC-5 · Stop for Qwen / Antigravity (D-6)</h2>
+<div class="opts">
+ <div class="opt"><div class="m">■ Stop → Confirm → NexusHub sends Ctrl-C into the terminal</div><h3>A · NexusHub may send Ctrl-C (with Confirm)</h3><p>One click stops it. NexusHub presses a key in the tool, which is close to "driving" it.</p></div>
+ <div class="opt"><span class="rec">RECOMMENDED</span><div class="m">■ Stop → "Press Ctrl-C in Qwen's terminal to stop it" + the terminal comes forward</div><h3>B · You stop it; NexusHub shows how</h3><p>Same rule as Enter: only you press keys in Qwen / Antigravity. Safest with their terms.</p></div>
+ <div class="opt"><div class="m">No Stop for these tools; close the terminal to end the session</div><h3>C · No Stop button</h3><p>Simplest; least helpful mid-answer.</p></div>
+</div>
+
+<h2>EC-6 · After NexusHub restarts mid-run</h2>
+<div class="opts">
+ <div class="opt"><span class="rec">RECOMMENDED</span><div class="m"><div class="tile" style="border-color:#ff3df2"><b>NexusHub restarted at 03:12.</b> Claude's round-2 turn was interrupted: <span class="btn">↻ Redo</span> (uses quota). Qwen: start it again (⤓ Type it in). Local turns carried on.</div></div><h3>A · A banner that says exactly what happened</h3><p>One banner, one line per affected seat, nothing re-run without your click (no double quota).</p></div>
+ <div class="opt"><div class="m"><div class="tile" style="border-color:#ff9a5a">Claude · <span class="pk">interrupted by a restart · ↻ Redo</span></div></div><h3>B · Only on the affected tiles</h3><p>No banner; the tiles say it. Quieter; easy to miss which turn stopped.</p></div>
+ <div class="opt"><div class="m">Claude's turn re-runs automatically after the restart</div><h3>C · Re-run automatically</h3><p>No click, but can spend quota twice. Not recommended (Fable's review).</p></div>
+</div>
+<script>document.querySelectorAll('.opts').forEach(g=>g.querySelectorAll('.opt').forEach(o=>o.onclick=()=>g.querySelectorAll('.opt').forEach(x=>x.classList.toggle('sel',x===o))));</script>
+</div></body></html>

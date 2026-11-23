@@ -1,0 +1,105 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Helper options v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:#dffcff;font-size:13px;padding:18px 16px 80px;line-height:1.45}
+.pg{max-width:1240px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:#00fff0}
+.lead{color:#7fa9b2;margin:6px 0 10px;max-width:1050px}
+.tabs{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}.tabs button{font:inherit;color:#dffcff;background:none;border:1px solid rgba(0,255,240,.2);padding:5px 12px;cursor:pointer}.tabs button.on{border-color:#00fff0;color:#00fff0;background:rgba(0,255,240,.08)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.opt{border:1px solid rgba(0,255,240,.18);padding:12px;cursor:pointer;position:relative}
+.opt.sel{border-color:#00fff0;box-shadow:0 0 0 1px #00fff0}
+.opt h3{font-size:13px;color:#00fff0;margin:8px 0 4px}.opt p{color:#7fa9b2;font-size:12px}
+.letter{position:absolute;top:10px;left:12px;font:600 11px "JetBrains Mono";background:#00fff0;color:#000;padding:0 6px;z-index:5}
+.stage{height:230px;position:relative;background:#05121a;border:1px solid rgba(0,255,240,.12);overflow:hidden}
+.ui{position:absolute;border:1px solid #13414a;background:#0a1c25;color:#9fc6cc;font-size:11px;padding:4px 8px}
+.cap{position:absolute;left:10px;right:10px;bottom:8px;font-size:11.5px;color:#dffcff;background:rgba(3,5,10,.85);border-left:2px solid #ff3df2;padding:4px 8px}
+/* A shapeshifter */
+.core{position:absolute;right:22px;top:80px;width:64px;height:64px;transition:all .8s}
+.core .c{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 35% 35%,#b9fffb,#00fff0 40%,#007a80 75%);box-shadow:0 0 18px #00fff0;animation:br 2.4s ease-in-out infinite}
+@keyframes br{50%{transform:scale(1.07)}}
+.core.mondrian .c{border-radius:0;background:conic-gradient(#ff9a5a 0 25%,#ffd15a 0 50%,#3fe0d0 0 75%,#6fb6ff 0);animation:spin 6s linear infinite;box-shadow:0 0 0 4px #000}
+@keyframes spin{to{transform:rotate(360deg)}}
+.core.baton .c{border-radius:4px;width:10px;left:27px;background:#00fff0;animation:wave 1.4s ease-in-out infinite;transform-origin:bottom}
+@keyframes wave{0%,100%{transform:rotate(-25deg)}50%{transform:rotate(25deg)}}
+.core.pulse .c{border-radius:50%;background:none;box-shadow:none;animation:none}
+.core.pulse svg{position:absolute;inset:0}
+.core.pulse path{stroke:#5affc0;stroke-width:2;fill:none;stroke-dasharray:120;animation:ecg 1.6s linear infinite}
+@keyframes ecg{from{stroke-dashoffset:120}to{stroke-dashoffset:0}}
+/* B ghost */
+.ghost{position:absolute;width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 10px #00fff0;animation:ghost 5s ease-in-out infinite}
+@keyframes ghost{0%{left:20px;top:30px}25%{left:20px;top:30px}45%{left:150px;top:90px}60%{left:150px;top:90px;transform:scale(.7)}65%{transform:scale(1)}85%{left:300px;top:150px}100%{left:300px;top:150px}}
+.trail{position:absolute;height:2px;background:linear-gradient(90deg,transparent,#00fff0);opacity:.5}
+/* C lens */
+.lens{position:absolute;width:90px;height:90px;border-radius:50%;border:2px solid #ff3df2;box-shadow:0 0 0 3px rgba(255,61,242,.15),inset 0 0 20px rgba(255,61,242,.2);animation:lens 6s ease-in-out infinite;backdrop-filter:brightness(1.4)}
+@keyframes lens{0%,30%{left:20px;top:20px}50%,80%{left:180px;top:80px}100%{left:20px;top:20px}}
+.lenscard{position:absolute;right:10px;top:10px;width:190px;font-size:11px;border:1px solid #ff3df2;background:#1a0b1d;padding:6px 8px;color:#ffd6fb}
+/* D synapse */
+.syn path{fill:none;stroke:#00fff0;stroke-width:2;stroke-dasharray:6 6;animation:flow 1.2s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-24}}
+.dot{fill:#ff3df2;animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{r:6}}
+/* E crew */
+.crew{position:absolute;bottom:40px;display:flex;gap:10px;right:16px}
+.crew span{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:15px;background:#0e3443;border:1.5px solid #00fff0;animation:bob 1.8s ease-in-out infinite}
+.crew span:nth-child(2){animation-delay:.3s;border-color:#ffd15a}.crew span:nth-child(3){animation-delay:.6s;border-color:#5affc0}
+.crew span.on{transform:scale(1.25);box-shadow:0 0 12px #00fff0}
+@keyframes bob{50%{transform:translateY(-4px)}}
+/* F ambient */
+.amb{position:absolute;inset:0;border:2px solid transparent;animation:amb 3s ease-in-out infinite}
+@keyframes amb{0%,100%{box-shadow:inset 0 0 0 0 rgba(255,209,90,0)}50%{box-shadow:inset 0 0 40px 4px rgba(255,209,90,.25)}}
+.nudge{position:absolute;right:10px;top:10px;font-size:11px;border:1px solid #ffd15a;color:#ffd15a;padding:4px 8px;background:#1d1708;animation:slide 3s ease-in-out infinite}
+@keyframes slide{0%,20%{transform:translateX(220px)}35%,85%{transform:translateX(0)}100%{transform:translateX(220px)}}
+.combo{border:1px solid #ff3df2;padding:10px 12px;margin-top:14px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body><div class="pg">
+<h1>Helper · 6 bolder options that change with each page</h1>
+<p class="lead">Switch the page to see how each idea adapts. Pick one or several (they combine). All of them answer from a local model, point at real controls, and can start a page's ? Guide; the rules come page by page.</p>
+<div class="tabs" id="pages"><button class="on" data-p="new">New chat</button><button data-p="chat">Existing chat</button><button data-p="mach">Machines</button><button data-p="models">Models</button></div>
+
+<div class="grid">
+ <div class="opt" data-c="shapeshifter"><span class="letter">A</span>
+  <div class="stage" id="sA"><div class="ui" style="left:14px;top:20px">Seats &amp; roles</div><div class="ui" style="left:14px;top:60px">Before you start</div><div class="core" id="core"><div class="c"></div></div><div class="cap" id="capA"></div></div>
+  <h3>Shape-shifting Core</h3><p>One helper that changes form to match the page: a spinning Mondrian of your seats on New chat, a conductor's baton timing turns in a chat, a heartbeat line on Machines, a balance scale on Models. Its shape tells you what it's paying attention to.</p></div>
+
+ <div class="opt" data-c="ghost"><span class="letter">B</span>
+  <div class="stage"><div class="ui" style="left:14px;top:26px" id="g1"></div><div class="ui" style="left:140px;top:86px" id="g2"></div><div class="ui" style="left:290px;top:146px" id="g3"></div><div class="ghost"></div><div class="cap" id="capB"></div></div>
+  <h3>Ghost walkthrough ("Show me")</h3><p>Ask "show me how" and a ghost cursor plays the steps on the real page, slowly, while you watch. Pause, rewind, or "let me do it" takes over with outlines left on each step. Learns the page by doing.</p></div>
+
+ <div class="opt" data-c="lens"><span class="letter">C</span>
+  <div class="stage"><div class="ui" style="left:30px;top:40px" id="l1"></div><div class="ui" style="left:200px;top:110px" id="l2"></div><div class="lens"></div><div class="lenscard" id="lc"></div></div>
+  <h3>Context lens</h3><p>Hold a key (or click 🔍) and drag a lens over anything: it explains that thing, why it looks the way it does (e.g. "greyed: stays inside NexusHub"), where its number comes from, and what changed recently.</p></div>
+
+ <div class="opt" data-c="synapse"><span class="letter">D</span>
+  <div class="stage"><svg class="syn" width="100%" height="100%" viewBox="0 0 420 230" preserveAspectRatio="none"><path d="M60 40 C 160 40,160 110,230 110"/><path d="M230 110 C 300 110,300 180,360 180"/><circle class="dot" cx="60" cy="40" r="4"/><circle class="dot" cx="230" cy="110" r="4"/><circle class="dot" cx="360" cy="180" r="4"/></svg><div class="ui" style="left:14px;top:28px" id="d1"></div><div class="ui" style="left:190px;top:98px" id="d2"></div><div class="ui" style="left:320px;top:168px" id="d3"></div><div class="cap" id="capD"></div></div>
+  <h3>Synapse narrator</h3><p>No figure: it draws live threads between the parts of the page that belong together and narrates the chain (question → seat → terminal → answer file). The page explains itself; matches the spec's Synapse Edges.</p></div>
+
+ <div class="opt" data-c="crew"><span class="letter">E</span>
+  <div class="stage"><div class="ui" style="left:14px;top:30px" id="e1"></div><div class="crew"><span id="c1">🧭</span><span id="c2">🔧</span><span id="c3">📚</span></div><div class="cap" id="capE"></div></div>
+  <h3>A small crew</h3><p>Three specialists sharing one brain: Navigator (runs and chats), Mechanic (machines and models), Librarian (recipes, memory, history). The right one steps forward on each page; ask any of them.</p></div>
+
+ <div class="opt" data-c="ambient"><span class="letter">F</span>
+  <div class="stage"><div class="amb"></div><div class="ui" style="left:14px;top:40px" id="f1"></div><div class="nudge" id="nudge"></div><div class="cap" id="capF"></div></div>
+  <h3>Ambient guide</h3><p>No helper on screen until it matters: the page edge glows softly when something needs you, and a one-line nudge slides in with a suggestion ("Qwen is waiting: press Enter"). Ask by typing anywhere after ⌘ /.</p></div>
+</div>
+
+<div class="combo"><b style="color:#ff9cf7">They combine.</b> For example: <b>A + B + C</b> = the Core changes shape per page, can play a ghost walkthrough when you say "show me", and opens a lens when you want to know "why". Tell me one, several, or a combination.</div>
+
+<script>
+const P={
+ new:{core:'mondrian',capA:'Core became your seats: Claude ×2, Qwen, Kimi. "Add Claude sonnet as a second seat?"',g:['＋ Add a seat','model: sonnet ▾','Before you start'],capB:'Showing: add a seat → pick its model → read Before you start',l:['Claude (greyed)','Start debate'],lc:'<b>Why greyed?</b> This project stays inside NexusHub, so cloud AIs are off here. Source: project rule.',d:['Your question','Seat 2: Claude sonnet','Before you start'],capD:'Your question goes to every seat; Before you start sums what you\'ll owe.',e:[1,'Navigator: 4 seats, 3 rounds: you\'ll press Enter 3 times for Qwen.'],f:['Before you start','Tip: two Claude seats compare opus vs sonnet'],capF:'Nudge appears once, then stays quiet.'},
+ chat:{core:'baton',capA:'Core became a baton: it\'s Qwen\'s turn. "Click ⤓ Type it in, then press Enter."',g:['Your turn strip','⤓ Type it in','Qwen terminal'],capB:'Showing: your-turn strip → type it in → press Enter in the terminal',l:['Token chip: —','Summary by Laguna'],lc:'<b>Why "—"?</b> Kimi doesn\'t report usage, so it isn\'t measured. Source: metering rules.',d:['Round 1 prompt','Qwen terminal','answer file'],capD:'Prompt file → Qwen\'s terminal → answer file picked up by itself.',e:[1,'Navigator: Qwen waiting 2 min. Claude answered in 8 s.'],f:['Round 2','Qwen is waiting for your Enter'],capF:'Edge glows amber while a turn waits for you.'},
+ mach:{core:'pulse',capA:'Core became a heartbeat: 419c busy, Mac fine. "One chat turn is parked until 07:45."',g:['419c card','Why slow?','Book a window'],capB:'Showing: open 419c → Why slow? → book a window',l:['Memory bar','Parked: 1'],lc:'<b>Why parked?</b> 419c quiet hours 04:30–07:45. The turn runs at 07:45. Source: schedule.',d:['Chat turn','419c queue','quiet hours'],capD:'A chat turn waits in 419c\'s queue because of quiet hours.',e:[2,'Mechanic: Mac at 93 of 128 GB; floor 24 GB kept.'],f:['419c','419c back online'],capF:'Glow only for real problems.'},
+ models:{core:'mondrian',capA:'Core became a balance: Inkling vs Laguna. "Laguna wins supervisor 100% vs 68%."',g:['Inkling 2 Mini','Compare','Exams'],capB:'Showing: open Inkling → compare with Laguna → see exams',l:['68%','Candidate'],lc:'<b>68% from?</b> Manifold supervisor exam, 23 cases, 24 Nov, SIT. Laguna: 100%.',d:['Inkling exams','Use-case map','Promote gate'],capD:'Exam results feed the map; promoting needs your OK at each gate.',e:[2,'Mechanic: Inkling is 3× smaller and much faster, but weaker on Manifold jobs.'],f:['Models','New exam results in'],capF:'Nudge when results land.'}};
+function show(p){const x=P[p];
+ const c=document.getElementById('core');c.className='core '+x.core;c.innerHTML=x.core==='pulse'?'<svg viewBox="0 0 64 64"><path d="M0 34 L18 34 L24 18 L32 50 L38 30 L44 34 L64 34"/></svg>':'<div class="c"></div>';
+ if(p==='models'){c.className='core';c.innerHTML='<div style="font-size:42px;text-align:center;line-height:64px;filter:drop-shadow(0 0 8px #00fff0)">⚖</div>'}
+ capA.textContent=x.capA;['g1','g2','g3'].forEach((id,i)=>document.getElementById(id).textContent=x.g[i]);capB.textContent=x.capB;
+ l1.textContent=x.l[0];l2.textContent=x.l[1];lc.innerHTML=x.lc;['d1','d2','d3'].forEach((id,i)=>document.getElementById(id).textContent=x.d[i]);capD.textContent=x.capD;
+ ['c1','c2','c3'].forEach((id,i)=>document.getElementById(id).classList.toggle('on',i===x.e[0]-1));e1.textContent='this page';capE.textContent=x.e[1];
+ f1.textContent=x.f[0];nudge.textContent=x.f[1];capF.textContent=x.capF;}
+document.querySelectorAll('#pages button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#pages button').forEach(z=>z.classList.toggle('on',z===b));show(b.dataset.p)});
+document.querySelectorAll('.opt').forEach(o=>o.onclick=()=>o.classList.toggle('sel'));
+show('new');
+</script></div></body></html>

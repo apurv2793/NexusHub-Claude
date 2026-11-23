@@ -16,7 +16,7 @@ Legend: ✔ done · ◐ in progress · ○ not started · — not applicable
 | # | Page | Baseline (today) | Review points mapped | Mockup options | Functions | Backend deps | Objective fit | Journey step | Tests (existing + new) | Guide steps | Decisions made | Signed off |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | New chat | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (NC-1..4) | ✔ concept approved 24 Nov (visual system and helper to follow) |
-| 2 | Existing chat | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| 2 | Existing chat | ✔ | ✔ | ◐ pack ready (EC-1..6) | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | 3 | Projects | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | 4 | Recipes | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | 5 | Products | ✔ | ✔ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
@@ -61,3 +61,4 @@ Check: AP-01 … AP-60 all appear above (verified 24 Nov).
 | 24 Nov | Cross-page | Visual system | **VS-1: C: one theme file + shared modules with style variants + layout presets per page** | flexibility in art style and colours |
 | 24 Nov | Cross-page | Privacy wording | **Confirmed: "Stays inside NexusHub"** (work never leaves the owner's machines; Manifold is the first product with the rule) | AP-06/18 |
 | 24 Nov | Cross-page | Helper look | Owner wants more options, more innovative and dynamic per page; rules decided page by page | next screen |
+| 24 Nov (night) | 2 Existing chat | Decision pack prepared: EC-1 turn states · EC-2 your turn · EC-3 review and steer · EC-4 judging and rating · EC-5 Stop for Qwen / Antigravity (D-6) · EC-6 after a restart | not yet decided | mockups/09-existing-chat-pack.html |
