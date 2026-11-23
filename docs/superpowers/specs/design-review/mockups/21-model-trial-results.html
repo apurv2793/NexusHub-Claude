@@ -1,0 +1,68 @@
+<!doctype html><meta charset=utf-8><title>Model trial results</title><link href='https://fonts.googleapis.com/css2?family=Chakra+Petch&display=swap' rel=stylesheet><style>body{background:#03050a;color:#dffcff;font:13px/1.5 'Chakra Petch',system-ui;padding:20px;max-width:1150px;margin:auto}h1,h2,h3{color:#00fff0;font-weight:400}table{border-collapse:collapse;margin:8px 0;width:100%}td,th{border:1px solid rgba(0,255,240,.2);padding:5px 8px;text-align:left}th{color:#7fa9b2}code{color:#ffd15a}b{color:#fff}</style><h1>Model trial: Inkling 2 Mini vs Laguna S 2.1 (Mac), 23–24 Nov 2026</h1>
+<p><b>Asked by:</b> the owner, 23–24 Nov (&quot;download inkling 2 mini … see how does it perform against laguna in mac&quot;;</p>
+<p>&quot;ensure the new code exam is done for both … collate all the results&quot;).</p>
+<p><b>Where:</b> the SIT test copy (<code>:3400</code>), NexusHub&#x27;s own exams, same machine, same night. Results with their sources:</p>
+<p><code>exams/*.json</code> cases, run JSON saved under the session scratchpad and summarised here.</p>
+<h2>Setup</h2>
+<table>
+<tr><th></th><th>Inkling 2 Mini</th><th>Laguna S 2.1</th></tr>
+<tr><td>Maker / source</td><td>Thinking Machines, official (<code>ollama pull inkling-2-mini</code>, Ollama 0.40.17)</td><td>Poolside (LM Studio, already the Mac&#x27;s main local model)</td></tr>
+<tr><td>Size in memory</td><td><b>22.3 GB</b></td><td><b>71 GB</b></td></tr>
+<tr><td>First load</td><td>15 s</td><td>already loaded</td></tr>
+<tr><td>Writing speed (same short question, measured)</td><td><b>~42–44 tokens/s</b></td><td>~2–3 tokens/s (it was also serving live work, so this may be low)</td></tr>
+<tr><td>Thinking</td><td>&quot;high&quot; by default (best mode; used for every exam)</td><td>not a thinking model</td></tr>
+</table>
+<h2>Results (pass rates; &quot;of all&quot; counts errors and timeouts as fails)</h2>
+<table>
+<tr><th>Exam (questions)</th><th>Laguna</th><th>Inkling 2 Mini (of answered)</th><th>Inkling (of all)</th><th>Median time per question (L / I)</th></tr>
+<tr><td>Manifold supervisor (23) — Laguna&#x27;s live job</td><td><b>100%</b> (23/23)</td><td>68% (13/19)</td><td><b>57%</b> (13/23; 3 timeouts, 1 server error)</td><td>6.4 s / 26.3 s</td></tr>
+<tr><td>Manifold checker (22)</td><td><b>95%</b> (21/22)</td><td>62% (13/21)</td><td><b>59%</b> (13/22; 1 empty reply)</td><td>20.4 s / 28.7 s</td></tr>
+<tr><td>Manifold heartbeat (10)</td><td><b>100%</b></td><td>100%</td><td><b>100%</b></td><td>7.1 s / 13.4 s</td></tr>
+<tr><td><b>Ashbound engine code, new (8)</b> v1.1</td><td><b>50%</b> (4/8)</td><td>62.5% (5/8)</td><td><b>62.5%</b> (5/8)</td><td>8.7 s / 30.8 s</td></tr>
+<tr><td>Greyspace Unity code (12) — <b>stale</b></td><td>25% (3/12)</td><td>27% (3/11)</td><td>25% (3/12; 1 timeout)</td><td>40.3 s / 51.4 s</td></tr>
+</table>
+<h3>Ashbound engine code, question by question (v1.1)</h3>
+<table>
+<tr><th>Question</th><th>Laguna</th><th>Inkling</th></tr>
+<tr><td>ab-01 rarity roll (SeededRng)</td><td>✗ type error (assigns to a constant)</td><td>✓</td></tr>
+<tr><td>ab-02 element multiplier</td><td>✓</td><td>✓</td></tr>
+<tr><td>ab-03 XP curve</td><td>✓</td><td>✓</td></tr>
+<tr><td>ab-04 region content pack</td><td>✓</td><td>✓</td></tr>
+<tr><td>ab-05 boss banner without names</td><td>✗ wrong call + <b>bestiary ids written into the engine</b></td><td>✗ wrong call (1 argument expected)</td></tr>
+<tr><td>ab-06 deterministic bounty</td><td>✗ type error (string vs target type)</td><td>✗ same type error</td></tr>
+<tr><td>ab-07 enemy pick without ids</td><td>✗ wrong call + <b>bestiary ids written into the engine</b></td><td>✗ wrong call</td></tr>
+<tr><td>ab-08 type-error triage</td><td>✓</td><td>✓</td></tr>
+<tr><td><b>Engine rules kept</b></td><td>6/8 (broke &quot;engine knows no names&quot; twice)</td><td><b>8/8</b></td></tr>
+</table>
+<h2>What it means</h2>
+<ul>
+<li><b>Manifold jobs (supervisor, checker): keep Laguna.</b> It is perfect or near on its live job; Inkling drops to</li>
+</ul>
+<p>  57–59% and three answers ran past the time limit (its model card warns of long reasoning loops).</p>
+<ul>
+<li><b>Heartbeat: a tie</b> at 100%; Inkling is the cheaper way to get it (a third of the memory).</li>
+<li><b>Game code (Ashbound, the new baseline): Inkling ahead</b>, 5 vs 4 of 8, and it never broke the engine&#x27;s</li>
+</ul>
+<p>  &quot;no names&quot; rule; Laguna broke it twice. Both stumble on the bestiary lookup&#x27;s call shape and on a strict union type.</p>
+<ul>
+<li><b>Cost:</b> Inkling uses 22 GB instead of 71 GB and writes far faster, but thinks for ~25–30 s per answer on &quot;high&quot;.</li>
+<li><b>Unity exam:</b> both ~25%, because the exam no longer matches the game (classes it uses were removed); it is</li>
+</ul>
+<p>  retired in favour of the Ashbound exam (Products pack PR-3).</p>
+<h2>Fairness notes</h2>
+<ul>
+<li>Both models: same questions, same machine, same checker, same night, default settings (Inkling &quot;high&quot;).</li>
+<li>The Ashbound exam was proven before use: reference answers pass every check, deliberate mistakes fail</li>
+</ul>
+<p>  (<code>tests/ashbound-exam.test.ts</code>, 6/6).</p>
+<ul>
+<li><b>v1 → v1.1 (before results were used):</b> v1 wrongly failed a valid <code>export { … }</code> list (Laguna&#x27;s ab-04, whose</li>
+</ul>
+<p>  behaviour check had passed). v1.1 checks names, not writing style; both models&#x27; saved answers were re-scored with</p>
+<p>  <code>scripts/rescore-ashbound.ts</code>. Effect: Laguna 3 → 4 of 8; Inkling unchanged at 5.</p>
+<h2>Next tests (agreed for later)</h2>
+<ul>
+<li>Inkling at <b>&quot;medium&quot;</b> thinking, all five exams (needs NexusHub to send the thinking level per call; Models pack MD-2).</li>
+<li>Inkling as a <b>candidate for game code and heartbeat-type jobs</b>, not for Manifold supervision.</li>
+<li>A larger Ashbound exam (more briefs per kind) once the engine&#x27;s content packs land (roadmap Track 2 step 1).</li>
+</ul>
