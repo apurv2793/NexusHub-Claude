@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { call, sleep, testServer } from './helpers.ts';
+
+// Piece 3 (owner, 23 Nov): Claude, Gemini and Kimi answer a chat's turns through their own CLI in one-prompt mode.
+// Stand-in CLIs (shell scripts) take their place, so nothing real is called. Kimi runs only in a chat switched on
+// for it; Qwen Code is never started; a forwarded (remote) call is refused.
+const srv = testServer(3901);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-cli-'));
+const fake = path.join(dir, 'fake-cli');
+fs.writeFileSync(fake, `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "fake 1.0"; exit 0; fi
+if [ "$1" = "models" ]; then printf 'Available Gemini Models:\\n\\nauto (Auto)\\n  Description: x\\n\\nfake-pro (fake-pro)\\n'; exit 0; fi
+case "$*" in *FAIL*) echo "boom: not signed in" >&2; exit 1;; esac
+printf '\\033[32manswer\\033[0m from %s\\n' "$*"
+`, { mode: 0o755 });
+fs.mkdirSync(path.join(dir, '.kimi-code'));
+fs.writeFileSync(path.join(dir, '.kimi-code', 'config.toml'), 'default_model = "kimi-code/k3"\n[models."kimi-code/fast"]\nmodel = "fast"\n[models."kimi-code/k3"]\nmodel = "k3"\n');
+const W = '/api/v1/workspace';
+
+before(() => srv.start({ NEXUSHUB_CLAUDE_BIN: fake, NEXUSHUB_GEMINI_BIN: fake, NEXUSHUB_KIMI_BIN: fake, NEXUSHUB_CLI_HOME: dir, NEXUSHUB_CLI_TASKS_DIR: path.join(dir, 'tasks'), NEXUSHUB_TERMINAL_SHELL: '/bin/sh' }));
+after(() => srv.stop());
+
+const chat = async (extra: Record<string, unknown> = {}) => (await call(srv.base, 'POST', `${W}/chats`, { title: 'cli', mode: 'single', slots: [{ role: 'AI', key: 'cloud:claude', label: 'Claude', kind: 'cloud', model: 'opus' }], ...extra })).body.chat;
+async function finished(id: string) {
+  for (let i = 0; i < 50; i++) { const r = (await call(srv.base, 'GET', `/api/v1/cli/runs/${id}`)).body.run; if (r.state !== 'running') return r; await sleep(100); }
+  throw new Error('run never finished');
+}
+
+test('cli tools: each CLI and the models it offers', async () => {
+  const t = (await call(srv.base, 'GET', '/api/v1/cli/tools')).body.tools;
+  assert.deepEqual(t.map((x: any) => [x.tool, x.installed]), [['claude', true], ['gemini', true], ['kimi', true]]);
+  assert.deepEqual(t[0].models, ['opus', 'sonnet', 'haiku']);
+  assert.deepEqual(t[1].models, ['auto', 'fake-pro']);
+  assert.deepEqual(t[2].models, ['kimi-code/k3', 'kimi-code/fast'], 'default model first');
+});
+
+test('cli run: the answer comes back clean and both files land in the chat task folder', async () => {
+  const c = await chat();
+  const r = await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'claude', model: 'opus', prompt: 'Round 1: open the case', label: 'r1-for' });
+  assert.equal(r.status, 201);
+  const done = await finished(r.body.run.id);
+  assert.equal(done.state, 'done');
+  assert.equal(done.answer, 'answer from -p --model opus Round 1: open the case');
+  assert.ok(!done.output.includes('\x1b'), 'colour codes stripped');
+  const files = fs.readdirSync(path.join(dir, 'tasks', c.id)).sort();
+  assert.deepEqual(files, ['r1-for-claude.answer.md', 'r1-for-claude.prompt.md']);
+});
+
+test('cli run: a failing CLI is an error with its own message, never an empty answer', async () => {
+  const c = await chat();
+  const r = await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'gemini', model: 'fake-pro', prompt: 'FAIL please' });
+  const done = await finished(r.body.run.id);
+  assert.equal(done.state, 'error');
+  assert.match(done.error, /not signed in/);
+  assert.equal(done.answer, null);
+});
+
+test('cli run: unknown model, Qwen, unknown chat and a forwarded call are refused', async () => {
+  const c = await chat();
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'claude', model: '--dangerously-skip-permissions', prompt: 'x' })).status, 400);
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'qwen', model: 'x', prompt: 'x' })).status, 400);
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: 'nope', tool: 'claude', model: 'opus', prompt: 'x' })).status, 404);
+  const fwd = await fetch(`${srv.base}/api/v1/cli/tools`, { headers: { Authorization: 'Bearer test-admin-token', 'X-Forwarded-For': '100.64.0.9' } });
+  assert.equal(fwd.status, 403);
+});
+
+test('Kimi answers only in a chat switched on for it', async () => {
+  const off = await chat();
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: off.id, tool: 'kimi', model: 'kimi-code/k3', prompt: 'x' })).status, 403);
+  const kimi = { role: 'AI', key: 'cloud:kimi', label: 'Kimi', kind: 'cloud', model: 'kimi-code/k3' };
+  assert.equal((await call(srv.base, 'POST', `${W}/chats`, { title: 'k', mode: 'single', slots: [kimi] })).status, 400, 'no switch, no Kimi');
+  const on = await chat({ kimiOn: true, slots: [kimi] });
+  const r = await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: on.id, tool: 'kimi', model: 'kimi-code/k3', prompt: 'x' });
+  assert.equal(r.status, 201);
+  assert.equal((await finished(r.body.run.id)).state, 'done');
+});
+
+test('a debate takes up to 4 speakers', async () => {
+  const sp = (role: string, key: string) => ({ role, key, label: key, kind: 'cloud', model: 'm' });
+  const four = [sp('For', 'cloud:claude'), sp('Against', 'cloud:alibaba'), sp('For', 'cloud:gemini'), sp('Against', 'cloud:kimi')];
+  const r = await call(srv.base, 'POST', `${W}/chats`, { title: 'd', mode: 'debate', rounds: 1, kimiOn: true, slots: four });
+  assert.equal(r.status, 201);
+  assert.equal((await call(srv.base, 'POST', `${W}/chats`, { title: 'd', mode: 'debate', rounds: 1, kimiOn: true, slots: [...four, sp('For', 'cloud:claude')] })).status, 400);
+});
+
+/** Everything a terminal printed so far (its SSE stream, read for `ms`). */
+async function screen(id: string, ms = 1200): Promise<string> {
+  const ac = new AbortController();
+  const res = await fetch(`${srv.base}/api/v1/cli/terminals/${id}/stream`, { headers: { Authorization: 'Bearer test-admin-token' }, signal: ac.signal });
+  let text = '';
+  const reader = res.body!.getReader();
+  const t = setTimeout(() => ac.abort(), ms);
+  try { for (;;) { const { done, value } = await reader.read(); if (done) break; text += new TextDecoder().decode(value); } } catch { /* aborted */ }
+  clearTimeout(t);
+  return text.split('\n').filter((l) => l.startsWith('data: ')).map((l) => Buffer.from(l.slice(6), 'base64').toString('utf8')).join('');
+}
+
+test('terminal: one per chat; ⤓ Paste types but never presses Enter; the owner presses Enter to run it', async () => {
+  const c = await chat();
+  const t = (await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id })).body.terminal;
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id })).body.terminal.id, t.id, 'same chat, same terminal');
+  await sleep(400);
+  assert.equal((await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/type`, { text: 'echo PART1\necho PART2' })).body.sent, false);
+  await sleep(400);
+  const before = await screen(t.id);
+  assert.equal((before.match(/PART1 echo PART2/g) ?? []).length, 1, 'typed on one line, not run');
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/keys`, { data: '\r' });
+  await sleep(500);
+  const after = await screen(t.id);
+  assert.match(after, /\r?\nPART1 echo PART2\r?\n/, 'ran only after the owner pressed Enter');
+  assert.equal((await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/resize`, { cols: 120, rows: 40 })).status, 200);
+});
+
+test('terminal: the answer file in the task folder is picked up', async () => {
+  const c = await chat();
+  const t = (await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id })).body.terminal;
+  const a0 = (await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=r1-against`)).body;
+  assert.equal(a0.text, null);
+  fs.writeFileSync(path.join(dir, 'tasks', c.id, a0.file), 'Against: no.\n');
+  assert.equal((await call(srv.base, 'GET', `/api/v1/cli/terminals/${t.id}/answer?label=r1-against`)).body.text, 'Against: no.');
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);
+});
