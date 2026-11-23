@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import os from 'node:os';
+import { TRASH_DIR } from '../trash.ts';
 import path from 'node:path';
 import type { Express, Request, Response } from '../http.ts';
 import { state } from '../state.ts';
@@ -11,7 +11,6 @@ import { checkRecipe, tidy, versionLabel, type Recipe, type RecipeAi, type Recip
 // Studio v2 › Recipe studio (spec 2026-11-18 "Recipe studio", owner 19 Nov). A recipe is a template's `recipe` part,
 // so the old debate panels keep working untouched. ✓ Check gates Publish; a ★ rating is needed too; the "⚠ needs
 // re-check" badge compares the AIs now with the AIs at the last clean check. Retire copies to the Trash, never deletes.
-const TRASH_DIR = () => process.env.NEXUSHUB_TRASH_DIR || path.join(os.homedir(), '.nexushub-trash');
 const yuga = (id: string, lock?: string[]) => /koinon/i.test(id) || !!lock?.some((u) => u.startsWith('yuga.'));
 const SUBS: RecipeAi[] = [
   { key: 'cloud:claude', label: '☁ Claude', kind: 'subscription', status: 'live', fp: 'claude' },

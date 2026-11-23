@@ -1,10 +1,10 @@
 import type { Express, Request, Response } from '../http.ts';
 import { state } from '../state.ts';
-import { assertLocalOnly, assertModelAllowed, deployments, modelRegistry, setFallback, setStatusOverride, statusOverrides } from '../modelRegistry.ts';
+import { assertLocalOnly, assertModelAllowed, deployments, isYugaModel, modelRegistry, setFallback, setStatusOverride, statusOverrides } from '../modelRegistry.ts';
 
 // Studio v2 › Models (spec: Models features, owner 19 Nov): promote a candidate as a backup for chosen use cases,
 // take it out again, retire a model (refused while it is a main), bring it back. YUGA models are never touched.
-const isYuga = (model: string) => /koinon/i.test(model) || !!modelRegistry().models[model]?.roleLock?.some((u) => u.startsWith('yuga.'));
+const isYuga = isYugaModel;
 
 export function registerModelLifecycleRoutes(app: Express) {
   app.post('/api/v1/deployments/:key/backup', (req: Request, res: Response) => {

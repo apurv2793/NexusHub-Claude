@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import os from 'node:os';
+import { TRASH_DIR } from '../trash.ts';
 import path from 'node:path';
 import type { Express, Request, Response } from '../http.ts';
 import { ROOT_DIR } from '../config.ts';
@@ -12,7 +12,6 @@ type Change = { at: string; key: string; from: string; to: string; undoOf?: numb
 type Store = { values: Record<string, string>; log: Change[] };
 const FILE = () => process.env.NEXUSHUB_SETTINGS_FILE || path.join(ROOT_DIR, 'data', 'studio-prefs.json');
 const KEYS_DIR = () => process.env.NEXUSHUB_PROVIDER_KEYS_DIR || path.join(ROOT_DIR, 'data', 'provider-keys');
-const TRASH_DIR = () => process.env.NEXUSHUB_TRASH_DIR || path.join(os.homedir(), '.nexushub-trash');
 const read = (): Store => { try { return JSON.parse(fs.readFileSync(FILE(), 'utf8')) as Store; } catch { return { values: {}, log: [] }; } };
 const values = (s: Store) => Object.fromEntries(SETTINGS.map((d) => [d.key, s.values[d.key] ?? d.default]));
 const days = (ms: number) => Math.floor((Date.now() - ms) / 86_400_000);

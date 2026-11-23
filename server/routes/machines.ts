@@ -3,7 +3,8 @@ import path from 'node:path';
 import type { Express, Request, Response } from '../http.ts';
 import { ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
-import { assertModelAllowed, modelRegistry, writeJsonAtomic } from '../modelRegistry.ts';
+import { assertModelAllowed, isYugaModel, modelRegistry, writeJsonAtomic } from '../modelRegistry.ts';
+import { loadedOn } from './modelPlatform.ts';
 import { sitDryRun } from '../sit.ts';
 
 // Studio v2 › Machines (spec: Machines FINAL features, owner 19 Nov):
@@ -81,6 +82,7 @@ export function registerMachineRoutes(app: Express) {
     if (!provider) return void res.status(404).json({ error: 'No such machine.' });
     if (provider.type !== 'ollama') return void res.status(422).json({ error: 'Loading from the Studio works for Ollama machines only.' });
     if (!model) return void res.status(400).json({ error: 'Pick a model to load.' });
+    if (isYugaModel(model)) return void res.status(400).json({ error: 'YUGA models are never touched.' });
     try { assertModelAllowed(model, 'local.chat'); } catch (e) { return void res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
     const host = modelRegistry().hosts?.[provider.id];
     if (!host?.memoryGb) return void res.status(409).json({ error: `${provider.name}'s memory size is not recorded, so the ${FLOOR_GB} GB floor can't be checked. Not loaded.` });
@@ -91,7 +93,17 @@ export function registerMachineRoutes(app: Express) {
       if (loaded.some((m) => m.name === model)) return void res.json({ success: true, message: `${model} is already loaded.` });
       const size = tags.models?.find((m) => m.name === model)?.size;
       if (!size) return void res.status(404).json({ error: `${model} is not on ${provider.name}. Download it first.` });
-      const usedGb = loaded.reduce((n, m) => n + (m.size_vram ?? m.size ?? 0), 0) / 1e9;
+      // The same machine's other model apps (Mac: LM Studio beside Ollama) share this memory, so they count too.
+      // ponytail: fail closed: if a sibling's use can't be measured, the floor can't be checked, so nothing loads.
+      let siblingGb = 0;
+      for (const [sid, h] of Object.entries(modelRegistry().hosts ?? {})) {
+        if (sid === provider.id || !host.machine || h.machine !== host.machine) continue;
+        const sp = state.providers.find((p) => p.id === sid);
+        const on = sp ? await loadedOn(sp.baseUrl, sp.type) : [];
+        if (on === null || on.some((m) => m.gb === null)) return void res.status(409).json({ error: `Not loaded: ${sp?.name ?? sid} shares this machine's memory and its use can't be measured right now, so the ${FLOOR_GB} GB floor can't be checked.` });
+        siblingGb += on.reduce((n, m) => n + (m.gb ?? 0), 0);
+      }
+      const usedGb = loaded.reduce((n, m) => n + (m.size_vram ?? m.size ?? 0), 0) / 1e9 + siblingGb;
       const freeAfter = host.memoryGb - usedGb - size / 1e9;
       if (freeAfter < FLOOR_GB) return void res.status(409).json({ error: `Not loaded: ${provider.name} would have ${Math.max(0, freeAfter).toFixed(0)} GB free, under the ${FLOOR_GB} GB floor. Unload something first.` });
       if (host.maxLoadedModels && loaded.length >= host.maxLoadedModels) return void res.status(409).json({ error: `Not loaded: ${provider.name} already holds its limit of ${host.maxLoadedModels} models. Unload one first.` });

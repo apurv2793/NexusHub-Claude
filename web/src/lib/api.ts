@@ -530,7 +530,7 @@ export const api = {
   testProvider: (id: string) =>
     req<{ status: string; latencyMs?: number; error?: string; diagnostic?: string }>(`/api/v1/providers/${id}/test`, { method: 'POST' }),
   refreshProviders: () => req<{ providers: Provider[] }>('/api/v1/providers/refresh-all', { method: 'POST' }),
-  addProvider: (payload: { name: string; type: string; baseUrl: string; apiKey?: string; defaultModel?: string }) =>
+  addProvider: (payload: { name: string; type: string; baseUrl: string; apiKeyFile?: string; defaultModel?: string }) =>
     req<{ provider: Provider }>('/api/v1/providers', { method: 'POST', body: JSON.stringify(payload) }),
   removeProvider: (id: string) => req(`/api/v1/providers/${id}`, { method: 'DELETE' }),
   nodes: () => req<{ nodes: TailscaleNode[] }>('/api/v1/tailscale/nodes'),

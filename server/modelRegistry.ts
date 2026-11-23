@@ -74,6 +74,8 @@ export interface HostFacts {
   label: string;
   memoryGb: number;
   maxLoadedModels?: number;
+  /** Hosts with the same value are apps on one machine sharing its memory (Mac: Ollama + LM Studio). */
+  machine?: string;
   notes?: string;
   reservedWindows?: Array<{ name: string; from: string; to: string; tz: string }>;
   /** One-off owner override of reservedWindows, until this time (ISO), with who/why. */
@@ -115,6 +117,14 @@ export function modelRegistry(): ModelRegistry {
   } catch {
     return { models: {}, useCases: {} };
   }
+}
+
+/** Owner rule: YUGA's models are never loaded, unloaded, freed or reused by NexusHub.
+ *  qwen3-koinon-t1 (role-locked yuga.*) and qwen3:30b-a3b (YUGA's code calls it; shares koinon's file). */
+export function isYugaModel(name: string): boolean {
+  if (/koinon|qwen3:30b-a3b/i.test(name)) return true;
+  const m = modelRegistry().models[name] ?? modelRegistry().models[name.replace(/:latest$/, '')];
+  return !!m?.roleLock?.some((u) => u.startsWith('yuga.'));
 }
 
 /** Strip tag/quant suffixes so "qwen3-koinon-t1:latest" matches "qwen3-koinon-t1". */
