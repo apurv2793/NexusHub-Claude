@@ -13,7 +13,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-cli-'));
 const fake = path.join(dir, 'fake-cli');
 fs.writeFileSync(fake, `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "fake 1.0"; exit 0; fi
-if [ "$1" = "models" ]; then printf 'Available Gemini Models:\\n\\nauto (Auto)\\n  Description: x\\n\\nfake-pro (fake-pro)\\n'; exit 0; fi
+if [ "$1" = "models" ]; then printf 'Available Gemini Models:\\n\\nauto (Auto)\\n  Description: x\\n\\n\\033[1mfake-pro\\033[0m (fake-pro)\\n'; exit 0; fi
 case "$*" in *FAIL*) echo "boom: not signed in" >&2; exit 1;; esac
 printf '\\033[32manswer\\033[0m from %s\\n' "$*"
 `, { mode: 0o755 });

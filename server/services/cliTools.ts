@@ -23,7 +23,9 @@ const ARGS: Record<CliTool, (model: string, prompt: string) => string[]> = {
 export const TASKS_DIR = () => process.env.NEXUSHUB_CLI_TASKS_DIR || path.join(ROOT_DIR, 'data', 'cli-tasks');
 const TIMEOUT_MS = () => Number(process.env.NEXUSHUB_CLI_TIMEOUT_MS) || 10 * 60_000;
 
-const run = (bin: string, args: string[], ms = 8000) => new Promise<string | null>((resolve) => execFile(bin, args, { timeout: ms }, (err, out) => resolve(err ? null : out)));
+// No colour from any CLI: FORCE_COLOR (set by npm) made Gemini's model list unreadable (SIT, 23 Nov).
+const plainEnv = () => { const e: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' }; delete e.FORCE_COLOR; delete e.COLOR; return e; };
+const run = (bin: string, args: string[], ms = 8000) => new Promise<string | null>((resolve) => execFile(bin, args, { timeout: ms, env: plainEnv() }, (err, out) => resolve(err ? null : strip(out))));
 
 /** Models each CLI offers, read from the CLI itself (Claude's are its fixed aliases). */
 async function modelsOf(t: CliTool): Promise<string[]> {
@@ -59,7 +61,7 @@ export async function listTools(fresh = false): Promise<ToolInfo[]> {
 
 export type CliRun = { id: string; tool: CliTool; model: string; chatId: string; state: 'running' | 'done' | 'error'; output: string; answer: string | null; error: string | null; startedAt: string; ms: number | null; folder: string };
 const runs = new Map<string, CliRun & { kill?: () => void }>();
-const strip = (s: string) => s.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\r(?!\n)/g, '\n');
+function strip(s: string) { return s.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\r(?!\n)/g, '\n'); }
 const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 80);
 
 /** Start one turn. Resolves when the CLI has started; poll getRun() for live output and the answer. */
@@ -74,7 +76,7 @@ export function startRun(tool: CliTool, model: string, prompt: string, chatId: s
   const t0 = Date.now();
   const r: CliRun & { kill?: () => void } = { id, tool, model, chatId, state: 'running', output: '', answer: null, error: null, startedAt: new Date(t0).toISOString(), ms: null, folder };
   runs.set(id, r);
-  const child = spawn(binOf(tool), ARGS[tool](model, p), { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1' } });
+  const child = spawn(binOf(tool), ARGS[tool](model, p), { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'], env: plainEnv() });
   let stdout = '';
   const add = (chunk: Buffer, isOut: boolean) => {
     const s = strip(chunk.toString('utf8'));
