@@ -49,8 +49,8 @@ app.get('/api/v1/system/monitor', (req: Request, res: Response) => {
       totalRamUsedMb,
       totalRamAllocatedMb,
       ramPercent: totalRamAllocatedMb > 0 ? Math.round((totalRamUsedMb / totalRamAllocatedMb) * 100) : 0,
-      avgGpuPercent: 0,
-      avgCpuPercent: 0,
+      avgGpuPercent: null, // not measured: Ollama / LM Studio don't report it (honesty rule: never 0)
+      avgCpuPercent: null,
       totalLoadedModels,
       onlineProvidersCount: onlineProviders.length,
       totalProvidersCount: inferenceProviders.length,

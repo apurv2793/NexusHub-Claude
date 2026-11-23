@@ -4,6 +4,9 @@
 # builds, restarts the launchd server, then proves the live app runs main's commit.
 #   bash scripts/deploy.sh            (refuses on uncommitted changes or a branch other than main)
 #   bash scripts/deploy.sh --force    (skip the freeze-window and quiet checks)
+# Owner gate (S-7, 23 Nov): in a terminal it asks you to type DEPLOY. Without a terminal (an AI session) it needs
+#   NEXUSHUB_DEPLOY_OWNER_SAID="<the owner's words, quoted>" and logs them with the commit to data/deploy-approvals.log.
+# ponytail: a session could still type a quote it made up; the log makes every deploy and its reason visible.
 # A restart drops calls that arrive meanwhile (13 Oct: 15 Manifold calls failed during deploys), so by default it
 # refuses inside Manifold's nightly window and waits until no service call or debate is running.
 set -euo pipefail
@@ -16,6 +19,14 @@ export PATH="$HOME/.hermes/node/bin:$PATH"   # node 22; node 25 breaks the test 
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "uncommitted changes — commit or stash first"; exit 1; }
 
 FORCE=${1:-}
+if [ -t 0 ]; then
+  read -r -p "Deploy main to the live app on :3200? Type DEPLOY: " ok; [ "$ok" = DEPLOY ] || { echo "not deployed"; exit 1; }
+  said="typed DEPLOY in a terminal"
+else
+  said=${NEXUSHUB_DEPLOY_OWNER_SAID:-}
+  [ -n "$said" ] || { echo "no owner approval — set NEXUSHUB_DEPLOY_OWNER_SAID to the owner's words (from chat), or run it in a terminal"; exit 1; }
+fi
+mkdir -p data; printf '%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$(git ls-remote claude main | cut -c1-7)" "$said" >> data/deploy-approvals.log
 # Joint freeze windows (owner 2026-11-03, aligned with Manifold after drill 3): Manifold's nightly run 05:05–07:30 UAE,
 # and the US market open 09:10–09:45 New York time (Paper Lab fills; 18:10–18:45 UAE in winter, follows US daylight saving).
 hm=$(TZ=Asia/Dubai date +%H%M)

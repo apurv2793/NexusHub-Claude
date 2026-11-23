@@ -633,11 +633,13 @@
     },
     "ollama-macbook": {
       "label": "MacBook M5 Max — Ollama",
+      "machine": "macbook",
       "memoryGb": 128,
       "notes": "Memory shared with LM Studio, Laya and the desktop."
     },
     "lmstudio-macbook": {
       "label": "MacBook M5 Max — LM Studio",
+      "machine": "macbook",
       "memoryGb": 128,
       "notes": "Same memory as the Mac's Ollama."
     }

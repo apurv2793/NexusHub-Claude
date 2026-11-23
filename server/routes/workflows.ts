@@ -6,6 +6,7 @@ import { runWorkflowExecution, abortWorkflowExecution, isWorkflowExecuting } fro
 import { promoteWorkflowToTemplate } from '../services/templateService.ts';
 import { uid } from '../util.ts';
 import { assertWebhookUrl } from '../net.ts';
+import { toTrash } from '../trash.ts';
 
 /** Bound a numeric input; the UI's min/max are only hints, this is the gate. */
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
@@ -275,6 +276,7 @@ app.delete('/api/v1/workflows/:id', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Workflow not found' });
     return;
   }
+  toTrash('workflow', req.params.id, state.workflows[index]);
   state.workflows.splice(index, 1);
   res.json({ success: true });
 });
