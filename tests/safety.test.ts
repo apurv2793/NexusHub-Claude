@@ -5,7 +5,7 @@ import { call, testServer } from './helpers.ts';
 
 // Owner rules found broken in the 23 Nov trace (S-2, S-4, S-5, S-6): keys never saved in the database,
 // deletes go to Trash, unmeasured never shows as 0, Kimi stays off when the .env line is missing.
-const srv = testServer(3979);
+const srv = testServer(3900);
 const trash = () => (fs.existsSync(`${srv.db}.trash`) ? fs.readdirSync(`${srv.db}.trash`) : []);
 before(() => srv.start({ NEXUSHUB_LOCAL_ONLY: '' })); // the .env line missing (empty), as if lost
 after(() => srv.stop());
