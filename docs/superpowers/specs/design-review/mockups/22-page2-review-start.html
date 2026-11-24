@@ -1,0 +1,56 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Page 2 review start</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:#dffcff;font-size:13px;padding:18px 16px 80px;line-height:1.45}
+.pg{max-width:1240px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:#00fff0}h2{font-family:Unbounded;font-weight:300;font-size:14px;color:#00fff0;margin:26px 0 4px}
+.lead{color:#7fa9b2;margin:6px 0 10px;max-width:1100px}
+.base{display:grid;grid-template-columns:1fr 1fr;gap:12px}.base div{border:1px solid rgba(0,255,240,.18);padding:10px 12px}.base h4{color:#00fff0;font-size:12px;margin-bottom:4px}.base li{margin-left:16px;font-size:12px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px}
+.opt{border:1px solid rgba(0,255,240,.18);padding:10px;cursor:pointer;position:relative}.opt.sel{border-color:#00fff0;box-shadow:0 0 0 1px #00fff0}
+.opt h3{font-size:12.5px;color:#00fff0;margin:8px 0 3px}.opt p{color:#7fa9b2;font-size:11.5px}
+.rec{position:absolute;top:8px;right:8px;font:600 10px "JetBrains Mono";background:#00fff0;color:#000;padding:0 5px}
+.m{background:#05121a;border:1px solid #13414a;padding:8px;font-size:11px;min-height:120px}
+.tile{border-top:3px solid;background:#0a1c25;padding:5px 7px;margin:4px 0}
+.say{color:#ffd15a}.ok{color:#5affc0}.dim{color:#7fa9b2}.pk{color:#ff9cf7}
+.track{display:flex;gap:3px;margin-bottom:6px}.track span{flex:1;height:14px;font-size:9px;text-align:center;color:#000;line-height:14px}
+.btn{display:inline-block;border:1px solid #00fff0;color:#00fff0;padding:1px 7px;margin:2px 2px 0 0;font-size:10.5px}
+.dimbg{background:repeating-linear-gradient(45deg,#03050a 0 6px,#071018 6px 12px)}
+@media(max-width:900px){.opts,.base{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<style>table{border-collapse:collapse;width:100%;margin-top:8px;font-size:12px}td,th{border:1px solid rgba(0,255,240,.18);padding:6px 8px;vertical-align:top;text-align:left}th{color:#00fff0;font-weight:500;font-size:11.5px}td.g{color:#ffd15a}</style>
+<h1>Page 2 · Existing chat: review starts</h1>
+<p class="lead">Three parts: (1) what page 1 hands over to page 2, (2) your answers on D-3 to D-6 and what they mean for this page, (3) the first question, EC-1.</p>
+
+<h2>1 · What flows from page 1 (New chat) into page 2 (Existing chat)</h2>
+<table><tr><th>Set on page 1</th><th>What page 2 must do with it</th><th>Where it is decided</th></tr>
+<tr><td>Run type (Ask, Debate, Recipe…)</td><td>Picks the view (Notebook, Lanes, Mondrian, Stages) and the shape of the run track</td><td>EC-1</td></tr>
+<tr><td>Seat list: tool + model + role per seat; same tool can sit twice (NC-2)</td><td>Every tile and track cell names the seat fully: "Claude #2 · Opus · Against"</td><td>EC-1</td></tr>
+<tr><td>Rounds</td><td>Length of the track; where the round-review pauses sit</td><td>EC-1, EC-3</td></tr>
+<tr><td>"Stays inside NexusHub" tier (NC-3)</td><td>Badge stays on the chat; "Move to…" and any added seat obey the same greyed-with-reason rule</td><td>already decided (NC-3), applied here</td></tr>
+<tr><td>"Before you start" estimates: Enters owed, tokens (NC-1)</td><td>Show <b>actual against estimate</b>: "Enters 1 of 3", "tokens 2.1k of ~3k (NexusHub's share)"</td><td>EC-1 (track) + token chip</td></tr>
+<tr><td>Review first / send automatically</td><td>Review mode pauses at the round-review card; auto mode shows it without waiting</td><td>EC-3</td></tr>
+<tr><td>Kimi switched on for this chat</td><td>Kimi seat appears only if on; the chat shows it is on</td><td>applied here</td></tr>
+<tr><td>Recipe chosen, either door (NC-4)</td><td>Header says "from recipe X, version N"; Stages view</td><td>applied here</td></tr>
+<tr><td>Run folder (one per chat)</td><td>"Open folder"; answer files picked up from it (D-3 below)</td><td>D-3 format, EC-1 tile</td></tr>
+<tr><td class="g">Gap found: nothing on page 1 says whether seats can change mid-run</td><td class="g">Can you swap a seat's model, add or drop a seat between rounds?</td><td class="g">new question EC-7 (after EC-6)</td></tr>
+</table>
+
+<h2>2 · Your answers on the open items</h2>
+<table><tr><th>Item</th><th>Your answer</th><th>What it means (proposal; confirm on the page where it lands)</th></tr>
+<tr><td>D-3 Qwen's answer pick-up</td><td>Yes, read its log; or have every AI answer in a target format</td><td><b>Both.</b> Today NexusHub already asks Qwen / Antigravity to save their answer to a named file in the run folder. Next: every tool (Claude and Kimi too) is asked for the same layout: <i>Answer · Key points (up to 5) · Confidence · Assumptions</i>. Tiles can then show key points folded, the judge reads one shape, memory stores one shape. Reading Qwen's log becomes the backup when the file never arrives. If a tool ignores the layout, the raw text is still shown, flagged "layout not followed". Decided on this page with EC-1 (tile) and EC-4 (judge).</td></tr>
+<tr><td>D-4 Lessons into prompts</td><td>Justify the flow and the memory function first</td><td>Kept open. Page 2 feeds it (ratings, ★ keep, verdicts in EC-4); the flow diagram of where lessons come from, who approves them and where they go comes with the memory page (Projects, page 3).</td></tr>
+<tr><td>D-5 Kimi one-prompt mode</td><td>Fine, but does it work with several rounds?</td><td>Yes. Each round is a fresh Kimi call carrying the earlier rounds inside the prompt (how every tool works today). Memory lives in NexusHub, not inside Kimi. Cost: later rounds send more text (oldest parts get cut first). How your Kimi plan counts these calls is worth one look on Kimi's plan page; I have not checked it.</td></tr>
+<tr><td>D-6 Stop for Qwen / Antigravity</td><td>Discuss implications first</td><td>Comes up as EC-5, with a full sheet: what each option means for design, function, safety rules and journeys, before you pick.</td></tr>
+<tr><td>Inkling at "medium"</td><td>Plan it</td><td>Planned: all five exams, same machine, once NexusHub can send the thinking level per call (Models page, MD-2).</td></tr>
+<tr><td>Step 1b</td><td>See it in the sample run</td><td>Done during the sample debate while the design is revised.</td></tr>
+</table>
+
+<h2>3 · EC-1 · How do you see where every turn stands?</h2>
+<div class="opts">
+ <div class="opt"><div class="m"><div class="tile" style="border-color:#ff9a5a">Claude · For · <span class="ok">answered 8 s · 412 tokens</span></div><div class="tile" style="border-color:#ffd15a">Qwen · Against · <span class="say">Typed: press Enter in its terminal</span></div><div class="tile" style="border-color:#3fe0d0">Kimi · For · <span class="dim">waits for Qwen</span></div></div><h3>A · One plain sentence on each tile</h3><p>Each answer tile says its state in words. Simple; you scroll to see far tiles.</p></div>
+ <div class="opt"><span class="rec">RECOMMENDED</span><div class="m"><div class="track"><span style="background:#5affc0">R1 C</span><span style="background:#ffd15a">R1 Q</span><span style="background:#334">R1 K</span><span style="background:#223">R2 C</span><span style="background:#223">R2 Q</span><span style="background:#223">R2 K</span><span style="background:#ff3df2">Judge</span></div><div class="tile" style="border-color:#ffd15a">Qwen · Against · <span class="say">Typed: press Enter</span></div><span class="dim">Track: green done · amber needs you · grey waiting · click a cell to jump</span></div><h3>B · A run track across the top + the sentence on each tile</h3><p>The whole run at a glance as a strip of cells (round × seat), colours plus words; click jumps to that tile. Tiles keep their sentence.</p></div>
+ <div class="opt"><div class="m"><span class="dim">Right panel · Run</span><br>✓ R1 Claude 8 s<br><span class="say">⏎ R1 Qwen: press Enter</span><br>· R1 Kimi waits<br>· R2 …<br>· Judge</div><h3>C · A list in the right panel</h3><p>The run strip on the right grows into a full list of turns. Out of the way; one more place to look.</p></div>
+</div>
+</div></body></html>

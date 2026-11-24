@@ -15,8 +15,15 @@ alignment). Decisions are recorded here as they are made, with the date and the 
 | — | Debates take up to 4 speakers | 23 Nov |
 | — | CLI prompts reviewed first by default; automatic after a Ready check | 23 Nov |
 
-## Open (carried into the page sessions)
-D-3 Qwen session log · D-4 lessons into prompts · D-5 Kimi terms · D-6 Stop for paste tools
+## Open items: owner answers 24 Nov
+| ID | Owner said | Status |
+|---|---|---|
+| D-3 | Read Qwen's log to pick up the answer, or have every AI answer in a target format | **Direction set:** both. Answer file in one layout (Answer · Key points · Confidence · Assumptions) asked from every tool; Qwen's log read only as backup. Layout details confirmed on page 2 (EC-1 tile, EC-4 judge) |
+| D-4 | Justify the flow and the memory function first | Open; flow diagram with the memory page (page 3). Page 2 feeds it via EC-4 |
+| D-5 | Fine, but check it suits several rounds | **Yes:** each round is a fresh call carrying earlier rounds in the prompt; memory stays in NexusHub. Owner to glance at how the Kimi plan counts calls |
+| D-6 | Discuss implications from design to function first | Open; full implications sheet at EC-5 |
+| — | Inkling at "medium" | Planned: all five exams once thinking level can be sent per call (MD-2) |
+| — | Step 1b | In the sample debate run, alongside the design revision |
 
 ## Page sessions
 | # | Page | Status | Decisions |
@@ -27,3 +34,5 @@ D-3 Qwen session log · D-4 lessons into prompts · D-5 Kimi terms · D-6 Stop f
 - **Privacy wording (confirmed 24 Nov):** "Stays inside NexusHub": the chat's work never leaves the owner's machines; Manifold is the first product with the rule; any project could be set this way later.
 - **VS-1 Visual system (24 Nov): C.** One theme file (colours, fonts, corners, glow) + every page built from shared modules with style variants (glass / flat / outline) + layout presets per page (compact / comfortable / focus). Tool colours stay fixed across themes.
 - **Animated helper:** first options (orb / character / spark) not enough; owner wants more innovative, dynamic-per-page options. Helper rules decided page by page.
+
+| 2 | Existing chat | **review started 24 Nov** (sheet 22: page 1 → page 2 handoff; gap EC-7 seats changing mid-run) | — |
