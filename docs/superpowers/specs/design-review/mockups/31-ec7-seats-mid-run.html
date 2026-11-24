@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8"><title>EC-7 seats mid-run</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:#dffcff;font-size:13px;padding:18px 16px 80px;line-height:1.45}
+.pg{max-width:1240px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:#00fff0}h2{font-family:Unbounded;font-weight:300;font-size:14px;color:#00fff0;margin:26px 0 4px}
+.lead{color:#7fa9b2;margin:6px 0 10px;max-width:1100px}
+.base{display:grid;grid-template-columns:1fr 1fr;gap:12px}.base div{border:1px solid rgba(0,255,240,.18);padding:10px 12px}.base h4{color:#00fff0;font-size:12px;margin-bottom:4px}.base li{margin-left:16px;font-size:12px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px}
+.opt{border:1px solid rgba(0,255,240,.18);padding:10px;cursor:pointer;position:relative}.opt.sel{border-color:#00fff0;box-shadow:0 0 0 1px #00fff0}
+.opt h3{font-size:12.5px;color:#00fff0;margin:8px 0 3px}.opt p{color:#7fa9b2;font-size:11.5px}
+.rec{position:absolute;top:8px;right:8px;font:600 10px "JetBrains Mono";background:#00fff0;color:#000;padding:0 5px}
+.m{background:#05121a;border:1px solid #13414a;padding:8px;font-size:11px;min-height:120px}
+.tile{border-top:3px solid;background:#0a1c25;padding:5px 7px;margin:4px 0}
+.say{color:#ffd15a}.ok{color:#5affc0}.dim{color:#7fa9b2}.pk{color:#ff9cf7}
+.track{display:flex;gap:3px;margin-bottom:6px}.track span{flex:1;height:14px;font-size:9px;text-align:center;color:#000;line-height:14px}
+.btn{display:inline-block;border:1px solid #00fff0;color:#00fff0;padding:1px 7px;margin:2px 2px 0 0;font-size:10.5px}
+.dimbg{background:repeating-linear-gradient(45deg,#03050a 0 6px,#071018 6px 12px)}
+@media(max-width:900px){.opts,.base{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<style>table{border-collapse:collapse;width:100%;margin-top:8px;font-size:12px}td,th{border:1px solid rgba(0,255,240,.18);padding:6px 8px;vertical-align:top;text-align:left}th{color:#00fff0;font-weight:500}.card{border:1px solid #ffd15a;padding:7px;margin-top:6px}</style>
+<h1>Page 2 · EC-7 · Can seats change partway through a run?</h1>
+<p class="lead">EC-6 recorded: A (one banner after an unplanned restart; nothing re-runs without your click). Now EC-7, the gap found in the page 1 → page 2 handoff: page 1 sets the seats (tool + model + role, NC-2), but nothing says whether you can swap a model, add or drop a seat once the run has started.</p>
+<div class="opts">
+ <div class="opt"><div class="m">Seats are fixed once you press Start.<br><span class="btn">⧉ New chat with this setup</span> <span class="dim">copies the seat list to page 1 so you can change it there</span></div><h3>A · Locked</h3><p>Every run is a clean, comparable line-up. To change anything you start again from a copy.</p></div>
+ <div class="opt"><span class="rec">RECOMMENDED</span><div class="m"><span class="dim">Round-review card (EC-3) · between rounds</span><div class="card">Seats for round 3:<br>Claude · Opus · For &nbsp;<span class="btn">swap model</span><br>Qwen · qwen3-coder · Against &nbsp;<span class="btn">swap model</span> <span class="btn">drop</span><br><span class="btn">＋ Add a seat</span><br><span class="dim">Re-checked: privacy tier · tokens ~4.1k (was ~3k) · Enters 2 left</span></div></div><h3>B · Between rounds, on the round-review card</h3><p>Swap a model, add or drop a seat while the run is paused. The same checks as page 1 run again (greyed-with-reason, token estimate, Enters).</p></div>
+ <div class="opt"><div class="m">Any tile, any time: <span class="btn">swap model</span> <span class="btn">replace seat</span><br><span class="dim">the half-finished round re-plans around the change</span></div><h3>C · Any time, even mid-round</h3><p>Most flexible, e.g. replace a seat that refused. A round can end up with mixed speakers; hardest to follow and to compare.</p></div>
+</div>
+<h2>What B means elsewhere</h2>
+<table><tr><th>Area</th><th>Effect</th></tr>
+<tr><td>Limits</td><td>Debates keep 2–4 speakers; "stays inside NexusHub" chats still grey cloud tools with the reason (NC-3)</td></tr>
+<tr><td>Run track (EC-1)</td><td>Cells after the change show the new seat; a small marker shows where the line-up changed</td></tr>
+<tr><td>Judging (EC-4)</td><td>Scores before and after the change stay separate on the scoreboard; the report (D3) lists the change</td></tr>
+<tr><td>Model comparisons (Models page)</td><td>A run whose line-up changed is marked "mixed line-up" and left out of head-to-head model comparisons</td></tr>
+<tr><td>Recipes (page 4)</td><td>Allowed, but the run is marked "changed from recipe X"; detail decided on page 4</td></tr>
+<tr><td>Stopped or refused turn (EC-5)</td><td>On the card, next to Redo and Skip this seat, also "swap model for this seat"</td></tr></table>
+</div></body></html>
