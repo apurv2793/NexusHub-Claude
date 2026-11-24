@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><title>EC-1 view switch</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:#dffcff;font-size:13px;padding:18px 16px 80px;line-height:1.45}
+.pg{max-width:1240px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:#00fff0}h2{font-family:Unbounded;font-weight:300;font-size:14px;color:#00fff0;margin:26px 0 4px}
+.lead{color:#7fa9b2;margin:6px 0 10px;max-width:1100px}
+.base{display:grid;grid-template-columns:1fr 1fr;gap:12px}.base div{border:1px solid rgba(0,255,240,.18);padding:10px 12px}.base h4{color:#00fff0;font-size:12px;margin-bottom:4px}.base li{margin-left:16px;font-size:12px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px}
+.opt{border:1px solid rgba(0,255,240,.18);padding:10px;cursor:pointer;position:relative}.opt.sel{border-color:#00fff0;box-shadow:0 0 0 1px #00fff0}
+.opt h3{font-size:12.5px;color:#00fff0;margin:8px 0 3px}.opt p{color:#7fa9b2;font-size:11.5px}
+.rec{position:absolute;top:8px;right:8px;font:600 10px "JetBrains Mono";background:#00fff0;color:#000;padding:0 5px}
+.m{background:#05121a;border:1px solid #13414a;padding:8px;font-size:11px;min-height:120px}
+.tile{border-top:3px solid;background:#0a1c25;padding:5px 7px;margin:4px 0}
+.say{color:#ffd15a}.ok{color:#5affc0}.dim{color:#7fa9b2}.pk{color:#ff9cf7}
+.track{display:flex;gap:3px;margin-bottom:6px}.track span{flex:1;height:14px;font-size:9px;text-align:center;color:#000;line-height:14px}
+.btn{display:inline-block;border:1px solid #00fff0;color:#00fff0;padding:1px 7px;margin:2px 2px 0 0;font-size:10.5px}
+.dimbg{background:repeating-linear-gradient(45deg,#03050a 0 6px,#071018 6px 12px)}
+@media(max-width:900px){.opts,.base{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<style>.sw{display:inline-flex;border:1px solid #00fff0;margin:4px 0}.sw span{padding:2px 9px;font-size:11px}.sw .on{background:#00fff0;color:#000}.card{border:1px solid #ffd15a;padding:7px;margin-top:6px}</style>
+<h1>EC-1 · You choose A or B: where does the choice sit?</h1>
+<p class="lead">Your ask: both styles available, picked by you. <b>A</b> = a sentence on each tile only. <b>B</b> = a run track across the top plus the sentences. Either way the sentences stay; B only adds the track. Three places the switch could live:</p>
+<div class="opts">
+ <div class="opt"><div class="m"><span class="dim">Page 1 · step 3 · Before you start</span><div class="card">Privacy: stays inside NexusHub<br>Enters owed: 2 · tokens ~3k<br>Run view: <span class="sw"><span>A Sentences</span><span class="on">B Track + sentences</span></span></div><div style="margin-top:8px" class="dim">Page 2 then shows what you picked; to change, open the chat's settings.</div></div><h3>X · Pick before the run (page 1 card)</h3><p>Chosen with everything else before Start. Changing it later takes a trip into the chat's settings.</p></div>
+ <div class="opt"><span class="rec">RECOMMENDED</span><div class="m"><span class="dim">Page 1 · Before you start</span><div class="card">Run view: <span class="sw"><span>A</span><span class="on">B</span></span></div><div style="margin-top:8px"><span class="dim">Page 2 · chat header</span><br>Debate · round 1 of 3 &nbsp; <span class="sw"><span>Sentences</span><span class="on">Track</span></span></div><div class="dim" style="margin-top:6px">Default for new chats: Settings (page 9), your last choice.</div></div><h3>Y · Pick before the run, flip any time on the chat</h3><p>Same switch on the card and in the chat header; NexusHub remembers your last choice as the default for the next chat. One click either way.</p></div>
+ <div class="opt"><div class="m"><span class="dim">Page 9 · Settings · Chats</span><br>Run view for all chats: <span class="sw"><span>A</span><span class="on">B</span></span><div style="margin-top:8px" class="dim">No switch on page 1 or 2.</div></div><h3>Z · One setting for all chats</h3><p>Set once, applies everywhere. Least clutter; you can't vary it per chat.</p></div>
+</div>
+</div></body></html>
