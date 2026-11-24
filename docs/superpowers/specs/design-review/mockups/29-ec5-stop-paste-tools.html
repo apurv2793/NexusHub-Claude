@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><title>EC-5 Stop for paste tools</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:#dffcff;font-size:13px;padding:18px 16px 80px;line-height:1.45}
+.pg{max-width:1240px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:#00fff0}h2{font-family:Unbounded;font-weight:300;font-size:14px;color:#00fff0;margin:26px 0 4px}
+.lead{color:#7fa9b2;margin:6px 0 10px;max-width:1100px}
+.base{display:grid;grid-template-columns:1fr 1fr;gap:12px}.base div{border:1px solid rgba(0,255,240,.18);padding:10px 12px}.base h4{color:#00fff0;font-size:12px;margin-bottom:4px}.base li{margin-left:16px;font-size:12px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px}
+.opt{border:1px solid rgba(0,255,240,.18);padding:10px;cursor:pointer;position:relative}.opt.sel{border-color:#00fff0;box-shadow:0 0 0 1px #00fff0}
+.opt h3{font-size:12.5px;color:#00fff0;margin:8px 0 3px}.opt p{color:#7fa9b2;font-size:11.5px}
+.rec{position:absolute;top:8px;right:8px;font:600 10px "JetBrains Mono";background:#00fff0;color:#000;padding:0 5px}
+.m{background:#05121a;border:1px solid #13414a;padding:8px;font-size:11px;min-height:120px}
+.tile{border-top:3px solid;background:#0a1c25;padding:5px 7px;margin:4px 0}
+.say{color:#ffd15a}.ok{color:#5affc0}.dim{color:#7fa9b2}.pk{color:#ff9cf7}
+.track{display:flex;gap:3px;margin-bottom:6px}.track span{flex:1;height:14px;font-size:9px;text-align:center;color:#000;line-height:14px}
+.btn{display:inline-block;border:1px solid #00fff0;color:#00fff0;padding:1px 7px;margin:2px 2px 0 0;font-size:10.5px}
+.dimbg{background:repeating-linear-gradient(45deg,#03050a 0 6px,#071018 6px 12px)}
+@media(max-width:900px){.opts,.base{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<style>table{border-collapse:collapse;width:100%;margin-top:8px;font-size:12px}td,th{border:1px solid rgba(0,255,240,.18);padding:6px 8px;vertical-align:top;text-align:left}th{color:#00fff0;font-weight:500}td.r{color:#ff8a8a}td.k{color:#5affc0}td.y{color:#ffd15a}</style>
+<h1>EC-5 (= D-6) · Stopping Qwen or Antigravity mid-answer</h1>
+<p class="lead">EC-4 recorded: Standard / Thorough by your choice; delivery D1 (Standard), D1 + D2 (Thorough), D3 report always on. Now EC-5, with the implications you asked for. Background: on 23 Nov you chose the safe side for these two tools: <b>you</b> start them and <b>you</b> press Enter; NexusHub only types the prompt. Claude and Kimi are different: NexusHub runs them itself, so their ■ Stop already works.</p>
+
+<h2>The options</h2>
+<div class="opts">
+ <div class="opt"><div class="m">■ Stop → Confirm → NexusHub sends Ctrl-C into Qwen's terminal → turn marked "stopped"</div><h3>A · NexusHub presses Ctrl-C for you</h3><p>One click. NexusHub presses a key inside the tool for the first time.</p></div>
+ <div class="opt"><span class="rec">RECOMMENDED</span><div class="m">■ Stop → NexusHub stops <b>waiting</b> at once (turn marked "stopped by you", any late answer ignored) + spotlight (EC-2) brings the terminal forward: "Press Ctrl-C there to stop Qwen too"</div><h3>B · NexusHub stops waiting; you stop the tool</h3><p>The run is unblocked in one click; only you press keys in the tool, same rule as Enter.</p></div>
+ <div class="opt"><div class="m">No ■ Stop on Qwen / Antigravity tiles. Close the terminal to end the session.</div><h3>C · No Stop button</h3><p>Nothing to build; a long or stuck answer blocks the run until it ends or you close the terminal.</p></div>
+</div>
+
+<h2>What each one means</h2>
+<table><tr><th>Angle</th><th>A · NexusHub presses Ctrl-C</th><th>B · You press it, NexusHub stops waiting</th><th>C · No Stop</th></tr>
+<tr><td>Design</td><td>Same ■ Stop as Claude / Kimi + Confirm</td><td>■ Stop, then the EC-2 spotlight with one line; no new screen</td><td>Tiles without Stop; looks inconsistent next to Claude / Kimi</td></tr>
+<tr><td>What the run does</td><td>Turn stopped; round-review card (EC-3) offers Redo or Skip this seat</td><td class="k">Same: turn stopped at once; round-review card offers Redo or Skip</td><td class="r">Run waits until the tool finishes or you close it</td></tr>
+<tr><td>Your safety rule ("only you press keys in these tools")</td><td class="r">Broken: first key NexusHub ever presses there</td><td class="k">Kept</td><td class="k">Kept</td></tr>
+<tr><td>Their terms (why you chose owner-driven)</td><td class="y">Moves toward NexusHub operating the tool; would need re-checking for both tools</td><td class="k">No change from today</td><td class="k">No change</td></tr>
+<tr><td>Reliability</td><td class="y">Not tested yet: in some tools one Ctrl-C cancels the answer and a second quits the tool; a stray press could close Qwen. Needs a SIT test per tool</td><td class="k">Nothing typed into the tool, so nothing to go wrong there; NexusHub only ignores a late answer file</td><td>—</td></tr>
+<tr><td>Token / quota use</td><td>Stops spending at once</td><td class="y">Spending continues until you press Ctrl-C (usually seconds)</td><td class="r">Spends until the answer ends</td></tr>
+<tr><td>Report (D3) and token chip</td><td colspan="2">Record "stopped by you at 14:02"; tokens up to the stop counted as measured or "—"</td><td>—</td></tr>
+<tr><td>Build size</td><td>Medium (key send, confirm, per-tool tests)</td><td>Small (stop-waiting + reuse spotlight)</td><td>None</td></tr></table>
+<p class="lead" style="margin-top:10px">A can be added later on top of B if you ever want one-click stopping: B's "stop waiting" part is needed either way.</p>
+</div></body></html>
