@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><title>EC-3 review and steer</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:#dffcff;font-size:13px;padding:18px 16px 80px;line-height:1.45}
+.pg{max-width:1240px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:#00fff0}h2{font-family:Unbounded;font-weight:300;font-size:14px;color:#00fff0;margin:26px 0 4px}
+.lead{color:#7fa9b2;margin:6px 0 10px;max-width:1100px}
+.base{display:grid;grid-template-columns:1fr 1fr;gap:12px}.base div{border:1px solid rgba(0,255,240,.18);padding:10px 12px}.base h4{color:#00fff0;font-size:12px;margin-bottom:4px}.base li{margin-left:16px;font-size:12px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px}
+.opt{border:1px solid rgba(0,255,240,.18);padding:10px;cursor:pointer;position:relative}.opt.sel{border-color:#00fff0;box-shadow:0 0 0 1px #00fff0}
+.opt h3{font-size:12.5px;color:#00fff0;margin:8px 0 3px}.opt p{color:#7fa9b2;font-size:11.5px}
+.rec{position:absolute;top:8px;right:8px;font:600 10px "JetBrains Mono";background:#00fff0;color:#000;padding:0 5px}
+.m{background:#05121a;border:1px solid #13414a;padding:8px;font-size:11px;min-height:120px}
+.tile{border-top:3px solid;background:#0a1c25;padding:5px 7px;margin:4px 0}
+.say{color:#ffd15a}.ok{color:#5affc0}.dim{color:#7fa9b2}.pk{color:#ff9cf7}
+.track{display:flex;gap:3px;margin-bottom:6px}.track span{flex:1;height:14px;font-size:9px;text-align:center;color:#000;line-height:14px}
+.btn{display:inline-block;border:1px solid #00fff0;color:#00fff0;padding:1px 7px;margin:2px 2px 0 0;font-size:10.5px}
+.dimbg{background:repeating-linear-gradient(45deg,#03050a 0 6px,#071018 6px 12px)}
+@media(max-width:900px){.opts,.base{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>Page 2 · EC-3 · Reviewing answers and steering between rounds</h1><p class="lead">Decided so far: EC-1 Y (view switch), EC-2 B (spotlight). Now EC-3: after a round, how do you check answers, fix one, or steer the next round? Links: page 1 already sets <b>Review first</b> or <b>Send automatically</b> per chat, so whichever option you pick follows that setting. Any edit keeps the original answer next to yours, and the next speaker sees the edited text, still quoted as data. With D-3, answers arrive in one layout, so the review can show each answer's key points folded.</p>
+<h2>EC-3 · Reviewing answers and steering between rounds</h2>
+<div class="opts">
+ <div class="opt"><div class="m"><div class="tile" style="border-color:#ff9a5a">Claude answered · <span class="btn">✎ Edit before the next speaker sees it</span></div><div class="dim">Between rounds: <span class="btn">✎ Add a note for round 2</span></div></div><h3>A · Inline buttons</h3><p>An edit button on each answer, a note box between rounds. Lightweight; easy to skip.</p></div>
+ <div class="opt"><span class="rec">RECOMMENDED</span><div class="m"><b class="pk">Round 1 review</b> (review mode)<br>✓ Claude · ✎ edit · keep as is<br>✓ Qwen · ✎ edit<br>✓ Kimi · ✎ edit<br>Note for round 2: <span class="dim">[ focus on cost ]</span><br><span class="btn">Continue to round 2 ▶</span></div><h3>B · A round-review card at each round's end</h3><p>In review mode the run pauses after each round on one card: edit any answer (original kept), add a note for the next round, then continue. In auto mode the card shows but doesn't wait.</p></div>
+ <div class="opt"><div class="m"><span class="dim">Side panel · Next prompt (live)</span><br>[Debate · For · round 2]<br>Question…<br>Qwen said: <span class="pk">&lt;&lt;&lt;…&gt;&gt;&gt;</span><br>Your note: focus on cost</div><h3>C · Live preview of the next prompt</h3><p>A panel always shows exactly what the next speaker will receive, editable. Most transparent; heavier to read.</p></div>
+</div>
+
+</div></body></html>
