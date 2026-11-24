@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><title>EC-4 feedback delivery</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:#dffcff;font-size:13px;padding:18px 16px 80px;line-height:1.45}
+.pg{max-width:1240px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:#00fff0}h2{font-family:Unbounded;font-weight:300;font-size:14px;color:#00fff0;margin:26px 0 4px}
+.lead{color:#7fa9b2;margin:6px 0 10px;max-width:1100px}
+.base{display:grid;grid-template-columns:1fr 1fr;gap:12px}.base div{border:1px solid rgba(0,255,240,.18);padding:10px 12px}.base h4{color:#00fff0;font-size:12px;margin-bottom:4px}.base li{margin-left:16px;font-size:12px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px}
+.opt{border:1px solid rgba(0,255,240,.18);padding:10px;cursor:pointer;position:relative}.opt.sel{border-color:#00fff0;box-shadow:0 0 0 1px #00fff0}
+.opt h3{font-size:12.5px;color:#00fff0;margin:8px 0 3px}.opt p{color:#7fa9b2;font-size:11.5px}
+.rec{position:absolute;top:8px;right:8px;font:600 10px "JetBrains Mono";background:#00fff0;color:#000;padding:0 5px}
+.m{background:#05121a;border:1px solid #13414a;padding:8px;font-size:11px;min-height:120px}
+.tile{border-top:3px solid;background:#0a1c25;padding:5px 7px;margin:4px 0}
+.say{color:#ffd15a}.ok{color:#5affc0}.dim{color:#7fa9b2}.pk{color:#ff9cf7}
+.track{display:flex;gap:3px;margin-bottom:6px}.track span{flex:1;height:14px;font-size:9px;text-align:center;color:#000;line-height:14px}
+.btn{display:inline-block;border:1px solid #00fff0;color:#00fff0;padding:1px 7px;margin:2px 2px 0 0;font-size:10.5px}
+.dimbg{background:repeating-linear-gradient(45deg,#03050a 0 6px,#071018 6px 12px)}
+@media(max-width:900px){.opts,.base{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<style>table{border-collapse:collapse;width:100%;margin-top:8px;font-size:12px}td,th{border:1px solid rgba(0,255,240,.18);padding:6px 8px;vertical-align:top;text-align:left}th{color:#00fff0;font-weight:500}.sw{display:inline-flex;border:1px solid #00fff0;margin:4px 0}.sw span{padding:2px 8px;font-size:11px}.sw .on{background:#00fff0;color:#000}.card{border:1px solid #ffd15a;padding:7px;margin-top:6px}.bar{display:inline-block;height:8px;background:#5affc0;vertical-align:middle}.bar.b{background:#ff9cf7}</style>
+<h1>EC-4 · Standard or Thorough, your choice; how the feedback reaches you</h1>
+<p class="lead">Recorded: <b>Light is dropped.</b> Every judged run (debates, comparisons) is evaluated at <b>Standard</b> or <b>Thorough</b>, and <b>you pick</b> on the Before-you-start card (changeable between rounds). Both use the same scoring sheet (4 × 25, sign-off 70). Next: how the feedback is delivered. You can tick more than one; the defaults follow the level you picked.</p>
+<table><tr><th></th><th>Standard</th><th>Thorough</th></tr>
+<tr><td>Scores</td><td>short score per side from round 2 on + end verdict</td><td>points per criterion every round + end verdict; early stop allowed</td></tr>
+<tr><td>Default delivery</td><td>D1</td><td>D1 + D2</td></tr></table>
+
+<h2>Delivery options (tick any)</h2>
+<div class="opts">
+ <div class="opt"><div class="m"><span class="dim">Round-review card (EC-3)</span><br>Round 2 · For <span class="bar" style="width:71px"></span> 71 · Against <span class="bar b" style="width:66px"></span> 66<br><span class="dim">For ahead on evidence; Against lost points on "handles the other side"</span></div><h3>D1 · On the round-review card</h3><p>Scores and one line of why appear where you already pause between rounds. Nothing new to open.</p></div>
+ <div class="opt"><div class="m"><span class="dim">Chat header · ▦ Scoreboard</span><br>R1 62 · 70<br>R2 71 · 66<br>R3 74 · 63 ↗ For<br><span class="dim">click a round: criterion breakdown</span></div><h3>D2 · Scoreboard panel</h3><p>A fold-out board in the chat with the trend line and the per-criterion points. Best for long or Thorough runs.</p></div>
+ <div class="opt"><div class="m"><span class="dim">Run folder · verdict.md</span><br># Verdict: For 74 – Against 63<br>## Round by round …<br>## Why …<br>## What each model did well / badly<br><span class="dim">⧉ Copy · Open folder</span></div><h3>D3 · Written report at the end</h3><p>A one-page report saved in the run folder; easy to keep, share, and for memory (D-4) to read later.</p></div>
+</div>
+<p class="lead" style="margin-top:12px">Note: if you judge yourself, the AI judge still fills the scores and you can override any of them, so Standard and Thorough never mean extra forms for you.</p>
+</div></body></html>
