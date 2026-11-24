@@ -1,0 +1,52 @@
+<!doctype html><html><head><meta charset="utf-8"><title>EC-4 judging framework</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:#03050a;color:#dffcff;font-size:13px;padding:18px 16px 80px;line-height:1.45}
+.pg{max-width:1240px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:#00fff0}h2{font-family:Unbounded;font-weight:300;font-size:14px;color:#00fff0;margin:26px 0 4px}
+.lead{color:#7fa9b2;margin:6px 0 10px;max-width:1100px}
+.base{display:grid;grid-template-columns:1fr 1fr;gap:12px}.base div{border:1px solid rgba(0,255,240,.18);padding:10px 12px}.base h4{color:#00fff0;font-size:12px;margin-bottom:4px}.base li{margin-left:16px;font-size:12px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px}
+.opt{border:1px solid rgba(0,255,240,.18);padding:10px;cursor:pointer;position:relative}.opt.sel{border-color:#00fff0;box-shadow:0 0 0 1px #00fff0}
+.opt h3{font-size:12.5px;color:#00fff0;margin:8px 0 3px}.opt p{color:#7fa9b2;font-size:11.5px}
+.rec{position:absolute;top:8px;right:8px;font:600 10px "JetBrains Mono";background:#00fff0;color:#000;padding:0 5px}
+.m{background:#05121a;border:1px solid #13414a;padding:8px;font-size:11px;min-height:120px}
+.tile{border-top:3px solid;background:#0a1c25;padding:5px 7px;margin:4px 0}
+.say{color:#ffd15a}.ok{color:#5affc0}.dim{color:#7fa9b2}.pk{color:#ff9cf7}
+.track{display:flex;gap:3px;margin-bottom:6px}.track span{flex:1;height:14px;font-size:9px;text-align:center;color:#000;line-height:14px}
+.btn{display:inline-block;border:1px solid #00fff0;color:#00fff0;padding:1px 7px;margin:2px 2px 0 0;font-size:10.5px}
+.dimbg{background:repeating-linear-gradient(45deg,#03050a 0 6px,#071018 6px 12px)}
+@media(max-width:900px){.opts,.base{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<style>table{border-collapse:collapse;width:100%;margin-top:8px;font-size:12px}td,th{border:1px solid rgba(0,255,240,.18);padding:6px 8px;vertical-align:top;text-align:left}th{color:#00fff0;font-weight:500}.sw{display:inline-flex;border:1px solid #00fff0;margin:4px 0}.sw span{padding:2px 8px;font-size:11px}.sw .on{background:#00fff0;color:#000}.card{border:1px solid #ffd15a;padding:7px;margin-top:6px}</style>
+<h1>EC-4 · Hybrid judging (A + B): when is what used?</h1>
+<p class="lead">Your call: a hybrid. The end verdict (A) always closes a debate; the per-round scoreboard (B) is added only when it earns its cost. Below: the judging levels, the rules that pick one, the one scoring sheet both use, and three ways to run the framework.</p>
+
+<h2>1 · Three judging levels</h2>
+<table><tr><th>Level</th><th>What happens</th><th>Extra cost</th></tr>
+<tr><td><b>Light</b></td><td>End verdict only: winner, score 0–100, why; then your ★ run rating</td><td>1 judge call</td></tr>
+<tr><td><b>Standard</b></td><td>Light + a short score after each round from round 2 on (momentum line on the round-review card, EC-3)</td><td>1 small call per round after the first</td></tr>
+<tr><td><b>Thorough</b></td><td>Full scoreboard every round with points per criterion + end verdict; allows early stop when one side leads by a wide margin</td><td>1 full call per round</td></tr></table>
+
+<h2>2 · Rules that pick the level (NexusHub suggests, you decide)</h2>
+<table><tr><th>Signal</th><th>Pushes toward</th><th>Why</th></tr>
+<tr><td>1–2 rounds, or a plain Ask / Compare</td><td>Light</td><td>Too short for momentum to mean anything</td></tr>
+<tr><td>3+ rounds</td><td>Standard</td><td>Momentum starts to tell you something</td></tr>
+<tr><td>Early stop wanted (AP-41)</td><td>Thorough</td><td>Stopping early needs a score every round</td></tr>
+<tr><td>Result feeds a model comparison, an exam or a recipe test</td><td>Thorough</td><td>Comparisons need the most facts</td></tr>
+<tr><td>Judge is a local model (no plan usage)</td><td>one level up</td><td>Extra calls cost machine time only</td></tr>
+<tr><td>Judge is a cloud model and the token estimate is high</td><td>one level down</td><td>Saves plan usage</td></tr>
+<tr><td>You are the judge</td><td>Light (you can add round scores by hand)</td><td>No forms between every round unless you want them</td></tr>
+<tr><td>Recipe fixes a level</td><td>the recipe's level</td><td>A published recipe runs the same way every time (page 4)</td></tr></table>
+
+<h2>3 · One scoring sheet for every level</h2>
+<p class="lead">Four criteria × 25 = 100: <b>answers the question</b> · <b>evidence</b> · <b>reasoning</b> · <b>handles the other side</b>. Sign-off line stays 70. Round scores and the end verdict use the same sheet, so they can be compared. A judge reply that does not fit the sheet is shown as text and flagged.</p>
+
+<h2>4 · How the framework runs: pick one</h2>
+<div class="opts">
+ <div class="opt"><div class="m"><span class="dim">No choice shown.</span><br>NexusHub applies the rules in section 2 silently; the chat header says "Judging: Standard (3 rounds)".</div><h3>F1 · Rules only, automatic</h3><p>Nothing to choose; you cannot override for one chat.</p></div>
+ <div class="opt"><span class="rec">RECOMMENDED</span><div class="m"><span class="dim">Page 1 · Before you start</span><div class="card">Judging: <span class="sw"><span>Light</span><span class="on">Standard</span><span>Thorough</span></span><br><span class="dim">Suggested: 3 rounds, cloud judge · +2 small calls · ~1.2k tokens</span></div><span class="dim">Page 2 header: change it between rounds.</span></div><h3>F2 · Rules suggest, you confirm (same pattern as EC-1 Y)</h3><p>The card pre-selects a level with one line saying why and what it costs; change it before Start or between rounds.</p></div>
+ <div class="opt"><div class="m"><span class="dim">Page 1 · Before you start</span><div class="card">Judging: <span class="sw"><span>Light</span><span>Standard</span><span>Thorough</span></span><br><span class="dim">(nothing pre-selected)</span></div></div><h3>F3 · You choose every time</h3><p>Full control; one more decision on every chat.</p></div>
+</div>
+</div></body></html>
