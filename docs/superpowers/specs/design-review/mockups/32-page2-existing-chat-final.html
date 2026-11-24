@@ -1,0 +1,101 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Page 2 Existing chat final</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--cl:#ff9a5a;--qw:#ffd15a;--gm:#6fb6ff;--km:#3fe0d0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1280px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.warn{border:1px solid var(--mg);color:#ff9cf7;padding:6px 10px;margin:8px 0;font-size:12px}
+.lead{color:var(--dim);margin:4px 0 8px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:5px 10px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.app{display:grid;grid-template-columns:52px minmax(0,1fr) 230px;border:1px solid #234;min-height:600px;background:rgba(0,16,22,.6);position:relative;overflow:hidden}
+.rail{border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;color:#6fc4cc}
+.main{padding:12px 14px;min-width:0}
+.top{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--ln);padding-bottom:8px;margin-bottom:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px}
+.track{display:flex;gap:3px;margin:6px 0 10px}.track span{flex:1;height:18px;font:600 9.5px "JetBrains Mono";text-align:center;line-height:18px;color:#000;cursor:pointer}
+.q{color:#ff9cf7;margin:6px 0}
+.rl{font-size:10px;letter-spacing:.14em;color:var(--dim);margin:8px 0 4px}
+.mon{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#000;border:6px solid #000}
+.u{border-top:5px solid;background:#0a1c25;padding:8px;min-height:92px;font-size:12px}
+.u .h{font-size:11px;margin-bottom:4px}.st{font-size:11.5px;margin-top:4px}
+.ok{color:#5affc0}.am{color:#ffd15a}.dim{color:var(--dim)}.pk{color:#ff9cf7}
+.btn{display:inline-block;border:1px solid var(--cy);color:var(--cy);padding:1px 8px;margin:3px 3px 0 0;font-size:11px}
+.btn.pri{background:var(--cy);color:#000}
+.side{border-left:1px solid var(--ln);padding:10px;font-size:11.5px}.side h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin:8px 0 4px}
+.card{border:1px solid var(--mg);padding:10px 12px;margin-top:10px;background:#0b0f1a}
+.spot{position:absolute;inset:0;background:rgba(3,5,10,.82);display:flex;align-items:center;justify-content:center;z-index:5}
+.term{width:min(640px,90%);border:1px solid var(--qw);background:#020608;box-shadow:0 0 30px rgba(255,209,90,.25)}
+.term .th{padding:6px 10px;border-bottom:1px solid rgba(255,209,90,.4);color:var(--qw);font-size:12px}
+.term .tb{padding:10px;font:12px/18px "JetBrains Mono",monospace;color:#cfe;min-height:120px}
+.term .say{padding:8px 10px;border-top:1px solid rgba(255,209,90,.3);font-size:12.5px}
+.ban{border:1px solid var(--mg);background:#1a0b1d;padding:8px 12px;margin-bottom:8px;font-size:12px}
+.tag{font:600 9.5px "JetBrains Mono";border:1px solid var(--mg);color:#ff9cf7;padding:0 4px;margin-left:4px}
+.pack{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.pack div{border:1px solid var(--ln);padding:10px}.pack h4{color:var(--cy);font-size:12px;margin-bottom:4px}.pack li{margin-left:16px;font-size:12px}
+@media(max-width:900px){.app{grid-template-columns:1fr}.rail,.side{display:none}.pack{grid-template-columns:1fr}.mon{grid-template-columns:1fr}}
+.track span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
+.sw{display:inline-flex;border:1px solid var(--cy)}.sw span{padding:1px 8px;font-size:11px;cursor:pointer}.sw span.on{background:var(--cy);color:#000}
+.kp{border-left:2px solid var(--ln);padding-left:6px;margin-top:4px;color:var(--dim);font-size:11.5px}
+.bar{display:inline-block;height:8px;vertical-align:middle;background:#5affc0}.bar.b{background:#ff9cf7}
+.okd{border:1px solid #5affc0;color:#5affc0;padding:6px 10px;margin:8px 0;font-size:12px}
+table.sb{border-collapse:collapse;font-size:11.5px;margin-top:6px}table.sb td,table.sb th{border:1px solid var(--ln);padding:3px 7px}
+</style></head><body><div class="pg">
+<h1>Page 2 · Existing chat · full view with your decisions</h1>
+<div class="okd"><b>Decided 24 Nov:</b> EC-1 Y view switch · EC-2 B spotlight · EC-3 B round-review card · EC-4 Standard / Thorough (your choice), D1 + D2 + D3 report · EC-5 B you stop the tool, NexusHub stops waiting · EC-6 A restart banner · EC-7 B seats change between rounds · D-3 one answer layout. <b>Awaiting your sign-off.</b></div>
+<p class="lead">Switch the moment of the run; the <b>Sentences / Track</b> switch in the chat header works too (EC-1).</p>
+<div class="tabs" id="tabs"><button class="on" data-v="r1">Round 1 running</button><button data-v="turn">Your turn (spotlight)</button><button data-v="stop">Stopped turn</button><button data-v="review">Round review</button><button data-v="board">Scoreboard (Thorough)</button><button data-v="verdict">Verdict, rating, report</button><button data-v="restart">After a restart</button></div>
+<div class="app" id="app">
+ <div class="rail"><b style="font-family:Unbounded;color:var(--cy)">N</b><span>⌂</span><span style="color:var(--cy)">✦<sup class="am">1</sup></span><span>◆</span><span>▦</span><span>⚙</span></div>
+ <div class="main" id="main"></div>
+ <div class="side" id="side"></div>
+</div>
+<div class="pack">
+ <div><h4>FROM PAGE 1 (carried over)</h4><ul><li>Seat list: tool · model · role on every tile and cell</li><li>Estimates become actual vs estimate: Enters 1 of 3 · tokens of ~3k</li><li>Privacy tier badge; Move to… and added seats obey it</li><li>Review first / automatic decides whether the card waits</li><li>Kimi on for this chat; recipe origin in the header; run folder</li><li>View (Sentences / Track) and judging level picked on the Before-you-start card</li></ul></div>
+ <div><h4>BACKEND IT NEEDS</h4><ul><li>Server runner with turn states, survives tab close and restart (plan step 4)</li><li>Round-end pause + steer note + seat changes stored per round</li><li>Answer layout (Answer · Key points · Confidence · Assumptions) asked of every tool; Qwen log as backup</li><li>Judge with the 4 × 25 sheet, per round (Standard from round 2, Thorough every round)</li><li>verdict.md written to the run folder; run rating stored</li><li>"Stop waiting" for paste tools; late answers ignored</li><li>Resume rules per tool; restart banner data</li></ul></div>
+ <div><h4>TESTS</h4><ul><li>Track cells match turn states; switch remembered as next default</li><li>Spotlight lifts when the answer file arrives or on Esc</li><li>Review mode blocks the next speaker until Continue</li><li>Stop on a paste tool: turn stopped at once, late file ignored, no key sent</li><li>Seat change re-runs privacy / token / Enter checks; "mixed line-up" flag</li><li>Judge reply that misses the sheet shown as text, flagged</li><li>Restart mid-turn: no turn runs twice; banner lists each seat</li></ul></div>
+</div>
+<script>
+let view='track';
+const T={done:'#5affc0',you:'#ffd15a',wait:'#2a3a44',run:'#00fff0',judge:'#ff3df2',stop:'#ff6b6b'};
+const track=(cells)=>view==='track'?'<div class="track">'+cells.map(([t,c])=>`<span style="background:${c}">${t}</span>`).join('')+'</div>':'';
+const tile=(c,h,body,st)=>`<div class="u" style="border-color:${c}"><div class="h" style="color:${c}">${h}</div>${body}<div class="st">${st}</div></div>`;
+const kp=(n,conf)=>`<div class="kp">▸ ${n} key points · confidence ${conf} · assumptions</div>`;
+const hdr=(round)=>`<div class="top"><b>Should a two-person team ship weekly?</b><span class="chip">⚔ Debate · 4 seats · round ${round} of 3</span><span class="chip">⚖ Thorough</span><span class="chip">✎ review first</span><span class="chip ok">☁ cloud allowed</span><span class="chip">Kimi on</span><span style="flex:1"></span><span class="sw" id="sw"><span data-w="sent" class="${view==='sent'?'on':''}">Sentences</span><span data-w="track" class="${view==='track'?'on':''}">Track</span></span><span class="chip">📁 Open folder</span><span class="chip">↗ Move to…</span></div>`;
+const side=(x)=>`<h4>RUN</h4>⚔ Debate · 3 rounds<br>Judge: Claude (AI) · you can override<br>Judging: Thorough (your choice)<h4>YOUR ENTERS</h4>${x&&x.enters||'1 of 3'}<h4>TOKENS (NexusHub's share)</h4>${x&&x.tok||'1.2k of ~3k estimated'}<br><span class="dim">Claude 412 measured · Qwen 380 by time · Kimi —</span><h4>📁 RUN FOLDER</h4>r1-for-claude.answer.md<br>r1-against-qwen.prompt.md${x&&x.files||''}`;
+const V={
+r1:()=>hdr(1)+track([['R1 Claude',T.done],['R1 Qwen',T.you],['R1 Antigravity',T.wait],['R1 Kimi',T.wait],['R2 …',T.wait],['R3 …',T.wait],['Verdict',T.wait]])+'<div class="rl">ROUND 1 · NOW</div><div class="mon">'+
+ tile('var(--cl)','☁ Claude · Opus · For','A two-person team should ship weekly: small batches surface problems early…'+kp(4,'high'),'<span class="ok">✓ answered in 8 s · 412 tokens (measured)</span>')+
+ tile('var(--qw)','☁ Qwen · Token Plan · Against','<span class="dim">Prompt ready.</span> <span class="btn pri">⤓ Type it in</span>','<span class="am">⏎ Your turn: Enter 1 of 3 · click, then press Enter in Qwen\'s terminal</span>')+
+ tile('var(--gm)','☁ Antigravity · Gemini · For','','<span class="dim">waits for Qwen</span>')+
+ tile('var(--km)','☁ Kimi · Against','','<span class="dim">waits for Antigravity</span>')+'</div>',
+turn:()=>V.r1()+`<div class="spot"><div class="term"><div class="th">⌨ Qwen Code · Alibaba Token Plan · round 1 · Against · Enter 1 of 3</div><div class="tb">% qwen -i "$(cat 'r1-against-qwen.prompt.md')"▌</div><div class="say"><b class="am">Typed for you. Press Enter in this terminal.</b> Qwen answers and saves it in the agreed layout; NexusHub picks it up by itself and this lifts. <span class="dim">Esc closes · ■ Stop: NexusHub stops waiting, you press Ctrl-C here</span></div></div></div>`,
+stop:()=>hdr(1)+track([['R1 Claude',T.done],['R1 Qwen',T.stop],['R1 Antigravity',T.wait],['R1 Kimi',T.wait],['R2 …',T.wait],['Verdict',T.wait]])+'<div class="mon">'+
+ tile('var(--qw)','☁ Qwen · Token Plan · Against','<span class="dim">NexusHub stopped waiting at 14:02. Any answer that arrives now is ignored.</span>','<span class="pk">■ stopped by you · press Ctrl-C in Qwen\'s terminal if it is still writing</span><br><span class="btn">↻ Redo</span><span class="btn">Skip this seat this round</span><span class="btn">Swap model for this seat</span>')+
+ tile('var(--gm)','☁ Antigravity · Gemini · For','','<span class="dim">waits: your choice on Qwen\'s turn first</span>')+'</div>',
+review:()=>hdr(1)+track([['R1 Claude',T.done],['R1 Qwen',T.done],['R1 Antigravity',T.done],['R1 Kimi',T.done],['Review',T.you],['R2 …',T.wait],['Verdict',T.wait]])+`<div class="card"><b class="pk">Round 1 review</b> <span class="tag">review first: round 2 waits for you</span>
+<div style="margin:6px 0">Score (Thorough): For <span class="bar" style="width:62px"></span> 62 · Against <span class="bar b" style="width:70px"></span> 70 <span class="dim">· Against ahead on evidence; For lost points on "handles the other side"</span></div>
+✓ Claude · Opus · For ${kp(4,'high')}<span class="btn">✎ Edit before the next speaker sees it</span><br>
+✓ Qwen · Against · <span class="pk">edited by you · show original</span><br>
+✓ Antigravity · For · <span class="dim">layout not followed: shown as plain text</span><br>
+✓ Kimi · Against<br>
+<div style="margin-top:8px"><b>Seats for round 2</b> (EC-7): Claude <span class="btn">swap model</span> · Qwen <span class="btn">swap model</span><span class="btn">drop</span> · <span class="btn">＋ Add a seat</span> <span class="dim">re-checks privacy, tokens, Enters</span></div>
+<div style="margin-top:6px">Note for round 2: <span class="chip">focus on the cost of a bad release</span></div>
+<span class="btn pri">Continue to round 2 ▶</span></div>`,
+board:()=>hdr(3)+track([['R1',T.done],['R2',T.done],['R3',T.done],['Verdict',T.you]])+`<div class="card"><b class="pk">▦ Scoreboard</b> <span class="dim">Thorough · 4 × 25 · sign-off 70</span>
+<table class="sb"><tr><th></th><th>R1</th><th>R2</th><th>R3</th></tr><tr><td>For</td><td>62</td><td>71</td><td>74 ↗</td></tr><tr><td>Against</td><td>70</td><td>66</td><td>63</td></tr></table>
+<div style="margin-top:6px" class="dim">R3 · For: answers the question 20 · evidence 19 · reasoning 18 · handles the other side 17</div>
+<div class="dim">◆ line-up changed before R2: Kimi swapped model (marked "mixed line-up", left out of model comparisons)</div></div>`,
+verdict:()=>hdr(3)+track([['R1',T.done],['R2',T.done],['R3',T.done],['Verdict',T.you]])+`<div class="card"><b class="pk">Verdict</b> <span class="dim">filled by the judge (Claude) · you can override any field</span><br>
+Winner: <span class="btn pri">For</span><span class="btn">Against</span><span class="btn">Draw</span> · Score <span class="chip">74</span> <span class="dim">(sign-off 70)</span><br>
+Why: <span class="chip">weekly limits blast radius; the cost argument did not hold</span><br>
+<div style="margin-top:8px">Rate this run: <span style="color:#ffd15a;font-size:16px">★★★★☆</span></div>
+<div style="margin-top:8px;border:1px solid var(--ln);padding:6px"><b>📄 verdict.md</b> <span class="dim">saved in the run folder (always on)</span><br><span class="dim"># Verdict: For 74 – Against 63 · ## Round by round · ## Why · ## What each seat did well / badly · ## Stops, restarts, line-up changes</span><br><span class="btn">⧉ Copy</span><span class="btn">Open</span></div>
+<span class="btn pri">Close the question</span></div>`,
+restart:()=>`<div class="ban"><b>NexusHub restarted at 03:12.</b> Claude's round-2 turn was interrupted: <span class="btn">↻ Redo</span> <span class="dim">(uses quota)</span> · Qwen's terminal ended: <span class="btn">⤓ Type it in</span> starts it again · Local turns carried on. Nothing was re-run without you.</div>`+hdr(2)+track([['R1',T.done],['R2 Claude',T.stop],['R2 Qwen',T.you],['R2 …',T.wait],['Verdict',T.wait]])+'<div class="mon">'+tile('var(--cl)','☁ Claude · Opus · For · round 2','','<span class="pk">interrupted by the restart · ↻ Redo</span>')+tile('var(--qw)','☁ Qwen · Against · round 2','','<span class="am">terminal ended · ⤓ Type it in to start Qwen again</span>')+'</div>'};
+let cur='r1';
+const sides={verdict:{enters:'3 of 3',tok:'2.9k of ~3k estimated',files:'<br><b>verdict.md</b>'},board:{enters:'3 of 3',tok:'2.6k of ~3k estimated'}};
+function show(v){cur=v;document.getElementById('main').innerHTML=V[v]();document.getElementById('side').innerHTML=side(sides[v]);
+ document.querySelectorAll('#sw span').forEach(s=>s.onclick=()=>{view=s.dataset.w;show(cur)})}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));show(b.dataset.v)});show('r1');
+</script></div></body></html>
