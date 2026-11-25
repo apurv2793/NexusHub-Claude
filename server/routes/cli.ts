@@ -24,12 +24,13 @@ export function registerCliRoutes(app: Express) {
   app.post('/api/v1/cli/runs', async (req: Request, res: Response) => {
     if (!loopbackOnly(req, res)) return;
     const { chatId, tool, model, prompt, label } = (req.body ?? {}) as Record<string, unknown>;
-    if (!CLI_TOOLS.includes(tool as CliTool)) return void res.status(400).json({ error: `The tool is one of ${CLI_TOOLS.join(', ')}. Qwen Code and Antigravity are never started by NexusHub.` });
+    if (!CLI_TOOLS.includes(tool as CliTool)) return void res.status(400).json({ error: `The tool is one of ${CLI_TOOLS.join(', ')}. Qwen Code, Antigravity and Kimi are never started by NexusHub.` });
+    // Owner, 26 Nov (D-7): Kimi is owner-driven like Qwen. It stays in CLI_TOOLS only so /tools reports it and its models.
+    if (tool === 'kimi') return void res.status(400).json({ error: 'Kimi is owner-driven now: open its terminal in the chat; NexusHub types, you press Enter.' });
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000) return void res.status(400).json({ error: 'A prompt of up to 8000 characters is needed.' });
     const chat = typeof chatId === 'string' ? workspaceChat(chatId) : undefined;
     if (!chat) return void res.status(404).json({ error: 'No such chat.' });
     if (chatLocalOnly(chat.id)) return void res.status(403).json({ error: LOCAL_ONLY });
-    if (tool === 'kimi' && !chat.kimiOn) return void res.status(403).json({ error: 'Kimi is off. Switch it on for this chat when you start it.' });
     const info = (await listTools()).find((t) => t.tool === tool);
     if (!info?.installed) return void res.status(409).json({ error: `${tool} is not installed on this Mac.` });
     if (typeof model !== 'string' || !info.models.includes(model)) return void res.status(400).json({ error: `Pick one of ${tool}'s models: ${info.models.join(', ')}.` });
@@ -64,6 +65,7 @@ export function registerCliRoutes(app: Express) {
     if (chatLocalOnly(chat.id)) return void res.status(403).json({ error: LOCAL_ONLY });
     const tool = (req.body?.tool ?? 'qwen') as TermTool;
     if (!TERM_TOOLS.includes(tool)) return void res.status(400).json({ error: `A terminal is for ${TERM_TOOLS.join(' or ')}.` });
+    if (tool === 'kimi' && !chat.kimiOn) return void res.status(403).json({ error: 'Kimi is off. Switch it on for this chat when you start it.' });
     res.status(201).json({ terminal: terminalInfo(openTerminal(chat.id, tool)) });
   });
   app.get('/api/v1/cli/terminals/:id/stream', (req: Request, res: Response) => {

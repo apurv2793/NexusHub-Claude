@@ -69,15 +69,18 @@ test('cli run: unknown model, Qwen, Antigravity, unknown chat and a forwarded ca
   assert.equal(fwd.status, 403);
 });
 
-test('Kimi answers only in a chat switched on for it', async () => {
+test('Kimi is owner-driven (D-7): never run headless; its terminal opens only in a chat switched on for it', async () => {
   const off = await chat();
-  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: off.id, tool: 'kimi', model: 'kimi-code/k3', prompt: 'x' })).status, 403);
+  assert.equal((await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: off.id, tool: 'kimi' })).status, 403);
   const kimi = { role: 'AI', key: 'cloud:kimi', label: 'Kimi', kind: 'cloud', model: 'kimi-code/k3' };
   assert.equal((await call(srv.base, 'POST', `${W}/chats`, { title: 'k', mode: 'single', slots: [kimi] })).status, 400, 'no switch, no Kimi');
   const on = await chat({ kimiOn: true, slots: [kimi] });
   const r = await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: on.id, tool: 'kimi', model: 'kimi-code/k3', prompt: 'x' });
-  assert.equal(r.status, 201);
-  assert.equal((await finished(r.body.run.id)).state, 'done');
+  assert.equal(r.status, 400);
+  assert.match(r.body.error, /owner-driven/);
+  const t = (await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: on.id, tool: 'kimi' })).body.terminal;
+  assert.equal(t.tool, 'kimi');
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);
 });
 
 test('a debate takes up to 4 speakers', async () => {
@@ -177,6 +180,25 @@ test('turn: tool not running → its start command carries the prompt; running �
   assert.equal(next.mode, 'pointer');
   assert.equal(next.typed, 'Read q1-r2-against-qwen.prompt.md in this folder and follow it. Save your full answer, and nothing else, to q1-r2-against-qwen.answer.md in this folder.');
   assert.equal((await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/turn`, { label: 'x', prompt: 'y', model: 'bad model; rm -rf' })).status, 400);
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);
+});
+
+test('Kimi turn: not running → only "kimi -m <model>" is typed (launch); running → the one-line pointer; never Enter', async () => {
+  const kimi = { role: 'AI', key: 'cloud:kimi', label: 'Kimi', kind: 'cloud', model: 'kimi-code/k3' };
+  const c = await chat({ kimiOn: true, slots: [kimi] });
+  const t = (await call(srv.base, 'POST', '/api/v1/cli/terminals', { chatId: c.id, tool: 'kimi' })).body.terminal;
+  await sleep(400);
+  const first = (await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/turn`, { label: 'q1-r1-against', prompt: 'Kimi prompt', model: 'kimi-code/k3' })).body;
+  assert.equal(first.mode, 'launch');
+  assert.equal(first.typed, 'kimi -m kimi-code/k3');
+  assert.equal(first.sent, false);
+  assert.ok(fs.existsSync(path.join(dir, 'tasks', c.id, 'q1-r1-against-kimi.prompt.md')), 'prompt file written for the pointer that follows');
+  // the owner presses Enter and Kimi runs (a stand-in: something running in the shell)
+  await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/keys`, { data: '\x15sleep 20\r' });
+  await sleep(600);
+  const next = (await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/turn`, { label: 'q1-r1-against', prompt: 'Kimi prompt', model: 'kimi-code/k3' })).body;
+  assert.equal(next.mode, 'pointer');
+  assert.equal(next.typed, 'Read q1-r1-against-kimi.prompt.md in this folder and follow it. Save your full answer, and nothing else, to q1-r1-against-kimi.answer.md in this folder.');
   await call(srv.base, 'POST', `/api/v1/cli/terminals/${t.id}/close`);
 });
 
