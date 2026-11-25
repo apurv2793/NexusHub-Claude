@@ -1,0 +1,55 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Page 8 review start</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b;--cl:#ff9a5a;--qw:#ffd15a;--gm:#6fb6ff;--km:#3fe0d0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}h2{font-size:13px;letter-spacing:.12em;color:var(--dim);margin:18px 0 8px;font-weight:500}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.d{color:var(--dim);font-size:11.5px}.st{color:var(--am)}.g{color:var(--ok)}.r{color:var(--rd)}
+table{width:100%;border-collapse:collapse;table-layout:fixed;word-break:break-word;font-size:12.5px}td,th{border:1px solid var(--ln);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--cy);font-weight:500;background:#0a1c25}
+.ql li{margin-left:18px;margin-bottom:3px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:12px 14px;min-height:260px}
+.u{display:grid;grid-template-columns:150px minmax(0,1fr) 150px;gap:10px;align-items:center;border-bottom:1px solid #13414a;padding:7px 0;font-size:12.5px}
+.b{height:12px;background:#13414a;position:relative}.b i{position:absolute;left:0;top:0;bottom:0}.b i.att{background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.35) 0 4px,transparent 4px 8px)}
+svg{width:100%;height:28px}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.why{grid-template-columns:1fr}.u{grid-template-columns:110px minmax(0,1fr) 90px}}
+</style></head><body><div class="pg">
+<h1>Page 8 · Home · review start</h1>
+<div class="ok">Page 7 signed off 25 Nov (sheet 55). Home today: Living Core (cloud above, local below), day dial, Running now / Needs you / Memory / Usage, health chips, ticker.</div>
+
+<h2>WHAT FLOWS FROM PAGES 1–7 INTO PAGE 8</h2>
+<table><tr><th style="width:36%">Decided earlier</th><th>What it means on Home</th><th style="width:12%">Question</th></tr>
+<tr><td>NC-1 tokens = NexusHub's share · page 2 token chip: measured / attributed by time / "—"</td><td>Usage on Home uses the same three honesty levels</td><td>HM-1</td></tr>
+<tr><td>Paste turns you press Enter for (Qwen, Antigravity; EC-2 spotlight, EC-5 B)</td><td>A waiting paste turn must reach you from Home</td><td>HM-2</td></tr>
+<tr><td>Other things that wait for you: round review (EC-3), verdict + ★ (EC-4), archive Confirm (PJ-4), lesson drafts (PJ-5), trial ready to promote (MD-1), download OK (MD-1), parked turns (MC-1)</td><td>All could appear in "Needs you"; how they're grouped may need its own question</td><td>HM-3?</td></tr>
+<tr><td>MC-2 one turn at a time per machine + line-up</td><td>"Running now" shows each machine's current turn and line length</td><td>(shown)</td></tr>
+<tr><td>MD-3 Antigravity tile with its extra models</td><td>The Gemini branch on Living Core becomes "Antigravity"</td><td>(shown)</td></tr></table>
+
+<h2>QUESTIONS ON THIS PAGE</h2>
+<ul class="ql"><li><b>HM-1</b> How usage per tool shows ← now</li><li><b>HM-2</b> How a Qwen / Antigravity turn waiting for your Enter shows</li><li><b>HM-3 (new, if you want it)</b> What goes in "Needs you" and in what order</li></ul>
+
+<h2>HM-1 · USAGE PER TOOL · try each tab</h2>
+<div class="note">NexusHub can only count what it sends; it can't see your whole plan allowance on each service. Numbers below are sample. Striped bar = attributed by time (estimated from when the terminal was busy). "—" = can't be measured (Kimi off; Antigravity you drive).</div>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · Bar per tool, NexusHub's share <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Sparkline over 7 days</button><button data-v="C">C · Number of calls only</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+const T=[['☁ Claude Code','var(--cl)',41,'measured',[12,20,35,28,40,33,41],12],['☁ Qwen Code','var(--qw)',18,'attributed by time',[5,9,14,10,22,16,18],5],['☁ Antigravity','var(--gm)',null,'you drive: not measured',null,4],['☁ Kimi Code','var(--km)',null,'off',null,0],['⌂ Local (Laguna, Inkling)','#9be7ff',63,'measured',[30,44,52,38,60,55,63],31]];
+const spark=a=>{const m=Math.max(...a);return `<svg viewBox="0 0 140 28"><polyline fill="none" stroke="#00fff0" stroke-width="1.5" points="${a.map((v,i)=>`${i*23},${26-v/m*24}`).join(' ')}"/></svg>`};
+const V={
+A:()=>`<div class="d" style="margin-bottom:4px">Today · NexusHub's share · tokens</div>`+T.map(t=>`<div class="u"><span style="color:${t[1]}">${t[0]}</span><div class="b">${t[2]!=null?`<i class="${t[3].startsWith('attr')?'att':''}" style="width:${t[2]/70*100}%;background-color:${t[1]}"></i>`:''}</div><span>${t[2]!=null?t[2]+'k':'—'} <span class="d">${t[3]}</span></span></div>`).join(''),
+B:()=>`<div class="d" style="margin-bottom:4px">Last 7 days · tokens</div>`+T.map(t=>`<div class="u"><span style="color:${t[1]}">${t[0]}</span><div>${t[4]?spark(t[4]):'<span class="d">no line: '+t[3]+'</span>'}</div><span>${t[2]!=null?'today '+t[2]+'k':'—'}</span></div>`).join(''),
+C:()=>`<div class="d" style="margin-bottom:4px">Today · calls NexusHub made</div>`+T.map(t=>`<div class="u"><span style="color:${t[1]}">${t[0]}</span><div></div><span>${t[5]} call${t[5]==1?'':'s'}${t[0].includes('Antigravity')?' <span class="d">(turns you drove)</span>':''}</span></div>`).join('')+`<div class="d" style="margin-top:6px">Always countable, but one call can be 200 tokens or 20,000.</div>`};
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>Today at a glance, per tool</li><li>Honest: measured solid, estimated striped, unknown "—"</li><li>Same labels as the chat token chip</li></ul>','<h4>COST</h4><ul><li>No trend</li><li>Not your full plan allowance</li></ul>','<h4>BUILD</h4><ul><li>Small: metering (plan step 3)</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Trend over the week</li></ul>','<h4>COST</h4><ul><li>Lines hide measured vs estimated</li><li>Busier Home</li></ul>','<h4>BUILD</h4><ul><li>Small-medium: daily history</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Always exact</li></ul>','<h4>COST</h4><ul><li>Says little about cost or quota</li></ul>','<h4>BUILD</h4><ul><li>Smallest</li></ul>']};
+function show(v){document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('app').innerHTML=V[v]();document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));show('A');
+</script></div></body></html>
