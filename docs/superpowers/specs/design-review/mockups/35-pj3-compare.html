@@ -14,7 +14,7 @@ h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
 .ph{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--ln);padding-bottom:8px;margin-bottom:10px}
 .chip{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px}
 .d{color:var(--dim);font-size:11.5px}.st{color:var(--am)}.g{color:var(--ok)}.r{color:var(--rd)}
-table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border:1px solid var(--ln);padding:6px 8px;vertical-align:top;text-align:left}th{color:var(--cy);font-weight:500;background:#0a1c25}td:first-child{color:var(--dim);width:120px}
+table{width:100%;table-layout:fixed;word-break:break-word;border-collapse:collapse;font-size:12.5px}td,th{border:1px solid var(--ln);padding:6px 8px;vertical-align:top;text-align:left}th{color:var(--cy);font-weight:500;background:#0a1c25}td:first-child{color:var(--dim);width:120px}
 .win{background:rgba(90,255,192,.08)}
 .sw{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.sw span{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px;cursor:pointer}.sw span.on{border-color:var(--cy);color:var(--cy)}
 .ans{border:1px solid var(--ln);padding:10px;background:#071820;font-size:12.5px;line-height:1.7}
@@ -27,7 +27,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border:1px soli
 </style></head><body><div class="pg">
 <h1>PJ-3 · Comparing two runs</h1>
 <p class="lead">From the history list (PJ-2 A): tick two runs → Compare. Same two runs shown three ways. Click the tabs.</p>
-<div class="note">Example: the same debate run twice, once with Claude Opus as judge, once with Sonnet. Sample numbers, for the picture only. "—" = not measured.</div>
+<div class="note">Example: the same debate run twice, the second time with local Laguna in Kimi's seat and Sonnet as judge. Sample numbers, for the picture only. "—" = not measured.</div>
 <div class="tabs" id="tabs"><button class="on" data-v="A">A · Side by side <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Differences highlighted</button><button data-v="C">C · Scores only</button></div>
 <div class="app" id="app"></div>
 <div class="why" id="why"></div>
