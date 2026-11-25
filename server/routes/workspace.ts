@@ -171,21 +171,21 @@ export function registerWorkspaceRoutes(app: Express) {
   app.post('/api/v1/workspace/chats/:id/run', route((req, s) => {
     const c = findChat(s, req.params.id), n = entryNo(c, req.body?.n);
     kick(c.id, n);
-    return { chat: c };
+    return { chat: runnerChat(c.id)?.chat ?? c }; // what the runner already did (e.g. built a prompt)
   }));
   app.post('/api/v1/workspace/chats/:id/start', route((req, s) => {
     const c = findChat(s, req.params.id), n = entryNo(c, req.body?.n);
     c.started = true; c.updatedAt = now();
     save(s, c);
     kick(c.id, n);
-    return { chat: c };
+    return { chat: runnerChat(c.id)?.chat ?? c }; // what the runner already did (e.g. built a prompt)
   }));
   app.post('/api/v1/workspace/chats/:id/entries/:n/answers/:a/send', route((req, s) => {
     const c = findChat(s, req.params.id), a = answerOf(c, req.params.n, req.params.a);
     a.approved = true; c.updatedAt = now();
     save(s, c);
     kick(c.id, Number(req.params.n));
-    return { chat: c };
+    return { chat: runnerChat(c.id)?.chat ?? c };
   }));
   app.post('/api/v1/workspace/chats/:id/entries/:n/answers/:a/stop', route((req, s) => {
     const c = findChat(s, req.params.id), a = answerOf(c, req.params.n, req.params.a);

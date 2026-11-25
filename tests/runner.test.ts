@@ -68,7 +68,8 @@ test('review first: a Claude turn waits until ▶ Send; auto-send waits for Star
   const cl = { role: 'AI', key: 'cloud:claude', label: 'Claude', kind: 'cloud', model: 'opus' };
   const c = await make({ mode: 'single', slots: [cl] });
   await ask(c.id);
-  await call(srv.base, 'POST', `${W}/chats/${c.id}/run`, { n: 0 });
+  const ran = (await call(srv.base, 'POST', `${W}/chats/${c.id}/run`, { n: 0 })).body.chat;
+  assert.ok(ran.entries[0].answers[0].prompt, 'the reply already shows the prompt the runner built');
   const waiting = await until(c.id, (x) => !!x.entries[0].answers[0].prompt);
   assert.equal(waiting.entries[0].answers[0].state, 'paste', 'waits for review');
   await call(srv.base, 'POST', `${W}/chats/${c.id}/entries/0/answers/0/send`);
