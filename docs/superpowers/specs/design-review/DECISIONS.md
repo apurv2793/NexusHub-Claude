@@ -12,6 +12,7 @@ alignment). Decisions are recorded here as they are made, with the date and the 
 | D-2 | Steps 0 and 1 built (PR 183) | 24 Nov |
 | — | Gemini through Antigravity, owner-driven (option B) | 23 Nov |
 | — | Kimi on only when switched on for a chat | 23 Nov |
+| D-7 | **Kimi becomes owner-driven like Qwen** (owner, 26 Nov): NexusHub types, the owner presses Enter; no more headless `kimi -p`. Per-chat switch stays. Kimi has no start-with-prompt option, so its first turn is two Enters (start Kimi, then the one-line pointer); later turns one. Included in step 1b. Closes the D-5 terms question by approach | 26 Nov |
 | — | Debates take up to 4 speakers | 23 Nov |
 | — | CLI prompts reviewed first by default; automatic after a Ready check | 23 Nov |
 
@@ -49,4 +50,4 @@ alignment). Decisions are recorded here as they are made, with the date and the 
 - **Experiment phase:** once the whole solution is built, run every set template and new recipe to decide best fits and adjustments. Results feed memory (PJ-5) and Recipes (page 4).
 
 ## Review complete (26 Nov)
-All ten pages signed off by the owner (24–26 Nov). Consolidated design: `../2026-11-26-multi-model-runs-design.md`. Build stays frozen until the owner approves that document and the build plan.
+All ten pages signed off by the owner (24–26 Nov). **Consolidated design approved by the owner 26 Nov**; build plan: `../../plans/2026-11-26-build-plan-overview.md`. Consolidated design: `../2026-11-26-multi-model-runs-design.md`. Build stays frozen until the owner approves that document and the build plan.

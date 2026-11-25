@@ -1,6 +1,6 @@
 # NexusHub multi-model runs: consolidated design
 
-**Date:** 26 Nov 2026 · **Status:** all ten pages signed off by the owner (24–26 Nov); this document awaits owner review.
+**Date:** 26 Nov 2026 · **Status:** all ten pages signed off (24–26 Nov); **approved by the owner 26 Nov**, with one change: Kimi becomes owner-driven (D-7).
 **Build:** frozen until the owner approves this document and the build plan that follows it.
 
 **Sources (this document summarises them; they win on detail):**
@@ -20,8 +20,8 @@ without breaking the owner's standing rules on privacy, terms, cost and machine 
 ## 2. Standing rules the design must keep (never changeable from the UI)
 
 1. **Stays inside NexusHub:** Manifold work never leaves the owner's machines (locked); any other project may switch it on.
-2. **Owner-driven tools:** Qwen Code (Alibaba Token Plan) and Antigravity are typed for the owner; the owner presses
-   Enter and Ctrl-C. NexusHub never starts them, never presses keys in them.
+2. **Owner-driven tools:** Qwen Code (Alibaba Token Plan), Antigravity and Kimi Code (D-7) are typed for the owner; the
+   owner presses Enter and Ctrl-C. NexusHub never starts them, never presses keys in them. Only Claude Code is run by NexusHub.
 3. **Kimi** is off unless switched on for a chat. Gemini CLI is not used.
 4. **Machines:** 24 GB memory floor; quiet hours 04:30–07:45 and 18:10–18:45 UAE; one chat turn at a time per
    machine; training only on 419c; YUGA models never touched or offered.
@@ -41,7 +41,7 @@ The UI shows these greyed (Settings › Guardrails, Your defaults › Rules); th
 | Run | One execution of a question through a line-up (single, debate, recipe); leaves a run folder |
 | Seat | One AI with a role in a run (e.g. "Qwen · Against"); the same tool may sit twice (NC-2) |
 | Turn | One seat answering once; a debate has rounds of turns |
-| Paste tool | A seat the owner drives (Qwen, Antigravity): NexusHub types, owner presses Enter |
+| Paste tool | A seat the owner drives (Qwen, Antigravity, Kimi): NexusHub types, owner presses Enter |
 | Round review | Pause after each round to edit answers and add a steer note (EC-3) |
 | Recipe | A saved chain of stages (with optional branches and loops) that drives chats |
 | Lesson | One short owner-approved line about a model or recipe (PJ-5) |
@@ -217,11 +217,11 @@ read only as a backup when no answer file appears.
 - No vector database or embeddings for memory.
 - No cloud model for drafts, summaries, lesson drafts or the helper.
 - No automatic downloads, promotions, archiving or deletions without the owner's click.
-- Kimi stays off by default; its terms still need the owner's confirmation (D-5).
+- Kimi stays off by default (switched on per chat) and is never run headless (D-7).
 
 ## 10. Open items carried forward
 
-1. Owner: confirm Kimi's terms (Settings › Terms shows it highlighted).
+1. Kimi's terms: answered by approach (D-7: owner-driven like Qwen); the Terms card is updated in build phase 0.
 2. Owner: step 1b check on the real tools.
 3. Build: measure the real archive space saving before quoting any number.
 4. After the build: **experiment phase**: run every set template and new recipe; results feed lessons (PJ-5) and recipes.
@@ -230,7 +230,7 @@ read only as a backup when no answer file appears.
 
 ## 11. Suggested build order (follows the solution plan's steps; owner to confirm)
 
-1. **Step 1b (owner):** real Qwen and Antigravity check, before anything else.
+1. **Phase 0:** Kimi joins the owner-driven tools (D-7), then **step 1b (owner):** real Qwen, Antigravity and Kimi check.
 2. **Step 2:** run folders, `run.json`, seat folders, `meta.json`, migration.
 3. **Step 3:** metering (measured / attributed / "—").
 4. **Step 4:** turn runner + machine queue (one turn per machine, line-up, parking, restart rules).
