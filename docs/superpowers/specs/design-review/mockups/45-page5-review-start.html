@@ -43,7 +43,7 @@ table{width:100%;border-collapse:collapse;table-layout:fixed;word-break:break-wo
 <div class="app"><div class="rail"><b style="font-family:Unbounded;color:var(--cy)">N</b><span>⌂</span><span>✦</span><span>▦</span><span>⧉</span><span style="color:var(--cy)">◆</span><span>⚙</span></div><div class="main" id="main"></div></div>
 <div class="why" id="why"></div>
 <script>
-const tiles=(rules)=>`<div class="tiles">${rules?`<div class="tile rules"><h4>RULES</h4>🔒 Stays inside NexusHub<br>No cloud AIs<br>Paper money only</div>`:''}<div class="tile"><h4>USES</h4>Supervisor · checker · heartbeat</div><div class="tile"><h4>LIVE CALLS</h4>Today 212 · local only</div><div class="tile"><h4>EXAMS</h4>Supervisor: Laguna 100%</div><div class="tile"><h4>KEYS</h4>2 keys · stored hashed</div><div class="tile"><h4>PROJECTS</h4>${['Pricing','Risk review'].map(p=>`<div class="pj">${p}${rules===2?'':' '+(rules?'':'🔒')}</div>`).join('')}</div></div>`;
+const tiles=(rules)=>`<div class="tiles">${rules?`<div class="tile rules"><h4>RULES</h4>🔒 Stays inside NexusHub<br>No cloud AIs<br>Paper money only</div>`:''}<div class="tile"><h4>USES</h4>Supervisor · checker · heartbeat</div><div class="tile"><h4>LIVE CALLS</h4>Today — (sample page) · local only</div><div class="tile"><h4>EXAMS</h4>Supervisor: Laguna 100% (trial 23 Nov)</div><div class="tile"><h4>KEYS</h4>2 keys · stored hashed</div><div class="tile"><h4>PROJECTS</h4>${['Pricing','Risk review'].map(p=>`<div class="pj">${p}${rules===2?'':' '+(rules?'':'🔒')}</div>`).join('')}</div></div>`;
 const V={
 A:()=>`<div class="ph"><b>◆ Manifold</b><span class="badge">🔒 Stays inside NexusHub</span><span class="d">hover: "Work never leaves your machines. Locked for this product."</span></div>`+tiles(0),
 B:()=>`<div class="ph"><b>◆ Manifold</b></div>`+tiles(2),
@@ -51,7 +51,7 @@ C:()=>`<div class="ban">🔒 <b>This product stays inside NexusHub.</b> Its work
 const W={
 A:['<h4>WHAT YOU GET</h4><ul><li>Badge next to the name, 🔒 on every project</li><li>Same 🔒 as the project chip (page 3) and launcher (page 1)</li></ul>','<h4>COST</h4><ul><li>Small badge, easy to overlook once used to it</li></ul>','<h4>BUILD</h4><ul><li>Smallest: reads the existing locked-products list</li></ul>'],
 B:['<h4>WHAT YOU GET</h4><ul><li>All product rules in one tile (privacy, paper money, no cloud)</li></ul>','<h4>COST</h4><ul><li>Not visible on the projects themselves</li><li>One more tile</li></ul>','<h4>BUILD</h4><ul><li>Small</li></ul>'],
-C:()=>0};
+};
 W.C=['<h4>WHAT YOU GET</h4><ul><li>Impossible to miss</li></ul>','<h4>COST</h4><ul><li>Takes space on every visit</li><li>Projects not marked</li></ul>','<h4>BUILD</h4><ul><li>Small</li></ul>'];
 function show(v){document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('main').innerHTML=V[v]();document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));show('A');
