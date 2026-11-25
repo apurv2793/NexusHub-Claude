@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from '../http.ts';
 import { CLI_TOOLS, type CliTool, getRun, listTools, startRun, stopRun } from '../services/cliTools.ts';
 import { answerFile, answerName, closeTerminal, deliverTurn, toolRunning, getTerminal, keys, openTerminal, resize, TERM_TOOLS, type TermTool, terminalInfo, typeInto } from '../services/terminals.ts';
+import { isSeat } from '../services/runs.ts';
 import { chatLocalOnly, workspaceChat } from './workspace.ts';
 
 const LOCAL_ONLY = 'This chat stays on your machines (Manifold): no cloud AI or terminal is used here.';
@@ -23,7 +24,8 @@ export function registerCliRoutes(app: Express) {
 
   app.post('/api/v1/cli/runs', async (req: Request, res: Response) => {
     if (!loopbackOnly(req, res)) return;
-    const { chatId, tool, model, prompt, label } = (req.body ?? {}) as Record<string, unknown>;
+    const { chatId, tool, model, prompt, label, seat } = (req.body ?? {}) as Record<string, unknown>;
+    if (seat !== undefined && !isSeat(seat)) return void res.status(400).json({ error: 'A seat is s1…s99 or judge.' });
     if (!CLI_TOOLS.includes(tool as CliTool)) return void res.status(400).json({ error: `The tool is one of ${CLI_TOOLS.join(', ')}. Qwen Code, Antigravity and Kimi are never started by NexusHub.` });
     // Owner, 26 Nov (D-7): Kimi is owner-driven like Qwen. It stays in CLI_TOOLS only so /tools reports it and its models.
     if (tool === 'kimi') return void res.status(400).json({ error: 'Kimi is owner-driven now: open its terminal in the chat; NexusHub types, you press Enter.' });
@@ -34,7 +36,7 @@ export function registerCliRoutes(app: Express) {
     const info = (await listTools()).find((t) => t.tool === tool);
     if (!info?.installed) return void res.status(409).json({ error: `${tool} is not installed on this Mac.` });
     if (typeof model !== 'string' || !info.models.includes(model)) return void res.status(400).json({ error: `Pick one of ${tool}'s models: ${info.models.join(', ')}.` });
-    const r = startRun(tool as CliTool, model, prompt, chat.id, typeof label === 'string' && label ? label : 'turn');
+    const r = startRun(tool as CliTool, model, prompt, chat.id, typeof label === 'string' && label ? label : 'turn', isSeat(seat) ? seat : undefined);
     res.status(201).json({ run: r });
   });
 
@@ -66,7 +68,9 @@ export function registerCliRoutes(app: Express) {
     const tool = (req.body?.tool ?? 'qwen') as TermTool;
     if (!TERM_TOOLS.includes(tool)) return void res.status(400).json({ error: `A terminal is for ${TERM_TOOLS.join(' or ')}.` });
     if (tool === 'kimi' && !chat.kimiOn) return void res.status(403).json({ error: 'Kimi is off. Switch it on for this chat when you start it.' });
-    res.status(201).json({ terminal: terminalInfo(openTerminal(chat.id, tool)) });
+    const seat = req.body?.seat;
+    if (seat !== undefined && !isSeat(seat)) return void res.status(400).json({ error: 'A seat is s1…s99 or judge.' });
+    res.status(201).json({ terminal: terminalInfo(openTerminal(chat.id, tool, isSeat(seat) ? seat : null)) });
   });
   app.get('/api/v1/cli/terminals/:id/stream', (req: Request, res: Response) => {
     const t = term(req, res);

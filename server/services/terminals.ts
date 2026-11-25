@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ROOT_DIR } from '../config.ts';
 import { uid } from '../util.ts';
 import { TASKS_DIR } from './cliTools.ts';
+import { seatFolder } from './runs.ts';
 
 // Piece 3: a real terminal in a chat tile (spec: "Every tool window is a live terminal"; Qwen paste flow). It opens
 // the owner's shell in the chat's task folder through scripts/pty-bridge.py (Python's own pty, nothing native).
@@ -11,20 +12,20 @@ import { TASKS_DIR } from './cliTools.ts';
 // (Token Plan), Antigravity (agy) and Kimi Code (owner, 26 Nov: D-7) are always started and driven by the owner.
 export const TERM_TOOLS = ['qwen', 'agy', 'kimi'] as const;
 export type TermTool = (typeof TERM_TOOLS)[number];
-type Term = { id: string; chatId: string; tool: TermTool; folder: string; child: ChildProcess; buffer: string; listeners: Set<(b64: string) => void>; ended: boolean; bracketed: boolean; startedAt: string };
+type Term = { id: string; chatId: string; tool: TermTool; seat: string | null; folder: string; child: ChildProcess; buffer: string; listeners: Set<(b64: string) => void>; ended: boolean; bracketed: boolean; startedAt: string };
 const terms = new Map<string, Term>();
 const BRIDGE = path.join(ROOT_DIR, 'scripts', 'pty-bridge.py');
 const shell = () => process.env.NEXUSHUB_TERMINAL_SHELL || process.env.SHELL || '/bin/zsh';
 const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 80);
 
-/** One terminal per chat and tool (spec: one session per paste-only AI per chat, kept across rounds). */
-export function openTerminal(chatId: string, tool: TermTool = 'qwen'): Term {
-  const live = [...terms.values()].find((t) => t.chatId === chatId && t.tool === tool && !t.ended);
+/** One terminal per chat and seat, kept across rounds (phase 1); without a seat, one per chat and tool (older turns). */
+export function openTerminal(chatId: string, tool: TermTool = 'qwen', seat: string | null = null): Term {
+  const live = [...terms.values()].find((t) => t.chatId === chatId && t.tool === tool && t.seat === seat && !t.ended);
   if (live) return live;
-  const folder = path.join(TASKS_DIR(), safe(chatId));
+  const folder = seat ? seatFolder(chatId, seat) : path.join(TASKS_DIR(), safe(chatId));
   fs.mkdirSync(folder, { recursive: true });
   const child = spawn('python3', [BRIDGE, shell()], { cwd: folder, stdio: ['pipe', 'pipe', 'pipe', 'pipe'], env: { ...process.env, TERM: 'xterm-256color' } });
-  const t: Term = { id: uid('term'), chatId, tool, folder, child, buffer: '', listeners: new Set(), ended: false, bracketed: false, startedAt: new Date().toISOString() };
+  const t: Term = { id: uid('term'), chatId, tool, seat, folder, child, buffer: '', listeners: new Set(), ended: false, bracketed: false, startedAt: new Date().toISOString() };
   const out = (c: Buffer) => {
     const s = c.toString('latin1');
     // Like a real terminal: wrap a paste only while the program asked for it (ESC[?2004h on, ESC[?2004l off).
@@ -43,7 +44,7 @@ export function openTerminal(chatId: string, tool: TermTool = 'qwen'): Term {
 }
 
 export const getTerminal = (id: string) => terms.get(id);
-export const terminalInfo = (t: Term) => ({ id: t.id, chatId: t.chatId, tool: t.tool, ended: t.ended, startedAt: t.startedAt });
+export const terminalInfo = (t: Term) => ({ id: t.id, chatId: t.chatId, tool: t.tool, seat: t.seat, ended: t.ended, startedAt: t.startedAt });
 /** Keys the owner pressed in the tile (xterm.js), passed through as they are. */
 export function keys(t: Term, data: string) { if (!t.ended) t.child.stdin!.write(data); }
 /** ⤓ Paste: typed (as a bracketed paste when the program supports it) and NOT sent. Line ends are dropped so nothing presses Enter for the owner. */
