@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><title>MC-2 Turns at once</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}.g{color:var(--ok)}.st{color:var(--am)}.r{color:var(--rd)}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:12px 14px}
+.mc{border:1px solid var(--ln);background:#071820;padding:10px;max-width:640px}.mc b{font-size:14px}
+.bar{height:14px;background:#13414a;position:relative;margin:6px 0;display:flex}.bar i{height:100%;border-right:1px solid #000}.bar s{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--rd)}
+.t{display:grid;grid-template-columns:minmax(0,1fr) 70px 110px;gap:8px;border:1px solid var(--ln);padding:4px 8px;margin-top:4px;font-size:12px}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:2px 10px;font-size:12px;display:inline-block;margin:8px 6px 0 0;cursor:pointer}.btn.pri{background:var(--cy);color:#000}
+select{font:inherit;color:var(--cy);background:#020608;border:1px solid var(--cy);padding:1px 4px}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.why{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>MC-2 · How many chat turns run at once on a machine</h1>
+<div class="ok">MC-1 recorded: parked line on the card + quiet-hour parks marked on the 24 h schedule.</div>
+<p class="lead">Press "+ Add a turn" a few times in each tab and watch which turns run and which park. The 24 GB floor (red line) always applies.</p>
+<div class="note">Sample machine: 121 GB total, 40 GB already used by other work. Each turn's memory is sample too; real numbers come from the loaded model. Turns sharing an already-loaded model cost little extra.</div>
+<div class="tabs" id="tabs"><button data-v="A">A · One at a time</button><button data-v="B">B · A number you set</button><button class="on" data-v="C">C · As many as fit above the floor, with a cap <span class="rec">RECOMMENDED</span></button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+const TOT=121,BASE=40,FLOOR=24;
+const POOL=[['"Ship weekly?" · round 2 · Laguna',8],['Summary for "Price tiers" · Laguna',4],['Draft it for me · Laguna',4],['Trial exam · Inkling · medium',23],['"Checkout" review · stage 1 · Laguna',8],['Lesson drafts · Laguna',4]];
+let n=3,limB=2,cap=3,cur='C';
+function plan(v){let used=BASE,run=0;return POOL.slice(0,n).map(([t,m])=>{const fits=used+m<=TOT-FLOOR;const lim=v=='A'?1:v=='B'?limB:cap;let st;
+ if(run>=lim)st=['parked','limit reached'];else if(v=='C'&&!fits)st=['parked','waiting for memory'];else if(!fits)st=['parked','waiting for memory'];else{st=['running',''];used+=m;run++}
+ return [t,m,st]}).concat([[null,used,run]]);}
+function V(v){const p=plan(v),[_,used,run]=p.pop();
+ const ctl=v=='B'?`Max at once: <select onchange="limB=+this.value;show('B')">${[1,2,3,4].map(x=>`<option ${x==limB?'selected':''}>${x}</option>`).join('')}</select>`:v=='C'?`Cap: <select onchange="cap=+this.value;show('C')">${[2,3,4,5].map(x=>`<option ${x==cap?'selected':''}>${x}</option>`).join('')}</select> <span class="d">memory decides below the cap</span>`:'<span class="d">Always 1</span>';
+ return `<div class="mc"><b>⌂ 419c</b> <span class="d">${ctl}</span><div class="bar"><i style="width:${BASE/TOT*100}%;background:#2a4a55"></i><i style="width:${(used-BASE)/TOT*100}%;background:var(--cy)"></i><s style="left:${(TOT-FLOOR)/TOT*100}%"></s></div><span class="d">${used} of ${TOT} GB · running ${run} · parked ${p.filter(x=>x[2][0]=='parked').length}</span>
+ ${p.map(([t,m,s])=>`<div class="t"><span>${t}</span><span class="d">${m} GB</span><span class="${s[0]=='running'?'g':'st'}">${s[0]=='running'?'▶ running':'⏸ '+s[1]}</span></div>`).join('')}
+ <span class="btn pri" onclick="n=Math.min(6,n+1);show(cur)">+ Add a turn</span><span class="btn" onclick="n=Math.max(1,n-1);show(cur)">− Finish one</span></div>`;}
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>Simplest, safest</li></ul>','<h4>COST</h4><ul><li>A 4-seat debate with 2 local seats waits on itself</li><li>Summaries and drafts queue behind long turns</li></ul>','<h4>BUILD</h4><ul><li>Smallest</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>You pick a number per machine</li></ul>','<h4>COST</h4><ul><li>A fixed number ignores how big each turn is: 2 big turns can still hit the floor (then they park anyway)</li><li>You have to tune it</li></ul>','<h4>BUILD</h4><ul><li>Small</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Small jobs (summaries, drafts) run alongside big ones when memory allows</li><li>Floor check already built; cap stops pile-ups</li><li>Card says why a turn parked</li></ul>','<h4>COST</h4><ul><li>How many run varies with what\'s loaded</li></ul>','<h4>BUILD</h4><ul><li>Small-medium: floor check before each turn + cap</li></ul>']};
+function show(v){cur=v;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('app').innerHTML=V(v);document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));show('C');
+</script></div></body></html>
