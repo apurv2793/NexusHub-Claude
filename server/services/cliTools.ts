@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ROOT_DIR } from '../config.ts';
 import { uid } from '../util.ts';
+import { seatFolder } from './runs.ts';
 
 // Piece 3 (owner, 23 Nov: "build it"): Claude Code answers a chat's turns itself: NexusHub runs `claude -p` inside the
 // chat's task folder, shows its output live in the tool's tile and keeps the answer. Qwen Code (Token Plan),
@@ -60,8 +61,9 @@ function strip(s: string) { return s.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').rep
 const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 80);
 
 /** Start one turn. Resolves when the CLI has started; poll getRun() for live output and the answer. */
-export function startRun(tool: CliTool, model: string, prompt: string, chatId: string, label: string): CliRun {
-  const folder = path.join(TASKS_DIR(), safe(chatId));
+export function startRun(tool: CliTool, model: string, prompt: string, chatId: string, label: string, seat?: string): CliRun {
+  // Phase 1: a seat's own run folder; no seat = the old shared task folder (turns started before phase 1).
+  const folder = seat ? seatFolder(chatId, seat) : path.join(TASKS_DIR(), safe(chatId));
   fs.mkdirSync(folder, { recursive: true });
   const id = uid('cli');
   const base = path.join(folder, `${safe(label)}-${tool}`);

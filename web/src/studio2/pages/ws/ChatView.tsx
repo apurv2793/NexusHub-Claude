@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { cli, cliOf, isTerm, TERM, turnLabel, ws, type Answer, type Chat, type TermToolName } from '../../api/workspace';
+import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type Answer, type Chat, type TermToolName } from '../../api/workspace';
 import { Term } from './Term';
 import { NotBuilt, Top } from '../../frame';
 import { icn, MODES, promptFor, ready, status, type AI, type Project } from './shared';
@@ -23,7 +23,7 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
   const [edit, setEdit] = useState<Record<string, string>>({}); // "n:i:prompt" / "n:i:text" → draft
   const [paste, setPaste] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
-  const [terms, setTerms] = useState<Partial<Record<TermToolName, string>>>({}); // this chat's Qwen Code / Antigravity terminals
+  const [terms, setTerms] = useState<Record<string, { id: string; tool: TermToolName }>>({}); // this chat's terminals, one per seat
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [look, setLook] = useState('');
   const color = (k: string) => ais.find((a) => a.key === k)?.c ?? (k.startsWith('cloud:') ? '#ffd15a' : '#5affc0');
@@ -55,9 +55,9 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
     if (!isTerm(tt) || !a.prompt) return;
     try {
       setErr('');
-      const id = terms[tt] ?? (await cli.openTerminal(chat.id, tt)).terminal.id;
-      if (!terms[tt]) setTerms((x) => ({ ...x, [tt]: id }));
-      const model = [...chat.slots, ...(chat.judge ? [chat.judge] : [])].find((s) => s.key === a.key)?.model;
+      const sk = a.seat ?? tt, id = terms[sk]?.id ?? (await cli.openTerminal(chat.id, tt, a.seat)).terminal.id;
+      if (!terms[sk]) setTerms((x) => ({ ...x, [sk]: { id, tool: tt } }));
+      const model = seatSlot(chat, a)?.model;
       const label = turnLabel(a, n), r = await cli.turn(id, label, a.prompt, model);
       setSent((x) => ({ ...x, [`${n}:${i}`]: { term: id, label, mode: r.mode, at: Date.now(), name: TERM[tt].name } }));
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
@@ -85,7 +85,7 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
     if (a.kind === 'local') return busy === key ? <div className="dim">⧗ {a.label} is answering… (local)</div>
       : <><div className="dim">Not answered yet.</div><div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={() => run(chat.id, n)}>▶ Run</span></div></>;
     if (!a.prompt) return <><div className="dim">The prompt is built when this spot's turn comes.</div><div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={() => run(chat.id, n)}>▶ Build the prompt</span></div></>;
-    const pk = `${key}:prompt`, tl = cliOf(a.key), lv = live[`${chat.id}:${key}`], tt = isTerm(tl) ? tl : null, term = tt ? terms[tt] : undefined;
+    const pk = `${key}:prompt`, tl = cliOf(a.key), lv = live[`${chat.id}:${key}`], tt = isTerm(tl) ? tl : null, term = tt ? terms[a.seat ?? tt]?.id : undefined;
     if (lv) return <><div className="dim" style={{ fontSize: 11 }}>⧗ {tool} is answering · its output, live:</div>
       <pre className="pv" data-guide="ch-live" style={{ maxHeight: 220, overflow: 'auto', fontFamily: 'JetBrains Mono, monospace', fontSize: 11, background: '#020608' }}>{lv.out || '…starting'}</pre>
       <div className="acts"><span className="btn gh" onClick={() => cli.stop(lv.id).catch(() => {})}>■ Stop</span></div></>;
@@ -180,7 +180,7 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
     <div className="panel slim" aria-label="Run strip">
       <button title="Show the run cards" aria-label="Show the run cards" style={{ border: 0, padding: 0, fontSize: 16 }} onClick={() => setPanel('cards')}>{M.ic}</button>
       {last?.answers.map((a, i) => <span key={i} title={`${a.label}: ${words[a.state]}`} style={{ color: color(a.key) }}>{busy?.startsWith(`${chat.entries.length - 1}:`) && busy.endsWith(`:${i}`) ? '⧗' : status(a)}</span>)}
-      <span title={Object.keys(terms).length ? `Terminals open: ${Object.keys(terms).map((t) => TERM[t as TermToolName].name).join(', ')}` : 'No terminal open'} style={{ opacity: Object.keys(terms).length ? 1 : 0.45 }}>⌨</span>
+      <span title={Object.keys(terms).length ? `Terminals open: ${Object.values(terms).map((t) => TERM[t.tool].name).join(', ')}` : 'No terminal open'} style={{ opacity: Object.keys(terms).length ? 1 : 0.45 }}>⌨</span>
       {project && <button data-guide="ch-ws" title="Workspace window" aria-label="Workspace window" style={{ border: 0, padding: 0, fontSize: 16, color: 'var(--cy)' }} onClick={() => setPanel('ws')}>📁</button>}
       <span title={`${kept} kept`}>★{kept ? <small style={{ fontSize: 10 }}>{kept}</small> : null}</span>
     </div>
@@ -188,7 +188,7 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
     <div className="panel" aria-label="Run cards">
       <div className="card"><b>Run</b> · {M.l} · {M.view}{chat.mode === 'debate' ? ` · ${chat.rounds} rounds` : ''}</div>
       {last?.answers.map((a, i) => <div className="card" key={i}><span style={{ color: color(a.key) }}>{status(a)} {icn(a.kind)} {a.label}</span> · {a.role}{chat.mode === 'debate' ? ` r${a.round}` : ''} · {words[a.state]}</div>)}
-      <div className="card">⌨ Sessions · {Object.keys(terms).length ? `${Object.keys(terms).map((t) => TERM[t as TermToolName].name).join(', ')} open` : 'no terminal open'}{chat.kimiOn ? ' · Kimi on for this chat' : ''}</div>
+      <div className="card">⌨ Sessions · {Object.keys(terms).length ? `${Object.values(terms).map((t) => TERM[t.tool].name).join(', ')} open` : 'no terminal open'}{chat.kimiOn ? ' · Kimi on for this chat' : ''}</div>
       <button onClick={() => setPanel('slim')}>» slim strip</button>
     </div>
   ) : (

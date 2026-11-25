@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { api, type FleetLoad, type Health, type RegisterModel, type ServiceOverview } from '@/lib/api';
-import { cli, cliOf, isTerm, turnLabel, ws, type Chat, type CliTool, type CliToolName, type Listing, type MoveBody } from '../api/workspace';
+import { cli, cliOf, isTerm, seatSlot, turnLabel, ws, type Chat, type CliTool, type CliToolName, type Listing, type MoveBody } from '../api/workspace';
 import { NotBuilt, Top } from '../frame';
 import { aiList, ago, chained, HOUSE_RULES, MODES, productsOf, promptFor, ready, threadsOf, type Project } from './ws/shared';
 import { Launcher } from './ws/Launcher';
@@ -53,9 +53,9 @@ export function Workspace() {
   const TOOL_NAME: Record<CliToolName, string> = { claude: 'Claude Code', kimi: 'Kimi Code' };
   const askCli = async (c: Chat, n: number, i: number): Promise<Chat> => {
     const a = c.entries[n].answers[i], tool = cliOf(a.key) as CliToolName, k = `${c.id}:${n}:${i}`;
-    const model = [...c.slots, ...(c.judge ? [c.judge] : [])].find((s) => s.key === a.key)?.model ?? d.tools?.find((t) => t.tool === tool)?.models[0] ?? '';
+    const model = seatSlot(c, a)?.model ?? d.tools?.find((t) => t.tool === tool)?.models[0] ?? '';
     try {
-      let r = (await cli.start({ chatId: c.id, tool, model, prompt: a.prompt ?? '', label: turnLabel(a, n) })).run;
+      let r = (await cli.start({ chatId: c.id, tool, model, prompt: a.prompt ?? '', label: turnLabel(a, n), seat: a.seat })).run;
       while (r.state === 'running') {
         setLive((l) => ({ ...l, [k]: { out: r.output.slice(-6000), id: r.id } }));
         await new Promise((ok) => setTimeout(ok, 1000));
