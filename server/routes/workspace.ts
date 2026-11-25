@@ -16,11 +16,13 @@ import { kick, startPickup, stopTurn } from '../services/runner.ts';
 // switches it on for that chat (owner, 23 Nov: "on when required for the debate or any mandate").
 const MODES = ['single', 'duel', 'debate', 'all', 'recipe'] as const;
 const STATES = ['pending', 'paste', 'running', 'done', 'error'] as const;
+const CONTEXTS = ['full', 'summary', 'none'] as const;
+type ContextMode = (typeof CONTEXTS)[number];
 type Mode = (typeof MODES)[number];
-type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null };
+type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null };
 type Entry = { q: string; at: string; answers: Answer[] };
 type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string };
-type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
+type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: ContextMode; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
 type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
@@ -169,7 +171,7 @@ export function registerWorkspaceRoutes(app: Express) {
     // Debate: up to 4 speakers (owner, 23 Nov; the spec said 2–3).
     const lim = { single: [1, 1], duel: [2, 2], debate: [2, 4], all: [3, Infinity] /* owner, 26 Nov (D-8): any number of AIs */, recipe: [2, 4] }[m], kimiOn = b.kimiOn === true;
     const proj = b.projectId ? findProject(s, String(b.projectId)) : null, projectId = proj?.id ?? null;
-    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: b.autoSend === true, slots: slots(b.slots, lim[0], lim[1], kimiOn), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
+    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: b.autoSend === true, ...(CONTEXTS.includes(b.context as ContextMode) && b.context !== 'full' ? { context: b.context as ContextMode } : {}), slots: slots(b.slots, lim[0], lim[1], kimiOn), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
       judge: m === 'debate' && b.judge ? slot(b.judge, kimiOn) : null, projectId, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
     if (localOnlyProject(proj) && cloudIn(c.slots, c.judge)) throw new Bad(`This project ${STAYS}. Pick local models only.`);
     s.chats.unshift(c);
@@ -235,7 +237,9 @@ export function registerWorkspaceRoutes(app: Express) {
     const c = findChat(s, req.params.id), b = (req.body ?? {}) as Record<string, unknown>;
     // Owner, 23 Nov: CLI prompts can be reviewed and edited before they go ("not always instant answering").
     if (b.autoSend !== undefined) c.autoSend = b.autoSend === true;
-    if (b.title !== undefined || b.autoSend === undefined) c.title = str(b.title, 'A title', 120);
+    // Phase 4 (RC-2 A): how much earlier work each turn sees.
+    if (b.context !== undefined) { if (!CONTEXTS.includes(b.context as ContextMode)) throw new Bad('Earlier work is full, summary or none.'); c.context = b.context as ContextMode; }
+    if (b.title !== undefined || (b.autoSend === undefined && b.context === undefined)) c.title = str(b.title, 'A title', 120);
     c.updatedAt = now();
     save(s, c);
     return { chat: c };
@@ -261,7 +265,7 @@ export function registerWorkspaceRoutes(app: Express) {
     const b = (req.body ?? {}) as Record<string, unknown>;
     if (b.state !== undefined) { if (!STATES.includes(b.state as Answer['state'])) throw new Bad('Unknown state.'); a.state = b.state as Answer['state']; }
     if (b.prompt !== undefined) a.prompt = str(b.prompt, 'The prompt', 8000, false) || null;
-    if (b.text !== undefined) a.text = str(b.text, 'The answer', 20000, false) || null;
+    if (b.text !== undefined) { a.text = str(b.text, 'The answer', 20000, false) || null; a.summary = null; } // a new text needs a new summary
     if (b.by !== undefined) a.by = b.by === 'pasted' ? 'pasted' : b.by === 'model' ? 'model' : null;
     if (b.error !== undefined) a.error = str(b.error, 'The error', 600, false) || null;
     if (b.machine !== undefined) a.machine = str(b.machine, 'The machine', 80, false) || null;

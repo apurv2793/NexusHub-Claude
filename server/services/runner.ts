@@ -1,9 +1,9 @@
 import path from 'node:path';
-import { chained, promptFor, ready } from '../../shared/prompts.ts';
+import { chained, needsSummary, promptFor, QUOTE_NOTE, ready } from '../../shared/prompts.ts';
 import { state } from '../state.ts';
 import { assertModelAllowed, isCloudProvider } from '../modelRegistry.ts';
 import { chatLocalOnly, patchAnswer, runnerChat, sentAnswers } from '../routes/workspace.ts';
-import { localComplete } from './brain.ts';
+import { localBrain, localComplete } from './brain.ts';
 import { getRun, listTools, startRun, stopRun } from './cliTools.ts';
 import { qwenUsageFor } from './qwenUsage.ts';
 import { seatFolder, seatOf, toolTag, turnLabel } from './runs.ts';
@@ -57,7 +57,11 @@ async function steps(chatId: string, n: number, side: Array<Promise<void>>) {
     if (a.state === 'done' || a.state === 'error' || running(a)) continue;
     if (!ready(c, n, i)) return;
     if (a.kind === 'cloud') {
-      if (!a.prompt) patchAnswer(chatId, n, i, { prompt: promptFor(c, n, i, project) });
+      if (!a.prompt) {
+        if (needsSummary(c, n, i).length) await ensureSummaries(chatId, n, i); // only waits when summaries are due
+        const now = runnerChat(chatId);
+        if (now) patchAnswer(chatId, n, i, { prompt: promptFor(now.chat, n, i, now.project) }, (x) => !x.prompt);
+      }
       // Owner, 23 Nov: a Claude prompt waits for review (▶ Send) unless the chat sends automatically after Ready.
       if (a.key === 'cloud:claude' && (a.approved || (c.autoSend && c.started))) await runClaude(chatId, n, i);
       else if (chained(c.mode)) return; // the owner's turn (review, or a terminal they drive) comes first
@@ -79,6 +83,7 @@ async function runLocal(chatId: string, n: number, i: number) {
   if (!provider) return fail(`${pid} is not a known machine.`);
   if (isCloudProvider(provider)) return fail('This AI is not local.');
   try { assertModelAllowed(model, 'local.chat'); } catch (e) { return fail(msg(e)); }
+  await ensureSummaries(chatId, n, i);
   // Phase 3b: wait in the machine's line (one chat turn at a time; quiet hours and the memory floor park it).
   if (!patchAnswer(chatId, n, i, { queuedAt: new Date().toISOString(), error: null }, (x) => x.state === 'pending')) return;
   const key = `${chatId}:${n}:${i}`;
@@ -117,6 +122,28 @@ async function runClaude(chatId: string, n: number, i: number) {
   const d = getRun(r.id);
   if (d?.state === 'done' && d.answer) patchAnswer(chatId, n, i, { state: 'done', text: d.answer, by: 'model', ms: d.ms, machine: `Claude Code · ${model}`, error: null, runId: null, tokens: d.usage?.output ?? null, tokensIn: d.usage?.input ?? null, tokenSource: d.usage ? 'measured' : null }, running);
   else patchAnswer(chatId, n, i, { state: 'error', error: d?.error ?? 'Claude Code gave no answer', runId: null }, running);
+}
+
+// ---- phase 4: local summaries of earlier answers, made before a prompt that quotes them as summaries ----
+/** Summaries this prompt needs, one at a time through the local model's machine line. A failure never blocks the chat:
+ *  that one quote stays whole (and the reason is logged). */
+async function ensureSummaries(chatId: string, n: number, i: number) {
+  const got = runnerChat(chatId);
+  if (!got) return;
+  for (const [en, ei] of needsSummary(got.chat, n, i)) await summarise(chatId, en, ei);
+}
+async function summarise(chatId: string, en: number, ei: number) {
+  const got = runnerChat(chatId), a = got?.chat.entries[en]?.answers[ei];
+  if (!got || !a?.text || a.summary) return;
+  let brain: ReturnType<typeof localBrain>;
+  try { brain = localBrain(); } catch (e) { return void console.error('[runner] no local model for summaries:', msg(e)); }
+  const text = a.text, ask = `Summarise this answer in 3 to 5 short bullet points. Keep its claims and numbers; add nothing of your own.\n${QUOTE_NOTE}\n<<<${text.slice(0, 6000).replace(/<<<|>>>/g, '')}>>>`;
+  await enqueue({ chatId, n: en, i: ei, label: `${got.chat.title} · summary`, provider: brain.provider, model: brain.model, run: async () => {
+    try {
+      const s = (await localComplete(brain.provider, brain.model, '', ask, { timeoutMs: 120_000, maxTokens: 220 })).trim();
+      if (s) patchAnswer(chatId, en, ei, { summary: { text: s, by: brain.model, at: new Date().toISOString() } }, (x) => x.state === 'done' && x.text === text);
+    } catch (e) { console.error('[runner] summary failed:', msg(e)); }
+  } });
 }
 
 // ---- owner-driven turns: the answer file in the seat folder, picked up by the server (survives a closed tab) ----
