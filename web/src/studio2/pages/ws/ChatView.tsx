@@ -90,6 +90,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     if (edit[pk] !== undefined) return <><div className="dim" style={{ fontSize: 11 }}>Editing · only changes this turn</div><textarea className="pv" rows={4} value={edit[pk]} onChange={(e) => draft(pk, e.target.value)} aria-label="Edit the prompt" />
       <div className="acts"><span className="btn pri" onClick={async () => { if (await save(n, i, { prompt: edit[pk] })) draft(pk, undefined); }}>✓ Done</span><span className="btn gh" onClick={() => draft(pk, promptFor(chat, n, i, project))}>↺ Reset to original</span><span className="btn gh" onClick={() => draft(pk, undefined)}>Cancel</span></div></>;
     return <>
+      {a.state === 'paste' && a.error && <div className="warn" style={{ fontSize: 12, marginBottom: 4 }}>⚠ {a.error}</div>}
       <div className="dim" style={{ fontSize: 11 }}>Prompt NexusHub will paste{project ? <span style={{ color: 'var(--cy)' }}> (project brief added as background ✓)</span> : null}:</div>
       <div className="pv">{a.prompt}</div>
       <div className="acts">
