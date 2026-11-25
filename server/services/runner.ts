@@ -8,6 +8,7 @@ import { getRun, listTools, startRun, stopRun } from './cliTools.ts';
 import { qwenUsageFor } from './qwenUsage.ts';
 import { seatFolder, seatOf, toolTag, turnLabel } from './runs.ts';
 import { stableAnswer } from './terminals.ts';
+import { cancel, enqueue } from './machineQueue.ts';
 
 // Phase 3a (owner-approved design, 26 Nov 2026): chat turns run here, not in the browser tab. A closed tab or a reload
 // no longer stops a debate. The runner never holds a chat across an await: every change goes through patchAnswer()
@@ -34,14 +35,20 @@ export function kick(chatId: string, n: number): void {
   });
 }
 
-/** Stop a running turn: Claude's CLI is stopped, a local call is aborted. The caller marks the answer. */
+/** Stop a turn: Claude's CLI is stopped, a local call is aborted, a turn waiting in a machine's line leaves it.
+ *  The caller marks the answer. */
 export function stopTurn(chatId: string, n: number, i: number): boolean {
   const t = inFlight.get(`${chatId}:${n}:${i}`);
   t?.stop();
-  return !!t;
+  return !!t || cancel(chatId, n, i);
 }
 
 async function walk(chatId: string, n: number) {
+  // Phase 3b: in side-by-side modes local turns wait in their machines' lines together, not one after another.
+  const side: Array<Promise<void>> = [];
+  try { await steps(chatId, n, side); } finally { await Promise.all(side); }
+}
+async function steps(chatId: string, n: number, side: Array<Promise<void>>) {
   for (let i = 0; ; i++) {
     const got = runnerChat(chatId);
     const e = got?.chat.entries[n];
@@ -55,7 +62,8 @@ async function walk(chatId: string, n: number) {
       if (a.key === 'cloud:claude' && (a.approved || (c.autoSend && c.started))) await runClaude(chatId, n, i);
       else if (chained(c.mode)) return; // the owner's turn (review, or a terminal they drive) comes first
       else continue;
-    } else await runLocal(chatId, n, i);
+    } else if (chained(c.mode)) await runLocal(chatId, n, i);
+    else { side.push(runLocal(chatId, n, i)); continue; }
     const after = runnerChat(chatId)?.chat.entries[n]?.answers[i];
     if (after?.state === 'error' && chained(c.mode)) return;
   }
@@ -64,24 +72,31 @@ async function walk(chatId: string, n: number) {
 async function runLocal(chatId: string, n: number, i: number) {
   const got = runnerChat(chatId);
   if (!got) return;
-  const { chat: c, project } = got, a = c.entries[n].answers[i];
+  const { chat: c } = got, a = c.entries[n].answers[i];
   const [pid, ...rest] = a.key.slice('local:'.length).split('/'), model = rest.join('/');
   const provider = state.providers.find((p) => p.id === pid);
   const fail = (error: string) => void patchAnswer(chatId, n, i, { state: 'error', error });
   if (!provider) return fail(`${pid} is not a known machine.`);
   if (isCloudProvider(provider)) return fail('This AI is not local.');
   try { assertModelAllowed(model, 'local.chat'); } catch (e) { return fail(msg(e)); }
-  const key = `${chatId}:${n}:${i}`, ctl = new AbortController(), t0 = Date.now(), meta: { tokens?: number } = {};
-  if (!patchAnswer(chatId, n, i, { state: 'running', error: null })) return;
-  inFlight.set(key, { stop: () => ctl.abort() });
-  try {
-    const answer = await localComplete(provider, model, '', promptFor(c, n, i, project), { timeoutMs: 120_000, maxTokens: 800, meta, signal: ctl.signal });
-    patchAnswer(chatId, n, i, { state: 'done', text: answer || '(empty answer)', by: 'model', ms: Date.now() - t0, machine: provider.name, error: null, tokens: meta.tokens ?? null, tokenSource: typeof meta.tokens === 'number' ? 'measured' : null }, running);
-  } catch (e) {
-    patchAnswer(chatId, n, i, { state: 'error', error: ctl.signal.aborted ? 'stopped by you' : `${provider.name} did not answer: ${msg(e)}` }, running);
-  } finally {
-    inFlight.delete(key);
-  }
+  // Phase 3b: wait in the machine's line (one chat turn at a time; quiet hours and the memory floor park it).
+  if (!patchAnswer(chatId, n, i, { queuedAt: new Date().toISOString(), error: null }, (x) => x.state === 'pending')) return;
+  const key = `${chatId}:${n}:${i}`;
+  await enqueue({ chatId, n, i, label: `${c.title} · ${a.label}`, provider, model, run: async () => {
+    const now = runnerChat(chatId), cur = now?.chat.entries[n]?.answers[i];
+    if (!now || cur?.state !== 'pending' || !cur.queuedAt) return; // stopped while it waited
+    const ctl = new AbortController(), t0 = Date.now(), meta: { tokens?: number } = {};
+    if (!patchAnswer(chatId, n, i, { state: 'running', queuedAt: null, error: null }, (x) => x.state === 'pending')) return;
+    inFlight.set(key, { stop: () => ctl.abort() });
+    try {
+      const answer = await localComplete(provider, model, '', promptFor(now.chat, n, i, now.project), { timeoutMs: 120_000, maxTokens: 800, meta, signal: ctl.signal });
+      patchAnswer(chatId, n, i, { state: 'done', text: answer || '(empty answer)', by: 'model', ms: Date.now() - t0, machine: provider.name, error: null, tokens: meta.tokens ?? null, tokenSource: typeof meta.tokens === 'number' ? 'measured' : null }, running);
+    } catch (e) {
+      patchAnswer(chatId, n, i, { state: 'error', error: ctl.signal.aborted ? 'stopped by you' : `${provider.name} did not answer: ${msg(e)}` }, running);
+    } finally {
+      inFlight.delete(key);
+    }
+  } });
 }
 
 async function runClaude(chatId: string, n: number, i: number) {

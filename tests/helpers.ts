@@ -188,14 +188,16 @@ export interface Stub {
   bodies: string[];
   auth: string[];
   calls: () => number;
+  /** Most chat calls answering at the same time (phase 3b: one turn per machine). */
+  maxConcurrent: () => number;
   close: () => void;
 }
 
 /** Minimal OpenAI-compatible stub: records what it was sent. */
-export async function openAiStub(opts: { delayMs?: number; reply?: string | ((body: string) => string) } = {}): Promise<Stub> {
+export async function openAiStub(opts: { delayMs?: number; reply?: string | ((body: string) => string); ps?: Array<{ name: string; size_vram?: number }> } = {}): Promise<Stub> {
   const bodies: string[] = [];
   const auth: string[] = [];
-  let chatCalls = 0;
+  let chatCalls = 0, active = 0, maxActive = 0;
   const server = http.createServer((req, res) => {
     auth.push(req.headers.authorization ?? '');
     let b = '';
@@ -211,11 +213,13 @@ export async function openAiStub(opts: { delayMs?: number; reply?: string | ((bo
         return;
       }
       if (req.url === '/api/ps' || req.url === '/api/version') {
-        res.end(JSON.stringify({ models: [], version: 'stub' }));
+        res.end(JSON.stringify({ models: opts.ps ?? [], version: 'stub' }));
         return;
       }
       chatCalls += 1;
       bodies.push(b);
+      active += 1; maxActive = Math.max(maxActive, active);
+      res.on('close', () => { active -= 1; });
       const reply = () => {
         if (res.writableEnded || res.destroyed) return;
         const content = typeof opts.reply === 'function' ? opts.reply(b) : opts.reply ?? 'stub answer';
@@ -241,6 +245,7 @@ export async function openAiStub(opts: { delayMs?: number; reply?: string | ((bo
     bodies,
     auth,
     calls: () => chatCalls,
+    maxConcurrent: () => maxActive,
     close: () => server.close(),
   };
 }

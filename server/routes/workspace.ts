@@ -16,7 +16,7 @@ import { kick, startPickup, stopTurn } from '../services/runner.ts';
 const MODES = ['single', 'duel', 'debate', 'all', 'recipe'] as const;
 const STATES = ['pending', 'paste', 'running', 'done', 'error'] as const;
 type Mode = (typeof MODES)[number];
-type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean };
+type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null };
 type Entry = { q: string; at: string; answers: Answer[] };
 type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string };
 type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
@@ -130,6 +130,10 @@ export function registerWorkspaceRoutes(app: Express) {
     }
     // Phase 3a: a turn the server was running when it stopped is never re-run by itself (EC-6).
     for (const c of s0.chats) for (const e of c.entries) for (const a of e.answers) {
+      if (a.state === 'pending' && a.queuedAt) {
+        Object.assign(a, { state: 'error', queuedAt: null, error: "Interrupted by a NexusHub restart while it was waiting in the machine's line. ↻ Redo queues it again." });
+        changed = true;
+      }
       if (a.state !== 'running') continue;
       Object.assign(a, { state: 'error', runId: null, error: 'Interrupted by a NexusHub restart. ↻ Redo runs it again (a cloud turn uses quota again).' });
       changed = true;
@@ -190,6 +194,7 @@ export function registerWorkspaceRoutes(app: Express) {
   app.post('/api/v1/workspace/chats/:id/entries/:n/answers/:a/stop', route((req, s) => {
     const c = findChat(s, req.params.id), a = answerOf(c, req.params.n, req.params.a);
     if (a.state === 'running') { stopTurn(c.id, Number(req.params.n), Number(req.params.a)); Object.assign(a, { state: 'error', error: 'stopped by you', runId: null }); }
+    else if (a.state === 'pending' && a.queuedAt) { stopTurn(c.id, Number(req.params.n), Number(req.params.a)); Object.assign(a, { state: 'error', error: 'stopped by you', queuedAt: null }); }
     else if (a.state === 'paste' && a.sentAt) Object.assign(a, { state: 'error', error: 'stopped by you · a late answer is ignored', sentAt: null });
     else throw new Bad('This turn is not running.', 409);
     c.updatedAt = now();
