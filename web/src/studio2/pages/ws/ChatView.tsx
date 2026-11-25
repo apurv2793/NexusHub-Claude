@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type Answer, type Chat, type TermToolName } from '../../api/workspace';
+import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type LineupLane, type Answer, type Chat, type TermToolName } from '../../api/workspace';
 import { Term } from './Term';
 import { NotBuilt, Top } from '../../frame';
 import { icn, MODES, promptFor, ready, status, type AI, type Project } from './shared';
@@ -17,8 +17,8 @@ const nb = { opacity: 0.5, cursor: 'not-allowed' } as const;
 const tokensText = (a: Answer) => typeof a.tokens !== 'number' ? '—'
   : `${a.tokens} out${typeof a.tokensIn === 'number' ? ` · ${a.tokensIn} in` : ''} (${a.tokenSource === 'attributed' ? 'attributed by time' : 'measured'})`;
 
-type Props = { chat: Chat; project?: Project; ais: AI[]; busy?: string; live: Record<string, { out: string; id: string }>; started: boolean; sendCli: (id: string, n: number, i: number) => void; startAuto: (id: string, n: number) => void; banner: ReactNode; onChat: (c: Chat) => void; run: (id: string, n: number) => void; onMove: () => void; reload: () => void };
-export function ChatView({ chat, project, ais, busy, live, started, sendCli, startAuto, banner, onChat, run, onMove, reload }: Props) {
+type Props = { lanes?: LineupLane[]; chat: Chat; project?: Project; ais: AI[]; busy?: string; live: Record<string, { out: string; id: string }>; started: boolean; sendCli: (id: string, n: number, i: number) => void; startAuto: (id: string, n: number) => void; banner: ReactNode; onChat: (c: Chat) => void; run: (id: string, n: number) => void; onMove: () => void; reload: () => void };
+export function ChatView({ lanes = [], chat, project, ais, busy, live, started, sendCli, startAuto, banner, onChat, run, onMove, reload }: Props) {
   const nav = useNavigate();
   const [panel, setPanel] = useState<'slim' | 'cards' | 'ws'>('slim');
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -72,6 +72,14 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
     }
     if (a.state === 'error') return <><div style={{ color: '#ff9cf7' }}>⚠ {a.error}</div><div className="acts" style={{ marginTop: 6 }}><span className="btn gh" onClick={async () => { if (await save(n, i, { state: 'pending', error: '' })) run(chat.id, n); }}>↻ Redo</span></div></>;
     if (!ready(chat, n, i)) return <div className="dim">⧗ waits for the step before</div>;
+    if (a.kind === 'local' && a.state === 'pending' && a.queuedAt) {
+      // Phase 3b: waiting in the machine's line (one chat turn at a time); the head may be parked with a reason.
+      const lane = lanes.find((l) => l.waiting.some((w) => w.chatId === chat.id && w.n === n && w.i === i));
+      const k = lane ? lane.waiting.findIndex((w) => w.chatId === chat.id && w.n === n && w.i === i) : -1;
+      const ahead = k + (lane?.running ? 1 : 0);
+      const why = lane?.parked && k === 0 ? `⏸ Waiting: ${lane.parked.reason}, then 1st in line` : lane ? `⏸ In line on ${lane.machine} · ${ahead} ahead` : '⏸ In line…';
+      return <><div className="dim">{why}</div><div className="acts"><span className="btn gh" onClick={() => ws.stop(chat.id, n, i).then((r) => onChat(r.chat)).catch(() => {})}>■ Stop</span></div></>;
+    }
     if (a.kind === 'local') return busy === key ? <><div className="dim">⧗ {a.label} is answering… (local)</div><div className="acts"><span className="btn gh" onClick={() => ws.stop(chat.id, n, i).then((r) => onChat(r.chat)).catch(() => {})}>■ Stop</span></div></>
       : <><div className="dim">Not answered yet.</div><div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={() => run(chat.id, n)}>▶ Run</span></div></>;
     if (!a.prompt) return <><div className="dim">The prompt is built when this spot's turn comes.</div><div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={() => run(chat.id, n)}>▶ Build the prompt</span></div></>;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties, type DragEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { api, type FleetLoad, type Health, type RegisterModel, type ServiceOverview } from '@/lib/api';
-import { cli, ws, type Chat, type CliTool, type Listing, type MoveBody } from '../api/workspace';
+import { cli, ws, type Chat, type CliTool, type LineupLane, type Listing, type MoveBody } from '../api/workspace';
 import { NotBuilt, Top } from '../frame';
 import { aiList, ago, HOUSE_RULES, MODES, productsOf, threadsOf, type Project } from './ws/shared';
 import { Launcher } from './ws/Launcher';
@@ -43,12 +43,13 @@ export function Workspace() {
   // Phase 3a: the server runs the turns. The page asks it to run / send / start, and re-reads the open chat while a
   // turn is running or typed; a Claude turn's output is read live from its CLI run.
   const [live, setLive] = useState<Record<string, { out: string; id: string }>>({});
+  const [lanes, setLanes] = useState<LineupLane[]>([]);
   const put = useCallback((c: Chat) => setChat((o) => (o?.id === c.id ? c : o)), []);
   const run = useCallback(async (chatId: string, n: number) => { try { put((await ws.run(chatId, n)).chat); } catch { /* shown on the next refresh */ } }, [put]);
   const sendCli = useCallback((chatId: string, n: number, i: number) => { ws.send(chatId, n, i).then((r) => put(r.chat)).catch(() => {}); }, [put]);
   const startAuto = useCallback((chatId: string, n: number) => { ws.start(chatId, n).then((r) => put(r.chat)).catch(() => {}); }, [put]);
   const openId = chat?.id;
-  const active = !!chat?.entries.some((e) => e.answers.some((a) => a.state === 'running' || (a.state === 'paste' && !!a.sentAt)));
+  const active = !!chat?.entries.some((e) => e.answers.some((a) => a.state === 'running' || (a.state === 'paste' && !!a.sentAt) || (a.state === 'pending' && !!a.queuedAt)));
   useEffect(() => {
     if (!openId || !active) return;
     const t = setInterval(async () => {
@@ -62,6 +63,7 @@ export function Workspace() {
           out[`${c.id}:${n}:${i}`] = { out: r?.output.slice(-6000) ?? '', id: a.runId };
         }
         setLive(out);
+        setLanes((await ws.lineup().catch(() => ({ lanes: [] as LineupLane[] }))).lanes);
         if (!c.entries.some((e) => e.answers.some((a) => a.state === 'running'))) load();
       } catch { /* try again next tick */ }
     }, 1500);
@@ -266,7 +268,7 @@ export function Workspace() {
   const project = kind === 'p' ? projById(id) : undefined;
   const sp = new URLSearchParams(search), preProject = projById(sp.get('project')), spin = sp.get('q');
   const screen = kind === 'c' && id ? (chat && chat.id === id
-    ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} started={!!chat.started} sendCli={sendCli} startAuto={startAuto} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
+    ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} lanes={lanes} started={!!chat.started} sendCli={sendCli} startAuto={startAuto} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
     : <Msg text={list.chats.some((c) => c.id === id) || !now ? 'Opening the chat…' : 'This chat is not here (it may have been moved or the address is wrong).'} />)
     : kind === 'p' ? (project ? <ProjectHome project={project} list={list} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
       : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p) => { await load(); nav(`/chats/new?project=${p.id}`); }} />

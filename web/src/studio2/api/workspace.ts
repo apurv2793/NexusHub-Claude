@@ -3,7 +3,10 @@ import { req } from '@/lib/api';
 // Studio v2 › Workspace calls (server/routes/workspace.ts). Local models answer through /api/v1/models/try.
 export type Mode = 'single' | 'duel' | 'debate' | 'all' | 'recipe';
 export interface Slot { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string }
-export interface Answer extends Slot { seat?: string; round: number; state: 'pending' | 'paste' | 'running' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean }
+export interface Answer extends Slot { seat?: string; round: number; state: 'pending' | 'paste' | 'running' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null }
+/** Phase 3b: one machine's chat-turn line (GET /api/v1/system/lineup). */
+export interface LineupTurn { id: string; chatId: string; n: number; i: number; label: string; provider: string }
+export interface LineupLane { lane: string; machine: string; running: LineupTurn | null; waiting: LineupTurn[]; parked: { reason: string; until: number | null } | null }
 export interface Entry { q: string; at: string; answers: Answer[] }
 export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Chat extends ChatBase { entries: Entry[] }
@@ -27,6 +30,9 @@ export const ws = {
   start: (id: string, n: number) => req<{ chat: Chat }>(`${W}/chats/${id}/start`, json('POST', { n })),
   send: (id: string, n: number, a: number) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/answers/${a}/send`, json('POST', {})),
   stop: (id: string, n: number, a: number) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/answers/${a}/stop`, json('POST', {})),
+  // Phase 3b: each machine's line (one chat turn at a time) and the owner's Move to front.
+  lineup: () => req<{ lanes: LineupLane[] }>('/api/v1/system/lineup'),
+  front: (id: string) => req<{ lanes: LineupLane[] }>(`/api/v1/system/lineup/${id}/front`, json('POST', {})),
   createProject: (b: Partial<Project>) => req<{ project: Project }>(`${W}/projects`, json('POST', b)),
   move: (b: MoveBody) => req<Listing & { dest: string; fresh: string }>(`${W}/move`, json('POST', b)),
   undo: () => req<Listing & { undone: string }>(`${W}/undo`, json('POST', {})),
