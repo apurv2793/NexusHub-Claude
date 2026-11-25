@@ -13,6 +13,9 @@ import { icn, MODES, promptFor, ready, status, type AI, type Project } from './s
 // types the start command and the prompt, you press Enter, and the answer file in the task folder is picked up.
 const TOOL: Record<string, string> = { 'cloud:alibaba': 'Qwen Code', 'cloud:claude': 'Claude Code', 'cloud:gemini': 'Antigravity', 'cloud:kimi': 'Kimi Code' };
 const nb = { opacity: 0.5, cursor: 'not-allowed' } as const;
+/** Tokens as recorded: "412 out · 1230 in (measured)", "(attributed by time)", or "—" when nothing was recorded. */
+const tokensText = (a: Answer) => typeof a.tokens !== 'number' ? '—'
+  : `${a.tokens} out${typeof a.tokensIn === 'number' ? ` · ${a.tokensIn} in` : ''} (${a.tokenSource === 'attributed' ? 'attributed by time' : 'measured'})`;
 
 type Props = { chat: Chat; project?: Project; ais: AI[]; busy?: string; live: Record<string, { out: string; id: string }>; started: boolean; sendCli: (id: string, n: number, i: number) => void; startAuto: (id: string, n: number) => void; banner: ReactNode; onChat: (c: Chat) => void; run: (id: string, n: number) => void; onMove: () => void; reload: () => void };
 export function ChatView({ chat, project, ais, busy, live, started, sendCli, startAuto, banner, onChat, run, onMove, reload }: Props) {
@@ -39,10 +42,10 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
     const t = setInterval(async () => {
       for (const [key, s] of Object.entries(sentRef.current)) {
         const [n, i] = key.split(':').map(Number);
-        const r = await cli.answer(s.term, s.label).catch(() => null);
+        const r = await cli.answer(s.term, s.label, s.at).catch(() => null);
         if (!r?.text) { if (!s.late && Date.now() - s.at > 15 * 60_000) setSent((x) => (x[key] ? { ...x, [key]: { ...x[key], late: true } } : x)); continue; }
         setSent((x) => { const y = { ...x }; delete y[key]; return y; });
-        if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${s.name} (you pressed Enter)`, tokens: null })) run(chat.id, n);
+        if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${s.name} (you pressed Enter)`, tokens: r.usage?.outputTokens ?? null, tokensIn: r.usage?.inputTokens ?? null, tokenSource: r.usage ? 'attributed' : null })) run(chat.id, n);
       }
     }, 3000);
     return () => clearInterval(t);
@@ -71,11 +74,11 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
         <div className="acts"><span className="btn pri" onClick={async () => { if (edit[ek].trim() && await save(n, i, { text: edit[ek] })) draft(ek, undefined); }}>✓ Save fix</span><span className="btn gh" onClick={() => draft(ek, undefined)}>Cancel</span></div></>;
       return <>
         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{a.text}{a.by === 'pasted' && <span className="ok"> ⇣ captured</span>}</div>
-        <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{a.by === 'pasted' ? 'pasted by you' : `${a.machine ?? '—'} · ${a.ms === null ? 'time not measured' : `${(a.ms / 1000).toFixed(1)} s (measured)`} · tokens ${typeof a.tokens === 'number' ? `${a.tokens} out (measured)` : '—'}`}</div>
+        <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{a.by === 'pasted' ? 'pasted by you' : `${a.machine ?? '—'} · ${a.ms === null ? 'time not measured' : `${(a.ms / 1000).toFixed(1)} s (measured)`} · tokens ${tokensText(a)}`}</div>
         <div className="acts" style={{ marginTop: 6 }}>
           <span className="btn gh" data-guide={n === 0 && i === 0 ? 'ch-keep' : undefined} aria-pressed={a.kept} onClick={() => save(n, i, { kept: !a.kept })}>{a.kept ? '★ kept' : '☆ Keep'}</span>
           <span className="btn gh" onClick={() => draft(ek, a.text ?? '')}>✎ Fix capture</span>
-          <span className="btn gh" onClick={async () => { if (await save(n, i, { state: a.kind === 'cloud' ? 'paste' : 'pending', text: '', by: null, ms: null, machine: '', error: '', kept: false })) run(chat.id, n); }}>↻ Redo</span>
+          <span className="btn gh" onClick={async () => { if (await save(n, i, { state: a.kind === 'cloud' ? 'paste' : 'pending', text: '', by: null, ms: null, machine: '', error: '', kept: false, tokens: null, tokensIn: null, tokenSource: null })) run(chat.id, n); }}>↻ Redo</span>
           <span className="btn gh" onClick={() => copy(a.text ?? '')}>⧉ Copy</span>
           {project && <span className="btn gh" onClick={() => nav(`/chats/new?project=${project.id}&q=${encodeURIComponent((a.text ?? '').slice(0, 300))}`)}>⤴ Spin off a thread</span>}
         </div></>;
@@ -104,7 +107,7 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
         <div className="acts" style={{ marginTop: 6 }}>
           {sent[key] ? <span className="warn" data-guide="ch-wait">{sent[key].mode === 'start' ? `Typed ${tool}'s start command with this turn: press Enter in the terminal.` : sent[key].mode === 'launch' ? `Typed the command that starts ${tool} (it can't take the turn at start): press Enter, then ⤓ Type it in again.` : 'Typed a one-line pointer to the prompt file: press Enter in the terminal.'} {sent[key].late ? `Still no answer file. If ${tool} answered on screen, paste it below.` : 'The answer is picked up by itself once saved.'}</span>
             : <span className="dim" style={{ fontSize: 11 }}>NexusHub types; you press Enter, always.</span>}
-          <span className="btn gh" data-guide="ch-get" onClick={async () => { const r = await cli.answer(term, turnLabel(a, n)); if (r.text) { if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${TERM[tt].name} (you pressed Enter)` })) run(chat.id, n); } else setLook(`No finished answer file yet (${r.file}).`); }}>⇣ Check now</span>
+          <span className="btn gh" data-guide="ch-get" onClick={async () => { const r = await cli.answer(term, turnLabel(a, n), sent[key]?.at); if (r.text) { if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${TERM[tt].name} (you pressed Enter)`, tokens: r.usage?.outputTokens ?? null, tokensIn: r.usage?.inputTokens ?? null, tokenSource: r.usage ? 'attributed' : null })) run(chat.id, n); } else setLook(`No finished answer file yet (${r.file}).`); }}>⇣ Check now</span>
         </div>
         {look && <div className="dim" style={{ fontSize: 11 }}>{look}</div>}
         <Term id={term} /></>}

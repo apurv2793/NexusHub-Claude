@@ -62,7 +62,7 @@ export function Workspace() {
         r = (await cli.run(r.id)).run;
       }
       return r.state === 'done' && r.answer
-        ? (await ws.answer(c.id, n, i, { state: 'done', text: r.answer, by: 'model', ms: r.ms, machine: `${TOOL_NAME[tool]} · ${model}`, error: null })).chat
+        ? (await ws.answer(c.id, n, i, { state: 'done', text: r.answer, by: 'model', ms: r.ms, machine: `${TOOL_NAME[tool]} · ${model}`, error: null, tokens: r.usage?.output ?? null, tokensIn: r.usage?.input ?? null, tokenSource: r.usage ? 'measured' : null })).chat
         : (await ws.answer(c.id, n, i, { state: 'error', error: r.error ?? `${TOOL_NAME[tool]} gave no answer` })).chat;
     } catch (e) {
       return (await ws.answer(c.id, n, i, { state: 'error', error: e instanceof Error ? e.message : String(e) })).chat;
@@ -98,7 +98,7 @@ export function Workspace() {
         setBusy((b) => ({ ...b, [chatId]: `${n}:${i}` }));
         try {
           const r = await ws.tryLocal(provider, rest.join('/'), promptFor(c, n, i, project));
-          c = (await ws.answer(chatId, n, i, { state: 'done', text: r.answer || '(empty answer)', by: 'model', ms: r.ms ?? null, machine: r.machine ?? null, error: null, tokens: r.tokens ?? null })).chat;
+          c = (await ws.answer(chatId, n, i, { state: 'done', text: r.answer || '(empty answer)', by: 'model', ms: r.ms ?? null, machine: r.machine ?? null, error: null, tokens: r.tokens ?? null, tokenSource: typeof r.tokens === 'number' ? 'measured' : null })).chat;
         } catch (e) {
           c = (await ws.answer(chatId, n, i, { state: 'error', error: e instanceof Error ? e.message : String(e) })).chat;
         }

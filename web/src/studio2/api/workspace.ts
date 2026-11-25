@@ -3,7 +3,7 @@ import { req } from '@/lib/api';
 // Studio v2 › Workspace calls (server/routes/workspace.ts). Local models answer through /api/v1/models/try.
 export type Mode = 'single' | 'duel' | 'debate' | 'all' | 'recipe';
 export interface Slot { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string }
-export interface Answer extends Slot { seat?: string; round: number; state: 'pending' | 'paste' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null }
+export interface Answer extends Slot { seat?: string; round: number; state: 'pending' | 'paste' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null }
 export interface Entry { q: string; at: string; answers: Answer[] }
 export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Chat extends ChatBase { entries: Entry[] }
@@ -42,7 +42,7 @@ export const TERM: Record<TermToolName, { lane: string; name: string; start: (mo
   kimi: { lane: 'kimi-cli', name: 'Kimi Code', start: (m) => (m ? `kimi -m ${m}` : 'kimi') },
 };
 export interface CliTool { tool: CliToolName; installed: boolean; version: string | null; models: string[] }
-export interface CliRun { id: string; tool: CliToolName; model: string; state: 'running' | 'done' | 'error'; output: string; answer: string | null; error: string | null; ms: number | null; folder: string }
+export interface CliRun { id: string; tool: CliToolName; model: string; state: 'running' | 'done' | 'error'; output: string; answer: string | null; error: string | null; ms: number | null; usage: { input: number; output: number } | null; folder: string }
 const C = '/api/v1/cli';
 export const cli = {
   tools: () => req<{ tools: CliTool[] }>(`${C}/tools`),
@@ -58,7 +58,7 @@ export const cli = {
   turn: (id: string, label: string, prompt: string, model?: string) => req<{ mode: 'start' | 'pointer' | 'launch'; promptFile: string; answerFile: string; typed: string }>(`${C}/terminals/${id}/turn`, json('POST', { label, prompt, model })),
   keys: (id: string, data: string) => req<{ ok: boolean }>(`${C}/terminals/${id}/keys`, json('POST', { data })),
   resize: (id: string, cols: number, rows: number) => req<{ ok: boolean }>(`${C}/terminals/${id}/resize`, json('POST', { cols, rows })),
-  answer: (id: string, label: string) => req<{ file: string; text: string | null }>(`${C}/terminals/${id}/answer?label=${encodeURIComponent(label)}`),
+  answer: (id: string, label: string, since?: number) => req<{ file: string; text: string | null; usage: { requests: number; inputTokens: number; outputTokens: number; cachedInputTokens: number } | null }>(`${C}/terminals/${id}/answer?label=${encodeURIComponent(label)}${since ? `&since=${since}` : ''}`),
   streamUrl: (id: string) => `${C}/terminals/${id}/stream`,
 };
 /** Which CLI answers a cloud key: Claude is run by NexusHub; Qwen (Alibaba), Gemini (Antigravity) and Kimi are the owner's terminals. */
