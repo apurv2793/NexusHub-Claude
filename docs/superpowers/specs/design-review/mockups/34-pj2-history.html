@@ -62,7 +62,7 @@ function A(){
  <div class="flt">${rates.map(([k,l])=>`<span class="${fA.rate==k?'on':''}" onclick="fA.rate='${k}';show('A')">${l}</span>`).join('')} <span style="border:none;color:var(--dim)">Thread:</span>${ths.map(k=>`<span class="${fA.th==k?'on':''}" onclick="fA.th='${k}';show('A')">${k=='all'?'All':k}</span>`).join('')}</div>`+
  (list.length?list.map(r=>row(r)).join(''):'<div class="d">No runs match these filters.</div>')+`<div class="d" style="margin-top:6px">Newest first · ☐ tick two runs → Compare (that's PJ-3)</div>`;}
 function B(sel){
- const x=d=>20+(d-17)/9*94; // % across
+ const x=d=>10+(d-17)/8*78; // % across
  const dots=R.map((r,k)=>{const sz=r.tok==null?10:10+r.tok/250;const c=['','#ff6b6b','#ff9a5a','#ffd15a','#9affc0','#5affc0'][r.star];const same=R.slice(0,k).filter(q=>q.day==r.day).length;
   return `<span class="dot" title="${r.n}" onclick="show('B',${k})" style="left:${x(r.day)}%;top:${80-same*45}px;width:${sz}px;height:${sz}px;background:${c};${sel===k?'outline:2px solid #00fff0;outline-offset:2px':''};${r.tok==null?'background:transparent;border:1px dashed '+c:''}"></span>`}).join('');
  const lbls=[18,20,22,24,25].map(d=>`<span class="lbl" style="left:${x(d)}%">${d} Nov</span>`).join('');
