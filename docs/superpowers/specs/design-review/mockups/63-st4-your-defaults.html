@@ -33,7 +33,7 @@ input.s{width:100%;font:12px "JetBrains Mono";color:#cfe;background:#020608;bord
 const D=[
 ['Chats','Chat view','EC-1',['Sentences','Track'],'Sentences','page 2 switch'],
 ['Chats','Judging level','EC-4',['Standard','Thorough'],'Standard','Before-you-start card'],
-['Chats','Feedback shown after judging','EC-4',['Card','Scoreboard'],'Card','verdict screen · full report (D3) always on'],
+['Chats','Feedback after judging','EC-4 · follows the judging level',null,'Standard → card · Thorough → card + scoreboard · written report always',''],
 ['Chats','Round review','EC-3',['Review each round','Automatic'],'Review each round','Before-you-start card'],
 ['Chats','Paste-tool prompts','D-list',['Review first','Automatic after Ready check'],'Review first','Before-you-start card'],
 ['Recipes','New stage sees earlier work','RC-2',['full','summary','none'],'full','stage editor'],
@@ -44,7 +44,7 @@ const D=[
 ['Rules','24 GB floor · quiet hours 04:30–07:45, 18:10–18:45 UAE','standing',null,'fixed',''],
 ['Rules','Manifold stays inside NexusHub','PJ-1/PR-2',null,'locked','']];
 let val=D.map(d=>d[4]),q='',cur='A';
-const row=(d,i)=>d[3]?`<div class="df"><span>${d[1]} ${val[i]!=d[4]?'<span class="chg">CHANGED</span>':''}<span class="d">from ${d[2]} · also on: ${d[5]}</span></span><div class="opts">${d[3].map(o=>`<span class="${val[i]==o?'on':''}" onclick="val[${i}]='${o}';show(cur)">${o}</span>`).join('')}</div><span>${val[i]!=d[4]?`<span class="btn" onclick="val[${i}]=D[${i}][4];show(cur)">Reset to recommended</span>`:''}</span></div>`:`<div class="df fx"><span>${d[1]}<span class="d">standing rule · ${d[2]}</span></span><span class="d">${d[4]}</span><span></span></div>`;
+const row=(d,i)=>d[3]?`<div class="df"><span>${d[1]} ${val[i]!=d[4]?'<span class="chg">CHANGED</span>':''}<span class="d">from ${d[2]} · also on: ${d[5]}</span></span><div class="opts">${d[3].map(o=>`<span class="${val[i]==o?'on':''}" onclick="val[${i}]='${o}';show(cur)">${o}</span>`).join('')}</div><span>${val[i]!=d[4]?`<span class="btn" onclick="val[${i}]=D[${i}][4];show(cur)">Reset to recommended</span>`:''}</span></div>`:`<div class="df fx"><span>${d[1]}<span class="d">${d[0]=='Rules'?'standing rule':'set by'} · ${d[2]}</span></span><span class="d">${d[4]}</span><span></span></div>`;
 const V={
 A:()=>[...new Set(D.map(d=>d[0]))].map(g=>`<div class="grp">${g.toUpperCase()}</div>`+D.map((d,i)=>[d,i]).filter(([d])=>d[0]==g).map(([d,i])=>row(d,i)).join('')).join('')+`<div style="margin-top:8px"><span class="btn" onclick="val=D.map(d=>d[4]);show('A')">Reset all to recommended</span></div>`,
 B:()=>`<div class="d" style="margin-bottom:6px">Settings › Your defaults lists them; to change one you go to its page.</div>`+D.filter(d=>d[3]).map(d=>`<div class="df"><span>${d[1]}<span class="d">current: ${d[4]}</span></span><span class="d">change it on: ${d[5]}</span><span class="btn">Go there →</span></div>`).join(''),
