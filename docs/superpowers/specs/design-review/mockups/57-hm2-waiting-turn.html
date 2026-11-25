@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HM-2 Waiting turn on Home</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}.g{color:var(--ok)}.st{color:var(--am)}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:12px 14px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px;position:relative;min-height:380px}
+.core{border:1px solid var(--ln);background:#020a10}
+svg{width:100%;height:auto;display:block}
+.br{stroke-width:2;fill:none}.nd text{font:12px "Chakra Petch";fill:#dffcff}
+@keyframes pulse{0%,100%{opacity:1;stroke-width:2}50%{opacity:.35;stroke-width:5}}.pulse{animation:pulse 1.4s ease-in-out infinite}
+@keyframes ring{0%{r:16;opacity:.9}100%{r:34;opacity:0}}.ring{animation:ring 1.4s ease-out infinite}
+.panel{border:1px solid var(--ln);background:#071820;padding:10px}.panel h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin-bottom:6px}
+.item{border:1px solid var(--am);padding:6px 8px;font-size:12px;margin-bottom:6px}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;cursor:pointer;margin:4px 4px 0 0}.btn.pri{background:var(--cy);color:#000}
+.tick{grid-column:1/-1;border-top:1px solid var(--ln);font:11.5px "JetBrains Mono";color:var(--dim);padding:6px 0;white-space:nowrap;overflow:hidden}
+.spot{position:absolute;inset:0;background:rgba(3,5,10,.85);display:flex;align-items:center;justify-content:center;z-index:5}
+.term{width:min(560px,92%);border:1px solid var(--am);background:#020608}.term .th{padding:6px 10px;border-bottom:1px solid rgba(255,209,90,.4);color:var(--am);font-size:12px}.term .tb{padding:10px;font:12px/18px "JetBrains Mono";color:#cfe}.term .say{padding:8px 10px;border-top:1px solid rgba(255,209,90,.3);font-size:12.5px}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.app,.why{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>HM-2 · A turn waiting for your Enter, seen from Home</h1>
+<div class="ok">HM-1 recorded: usage bars per tool, NexusHub's share. HM-3 added ("Needs you" contents and order) for after this.</div>
+<p class="lead">You land on Home. Somewhere a debate's Qwen turn is ready and needs you to press Enter in Qwen's terminal. How does Home tell you? Press "Open" in each tab.</p>
+<div class="tabs" id="tabs"><button data-v="A">A · A "Needs you" item</button><button class="on" data-v="B">B · Branch pulses + "Needs you" item <span class="rec">RECOMMENDED</span></button><button data-v="C">C · News strip only</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+let spot=false,cur='B';
+const BR=[['☁ Claude Code','#ff9a5a',90,40,'▶ answering'],['☁ Qwen Code','#ffd15a',250,30,'⏎ waiting for you'],['☁ Antigravity','#6fb6ff',410,30,''],['☁ Kimi Code','#3fe0d0',560,40,'off'],['⌂ Laguna','#9be7ff',170,260,'▶ in line: 1'],['⌂ Inkling','#9be7ff',480,260,'']];
+function core(p){return `<div class="core"><svg viewBox="0 0 650 300">${BR.map(([n,c,x,y,s])=>{const w=n.includes('Qwen');return `<path class="br ${p&&w?'pulse':''}" stroke="${c}" d="M325 150 Q ${(325+x)/2} ${(150+y)/2+(y<150?-20:20)} ${x} ${y+ (y<150?20:-6)}"/><g class="nd"><circle cx="${x}" cy="${y+(y<150?20:-6)}" r="6" fill="${c}"/>${p&&w?`<circle class="ring" cx="${x}" cy="${y+20}" r="16" fill="none" stroke="${c}" stroke-width="2"/>`:''}<text x="${x-44}" y="${y<150?y+4:y+14}">${n}</text><text x="${x-44}" y="${y<150?y-10:y+28}" style="fill:${w&&p?'#ffd15a':'#7fa9b2'};font-size:10.5px">${s}</text></g>`}).join('')}<circle cx="325" cy="150" r="26" fill="#071820" stroke="#00fff0"/><text x="316" y="157" style="font:600 18px Unbounded;fill:#00fff0">N</text></svg></div>`}
+const item=`<div class="item"><b class="st">⏎ Qwen turn ready</b> · chat "Should we ship weekly?" · round 2 · Against<br><span class="btn pri" onclick="spot=true;show(cur)">Open</span> <span class="d">opens the chat with Qwen's terminal in front (page 2 spotlight)</span></div>`;
+const panel=(withItem)=>`<div class="panel"><h4>NEEDS YOU</h4>${withItem?item:'<span class="d">Nothing listed</span>'}<div class="d">Other items (reviews, ratings, archive…) = HM-3</div></div>`;
+const tick=(loud)=>`<div class="tick">${loud?'<span class="st">◆ 1 turn waiting for your Enter: Qwen · "Should we ship weekly?" <span class="btn" onclick="spot=true;show(cur)">Open</span></span> · ':''}Claude answered round 2 · 419c: 1 running, 2 in line · Laguna loaded</div>`;
+const V={A:()=>core(false)+panel(true)+tick(false),B:()=>core(true)+panel(true)+tick(false),C:()=>core(false)+panel(false)+tick(true)};
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>In the list you already use; Open takes you there</li></ul>','<h4>COST</h4><ul><li>The picture (Living Core) doesn\'t show which tool is waiting</li></ul>','<h4>BUILD</h4><ul><li>Small: runner publishes waiting turns</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>See it before you read: the Qwen branch pulses</li><li>Act on it: same Needs-you item with Open</li><li>Pulse stops once you press Enter</li></ul>','<h4>COST</h4><ul><li>Movement on screen while something waits</li></ul>','<h4>BUILD</h4><ul><li>Small: same as A + a pulse on the branch</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Quiet; no movement</li></ul>','<h4>COST</h4><ul><li>Scrolls past; easy to miss</li><li>Debate stalls until you notice</li></ul>','<h4>BUILD</h4><ul><li>Smallest</li></ul>']};
+function show(v){cur=v;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('app').innerHTML=V[v]()+(spot?`<div class="spot"><div class="term"><div class="th">⌨ Qwen Code · chat "Should we ship weekly?" · round 2 · Against</div><div class="tb">qwen -m … -i "$(cat 'q1-r2-against-qwen.prompt.md')"▌</div><div class="say"><b class="st">Typed for you. Press Enter in this terminal.</b> <span class="btn" onclick="spot=false;show(cur)">Close</span></div></div></div>`:'');document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{spot=false;show(b.dataset.v)});show('B');
+</script></div></body></html>
