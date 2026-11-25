@@ -16,16 +16,16 @@ Legend: ✔ done · ◐ in progress · ○ not started · — not applicable
 | # | Page | Baseline (today) | Review points mapped | Mockup options | Functions | Backend deps | Objective fit | Journey step | Tests (existing + new) | Guide steps | Decisions made | Signed off |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | New chat | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (NC-1..4) | ✔ concept approved 24 Nov (visual system and helper to follow) |
-| 2 | Existing chat | ✔ | ✔ | ◐ pack + preview ready (EC-1..6; 09, 12) | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
-| 3 | Projects | ✔ | ✔ | ◐ pack ready | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
-| 4 | Recipes | ✔ | ✔ | ◐ pack ready | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
-| 5 | Products | ✔ | ✔ | ◐ pack ready | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
-| 6 | Models | ✔ | ✔ | ◐ pack ready | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
-| 7 | Machines | ✔ | ✔ | ◐ pack ready | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
-| 8 | Home | ✔ | ✔ | ◐ pack ready | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
-| 9 | Settings | ✔ | ✔ | ◐ pack ready | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
-| 10 | Frame & Guides | ✔ | ✔ | ◐ pack ready | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
-| B | Backend (cross-cutting) | ✔ | ✔ | — | ○ | ○ | ○ | — | ○ | — | ○ | ○ |
+| 2 | Existing chat | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ signed off (see DECISIONS.md) |
+| 3 | Projects | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ signed off (see DECISIONS.md) |
+| 4 | Recipes | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ signed off (see DECISIONS.md) |
+| 5 | Products | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ signed off (see DECISIONS.md) |
+| 6 | Models | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ signed off (see DECISIONS.md) |
+| 7 | Machines | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ signed off (see DECISIONS.md) |
+| 8 | Home | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ signed off (see DECISIONS.md) |
+| 9 | Settings | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ signed off (see DECISIONS.md) |
+| 10 | Frame & Guides | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ signed off (see DECISIONS.md) |
+| B | Backend (cross-cutting) | ✔ | ✔ | — | ✔ (per page "Backend it needs") | ✔ | ✔ | — | ✔ (per page "Tests") | — | ✔ | ✔ decided through the pages; build plan next |
 
 Baseline = the page's rows in `docs/REQUIREMENTS-TRACE-2026-11-23.md` Appendix A plus the live build.
 
@@ -34,17 +34,17 @@ Baseline = the page's rows in `docs/REQUIREMENTS-TRACE-2026-11-23.md` Appendix A
 | Page | Points | Covered in session |
 |---|---|---|
 | 1 New chat | AP-06, 11, 16, 18, 19, 24, 44, 60 | ✔ (NC-1: 16/24/44/60 · NC-2: 19 · NC-3: 06/18 · NC-4: 11) |
-| 2 Existing chat | AP-01, 02, 03, 14, 21, 26, 27, 30, 36, 37, 38, 41, 42, 48, 56 | ○ |
-| 3 Projects | AP-06, 28, 30, 32 | ○ |
-| 4 Recipes | AP-06, 11, 17, 33, 34, 35, 38 | ○ |
-| 5 Products | AP-06, 18 | ○ |
-| 6 Models | AP-48, 60 | ○ |
-| 7 Machines | AP-25, 26 | ○ |
-| 8 Home | AP-14, 16, 25, 44, 51 | ○ |
-| 9 Settings | AP-10, 15, 29, 31, 32, 51, 57 | ○ |
-| 10 Frame & Guides | AP-02, 51, 56 | ○ |
-| B Backend | AP-03, 04, 05, 07, 08, 09, 12, 13, 20, 21, 22, 25, 26, 28, 32, 33, 35, 36, 39, 40, 41, 42, 43, 45, 46, 47, 49, 50, 52, 53, 54, 55, 58, 59 | ○ |
-| Owner tests | AP-24, 59 (step 1b on the real tools) | ○ |
+| 2 Existing chat | AP-01, 02, 03, 14, 21, 26, 27, 30, 36, 37, 38, 41, 42, 48, 56 | ✔ (DECISIONS.md) |
+| 3 Projects | AP-06, 28, 30, 32 | ✔ (DECISIONS.md) |
+| 4 Recipes | AP-06, 11, 17, 33, 34, 35, 38 | ✔ (DECISIONS.md) |
+| 5 Products | AP-06, 18 | ✔ (DECISIONS.md) |
+| 6 Models | AP-48, 60 | ✔ (DECISIONS.md) |
+| 7 Machines | AP-25, 26 | ✔ (DECISIONS.md) |
+| 8 Home | AP-14, 16, 25, 44, 51 | ✔ (DECISIONS.md) |
+| 9 Settings | AP-10, 15, 29, 31, 32, 51, 57 | ✔ (DECISIONS.md) |
+| 10 Frame & Guides | AP-02, 51, 56 | ✔ (DECISIONS.md) |
+| B Backend | AP-03, 04, 05, 07, 08, 09, 12, 13, 20, 21, 22, 25, 26, 28, 32, 33, 35, 36, 39, 40, 41, 42, 43, 45, 46, 47, 49, 50, 52, 53, 54, 55, 58, 59 | ✔ (DECISIONS.md) |
+| Owner tests | AP-24, 59 (step 1b on the real tools) | ○ still to run (step 1b, owner) |
 | Document only | AP-23 (baseline count corrected) | ✔ |
 
 Check: AP-01 … AP-60 all appear above (verified 24 Nov).
@@ -66,3 +66,4 @@ Check: AP-01 … AP-60 all appear above (verified 24 Nov).
 | 24 Nov (night) | 1 | Approved view updated: "Stays inside NexusHub" wording | v2 | mockups/11-page1-newchat-approved-v2.html |
 | 24 Nov (night) | 2 | Preview with every recommendation (not decided) | — | mockups/12-page2-existing-chat-preview.html |
 | 24 Nov (night) | 3–10 | Deep packs (page-1 depth): questions with 3 full options + recommendation, preview, sign-off pack | not yet decided | mockups/13-…20-*.html (gen_packs.py) |
+| 24–26 Nov | 2–10 | All questions answered and every page signed off | see DECISIONS.md (sheets 22–68) | consolidated: ../2026-11-26-multi-model-runs-design.md |

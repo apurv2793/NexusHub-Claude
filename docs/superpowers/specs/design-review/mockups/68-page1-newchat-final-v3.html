@@ -1,0 +1,107 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Page 1 New chat final v3 (approved concept)</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--claude:#ff9a5a;--ali:#ffd15a;--gem:#6fb6ff;--kimi:#3fe0d0;--mac:#9be7ff;--g419:#5affc0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1280px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}h2{font-family:Unbounded;font-weight:300;font-size:14px;color:var(--cy);margin:22px 0 6px}
+.lead{color:var(--dim);margin:6px 0 10px}
+.tabs{display:flex;gap:6px;margin:10px 0}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:5px 10px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.app{display:grid;grid-template-columns:52px 200px 1fr;border:1px solid #234;min-height:560px;background:rgba(0,16,22,.6)}
+.rail{border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;color:#6fc4cc}
+.steps{border-right:1px solid var(--ln);display:flex;flex-direction:column}
+.st{border-bottom:1px solid var(--ln);padding:10px;color:var(--dim);font-size:12px}.st b{display:block;color:var(--tx);font-size:13px}.st.on{background:#e8fffd;color:#2c4a55}.st.on b{color:#03050a}.st .k{font-size:10px;letter-spacing:.12em}
+.main{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.mon{display:grid;grid-template-columns:1.3fr 1fr 1fr 1.1fr;gap:6px;background:#000;border:6px solid #000;max-width:720px}
+.b{padding:8px;min-height:62px;background:#0d2230;border-top:5px solid}.b h4{font-size:12px}.b small{display:block;color:var(--dim);font-size:10.5px}
+.b.on{color:#03050a}.b.on small{color:#03050a}
+.b.off{opacity:.45;filter:grayscale(.6)}
+.centre{grid-column:2/4;background:#e8fffd;color:#03050a;text-align:center;padding:8px;border-top:5px solid #e8fffd}
+.ban{border:1px solid var(--g419);color:var(--g419);padding:4px 10px;font-size:12px;max-width:720px}
+.seats{border-collapse:collapse;max-width:720px;width:100%}.seats td,.seats th{border-bottom:1px solid var(--ln);padding:5px 6px;text-align:left;font-size:12px}.seats th{color:var(--dim);font-weight:500;font-size:11px}
+.sel{border:1px solid var(--ln);padding:1px 6px;font-family:"JetBrains Mono";font-size:11px}
+.add{color:var(--g419);cursor:pointer}
+.q{border:1px solid var(--ln);padding:10px;color:var(--dim);max-width:720px;min-height:54px}
+.byc{border:1px solid var(--mg);padding:10px 12px;max-width:720px}.byc b.h{color:#ff9cf7}.byc div{margin-top:3px}
+.ok{color:#5affc0}.w{color:#ffd15a}.m{color:#ff9cf7}.dim{color:var(--dim)}
+.start{display:inline-block;margin-top:8px;background:var(--cy);color:#000;padding:6px 14px;font-weight:600}
+.runline{border-top:1px solid var(--ln);padding:8px 16px;font-size:11.5px;grid-column:3}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.box{border:1px solid var(--ln);padding:10px 12px}.box h3{font-size:12px;color:var(--cy);margin-bottom:6px;letter-spacing:.06em}.box li{margin-left:16px;margin-bottom:3px}
+.tag{font:600 10px "JetBrains Mono";border:1px solid var(--mg);color:#ff9cf7;padding:0 5px;margin-left:4px}
+.hide{display:none}
+@media(max-width:900px){.app{grid-template-columns:1fr}.rail,.steps{display:none}.cols{grid-template-columns:1fr}}
+.v3{border-top:1px dashed rgba(0,255,240,.25);margin:8px 0 6px;padding-top:6px;font-size:12px}.v3r{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:3px 0}.v3n{color:#7fa9b2;min-width:118px}.v3o{border:1px solid rgba(0,255,240,.25);padding:0 7px;cursor:pointer}.v3o.on{border-color:#00fff0;color:#00fff0;background:rgba(0,255,240,.08)}.v3t{color:#dffcff}
+</style></head><body><div class="pg">
+<h1>Page 1 · New chat · final view (v3)</h1><div style="border:1px solid #5affc0;color:#5affc0;padding:6px 10px;margin:8px 0;font-size:12px">v3, 26 Nov: the "Before you start" card now carries this chat's choices from later pages: View (EC-1), Judging (EC-4), Round review (EC-3), paste-tool prompts, lessons in prompts (PJ-5) and machine waits (MC-1/2). Defaults come from Settings › Your defaults (ST-4); changing them here affects this chat only.</div>
+<p class="lead">Approved 24 Nov: NC-1 "Before you start" card · NC-2 seat list in step 2 · NC-3 cloud blocks greyed with the reason when a chat stays inside NexusHub · NC-4 recipes through both doors. v2: wording "Stays inside NexusHub" (owner correction). Switch the scenario and the step to see each view. Pink tags mark what's new.</p>
+<div class="tabs" id="scn"><button class="on" data-s="normal">Debate, cloud allowed</button><button data-s="local">Stays inside NexusHub</button><button data-s="recipe">Recipe picked</button></div>
+<div class="tabs" id="stp"><button data-t="1">Step 1 · Compose</button><button class="on" data-t="2">Step 2 · Seats & roles</button><button data-t="3">Step 3 · Ask & start</button></div>
+
+<div class="app">
+ <div class="rail"><b style="font-family:Unbounded;color:var(--cy)">N</b><span>⌂</span><span style="color:var(--cy)">✦</span><span>◆</span><span>▦</span><span>⚙</span></div>
+ <div class="steps" id="rail"></div>
+ <div class="main" id="main"></div>
+ <div class="runline" id="run"></div>
+</div>
+
+<h2>New chat · sign-off pack</h2>
+<div class="cols">
+ <div class="box"><h3>WHAT IT DOES (functions)</h3><ul>
+  <li>Step 1: pick tools (blocks); run type (white block)</li>
+  <li>Step 2: seat list: model and role per seat, "＋ Add a seat" repeats a tool; judge; rounds; Recipe fills seats</li>
+  <li>Step 3: question; "Before you start" card; Start</li>
+  <li>Chats that stay inside NexusHub: cloud blocks greyed "stays inside"</li>
+  <li>Kimi switch and review / auto stay (step 2)</li></ul></div>
+ <div class="box"><h3>BACKEND IT NEEDS</h3><ul>
+  <li>Seat ids (s1, s2…) with tool + model in the per-question setup (<code>run.json</code>, step 2 of the plan)</li>
+  <li>Per-seat terminals for two Qwen / Antigravity seats</li>
+  <li>Tier lookup for the chat's project (built, PR 183)</li>
+  <li>Enter count = owner-driven seats × rounds (start command carries round 1)</li>
+  <li>Exam status per new local model (Models page)</li>
+  <li>Published recipes list + "Run in a new chat" link (step 6b for full stage running)</li></ul></div>
+ <div class="box"><h3>FIT WITH THE GOAL</h3><ul>
+  <li>You see cost in effort (Enters) and privacy before starting: fewer surprises mid-run</li>
+  <li>Same-tool comparisons (opus vs sonnet) become possible: better model choices</li>
+  <li>"Stays inside NexusHub" is visible, not just enforced</li>
+  <li>Recipes become the reusable way to run work</li></ul></div>
+ <div class="box"><h3>YOUR JOURNEY (steps)</h3><ul>
+  <li>+ New chat → click Claude, Qwen, Kimi → white block: Debate</li>
+  <li>Next → seat list: set models, "＋ Add a seat: Claude sonnet", roles, judge, rounds, Kimi switch</li>
+  <li>Next → type the question → read "Before you start" → Start</li></ul></div>
+ <div class="box"><h3>TESTS</h3><ul>
+  <li><b>Existing:</b> launcher clicks (e2e), privacy refusal (built), Kimi switch, 4 speakers</li>
+  <li><b>New:</b> two Claude seats with different models run in their own folders; two Qwen seats get two terminals; Manifold chat shows greyed blocks; Enter count matches turns; recipe pick fills seats; "Run in a new chat" pre-fills</li></ul></div>
+ <div class="box"><h3>GUIDE STEPS (? Guide)</h3><ul>
+  <li>Add a CLI AI (exists) · Add a seat (new) · Read "Before you start" (new) · Stays-local line (new, in a Manifold project) · Pick a recipe (new)</li></ul></div>
+</div>
+
+<script>
+const S={normal:{blocks:[['Claude','var(--claude)',1,'FOR'],['Qwen · Alibaba','var(--ali)',1,'AGAINST'],['Gemini · Antigravity','var(--gem)',0,''],['Kimi','var(--kimi)',1,'FOR']],type:'⚔ Debate',seats:[['☁ Claude','opus','For','var(--claude)'],['☁ Claude','sonnet','Against','var(--claude)'],['☁ Qwen · Alibaba','qwen3.8-max','Against','var(--ali)'],['☁ Kimi','k3','For','var(--kimi)']],judge:'You',banner:'',byc:[['ok','✓ Cloud allowed: this chat does not have to stay inside NexusHub'],['w','⏎ You will press Enter 3 times (Qwen, 3 rounds; its start command carries round 1)'],['','Tokens: NexusHub\'s share only · Claude measured · Qwen attributed by time · Kimi "—"'],['m','ⓘ Kimi is on for this chat only'],['','Prompts: you review each one first (✎ then ▶ Send)']]},
+local:{blocks:[['Claude','var(--claude)',-1,''],['Qwen · Alibaba','var(--ali)',-1,''],['Gemini · Antigravity','var(--gem)',-1,''],['Kimi','var(--kimi)',-1,'']],type:'⇆ Duel',seats:[['⌂ Laguna S 2.1','Mac','A','var(--g419)'],['⌂ Inkling 2 Mini','Mac · candidate','B','var(--mac)']],judge:'You',banner:'🔒 Stays inside NexusHub: this project keeps its work on your machines, so cloud AIs are not used (Manifold project)',byc:[['ok','🔒 Stays inside NexusHub: only local models (Manifold project)'],['','⏎ No Enters needed: local models answer by themselves'],['','Tokens: measured for local models'],['m','ⓘ Inkling 2 Mini is a candidate: exams 1 of 4 so far (supervisor 68%, Laguna 100%)'],['','Mac: 2 models, about 93 GB of 128 GB, floor 24 GB kept']]},
+recipe:{blocks:[['Claude','var(--claude)',1,'REVIEW'],['Qwen · Alibaba','var(--ali)',0,''],['Gemini · Antigravity','var(--gem)',0,''],['Kimi','var(--kimi)',0,'']],type:'⛓ Recipe: Code review v3 ★4',seats:[['⌂ Laguna S 2.1','Mac','Draft','var(--g419)'],['☁ Claude','sonnet','Review','var(--claude)'],['● You','—','Decide','var(--mg)']],judge:'(in recipe)',banner:'',byc:[['ok','✓ Cloud allowed'],['','⛓ Recipe "Code review v3" (published v3, ★4): Draft → Review → Decide'],['','⏎ No Enters needed (no Qwen / Antigravity stage)'],['','Tokens: NexusHub\'s share only'],['m','ⓘ Opened from Recipes › "▶ Run in a new chat"']]}};
+let sc='normal',st='2';
+const $=id=>document.getElementById(id);
+function render(){const s=S[sc];
+ $('rail').innerHTML=[['1','Compose',s.type],['2','Seats & roles',s.seats.length+' seats · judge: '+s.judge],['3','Ask & start','your question']].map(([n,t,sub])=>`<div class="st${st===n?' on':''}" style="flex:${st===n?5:1}"><span class="k">STEP ${n}</span><b>${t}</b>${st===n?'':sub}</div>`).join('');
+ let h='';
+ if(st==='1'){ if(s.banner)h+=`<div class="ban">${s.banner} <span class="tag">NEW</span></div>`;
+  h+='<h3 style="font-size:14px">Compose your run</h3><div class="mon">'+s.blocks.map(([n,c,on,r],i)=>`<div class="b${on===1?' on':''}${on===-1?' off':''}" style="border-color:${c};${on===1?'background:'+c:''}${i===3?';grid-row:span 1':''}"><h4>${n}</h4><small>${on===-1?'stays inside':on===1?r:'click to add'}</small></div>`).join('')+`<div class="centre"><b>${s.type} ▾</b><br><small>click to change type</small></div><div class="b on" style="border-color:var(--g419);background:${sc==='local'?'var(--g419)':'#0d2230'}"><h4 style="color:${sc==='local'?'#03050a':'var(--tx)'}">⌂ Laguna S 2.1</h4><small>Mac · loaded</small></div><div class="b" style="border-color:var(--mac);${sc==='local'?'background:var(--mac);color:#03050a':''}"><h4>⌂ Inkling 2 Mini</h4><small>Mac · candidate</small></div></div>`;
+  if(sc==='recipe')h+=`<div class="dim">Run type ⛓ Recipe: <span class="sel">Code review v3 ★4 ▾</span> <span class="sel">Strategy draft v1 ★5</span> <span class="sel">Debate + judge v2 ★4</span> <span class="tag">NEW</span></div>`;}
+ if(st==='2'){h+=`<h3 style="font-size:14px">Seats & roles <span class="tag">NEW</span></h3><table class="seats"><tr><th>#</th><th>AI</th><th>Model</th><th>Role</th><th></th></tr>`+s.seats.map(([a,m,r,c],i)=>`<tr><td>${i+1}</td><td style="color:${c}">${a}</td><td><span class="sel">${m} ▾</span></td><td><span class="sel">${r} ▾</span></td><td class="dim">⇅ ✕</td></tr>`).join('')+`<tr><td colspan="5" class="add">＋ Add a seat (pick a tool, then its model)</td></tr></table>`;
+  h+=`<div class="dim">Judge <span class="sel">${s.judge} ▾</span> · Rounds <span class="sel">3 ▾</span>${sc==='normal'?' · <span style="color:var(--kimi)">☑ Kimi on for this chat only</span> · CLI prompts: <span class="sel">✎ I review each one first</span>':''}</div>`;
+  if(sc==='recipe')h+='<div class="dim">Seats come from the recipe\'s stages; change any AI here. <span class="tag">NEW</span></div>';}
+ if(st==='3'){h+='<h3 style="font-size:14px">Ask your question</h3><div class="q">Your question…</div>';
+  h+=`<div class="byc"><b class="h">Before you start</b> <span class="tag">NEW</span>`+s.byc.map(([c,t])=>`<div class="${c}">${t}</div>`).join('')+opts()+`<span class="start">Start ${s.type.split(':')[0].replace(/[^A-Za-z ]/g,'').trim().toLowerCase()} ➜</span></div>`;}
+ $('main').innerHTML=h;
+ $('run').innerHTML=`<b style="color:var(--cy)">YOU'LL RUN</b> ${s.type} · `+s.seats.map(([a,m,r])=>`${r}: ${a.replace(/[☁⌂●] /,'')} ${m!=='—'?'('+m+')':''}`).join(' · ');
+}
+document.querySelectorAll('#scn button').forEach(b=>b.onclick=()=>{sc=b.dataset.s;document.querySelectorAll('#scn button').forEach(x=>x.classList.toggle('on',x===b));render()});
+document.querySelectorAll('#stp button').forEach(b=>b.onclick=()=>{st=b.dataset.t;document.querySelectorAll('#stp button').forEach(x=>x.classList.toggle('on',x===b));render()});
+let CH={view:'Sentences',judge:'Standard',review:'Review each round',paste:'Review first'};
+const OPT={view:['View',['Sentences','Track']],judge:['Judging',['Standard','Thorough']],review:['Round review',['Review each round','Automatic']],paste:['Paste-tool prompts',['Review first','Automatic after Ready check']]};
+function opts(){return '<div class="v3">'+Object.entries(OPT).map(([k,[n,o]])=>`<div class="v3r"><span class="v3n">${n}</span>${o.map(x=>`<span class="v3o ${CH[k]==x?'on':''}" onclick="CH['${k}']='${x}';render()">${x}</span>`).join('')}</div>`).join('')+`<div class="v3r"><span class="v3n">Feedback</span><span class="v3t">${CH.judge=='Standard'?'card':'card + scoreboard'} · written report always</span></div><div class="v3r"><span class="v3n">Lessons in prompts</span><span class="v3t">1 for this line-up (switch on the Memory page)</span></div><div class="v3r"><span class="v3n">Local turns</span><span class="v3t">may wait in the machine's line; Mac in quiet hours until 07:45</span></div><div class="v3t" style="opacity:.7">Defaults from Settings › Your defaults; changes here apply to this chat only.</div></div>`}
+
+render();
+</script></div></body></html>
