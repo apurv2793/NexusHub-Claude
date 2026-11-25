@@ -23,10 +23,10 @@ h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
 .why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
 @media(max-width:760px){.lanes,.why{grid-template-columns:1fr}.lane{min-height:0}}
 </style></head><body><div class="pg">
-<h1>PJ-4 · What happens to old runs</h1>
+<h1>PJ-4 · What happens to old runs</h1><div class="note" style="border-color:#5affc0;color:#5affc0">Owner chose A with a change (25 Nov): archive with maximum compression instead of Trash. Tab A shows the changed version.</div>
 <p class="lead">Each run leaves a folder (prompts, answers, verdict). Drag the slider forward in time and watch where the runs go under each rule.</p>
 <div class="note">8 sample runs. ★ = runs you starred to keep. Nothing is ever hard-deleted: NexusHub's rule is "deletes go to Trash". Folder sizes not measured yet, so none shown.</div>
-<div class="tabs" id="tabs"><button class="on" data-v="A">A · 180 days, then Trash (with Confirm) <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Keep forever</button><button data-v="C">C · Archive after 90 days</button></div>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · 180 days, then archive (max compression, with Confirm) <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Keep forever</button><button data-v="C">C · Archive after 90 days</button></div>
 <div class="app" id="app"></div>
 <div class="why" id="why"></div>
 <script>
@@ -36,14 +36,14 @@ const lane=(t,c,rs,extra='')=>`<div class="lane"><h4 style="color:${c}">${t} (${
 const slider=()=>`<div class="sl">Today <input type="range" min="0" max="180" step="15" value="${m}" oninput="m=+this.value;show(cur)"> <b>+${m} days</b></div>`;
 function A(){const age=r=>r[1]+m;
  const live=R.filter(r=>r[2]||age(r)<=180), due=R.filter(r=>!r[2]&&age(r)>180);
- return slider()+`<div class="lanes">${lane('IN HISTORY','#5affc0',live)}${lane('DUE FOR TRASH','#ff3df2',due)}${lane('IN TRASH','#7fa9b2',[],'<div class="d">Only after you press Confirm. Restorable from Trash.</div>')}</div>`+
- (due.length?`<div class="dlg"><b>${due.length} run${due.length>1?'s are':' is'} older than 180 days.</b> Move ${due.length>1?'them':'it'} to Trash? ★ runs and runs behind an approved lesson stay.<br><span class="btn pri">Move to Trash</span><span class="btn">★ Keep some</span><span class="btn">Not now</span> <span class="d">· asked once a week at most</span></div>`:'<div class="d" style="margin-top:8px">Nothing due yet. Move the slider.</div>');}
+ return slider()+`<div class="lanes">${lane('IN HISTORY','#5affc0',live)}${lane('DUE FOR ARCHIVE','#ff3df2',due)}${lane('ARCHIVED · max compression','#ffd15a',[],'<div class="d">After Confirm: each run packed into one small file. Still listed in history (Show archived). Opens/compares after a short unpack. Never auto-deleted.</div>')}</div>`+
+ (due.length?`<div class="dlg"><b>${due.length} run${due.length>1?'s are':' is'} older than 180 days.</b> Archive ${due.length>1?'them':'it'} (max compression)? ★ runs and runs behind an approved lesson stay.<br><span class="btn pri">Archive</span><span class="btn">★ Keep some</span><span class="btn">Not now</span> <span class="d">· asked once a week at most</span></div>`:'<div class="d" style="margin-top:8px">Nothing due yet. Move the slider.</div>');}
 function B(){return slider()+`<div class="lanes">${lane('IN HISTORY','#5affc0',R)}${lane('—','#7fa9b2',[],'<div class="d">Nothing moves. Ever.</div>')}${lane('—','#7fa9b2',[],'<div class="d">Folder only grows; you tidy by hand.</div>')}</div>`;}
 function C(){const age=r=>r[1]+m;
  const live=R.filter(r=>r[2]||age(r)<=90), arch=R.filter(r=>!r[2]&&age(r)>90);
  return slider()+`<div class="lanes">${lane('IN HISTORY','#5affc0',live)}${lane('ARCHIVED (packed, hidden)','#ffd15a',arch,'<div class="d">Happens by itself, no ask. Unpack to open or compare.</div>')}${lane('IN TRASH','#7fa9b2',[],'<div class="d">never</div>')}</div>`;}
 const W={
-A:['<h4>WHAT YOU GET</h4><ul><li>History stays short and useful</li><li>Nothing leaves without your Confirm</li><li>★ runs + runs behind lessons (PJ-5) always kept</li><li>Trash = still restorable</li></ul>','<h4>COST</h4><ul><li>One Confirm prompt now and then</li><li>Unstarred old runs gone from Compare</li></ul>','<h4>BUILD</h4><ul><li>Small: age check + existing Confirm + Trash move</li></ul>'],
+A:['<h4>WHAT YOU GET</h4><ul><li>History stays short and useful</li><li>Nothing leaves without your Confirm</li><li>★ runs + runs behind lessons (PJ-5) always kept</li><li>Archive = nothing lost, opens after unpack</li></ul>','<h4>COST</h4><ul><li>One Confirm prompt now and then</li><li>Archived runs open a little slower</li></ul>','<h4>BUILD</h4><ul><li>Small: age check + existing Confirm + pack/unpack</li></ul>'],
 B:['<h4>WHAT YOU GET</h4><ul><li>Every run, always</li><li>No prompts</li></ul>','<h4>COST</h4><ul><li>Folder grows without limit (experiment phase adds many runs)</li><li>History filters do all the work</li></ul>','<h4>BUILD</h4><ul><li>Nothing to build</li></ul>'],
 C:['<h4>WHAT YOU GET</h4><ul><li>Recent history clean</li><li>Nothing ever thrown away</li></ul>','<h4>COST</h4><ul><li>Moves things without asking</li><li>Archived runs need unpacking before Compare</li><li>Folder still grows</li></ul>','<h4>BUILD</h4><ul><li>Medium: pack, unpack, hidden view</li></ul>']};
 const V={A,B,C};let cur='A';
