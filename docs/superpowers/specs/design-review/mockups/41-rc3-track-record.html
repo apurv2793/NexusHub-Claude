@@ -1,0 +1,56 @@
+<!doctype html><html><head><meta charset="utf-8"><title>RC-3 Recipe track record</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}.g{color:var(--ok)}.st{color:var(--am)}.r{color:var(--rd)}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:14px 16px;min-height:360px}
+.ph{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--ln);padding-bottom:8px;margin-bottom:10px}.ph b{font-size:15px}
+.chip{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px}
+.vs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.vs span{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px;cursor:pointer}.vs span.on{border-color:var(--cy);color:var(--cy)}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px}.stats div{border:1px solid var(--ln);background:#071820;padding:8px;text-align:center}.stats b{display:block;font-family:Unbounded;font-weight:300;font-size:20px}
+.row{display:grid;grid-template-columns:70px minmax(0,1fr) 64px 46px 60px auto;gap:8px;align-items:center;border:1px solid var(--ln);padding:5px 8px;margin-bottom:4px;background:#071820;font-size:12px}
+.row .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tk{font:11.5px "JetBrains Mono";color:var(--dim);text-align:right}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;cursor:pointer;white-space:nowrap}
+.flag{font:600 9.5px "JetBrains Mono";border:1px solid var(--mg);color:#ff9cf7;padding:0 4px;margin-left:4px}.atag{font:600 9.5px "JetBrains Mono";border:1px solid var(--am);color:var(--am);padding:0 4px;margin-left:4px}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.why{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:50px minmax(0,1fr) auto}.row .x{display:none}.row .t{white-space:normal}}
+</style></head><body><div class="pg">
+<h1>RC-3 · A recipe's track record</h1>
+<div class="ok">RC-2 recorded: each stage sees full / summary / none.</div>
+<p class="lead">On the recipe's page: how do you tell a good recipe (or a good version of it) from a weak one? Click the tabs; in C click the version chips and "see all runs".</p>
+<div class="note">Sample runs for the picture only. Numbers in the stats are worked out from these sample runs; tokens "—" where a run wasn't measured, and averages only count measured runs. Archived runs count (their summary line stays outside the archive).</div>
+<div class="tabs" id="tabs"><button data-v="A">A · Run list</button><button data-v="B">B · Stats card</button><button class="on" data-v="C">C · Both: card on top, list one click away <span class="rec">RECOMMENDED</span></button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+const R=[['v3','Checkout flow','25 Nov',4,82,5400,['mixed line-up'],0],['v3','Login page','24 Nov',5,88,3600,[],0],['v3','Search API','23 Nov',4,79,null,[],0],['v2','Payments','18 Nov',3,70,4900,['restart'],0],['v2','Cart','15 Nov',3,64,5200,[],0],['v1','Old signup','10 May',2,58,6100,[],1]];
+let ver='all',open=false;
+const stars=s=>'<span class="st">'+'★'.repeat(s)+'<span style="opacity:.25">'+'★'.repeat(5-s)+'</span></span>';
+const tk=t=>t==null?'—':(t/1000).toFixed(1)+'k';
+const head=`<div class="ph"><b>⧉ Code review · v3 published</b><span class="chip">3 stages: Draft ⌂ Laguna · Review ☁ Claude · Decide ● You</span><span style="flex:1"></span><span class="chip">▶ Run in a new chat</span></div>`;
+const sel=()=>R.filter(r=>ver=='all'||r[0]==ver);
+const avg=(a)=>a.length?(a.reduce((s,x)=>s+x,0)/a.length):null;
+function card(){const rs=sel(),m=rs.filter(r=>r[5]!=null);const a=avg(rs.map(r=>r[3])),j=avg(rs.map(r=>r[4])),t=avg(m.map(r=>r[5]));
+ return `<div class="vs">Version: ${['all','v3','v2','v1'].map(v=>`<span class="${ver==v?'on':''}" onclick="ver='${v}';show(cur)">${v=='all'?'All versions':v}</span>`).join('')}</div>
+ <div class="stats"><div><span class="d">Runs</span><b>${rs.length}</b></div><div><span class="d">Your ★ avg</span><b class="st">${a?a.toFixed(1):'—'}</b></div><div><span class="d">Judge avg</span><b>${j?Math.round(j):'—'}</b></div><div><span class="d">Tokens / run</span><b>${t?(t/1000).toFixed(1)+'k':'—'}</b><span class="d">${m.length} of ${rs.length} measured</span></div><div><span class="d">Flags</span><b class="r">${rs.filter(r=>r[6].length).length}</b></div></div>`;}
+const list=()=>sel().map(r=>`<div class="row"><span class="d">${r[0]} · ${r[2]}</span><span class="t">${r[1]}${r[6].map(f=>`<span class="flag">⚑ ${f}</span>`).join('')}${r[7]?'<span class="atag">archived</span>':''}</span><span class="x">${stars(r[3])}</span><span class="x">${r[4]}</span><span class="tk x">${tk(r[5])}</span><span class="btn">${r[7]?'Unpack &amp; open':'Open'}</span></div>`).join('');
+const V={
+A:()=>head+`<div class="d" style="margin-bottom:6px">Every run of this recipe, newest first. Same list as the project history (PJ-2), filtered to this recipe.</div>`+list(),
+B:()=>head+card()+`<div class="d">Stats only. To see the runs behind a number you go to project history and filter by hand.</div>`,
+C:()=>head+card()+`<span class="btn" onclick="open=!open;show('C')">${open?'▾ Hide runs':'▸ See all '+sel().length+' runs'}</span> <span class="btn">⇄ Compare v2 vs v3</span><div style="margin-top:8px">${open?list():''}</div>`};
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>Every run with its details</li><li>Reuses the PJ-2 list</li></ul>','<h4>COST</h4><ul><li>No quick answer to "is this recipe good?"</li><li>You average in your head</li></ul>','<h4>BUILD</h4><ul><li>Smallest</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>One glance: runs, ★, judge score, tokens</li></ul>','<h4>COST</h4><ul><li>Can\'t see which runs drag the average down</li></ul>','<h4>BUILD</h4><ul><li>Small</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Card answers "is it good?"; list answers "why?"</li><li>Version chips show if v3 beat v2</li><li>Compare (PJ-3) one click away</li></ul>','<h4>COST</h4><ul><li>A little more on screen</li></ul>','<h4>BUILD</h4><ul><li>Small: card + the existing list</li></ul>']};
+let cur='C';
+function show(v){cur=v;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('app').innerHTML=V[v]();document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));show('C');
+</script></div></body></html>
