@@ -24,6 +24,12 @@
       "status": "live",
       "notes": "Mac LM Studio. Manifold supervisor; panel seat."
     },
+    "inkling-2-mini": {
+      "label": "Inkling 2 Mini (Thinking Machines)",
+      "family": "Thinking Machines",
+      "status": "shadow",
+      "notes": "Mac Ollama (inkling-2-mini:latest, 22.3 GB, thinking 'high' by default). Owner, 25 Nov 2026: Manifold stays on its current models (no Inkling in any Manifold job, heartbeat included, for now); Greyspace and Ashbound game code move towards Inkling, shadow first, with better instructions before any training. Trial 23-24 Nov (SIT :3400, MODEL-TRIAL-inkling-vs-laguna.md): Ashbound engine code 5/8 vs Laguna 4/8 and kept the engine rules 8/8; Manifold supervisor 57% and checker 59% vs Laguna 100% and 95%; heartbeat 100% both. No roleLock on purpose: a lock would also block its exams and local chat; Manifold deployments simply never list it."
+    },
     "ornith-1.5:35b": {
       "label": "Ornith 1.5 35B (MoE)",
       "family": "Qwen-3.5",
@@ -484,7 +490,15 @@
         }
       ],
       "stage": "live",
-      "notes": "Owner, 2026-10-09: Laguna + Ornith are Greyspace's maker-checker pair (bake-off: Laguna 8/12, Ornith 7/12 with compile + Play-mode checks). Maker = Laguna (Ornith if Laguna is down). Pin the checker to the other model."
+      "notes": "Owner, 2026-10-09: Laguna + Ornith are Greyspace's maker-checker pair (bake-off: Laguna 8/12, Ornith 7/12 with compile + Play-mode checks). Maker = Laguna (Ornith if Laguna is down). Pin the checker to the other model.",
+      "candidates": [
+        {
+          "provider": "ollama-macbook",
+          "model": "inkling-2-mini:latest",
+          "stage": "shadow",
+          "notes": "Owner, 25 Nov 2026: candidate maker for Greyspace and Ashbound game code. Promoted only by the owner after exams (and real answers, once a product sends game-code calls). Laguna stays the maker until then."
+        }
+      ]
     },
     "manifold.supervisor_check": {
       "useCase": "manifold.supervisor",
