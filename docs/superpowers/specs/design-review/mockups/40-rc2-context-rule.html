@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><title>RC-2 What a stage sees</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}.g{color:var(--ok)}.st{color:var(--am)}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:14px 16px}
+.chain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.stg{border:1px solid var(--ln);background:#071820;padding:10px;position:relative}.stg h4{color:var(--cy);font-size:11px;letter-spacing:.08em;margin-bottom:6px}
+.stg:not(:last-child)::after{content:"▶";position:absolute;right:-17px;top:30%;color:var(--cy)}
+.ctl{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}.ctl span{border:1px solid var(--ln);padding:1px 8px;font-size:11.5px;cursor:pointer}.ctl span.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+input[type=range]{width:100%;accent-color:#00fff0}
+.in{font:11px/1.5 "JetBrains Mono";background:#020608;border:1px solid var(--ln);padding:6px;margin-top:6px;min-height:70px}
+.bar{height:8px;background:var(--cy);margin-top:6px;transition:width .2s}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.chain,.why{grid-template-columns:1fr}.stg:not(:last-child)::after{content:"▼";right:auto;left:50%;top:auto;bottom:-17px}}
+</style></head><body><div class="pg">
+<h1>RC-2 · How much each stage sees of earlier work</h1>
+<div class="ok">RC-1 recorded: one prompt box with blank chips; write it yourself or press "Draft it for me", then edit.</div>
+<p class="lead">More earlier work = deeper answers but more tokens. A 3-stage recipe: Draft → Review → Decide. Change the setting on stages 2 and 3 and watch what they receive.</p>
+<div class="note">Bar = relative size of what the stage is sent (illustrative, not measured). Summaries are always written by a local model and labelled "summary"; never cloud. Same rule applies to debate rounds (D-5: each round is a fresh call carrying earlier rounds).</div>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · Three choices: full / summary / none <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Slider</button><button data-v="C">C · Automatic with override</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+let S=['full','summary'],sl=[100,40],ov=[null,null];
+const SZ={full:100,summary:30,none:8};
+const body=(k)=>k=='full'?'Stage 1 answer (whole, 420 words)…'+'<br>'+'Answer · Key points · Confidence · Assumptions':k=='summary'?'<span class="st">[summary · Laguna]</span> 5 key points from earlier stages, ~80 words':'<span class="d">Only the question and brief. No earlier answers.</span>';
+const st1=`<div class="stg"><h4>STAGE 1 · DRAFT · ⌂ Laguna</h4><div class="d">First stage: sees question + brief.</div><div class="in">Question · Brief</div><div class="bar" style="width:8%"></div></div>`;
+function A(){return `<div class="chain">${st1}${[0,1].map(i=>`<div class="stg"><h4>STAGE ${i+2} · ${i?'DECIDE · ● You + Claude':'REVIEW · ☁ Claude sonnet'}</h4>Sees earlier work:<div class="ctl">${['full','summary','none'].map(k=>`<span class="${S[i]==k?'on':''}" onclick="S[${i}]='${k}';show('A')">${k}</span>`).join('')}</div><div class="in">${body(S[i])}</div><div class="bar" style="width:${SZ[S[i]]}%"></div></div>`).join('')}</div><div class="d" style="margin-top:8px">The recipe card shows each stage's choice, e.g. "Review · sees: full". Easy to test in the experiment phase: same recipe, one stage switched.</div>`;}
+function B(){return `<div class="chain">${st1}${[0,1].map(i=>`<div class="stg"><h4>STAGE ${i+2}</h4>less <input type="range" value="${sl[i]}" oninput="sl[${i}]=+this.value;show('B')"> more<div class="in">${sl[i]>70?body('full'):sl[i]>20?`<span class="st">[summary · Laguna]</span> about ${Math.round(sl[i]*2.4)} words of earlier work`:body('none')}</div><div class="bar" style="width:${Math.max(8,sl[i])}%"></div><div class="d">Set to ${sl[i]}%: what exactly is sent at ${sl[i]}% is hard to say in plain words.</div></div>`).join('')}</div>`;}
+function C(){const auto=['full','summary'];const eff=i=>ov[i]||auto[i];
+ return `<div class="chain">${st1}${[0,1].map(i=>`<div class="stg"><h4>STAGE ${i+2}</h4>${ov[i]?`<span class="st">Override: ${ov[i]}</span> <span class="ctl" style="display:inline-flex"><span onclick="ov[${i}]=null;show('C')">back to auto</span></span>`:`<span class="g">Auto: ${auto[i]}</span> <span class="d">(rule: full while under the size limit, summary after that)</span>`}<div class="ctl">${['full','summary','none'].map(k=>`<span class="${ov[i]==k?'on':''}" onclick="ov[${i}]='${k}';show('C')">override: ${k}</span>`).join('')}</div><div class="in">${body(eff(i))}</div><div class="bar" style="width:${SZ[eff(i)]}%"></div></div>`).join('')}</div><div class="d" style="margin-top:8px">NexusHub decides unless you override; what it decides can change from run to run as answers get longer.</div>`;}
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>Three plain words per stage</li><li>You always know what each stage saw</li><li>Clean A/B tests in the experiment phase</li></ul>','<h4>COST</h4><ul><li>You pick per stage (default: full; summary once answers get long)</li></ul>','<h4>BUILD</h4><ul><li>Small: one setting per stage + local summary step</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Fine control over size</li></ul>','<h4>COST</h4><ul><li>Hard to explain or repeat what "40%" meant</li><li>Harder to compare runs</li></ul>','<h4>BUILD</h4><ul><li>Medium: variable-length summaries</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Least work; tokens kept down by itself</li></ul>','<h4>COST</h4><ul><li>Less predictable: same recipe may behave differently</li><li>Muddier experiment results</li></ul>','<h4>BUILD</h4><ul><li>Small-medium: size rule + override</li></ul>']};
+const V={A,B,C};
+function show(v){document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('app').innerHTML=V[v]();document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));show('A');
+</script></div></body></html>
