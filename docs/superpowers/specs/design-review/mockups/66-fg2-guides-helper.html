@@ -1,0 +1,51 @@
+<!doctype html><html><head><meta charset="utf-8"><title>FG-2 Guides and helper</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}.g{color:var(--ok)}.st{color:var(--am)}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);display:grid;grid-template-columns:minmax(0,1fr) 250px;min-height:380px;position:relative}
+.main{padding:12px 14px;min-width:0}
+.top{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--ln);padding-bottom:8px;margin-bottom:10px}
+.gb{border:1px solid var(--cy);color:var(--cy);padding:1px 10px;font-size:12px;cursor:pointer}
+.el{border:1px solid var(--ln);background:#071820;padding:8px;margin-bottom:8px;font-size:12px;transition:all .2s}.el.hl{border-color:var(--am);box-shadow:0 0 0 2px rgba(255,209,90,.5),0 0 18px rgba(255,209,90,.35)}
+.side{border-left:1px solid var(--ln);padding:10px;font-size:12px}.side h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin-bottom:6px}
+.step{padding:4px 6px;border-left:2px solid transparent;cursor:pointer}.step.on{border-left-color:var(--am);color:var(--am)}
+.bub{position:absolute;border:1px solid var(--cy);background:#071820;padding:8px 10px;font-size:12px;max-width:260px;border-radius:14px 14px 14px 2px;box-shadow:0 0 20px rgba(0,255,240,.25)}
+.hp{position:absolute;width:34px;height:34px;border-radius:50%;border:1px dashed var(--cy);display:flex;align-items:center;justify-content:center;color:var(--cy);font-size:15px;transition:all .3s}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;cursor:pointer;margin:4px 4px 0 0}.btn.pri{background:var(--cy);color:#000}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.app,.why{grid-template-columns:1fr}.side{border-left:none;border-top:1px solid var(--ln)}}
+</style></head><body><div class="pg">
+<h1>FG-2 · Guides and the helper</h1>
+<div class="ok">FG-1 recorded: badge on the Home icon + "⛔ N waiting for you" counter on every page.</div>
+<p class="lead">Example: the page 4 guide "Run a recipe" (3 steps). The same steps are also run automatically as tests, whichever option you pick. Press "? Guide" / the helper and step through.</p>
+<div class="note">The helper's look is still open (sheet 08); here it's a plain dashed placeholder ✦. This question is only about the job it does.</div>
+<div class="tabs" id="tabs"><button data-v="A">A · Keep separate: "? Guide" list; helper does its own thing</button><button class="on" data-v="B">B · The helper plays the guides <span class="rec">RECOMMENDED</span></button><button data-v="C">C · Both ways in</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+const S=[['stats','Look at the track record: is this recipe good? (stats card, version chips)'],['run','Choose ▶ Run with checks (launcher pre-filled) or ⚡ Run now'],['seats','Check the seats; ☁ seats are blocked in stays-inside projects']];
+let st=-1,cur='B',mode='';
+const els=()=>`<div class="el ${st>=0&&S[st][0]=='stats'?'hl':''}" id="e-stats">⧉ Code review v3 · 3 runs · ★4.3 · judge avg 83 · tokens 4.5k (2 of 3 measured)</div><div class="el ${st>=0&&S[st][0]=='run'?'hl':''}" id="e-run"><span class="btn pri">▶ Run with checks</span><span class="btn">⚡ Run now</span></div><div class="el ${st>=0&&S[st][0]=='seats'?'hl':''}" id="e-seats">1 · Draft · ⌂ Laguna · 2 · Review · ☁ Claude · 3 · Decide · ● You</div>`;
+const pos=[[30,92],[30,140],[30,186]];
+function bubble(){if(st<0)return '';const [x,y]=pos[st];return `<div class="hp" style="left:${x+330}px;top:${y-6}px">✦</div><div class="bub" style="left:${x+372}px;top:${y-14}px"><b>Step ${st+1} of ${S.length}</b><br>${S[st][1]}<br>${st<S.length-1?`<span class="btn pri" onclick="st++;show(cur)">Next</span>`:`<span class="btn pri" onclick="st=-1;mode='';show(cur)">Done</span>`}<span class="btn" onclick="st=-1;mode='';show(cur)">Stop</span></div>`}
+const steps=()=>`<div class="side"><h4>? GUIDE · RUN A RECIPE</h4>${S.map((s,i)=>`<div class="step ${st==i?'on':''}" onclick="st=${i};show(cur)">${i+1}. ${s[1]}</div>`).join('')}<div class="d" style="margin-top:6px">Click a step to highlight it on the page.</div></div>`;
+const V={
+A:()=>`<div class="main"><div class="top"><b>⧉ Recipes</b><span style="flex:1"></span><span class="gb" onclick="st=0;mode='list';show('A')">? Guide</span></div>${els()}<div class="d">Helper (separate): only says things like "2 runs waiting" or a tip; it never walks you through.</div></div>${mode=='list'?steps():'<div class="side d">Press ? Guide.</div>'}`,
+B:()=>`<div class="main"><div class="top"><b>⧉ Recipes</b><span style="flex:1"></span><span class="gb" onclick="st=0;mode='walk';show('B')">? Guide</span></div>${els()}<div class="d">"? Guide" starts the helper, which moves to each spot and explains it.</div></div><div class="side d">${st<0?'No side panel: the helper walks you through on the page itself.':'Following the helper…'}</div>${mode=='walk'?bubble():''}`,
+C:()=>`<div class="main"><div class="top"><b>⧉ Recipes</b><span style="flex:1"></span><span class="gb" onclick="st=0;mode='list';show('C')">? Guide (list)</span> <span class="gb" onclick="st=0;mode='walk';show('C')">✦ Show me</span></div>${els()}</div>${mode=='list'?steps():'<div class="side d">Two buttons: read the list, or let the helper show you.</div>'}${mode=='walk'?bubble():''}`};
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>Guides unchanged: a step list beside the page</li><li>Helper stays small</li></ul>','<h4>COST</h4><ul><li>Two separate "assistant" things</li><li>Reading a list while looking for the spot</li></ul>','<h4>BUILD</h4><ul><li>Smallest: steps rewritten for the new flows only</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>One assistant that shows you, on the page, step by step</li><li>Same steps still run as the journey tests underneath</li></ul>','<h4>COST</h4><ul><li>Depends on the helper look being settled</li></ul>','<h4>BUILD</h4><ul><li>Medium: helper reads the guide steps and points at each element</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Pick per moment: quick read or walk-through</li></ul>','<h4>COST</h4><ul><li>Two buttons on every page</li><li>Both kept up to date</li></ul>','<h4>BUILD</h4><ul><li>Medium: A + B</li></ul>']};
+function show(v){cur=v;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('app').innerHTML=V[v]();document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{st=-1;mode='';show(b.dataset.v)});show('B');
+</script></div></body></html>
