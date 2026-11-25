@@ -29,7 +29,7 @@ select{font:inherit;color:var(--cy);background:#020608;border:1px solid var(--cy
 <div class="why" id="why"></div>
 <script>
 const TOT=121,BASE=40,FLOOR=24;
-const POOL=[['"Ship weekly?" · round 2 · Laguna',8],['Summary for "Price tiers" · Laguna',4],['Draft it for me · Laguna',4],['Trial exam · Inkling · medium',23],['"Checkout" review · stage 1 · Laguna',8],['Lesson drafts · Laguna',4]];
+const POOL=[['"Ship weekly?" · round 2 · local model',8],['Summary for "Price tiers" · local model',4],['Draft it for me · local model',4],['Trial exam · bigger model',23],['"Checkout" review · stage 1 · local model',8],['Lesson drafts · local model',4]];
 let n=3,limB=2,cap=3,cur='C';
 function plan(v){let used=BASE,run=0;return POOL.slice(0,n).map(([t,m])=>{const fits=used+m<=TOT-FLOOR;const lim=v=='A'?1:v=='B'?limB:cap;let st;
  if(run>=lim)st=['parked','limit reached'];else if(v=='C'&&!fits)st=['parked','waiting for memory'];else if(!fits)st=['parked','waiting for memory'];else{st=['running',''];used+=m;run++}
