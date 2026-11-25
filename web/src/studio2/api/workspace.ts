@@ -2,13 +2,13 @@ import { req } from '@/lib/api';
 
 // Studio v2 › Workspace calls (server/routes/workspace.ts). Local models answer through /api/v1/models/try.
 export type Mode = 'single' | 'duel' | 'debate' | 'all' | 'recipe';
-export interface Slot { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string }
-export interface Answer extends Slot { seat?: string; round: number; state: 'pending' | 'paste' | 'running' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null }
+export interface Slot { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string; seat?: string }
+export interface Answer extends Slot { seat?: string; round: number; state: 'pending' | 'paste' | 'running' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null }
 /** Phase 3b: one machine's chat-turn line (GET /api/v1/system/lineup). */
 export interface LineupTurn { id: string; chatId: string; n: number; i: number; label: string; provider: string }
 export interface LineupLane { lane: string; machine: string; running: LineupTurn | null; waiting: LineupTurn[]; parked: { reason: string; until: number | null } | null }
-export interface Entry { q: string; at: string; answers: Answer[] }
-export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: 'full' | 'summary' | 'none'; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
+export interface Entry { q: string; at: string; answers: Answer[]; reviews?: Record<string, { steer: string; at: string; changed: boolean }> }
+export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: 'full' | 'summary' | 'none'; review?: 'each' | 'auto'; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Chat extends ChatBase { entries: Entry[] }
 export interface ChatSummary extends ChatBase { asked: number; waiting: number; kept: number; running?: string | null }
 export interface Project { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
@@ -25,6 +25,9 @@ export const ws = {
   setAutoSend: (id: string, autoSend: boolean) => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { autoSend })),
   /** Phase 4 (RC-2 A): how much earlier work each turn sees. */
   setContext: (id: string, context: 'full' | 'summary' | 'none') => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { context })),
+  /** Phase 5a (EC-3 B, EC-7 B): pause after each debate round, and the owner's review of a round. */
+  setReview: (id: string, review: 'each' | 'auto') => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { review })),
+  review: (id: string, n: number, b: { round: number; steer?: string; swap?: Array<{ seat: string; slot: Slot }>; drop?: string[]; add?: Slot[] }) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/review`, json('POST', b)),
   ask: (id: string, q: string) => req<{ chat: Chat }>(`${W}/chats/${id}/entries`, json('POST', { q })),
   answer: (id: string, n: number, a: number, b: Partial<Answer>) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/answers/${a}`, json('PUT', b)),
   // Phase 3a: the server runs the turns; these wake it or record the owner's decision.
@@ -79,6 +82,6 @@ export const cliOf = (key: string): CliToolName | TermToolName | null => (key ==
 export const isTerm = (t: string | null): t is TermToolName => t === 'qwen' || t === 'agy' || t === 'kimi';
 /** The slot an answer belongs to: by its seat (s1…sN, judge); older answers by key. */
 export const seatSlot = (c: Chat, a: Answer): Slot | undefined =>
-  a.seat === 'judge' ? c.judge ?? undefined : a.seat ? c.slots[Number(a.seat.slice(1)) - 1] : [...c.slots, ...(c.judge ? [c.judge] : [])].find((s) => s.key === a.key);
+  a.seat === 'judge' ? c.judge ?? undefined : a.seat ? c.slots.find((s, i) => (s.seat ?? `s${i + 1}`) === a.seat) : [...c.slots, ...(c.judge ? [c.judge] : [])].find((s) => s.key === a.key);
 /** The file name a turn's answer is saved under in the chat's task folder. */
 export const turnLabel = (a: { round: number; role: string }, n: number) => `q${n + 1}-r${a.round}-${a.role.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
