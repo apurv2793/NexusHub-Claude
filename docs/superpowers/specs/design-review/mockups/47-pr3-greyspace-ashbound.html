@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8"><title>PR-3 Greyspace to Ashbound</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}.g{color:var(--ok)}.st{color:var(--am)}.r{color:var(--rd)}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);display:grid;grid-template-columns:200px minmax(0,1fr);min-height:360px}
+.list{border-right:1px solid var(--ln);padding:10px}.list h4{font-size:10px;letter-spacing:.14em;color:var(--dim);margin-bottom:6px}
+.pi{border:1px solid var(--ln);padding:6px 8px;margin-bottom:4px;cursor:pointer;font-size:12.5px}.pi.on{border-color:var(--cy);color:var(--cy)}.pi .d{display:block}
+.main{padding:12px 14px;min-width:0}
+.ph{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--ln);padding-bottom:8px;margin-bottom:10px}.ph b{font-size:15px}
+.chip{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px}
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:10px}td,th{border:1px solid var(--ln);padding:5px 8px;text-align:left}th{color:var(--cy);font-weight:500;background:#0a1c25}
+.ret{opacity:.5}.tag{font:600 9.5px "JetBrains Mono";border:1px solid var(--am);color:var(--am);padding:0 4px;margin-left:4px}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.app,.why{grid-template-columns:1fr}.list{border-right:none;border-bottom:1px solid var(--ln)}}
+</style></head><body><div class="pg">
+<h1>PR-3 · Greyspace → Ashbound</h1>
+<div class="ok">PR-2 recorded: only Manifold locked; others choose per project.</div>
+<p class="lead">On 24 Nov you moved the game baseline from the Greyspace Unity project to the Ashbound modular engine. How should the product list follow? Click products in each tab.</p>
+<div class="note">Exam numbers are the real 23–24 Nov trial results. The Unity exam no longer matches the game (classes it uses were removed), so both models score ~25% on it. NexusHub only reads the Ashbound code; changes happen in the game's own sessions.</div>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · Rename to Ashbound, switch exams <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Two products: Greyspace (paused) + Ashbound (new)</button><button data-v="C">C · Keep the name Greyspace</button></div>
+<div class="app"><div class="list" id="list"></div><div class="main" id="main"></div></div>
+<div class="why" id="why"></div>
+<script>
+let cur='A',sel='game';
+const ex=(retired,ash)=>`<table><tr><th>Exam</th><th>Laguna</th><th>Inkling 2 Mini</th></tr>${ash?'<tr><td>Ashbound engine code (8) <span class="tag">current</span></td><td>4/8</td><td>5/8</td></tr>':''}${retired!==null?`<tr class="${retired?'ret':''}"><td>Greyspace Unity (12)${retired?' <span class="tag">retired · kept for history</span>':''}</td><td>25%</td><td>25%</td></tr>`:''}</table>`;
+const hist=(name)=>`<div class="d" style="margin-bottom:4px">PROJECT HISTORY</div><table><tr><td>Unity combat prototype · 12 Oct</td><td>★3</td></tr><tr><td>Engine content packs plan · 24 Nov</td><td>★4</td></tr></table><div class="d">${name}</div>`;
+const L={
+A:[['game','◆ Ashbound','was Greyspace · same id']],
+B:[['grey','◆ Greyspace','Unity · paused'],['ash','◆ Ashbound','new']],
+C:[['game','◆ Greyspace','content: Ashbound engine']]};
+const M={
+A:{game:()=>`<div class="ph"><b>◆ Ashbound</b><span class="chip">renamed from Greyspace, 24 Nov</span></div>${ex(true,true)}${hist('All earlier projects and runs stay here: the rename keeps the product id, so nothing breaks.')}`},
+B:{grey:()=>`<div class="ph"><b>◆ Greyspace</b><span class="chip">paused · read only</span></div>${ex(false,false)}${hist('Old Unity projects stay here. New game work goes to Ashbound.')}`,
+   ash:()=>`<div class="ph"><b>◆ Ashbound</b><span class="chip">new product</span></div>${ex(null,true)}<div class="d">Starts empty: no history. Earlier game projects are in Greyspace; Compare across the two needs both open.</div>`},
+C:{game:()=>`<div class="ph"><b>◆ Greyspace</b><span class="chip">content: Ashbound engine</span></div>${ex(false,true)}${hist('Name no longer matches the game; both exams listed side by side.')}`}};
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>One product named after the real game</li><li>Current exam on top; Unity exam kept greyed for history</li><li>All history stays (same id)</li></ul>','<h4>COST</h4><ul><li>The old name disappears from the list (shown as "was Greyspace")</li></ul>','<h4>BUILD</h4><ul><li>Small: rename label, keep id; exam list per product</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Old Unity work fully separate</li></ul>','<h4>COST</h4><ul><li>Game history split across two products</li><li>One more product to look past</li></ul>','<h4>BUILD</h4><ul><li>Small-medium: new product + pause state</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Nothing changes</li></ul>','<h4>COST</h4><ul><li>Name says Unity game, content is the Ashbound engine: confusing</li><li>Stale exam sits next to the real one</li></ul>','<h4>BUILD</h4><ul><li>Nothing</li></ul>']};
+function show(v){cur=v;if(!L[v].some(x=>x[0]==sel))sel=L[v][L[v].length-1][0];document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));
+ document.getElementById('list').innerHTML='<h4>PRODUCTS</h4><div class="pi">◆ Manifold 🔒<span class="d">locked</span></div>'+L[v].map(([k,n,d])=>`<div class="pi ${sel==k?'on':''}" onclick="sel='${k}';show('${v}')">${n}<span class="d">${d}</span></div>`).join('')+'<div class="pi">◆ CineForge</div><div class="pi">◆ SIDESHOW</div>';
+ document.getElementById('main').innerHTML=M[v][sel]();document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));show('A');
+</script></div></body></html>
