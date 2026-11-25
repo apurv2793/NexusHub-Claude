@@ -1,0 +1,86 @@
+<!doctype html><html><head><meta charset="utf-8"><title>PJ-2 Project history</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:14px 16px;min-height:430px}
+.ph{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--ln);padding-bottom:8px;margin-bottom:10px}
+.ph b{font-size:15px}.chip{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px}
+.lock{border-color:var(--mg);color:#ff9cf7}
+.hh{font-size:10px;letter-spacing:.14em;color:var(--dim);margin:6px 0}
+.flt{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.flt span{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px;cursor:pointer}.flt span.on{border-color:var(--cy);color:var(--cy)}
+.row{display:grid;grid-template-columns:24px minmax(0,1fr) 70px 60px 74px auto;gap:8px;align-items:center;border:1px solid var(--ln);padding:6px 8px;margin-bottom:5px;background:#071820}
+.row .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .d{color:var(--dim);font-size:11.5px}
+.st{color:var(--am)}.tk{font:11.5px "JetBrains Mono";color:var(--dim);text-align:right}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;white-space:nowrap;cursor:pointer}
+.flag{font:600 9.5px "JetBrains Mono";border:1px solid var(--mg);color:#ff9cf7;padding:0 4px;margin-left:4px}
+.tl{position:relative;height:190px;border:1px solid var(--ln);background:#071820;margin-top:6px}
+.axis{position:absolute;left:20px;right:20px;top:120px;border-top:1px solid var(--dim)}
+.dot{position:absolute;border-radius:50%;transform:translate(-50%,-50%);cursor:pointer;border:1px solid #000}
+.lbl{position:absolute;top:130px;font:10.5px "JetBrains Mono";color:var(--dim);transform:translateX(-50%)}
+.tip{border:1px solid var(--cy);background:#020608;padding:8px 10px;margin-top:8px;font-size:12px}
+.grp{border:1px solid var(--ln);margin-bottom:8px}.grp .gh{padding:6px 10px;background:#0a1c25;cursor:pointer;display:flex;gap:8px}.grp .gb{padding:6px 8px}
+.grp .gb .row{grid-template-columns:24px minmax(0,1fr) 60px 74px auto}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+.g{color:var(--ok)}.r{color:var(--rd)}
+@media(max-width:760px){.row{grid-template-columns:20px minmax(0,1fr) auto}.row .d,.row .tk{display:none}.why{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>PJ-2 · How a project shows its history</h1>
+<p class="lead">Same project, same 7 runs, three ways. Click the tabs. Click things inside each view; they react.</p>
+<div class="note">Sample runs made up for the picture only. Tokens "—" = not measured. ⚑ flags come from page 2 (stopped turn, restart, mixed local + cloud line-up).</div>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · List with filters <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Timeline</button><button data-v="C">C · Grouped by thread</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+const R=[
+ {i:'⚔',n:'Debate · Should we ship weekly?',th:'Release rhythm',d:'25 Nov',day:25,star:4,tok:3200,f:['stopped turn']},
+ {i:'◉',n:'Single · Draft launch email',th:'Launch plan',d:'25 Nov',day:25,star:5,tok:null,f:[]},
+ {i:'⛓',n:'Code review v3 · checkout flow',th:'Checkout',d:'24 Nov',day:24,star:3,tok:5400,f:['mixed line-up']},
+ {i:'⚔',n:'Debate · Price tiers',th:'Pricing',d:'23 Nov',day:23,star:4,tok:2900,f:[]},
+ {i:'◉',n:'Single · Price page copy',th:'Pricing',d:'22 Nov',day:22,star:2,tok:800,f:[]},
+ {i:'⚔',n:'Debate · Free trial length',th:'Pricing',d:'20 Nov',day:20,star:5,tok:4100,f:['restart']},
+ {i:'⛓',n:'Code review v3 · login',th:'Checkout',d:'18 Nov',day:18,star:4,tok:3600,f:[]}];
+const stars=s=>'<span class="st">'+'★'.repeat(s)+'<span style="opacity:.25">'+'★'.repeat(5-s)+'</span></span>';
+const tk=t=>t==null?'—':(t/1000).toFixed(1)+'k';
+const fl=r=>r.f.map(x=>`<span class="flag">⚑ ${x}</span>`).join('');
+const head=`<div class="ph"><b>▦ Project · Shop relaunch</b><span class="chip">7 runs</span><span class="chip lock">🔒 Stays inside NexusHub: off (switch in Space &amp; rules)</span><span style="flex:1"></span><span class="chip">＋ New chat</span></div><div class="hh">HISTORY</div>`;
+const row=(r,thread=true)=>`<div class="row"><span>${r.i}</span><span class="t">${r.n}${fl(r)}${thread?` <span class="d">· ${r.th}</span>`:''}</span>${thread?`<span class="d">${r.d}</span>`:''}<span>${stars(r.star)}</span><span class="tk">${tk(r.tok)} tok</span><span class="btn" onclick="alert('Opens run folder: data/runs/…/ (prompts, answers, verdict)')">Open files</span></div>`;
+let fA={type:'all',rate:'all',th:'all'};
+function A(){
+ const types=[['all','All types'],['⚔','⚔ Debate'],['◉','◉ Single'],['⛓','⛓ Code review']];
+ const rates=[['all','Any ★'],['4','★4 and up'],['2','★2 and below']];
+ const ths=['all',...new Set(R.map(r=>r.th))];
+ const list=R.filter(r=>(fA.type=='all'||r.i==fA.type)&&(fA.rate=='all'||(fA.rate=='4'?r.star>=4:r.star<=2))&&(fA.th=='all'||r.th==fA.th));
+ return head+`<div class="flt">${types.map(([k,l])=>`<span class="${fA.type==k?'on':''}" onclick="fA.type='${k}';show('A')">${l}</span>`).join('')}</div>
+ <div class="flt">${rates.map(([k,l])=>`<span class="${fA.rate==k?'on':''}" onclick="fA.rate='${k}';show('A')">${l}</span>`).join('')} <span style="border:none;color:var(--dim)">Thread:</span>${ths.map(k=>`<span class="${fA.th==k?'on':''}" onclick="fA.th='${k}';show('A')">${k=='all'?'All':k}</span>`).join('')}</div>`+
+ (list.length?list.map(r=>row(r)).join(''):'<div class="d">No runs match these filters.</div>')+`<div class="d" style="margin-top:6px">Newest first · ☐ tick two runs → Compare (that's PJ-3)</div>`;}
+function B(sel){
+ const x=d=>20+(d-17)/9*94; // % across
+ const dots=R.map((r,k)=>{const sz=r.tok==null?10:10+r.tok/250;const c=['','#ff6b6b','#ff9a5a','#ffd15a','#9affc0','#5affc0'][r.star];const same=R.slice(0,k).filter(q=>q.day==r.day).length;
+  return `<span class="dot" title="${r.n}" onclick="show('B',${k})" style="left:${x(r.day)}%;top:${80-same*45}px;width:${sz}px;height:${sz}px;background:${c};${sel===k?'outline:2px solid #00fff0;outline-offset:2px':''};${r.tok==null?'background:transparent;border:1px dashed '+c:''}"></span>`}).join('');
+ const lbls=[18,20,22,24,25].map(d=>`<span class="lbl" style="left:${x(d)}%">${d} Nov</span>`).join('');
+ const r=R[sel??0];
+ return head+`<div class="d">Dot size = tokens (dashed ring = not measured) · colour = rating (red ★1 → green ★5). Click a dot.</div><div class="tl"><div class="axis"></div>${dots}${lbls}</div>
+ <div class="tip">${r.i} <b>${r.n}</b>${fl(r)}<br><span class="d">${r.d} · ${r.th} ·</span> ${stars(r.star)} <span class="d">· ${tk(r.tok)} tokens</span> <span class="btn" onclick="alert('Opens run folder')">Open files</span></div>
+ <div class="d" style="margin-top:6px">Good at "how often, how well, how heavy". To find a run by name you hover or click dot by dot.</div>`;}
+let openG={'Release rhythm':1};
+function C(){
+ const ths=[...new Set(R.map(r=>r.th))];
+ return head+ths.map(t=>{const rs=R.filter(r=>r.th==t);const o=openG[t];
+  return `<div class="grp"><div class="gh" onclick="openG['${t}']=!openG['${t}'];show('C')"><b>${o?'▾':'▸'} Thread · ${t}</b><span class="d">${rs.length} run${rs.length>1?'s':''} · latest ${rs[0].d}</span></div>${o?`<div class="gb">${rs.map(r=>row(r,false).replace('<span class="d">'+r.d+'</span>','')).join('')}</div>`:''}</div>`}).join('')+
+ `<div class="d" style="margin-top:6px">Click a thread to open or close it. The newest run overall (25 Nov, Launch plan) sits inside its own closed group.</div>`;}
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>Every run one line, newest on top</li><li>Filter by type, rating, thread</li><li>Flags + tokens visible without clicking</li></ul>','<h4>COST</h4><ul><li>No sense of rhythm over time</li><li>Long list once a project has 100+ runs (filters + 180-day tidy-up from PJ-4 help)</li></ul>','<h4>BUILD</h4><ul><li>Smallest: reads run.json in each folder</li><li>Same list reused by Compare (PJ-3)</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>See at a glance: busy days, heavy runs, bad ratings</li><li>Good for the after-build experiment phase</li></ul>','<h4>COST</h4><ul><li>Hard to find a run by name</li><li>Flags hidden until you click</li><li>Dots overlap on busy days</li></ul>','<h4>BUILD</h4><ul><li>Needs a chart + a list anyway for Compare</li><li>More work, more to test</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Matches how the project is organised</li><li>Each topic\'s runs together</li></ul>','<h4>COST</h4><ul><li>Latest run hidden in a closed group</li><li>Can\'t filter across threads by rating</li></ul>','<h4>BUILD</h4><ul><li>Medium: list + grouping</li></ul>']};
+const V={A,B,C};
+function show(v,a){document.getElementById('app').innerHTML=V[v](a);document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));show(b.dataset.v)});show('A');
+</script></div></body></html>
