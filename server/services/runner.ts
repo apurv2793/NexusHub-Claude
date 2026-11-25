@@ -7,7 +7,7 @@ import { localComplete } from './brain.ts';
 import { getRun, listTools, startRun, stopRun } from './cliTools.ts';
 import { qwenUsageFor } from './qwenUsage.ts';
 import { seatFolder, seatOf, toolTag, turnLabel } from './runs.ts';
-import { stableAnswer } from './terminals.ts';
+import { liveTerminal, stableAnswer } from './terminals.ts';
 import { cancel, enqueue } from './machineQueue.ts';
 
 // Phase 3a (owner-approved design, 26 Nov 2026): chat turns run here, not in the browser tab. A closed tab or a reload
@@ -120,6 +120,13 @@ async function runClaude(chatId: string, n: number, i: number) {
 }
 
 // ---- owner-driven turns: the answer file in the seat folder, picked up by the server (survives a closed tab) ----
+/** Phase 3c: typed turns whose terminal is open. A deploy waits for these (never kills the owner's terminal mid-turn). */
+export function ownerTurns(): number {
+  return sentAnswers().filter(({ chatId, n, i }) => {
+    const got = runnerChat(chatId), a = got?.chat.entries[n]?.answers[i];
+    return !!got && !!a && liveTerminal(chatId, seatOf(got.chat, a));
+  }).length;
+}
 const NAME: Record<string, string> = { qwen: 'Qwen Code', agy: 'Antigravity', kimi: 'Kimi Code' };
 async function pickup() {
   for (const { chatId, n, i } of sentAnswers()) {

@@ -37,7 +37,7 @@ import { LOCAL_CHAT_BODY_LIMIT, registerLocalChatRoutes } from './routes/localCh
 import { debatesInFlight } from './engine/orchestrator.ts';
 import { resumeAfterRestart } from './engine/requests.ts';
 import { examsInFlight } from './exams/runner.ts';
-import { runningTurns } from './services/runner.ts';
+import { ownerTurns, runningTurns } from './services/runner.ts';
 import { liveMetrics, prometheusText } from './services/liveMetrics.ts';
 import { startContentWorker } from './services/content.ts';
 import { registerExamRoutes } from './routes/exams.ts';
@@ -113,7 +113,7 @@ app.get('/api/v1/system/health', (_req: Request, res: Response) => {
     status: persistence.lastPersistError ? 'degraded' : 'ok',
     version: '2.0.0',
     commit: RUNNING_COMMIT,
-    busy: { serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), chatTurns: runningTurns() },
+    busy: { serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), chatTurns: runningTurns(), ownerTurns: ownerTurns() },
     draining: draining(),
     persistence,
     localOnly: config.localOnly,
@@ -162,7 +162,7 @@ registerTrainingRoutes(app);
 registerTodayRoutes(app); // Today page (W7)
 registerDeskRoutes(app);
 // Live dashboard (owner 25 Oct): Studio "Live" screen + Prometheus text for any monitoring tool. Admin (loopback ok).
-const busyNow = () => ({ serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), chatTurns: runningTurns(), draining: draining() });
+const busyNow = () => ({ serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), chatTurns: runningTurns(), ownerTurns: ownerTurns(), draining: draining() });
 app.get('/api/v1/metrics/live', (_req: Request, res: Response) => { res.json(liveMetrics(busyNow())); });
 app.get('/api/v1/metrics', (_req: Request, res: Response) => {
   res.type('text/plain; version=0.0.4').send(prometheusText(liveMetrics(busyNow())));

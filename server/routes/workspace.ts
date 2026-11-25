@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Express, Request, Response } from '../http.ts';
@@ -29,8 +30,11 @@ const read = (): Store => { try { return { undo: null, ...JSON.parse(fs.readFile
 /** Save the store, then mirror the changed chats into their run folders (phase 1). A mirror error never loses the save. */
 const save = (s: Store, ...touched: Chat[]) => {
   writeJsonAtomic(FILE(), s);
-  for (const c of touched) mirror(s, c);
+  for (const c of touched) { mirror(s, c); chatEvents.emit(`chat:${c.id}`, c); }
 };
+/** Phase 3c: every saved chat change, pushed to pages that have the chat open (GET /chats/:id/stream). */
+const chatEvents = new EventEmitter();
+chatEvents.setMaxListeners(0);
 const now = () => new Date().toISOString();
 const UNDO_MS = 10 * 60_000;
 
@@ -134,6 +138,12 @@ export function registerWorkspaceRoutes(app: Express) {
         Object.assign(a, { state: 'error', queuedAt: null, error: "Interrupted by a NexusHub restart while it was waiting in the machine's line. ↻ Redo queues it again." });
         changed = true;
       }
+      // Phase 3c: the owner's terminal ended with the restart; the answer file may still arrive (kept watching).
+      if (a.state === 'paste' && a.sentAt) {
+        const tool = ({ 'cloud:alibaba': 'Qwen Code', 'cloud:gemini': 'Antigravity', 'cloud:kimi': 'Kimi Code' } as Record<string, string>)[a.key] ?? 'The tool';
+        a.error = `${tool}'s terminal ended in a NexusHub restart. ⤓ Type it in starts it again.`;
+        changed = true;
+      }
       if (a.state !== 'running') continue;
       Object.assign(a, { state: 'error', runId: null, error: 'Interrupted by a NexusHub restart. ↻ Redo runs it again (a cloud turn uses quota again).' });
       changed = true;
@@ -202,6 +212,19 @@ export function registerWorkspaceRoutes(app: Express) {
     return { chat: c };
   }));
 
+  // Phase 3c: the open chat, pushed as it changes (a snapshot first, then one event per saved change).
+  app.get('/api/v1/workspace/chats/:id/stream', (req: Request, res: Response) => {
+    const c = read().chats.find((x) => x.id === req.params.id);
+    if (!c) return void res.status(404).json({ error: 'No such chat.' });
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    const send = (chat: Chat) => res.write(`event: chat\ndata: ${JSON.stringify({ chat })}\n\n`);
+    send(c);
+    chatEvents.on(`chat:${c.id}`, send);
+    const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
+    ping.unref();
+    req.on('close', () => { clearInterval(ping); chatEvents.off(`chat:${c.id}`, send); });
+  });
+
   // Phase 1: the chat's run folder, file by file with plain names (the 📁 panel arrives in phase 5).
   app.get('/api/v1/workspace/chats/:id/files', route((req, s) => {
     const c = findChat(s, req.params.id);
@@ -251,6 +274,7 @@ export function registerWorkspaceRoutes(app: Express) {
     if (b.kept !== undefined) a.kept = b.kept === true;
     // Phase 3a: an owner-driven turn was typed at this time; the server picks its answer file up from then on.
     if (b.sentAt !== undefined) a.sentAt = typeof b.sentAt === 'string' && !Number.isNaN(Date.parse(b.sentAt)) ? b.sentAt : null;
+    if (b.sentAt && a.state === 'paste') a.error = null; // typed again: a restart note no longer applies
     if (a.state === 'done' && !a.text) throw new Bad('A done answer has text.');
     c.updatedAt = now();
     save(s, c);

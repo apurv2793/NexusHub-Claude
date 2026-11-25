@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties, type DragEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { api, type FleetLoad, type Health, type RegisterModel, type ServiceOverview } from '@/lib/api';
 import { cli, ws, type Chat, type CliTool, type LineupLane, type Listing, type MoveBody } from '../api/workspace';
@@ -49,13 +49,29 @@ export function Workspace() {
   const sendCli = useCallback((chatId: string, n: number, i: number) => { ws.send(chatId, n, i).then((r) => put(r.chat)).catch(() => {}); }, [put]);
   const startAuto = useCallback((chatId: string, n: number) => { ws.start(chatId, n).then((r) => put(r.chat)).catch(() => {}); }, [put]);
   const openId = chat?.id;
-  const active = !!chat?.entries.some((e) => e.answers.some((a) => a.state === 'running' || (a.state === 'paste' && !!a.sentAt) || (a.state === 'pending' && !!a.queuedAt)));
+  // Phase 3c: the server pushes the open chat as it changes; the rail list is refreshed when a run ends.
+  const wasRunning = useRef(false);
   useEffect(() => {
-    if (!openId || !active) return;
+    if (!openId) return;
+    const es = new EventSource(`/api/v1/workspace/chats/${openId}/stream`, { withCredentials: true });
+    es.addEventListener('chat', (ev) => {
+      try {
+        const c = (JSON.parse((ev as MessageEvent).data) as { chat: Chat }).chat;
+        put(c);
+        const r = c.entries.some((e) => e.answers.some((a) => a.state === 'running'));
+        if (wasRunning.current && !r) load();
+        wasRunning.current = r;
+      } catch { /* a bad frame is skipped */ }
+    });
+    return () => es.close();
+  }, [openId, put, load]);
+  // Only what the push doesn't carry, and only while needed: a Claude turn's live output and the machines' lines.
+  const needsPoll = !!chat?.entries.some((e) => e.answers.some((a) => (a.state === 'running' && !!a.runId) || (a.state === 'pending' && !!a.queuedAt)));
+  useEffect(() => {
+    if (!openId || !needsPoll) return;
     const t = setInterval(async () => {
       try {
         const c = (await ws.chat(openId)).chat;
-        put(c);
         const out: Record<string, { out: string; id: string }> = {};
         for (const [n, e] of c.entries.entries()) for (const [i, a] of e.answers.entries()) {
           if (a.state !== 'running' || !a.runId) continue;
@@ -64,11 +80,10 @@ export function Workspace() {
         }
         setLive(out);
         setLanes((await ws.lineup().catch(() => ({ lanes: [] as LineupLane[] }))).lanes);
-        if (!c.entries.some((e) => e.answers.some((a) => a.state === 'running'))) load();
       } catch { /* try again next tick */ }
-    }, 1500);
+    }, 2000);
     return () => clearInterval(t);
-  }, [openId, active, put, load]);
+  }, [openId, needsPoll]);
   const busy: Record<string, string> = Object.fromEntries(list.chats.filter((c) => c.running).map((c) => [c.id, c.running as string]));
   const openRunning = chat?.entries.flatMap((e, n) => e.answers.map((a, i) => (a.state === 'running' ? `${n}:${i}` : ''))).find(Boolean);
   if (chat) { if (openRunning) busy[chat.id] = openRunning; else delete busy[chat.id]; }
