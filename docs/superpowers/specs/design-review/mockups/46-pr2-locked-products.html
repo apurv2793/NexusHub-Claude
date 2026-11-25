@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"><title>PR-2 Locked products</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}.g{color:var(--ok)}.st{color:var(--am)}.r{color:var(--rd)}.pk{color:#ff9cf7}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:14px 16px}
+.prods{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.pr{border:1px solid var(--ln);background:#071820;padding:10px;cursor:pointer}.pr.sel{border-color:var(--cy);box-shadow:0 0 0 1px var(--cy)}.pr b{display:block;font-size:14px;margin-bottom:4px}
+.badge{border:1px solid var(--mg);color:#ff9cf7;padding:1px 6px;font-size:11px;display:inline-block}.open{border:1px solid var(--ln);color:var(--dim);padding:1px 6px;font-size:11px;display:inline-block}
+.card{border:1px solid var(--ln);background:#071820;padding:10px 12px}.card h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin-bottom:6px}
+.tg{display:inline-block;width:30px;height:16px;border-radius:8px;background:#2a3a44;vertical-align:middle;position:relative;margin:0 6px}.tg::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#7fa9b2}.tg.on{background:#00a89e}.tg.on::after{left:16px;background:#fff}.tg.lk{background:#7a1f74}.tg.lk::after{left:16px;background:#fff}
+.seat{display:inline-block;border:1px solid var(--ln);padding:1px 8px;margin:2px;font-size:11.5px}.seat.no{opacity:.35;text-decoration:line-through}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.prods{grid-template-columns:repeat(2,1fr)}.why{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>PR-2 · Which products are locked to stay inside?</h1>
+<div class="ok">PR-1 recorded: badge next to the product name + 🔒 on its projects.</div>
+<p class="lead">Each tab shows the four products and what happens when you start a new project in one. Click a product.</p>
+<div class="note">"Locked" = every project in that product stays inside; the switch can't be turned off (like Manifold today). Ashbound game code exam (23–24 Nov, local models only): Inkling 5/8, Laguna 4/8; cloud AIs not tested on it ("—").</div>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · Manifold locked; others choose per project <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Lock the game too (Manifold + Ashbound)</button><button data-v="C">C · Everything stays inside by default; cloud is opt-in</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+const P=['Manifold','Ashbound','CineForge','SIDESHOW'];let sel=1;
+const RULE={A:{Manifold:'lock'},B:{Manifold:'lock',Ashbound:'lock'},C:{Manifold:'lock',Ashbound:'def',CineForge:'def',SIDESHOW:'def'}};
+const st=(v,p)=>RULE[v][p]||'off';
+function V(v){const s=st(v,P[sel]);
+ return `<div class="prods">${P.map((p,i)=>{const r=st(v,p);return `<div class="pr ${sel==i?'sel':''}" onclick="sel=${i};show('${v}')"><b>◆ ${p}</b>${r=='lock'?'<span class="badge">🔒 locked</span>':r=='def'?'<span class="badge" style="border-style:dashed">🔒 by default</span>':'<span class="open">☁ per project</span>'}</div>`}).join('')}</div>
+ <div class="card"><h4>NEW PROJECT IN ${P[sel].toUpperCase()}</h4>Stays inside NexusHub <span class="tg ${s=='lock'?'lk':s=='def'?'on':''}"></span>${s=='lock'?'<span class="pk">locked on: can\'t switch off</span>':s=='def'?'<span class="g">on</span> <span class="d">· you can switch it off for this project</span>':'<span class="d">off · switch on for private work</span>'}
+ <div style="margin-top:8px">Seats you can pick: <span class="seat">⌂ Laguna</span><span class="seat">⌂ Inkling</span>${['☁ Claude','☁ Qwen','☁ Gemini','☁ Kimi'].map(x=>`<span class="seat ${s=='off'?'':'no'}">${x}</span>`).join('')}</div>
+ <div class="d" style="margin-top:6px">${P[sel]=='Ashbound'?(s=='lock'?'Game code only ever written by local models. Best local score so far: Inkling 5/8 on the engine exam.':s=='def'?'Starts local; switch off per project when you want a cloud AI on the game.':'Cloud AIs allowed; switch on for any project you want kept private.'):''}</div></div>`;}
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>Matches today + PJ-1 A exactly</li><li>Game, films, SIDESHOW free to use cloud AIs</li><li>Any private project can still switch on</li></ul>','<h4>COST</h4><ul><li>Easy to forget the switch on a sensitive game project</li></ul>','<h4>BUILD</h4><ul><li>Nothing new: locked list = Manifold</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Game code never reaches cloud AIs</li></ul>','<h4>COST</h4><ul><li>Game work limited to local models (best so far 5/8 on the engine exam)</li><li>No Claude/Qwen help on game code, ever</li></ul>','<h4>BUILD</h4><ul><li>One line: add Ashbound to the locked list</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Safest default: nothing leaves unless you say so</li></ul>','<h4>COST</h4><ul><li>Switch off on most new projects that want cloud help</li><li>More clicks, more "why is Claude greyed out?"</li></ul>','<h4>BUILD</h4><ul><li>Small: default flips; same switch</li></ul>']};
+function show(v){document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('app').innerHTML=V(v);document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));show('A');
+</script></div></body></html>
