@@ -18,7 +18,8 @@ const HOME = () => process.env.NEXUSHUB_CLI_HOME || os.homedir();
 const DEFAULT_BIN: Record<CliTool, string> = { claude: '.local/bin/claude', kimi: '.kimi-code/bin/kimi' };
 export const binOf = (t: CliTool) => process.env[`NEXUSHUB_${t.toUpperCase()}_BIN`] || path.join(HOME(), DEFAULT_BIN[t]);
 const ARGS: Record<CliTool, (model: string, prompt: string) => string[]> = {
-  claude: (m, p) => ['-p', '--model', m, p],
+  // Phase 2: stream-json gives the live text and, in the final "result" event, the answer and its usage (measured).
+  claude: (m, p) => ['-p', '--output-format', 'stream-json', '--verbose', '--model', m, p],
   kimi: (m, p) => ['-m', m, '-p', p],
 };
 export const TASKS_DIR = () => process.env.NEXUSHUB_CLI_TASKS_DIR || path.join(ROOT_DIR, 'data', 'cli-tasks');
@@ -55,10 +56,11 @@ export async function listTools(fresh = false): Promise<ToolInfo[]> {
   return tools;
 }
 
-export type CliRun = { id: string; tool: CliTool; model: string; chatId: string; state: 'running' | 'done' | 'error'; output: string; answer: string | null; error: string | null; startedAt: string; ms: number | null; folder: string };
+export type CliRun = { id: string; tool: CliTool; model: string; chatId: string; state: 'running' | 'done' | 'error'; output: string; answer: string | null; error: string | null; startedAt: string; ms: number | null; usage: { input: number; output: number } | null; folder: string };
 const runs = new Map<string, CliRun & { kill?: () => void }>();
 function strip(s: string) { return s.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\r(?!\n)/g, '\n'); }
 const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 80);
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
 
 /** Start one turn. Resolves when the CLI has started; poll getRun() for live output and the answer. */
 export function startRun(tool: CliTool, model: string, prompt: string, chatId: string, label: string, seat?: string): CliRun {
@@ -71,14 +73,30 @@ export function startRun(tool: CliTool, model: string, prompt: string, chatId: s
   // A prompt that starts with "-" would be read as a flag.
   const p = prompt.startsWith('-') ? ` ${prompt}` : prompt;
   const t0 = Date.now();
-  const r: CliRun & { kill?: () => void } = { id, tool, model, chatId, state: 'running', output: '', answer: null, error: null, startedAt: new Date(t0).toISOString(), ms: null, folder };
+  const r: CliRun & { kill?: () => void } = { id, tool, model, chatId, state: 'running', output: '', answer: null, error: null, startedAt: new Date(t0).toISOString(), ms: null, usage: null, folder };
   runs.set(id, r);
   const child = spawn(binOf(tool), ARGS[tool](model, p), { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'], env: plainEnv() });
-  let stdout = '';
+  // stdout: stream-json events (Claude) or plain text (older CLIs, stand-ins). Live output shows text, never raw JSON.
+  let stdout = '', buf = '', json = false, result: string | null = null, failed = false;
+  const show = (s: string) => { r.output = (r.output + s).slice(-200_000); };
+  const onLine = (line: string) => {
+    let ev: { type?: unknown; message?: { content?: Array<{ type?: string; text?: unknown }> }; result?: unknown; is_error?: unknown; usage?: Record<string, unknown> } | null = null;
+    if (line.startsWith('{')) { try { ev = JSON.parse(line); } catch { ev = null; } }
+    if (!ev || typeof ev.type !== 'string') { show(`${line}\n`); return; }
+    json = true;
+    if (ev.type === 'assistant') for (const b of ev.message?.content ?? []) if (b?.type === 'text' && typeof b.text === 'string') show(b.text);
+    if (ev.type === 'result') {
+      if (typeof ev.result === 'string') result = ev.result;
+      failed = ev.is_error === true;
+      const u = ev.usage;
+      if (!failed && u && typeof u.output_tokens === 'number') r.usage = { input: num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens), output: num(u.output_tokens) };
+    }
+  };
   const add = (chunk: Buffer, isOut: boolean) => {
     const s = strip(chunk.toString('utf8'));
-    if (isOut) stdout += s;
-    r.output = (r.output + s).slice(-200_000);
+    if (!isOut) { show(s); return; }
+    stdout += s; buf += s;
+    for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) { onLine(buf.slice(0, i)); buf = buf.slice(i + 1); }
   };
   child.stdout.on('data', (c: Buffer) => add(c, true));
   child.stderr.on('data', (c: Buffer) => add(c, false));
@@ -88,12 +106,15 @@ export function startRun(tool: CliTool, model: string, prompt: string, chatId: s
     clearTimeout(timer);
     if (r.state !== 'running') return;
     r.ms = Date.now() - t0;
-    const answer = stdout.trim();
+    if (buf) { onLine(buf); buf = ''; }
+    if (json && failed && !r.error) r.error = (result ?? '').slice(0, 300) || `${tool} reported an error`;
+    const answer = (json ? result ?? '' : stdout).trim();
     if (!err && code === 0 && answer && !r.error) {
       r.state = 'done';
       r.answer = tool === 'kimi' ? answer.replace(/^•\s+/, '') : answer; // Kimi marks its reply with a bullet
       fs.writeFileSync(`${base}.answer.md`, answer);
     } else {
+      r.usage = null;
       r.state = 'error';
       r.error = r.error ?? (err ? `${tool} could not start: ${err.message}` : (r.output.trim().split('\n').slice(-3).join(' ').slice(-300) || `${tool} ended with code ${code} and no answer`));
     }

@@ -56,7 +56,7 @@ test('a CLI run and a terminal work inside their seat folder', async () => {
   const r = (await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'claude', model: 'sonnet', prompt: 'Hello B', label: 'q1-r1-b', seat: 's2' })).body.run;
   for (let i = 0; i < 50 && (await call(srv.base, 'GET', `/api/v1/cli/runs/${r.id}`)).body.run.state === 'running'; i++) await sleep(100);
   assert.equal(read(c.id, 'seats', 's2', 'q1-r1-b-claude.prompt.md'), 'Hello B');
-  assert.match(read(c.id, 'seats', 's2', 'q1-r1-b-claude.answer.md'), /answer from -p --model sonnet Hello B/);
+  assert.match(read(c.id, 'seats', 's2', 'q1-r1-b-claude.answer.md'), /answer from -p --output-format stream-json --verbose --model sonnet Hello B/);
   assert.equal((await call(srv.base, 'POST', '/api/v1/cli/runs', { chatId: c.id, tool: 'claude', model: 'opus', prompt: 'x', seat: '../s1' })).status, 400);
   const q = { role: 'AI', key: 'cloud:alibaba', label: 'Qwen', kind: 'cloud' };
   const d = (await call(srv.base, 'POST', `${W}/chats`, { title: 'two qwen', mode: 'duel', slots: [q, { ...q, role: 'B' }] })).body.chat;
