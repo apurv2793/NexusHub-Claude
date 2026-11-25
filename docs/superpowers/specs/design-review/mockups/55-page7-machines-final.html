@@ -1,0 +1,51 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Page 7 Machines final</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b;--qw:#ffd15a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1280px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.d{color:var(--dim);font-size:11.5px}.st{color:var(--am)}.g{color:var(--ok)}.r{color:var(--rd)}.pk{color:#ff9cf7}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:5px 10px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.app{display:grid;grid-template-columns:52px minmax(0,1fr) 230px;border:1px solid #234;min-height:500px;background:rgba(0,16,22,.6)}
+.rail{border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;color:#6fc4cc}
+.main{padding:12px 14px;min-width:0}.side{border-left:1px solid var(--ln);padding:10px;font-size:11.5px}.side h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin:8px 0 4px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mc{border:1px solid var(--ln);background:#071820;padding:10px}.mc b{font-size:14px}
+.bar{height:10px;background:#13414a;position:relative;margin:6px 0}.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--cy)}.bar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--rd)}
+.park{border:1px solid var(--am);color:var(--am);padding:4px 8px;margin-top:6px;font-size:12px}
+.q{display:grid;grid-template-columns:28px minmax(0,1fr) 150px auto;gap:8px;align-items:center;border:1px solid var(--ln);padding:5px 8px;margin-bottom:4px;background:#071820;font-size:12px}
+.q.run{border-color:var(--ok)}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;cursor:pointer;margin:2px 4px 0 0;white-space:nowrap}
+.hh{font-size:10px;letter-spacing:.14em;color:var(--dim);margin:10px 0 6px}
+.sch{display:grid;grid-template-columns:repeat(24,1fr);gap:1px}.sch span{height:26px;background:#0a1c25;font:9px "JetBrains Mono";color:var(--dim);text-align:center;line-height:26px}.sch span.qh{background:#2a1a3a}.sch span.p{background:var(--am);color:#000}
+.mon{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#000;border:6px solid #000;max-width:640px}
+.u{border-top:5px solid;background:#0a1c25;padding:8px;min-height:80px;font-size:12px}
+.pack{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.pack div{border:1px solid var(--ln);padding:10px}.pack h4{color:var(--cy);font-size:12px;margin-bottom:4px}.pack li{margin-left:16px;font-size:12px}
+@media(max-width:900px){.app{grid-template-columns:1fr}.rail,.side{display:none}.cards,.pack{grid-template-columns:1fr}.q{grid-template-columns:24px minmax(0,1fr) auto}.q .x{display:none}}
+</style></head><body><div class="pg">
+<h1>Page 7 · Machines · full view with your choices</h1>
+<div class="ok">Decided 25 Nov: MC-1 A+C (parked line on the card + quiet-hour parks on the schedule) · MC-2 your rule: one chat turn at a time per machine, the rest line up in a queue. Memory figures and chats are sample; model sizes real.</div>
+<div class="tabs" id="tabs"><button class="on" data-v="cards">Machine cards</button><button data-v="queue">Line-up (queue)</button><button data-v="sched">24 h schedule</button><button data-v="chat">Seen from a chat</button></div>
+<div class="app"><div class="rail"><b style="font-family:Unbounded;color:var(--cy)">N</b><span>⌂</span><span>✦</span><span>▦</span><span>⧉</span><span>◆</span><span>◎</span><span style="color:var(--cy)">▣</span><span>⚙</span></div><div class="main" id="main"></div><div class="side" id="side"></div></div>
+<div class="pack">
+ <div><h4>FROM PAGES 1–6</h4><ul><li>Local seats in chats (p1–2) and recipe stages (p4) become queued turns</li><li>Summaries, drafts, lesson drafts (p3–4) queue too</li><li>Trial exams (p6) queue like any turn</li><li>"high" thinking turns take longer (p6)</li></ul></div>
+ <div><h4>BACKEND IT NEEDS</h4><ul><li>Runner queue per machine, one turn at a time (plan step 4)</li><li>Floor check + quiet hours before the head of the line starts</li><li>Move to front (owner only)</li><li>Queue position sent to the chat tile</li><li>Schedule marks time-based parks</li></ul></div>
+ <div><h4>TESTS</h4><ul><li>Never 2 turns at once on one machine</li><li>Order kept; Move to front works; nothing lost on restart</li><li>Quiet hours park the head; it resumes at the end time</li><li>Memory short: head waits, nothing jumps the line unasked</li><li>Chat tile shows the right position</li></ul></div>
+</div>
+<script>
+let Q={'419c':[['"Ship weekly?" · round 2 · Against','local model','run'],['Summary for "Price tiers"','local model',''],['Trial exam · supervisor set','bigger model','']],'Mac':[['"Checkout" review · stage 1','Laguna','qh'],['Draft it for me · Code review v3','Laguna',''],['Lesson drafts · "Ship weekly?"','Laguna','']]};
+const why=(s,i)=>s=='run'?'<span class="g">▶ running now</span>':s=='qh'?'<span class="st">⏸ quiet hours until 07:45</span>':s=='mem'?'<span class="st">⏸ waiting for memory</span>':`<span class="d">in line · ${i} ahead</span>`;
+const card=(n,used,tot,load)=>{const q=Q[n],head=q[0];return `<div class="mc"><b>⌂ ${n}</b> <span class="d">${load}</span><div class="bar"><i style="width:${used/tot*100}%"></i><s style="left:${(tot-24)/tot*100}%"></s></div><span class="d">${used} of ${tot} GB · red line = 24 GB floor</span><div style="margin-top:6px">${head&&head[2]=='run'?'<span class="g">▶ Running 1:</span> '+head[0]:'<span class="d">Running: none</span>'}</div>${head&&head[2]=='qh'?`<div class="park">⏸ Next turn parked: quiet hours until 07:45 <span class="btn" onclick="go('chat')">Which chat?</span></div>`:''}<div class="d" style="margin-top:4px">In line: ${q.filter(x=>x[2]!='run').length} <span class="btn" onclick="go('queue')">See line-up</span></div></div>`};
+const V={
+cards:()=>`<div class="cards">${card('419c',78,121,'3 models loaded (sample)')}${card('Mac',101,128,'Laguna 71 GB + Inkling 22.3 GB')}</div>`,
+queue:()=>Object.entries(Q).map(([m,q])=>`<div class="hh">${m.toUpperCase()} · ONE AT A TIME · FIRST COME, FIRST SERVED</div>${q.map((t,i)=>`<div class="q ${t[2]=='run'?'run':''}"><span>${i+1}</span><span>${t[0]} <span class="d">· ${t[1]}</span></span><span class="x">${why(t[2],i)}</span><span>${i>1||(i==1&&q[0][2]!='run')?`<span class="btn" onclick="mv('${m}',${i})">Move to front</span>`:''}</span></div>`).join('')}`).join('')+`<div class="d" style="margin-top:6px">Finish times "—": not predicted. "Move to front" never interrupts a running turn.</div>`,
+sched:()=>`<div class="hh">MAC · NEXT 24 H (purple = quiet hours, yellow = parked turn starts)</div><div class="sch">${Array.from({length:24},(_,h)=>`<span class="${h==7?'p':(h>=4&&h<7)||h==18?'qh':''}">${String(h).padStart(2,'0')}</span>`).join('')}</div><div class="d" style="margin-top:6px">07:45 · "Checkout" review stage 1 starts, then the 2 behind it in order. Memory waits don't appear here (no fixed time); they show on the card.</div>`,
+chat:()=>`<div class="hh">IN THE CHAT "CHECKOUT" REVIEW (page 2 tiles)</div><div class="mon">${['<div class="u" style="border-color:#9be7ff"><b style="color:#9be7ff">⌂ Laguna · stage 1 · Draft</b><br><span class="st">⏸ Waiting: quiet hours on the Mac until 07:45, then 1st in line</span></div>','<div class="u" style="border-color:#ff9a5a"><b style="color:#ff9a5a">☁ Claude · stage 2 · Review</b><br><span class="d">waits for stage 1</span></div>'].join('')}</div><div class="d" style="margin-top:6px">Cloud seats don't queue on your machines; only local turns do.</div>`};
+function mv(m,i){const t=Q[m].splice(i,1)[0];const at=Q[m][0]&&Q[m][0][2]=='run'?1:0;if(at==0&&Q[m][0]&&Q[m][0][2]=='qh'){Q[m][0][2]='';t[2]='qh'}Q[m].splice(at,0,t);go('queue')}
+const side=()=>`<h4>RULE</h4>One chat turn at a time per machine; the rest line up<h4>NOW</h4>419c: 1 running · ${Q['419c'].length-1} in line<br>Mac: 0 running · ${Q.Mac.length} in line (quiet hours)<h4>ALWAYS</h4>24 GB floor · quiet hours 04:30–07:45, 18:10–18:45 UAE · training only on 419c`;
+function go(v){document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('main').innerHTML=V[v]();document.getElementById('side').innerHTML=side()}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));go('cards');
+</script></div></body></html>
