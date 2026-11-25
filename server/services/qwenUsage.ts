@@ -111,3 +111,31 @@ export async function qwenCodeUsage(dir = QWEN_DIR(), now = new Date(), days = 3
     totals: { requests: sum('requests'), inputTokens: sum('inputTokens'), outputTokens: sum('outputTokens'), cachedInputTokens: sum('cachedInputTokens') },
   };
 }
+
+/** Phase 2: tokens Qwen Code itself recorded for requests made from `cwd` between `since` and `until` (ms).
+ *  NexusHub matches them to one seat's turn by its folder and the time window ("attributed by time"); only usage
+ *  numbers are read. null when nothing matched (shown as "—"). */
+export async function qwenUsageFor(cwd: string, since: number, until: number, dir = QWEN_DIR()) {
+  const real = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
+  const want = real(cwd), projects = path.join(dir, 'projects');
+  if (!fs.existsSync(projects)) return null;
+  const seen = new Set<string>();
+  const t = { requests: 0, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
+  for (const file of sessionFiles(projects, since - 60_000)) {
+    const lines = readline.createInterface({ input: fs.createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
+    for await (const line of lines) {
+      if (!line.includes('"usage"')) continue;
+      let o: any;
+      try { o = JSON.parse(line); } catch { continue; }
+      const m = o?.type === 'assistant' ? o.message : undefined, u = m?.usage;
+      if (!u || typeof u !== 'object' || typeof o.cwd !== 'string' || real(o.cwd) !== want) continue;
+      const at = typeof o.timestamp === 'number' ? o.timestamp : Date.parse(o.timestamp);
+      if (!Number.isFinite(at) || at < since || at > until) continue;
+      const id = `${o.sessionId ?? file}|${m.id ?? u.request_id ?? o.uuid}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      t.requests += 1; t.inputTokens += count(u.input_tokens); t.outputTokens += count(u.output_tokens); t.cachedInputTokens += count(u.cache_read_input_tokens);
+    }
+  }
+  return t.requests ? t : null;
+}

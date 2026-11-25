@@ -43,7 +43,7 @@ test('cli run: the answer comes back clean and both files land in the chat task 
   assert.equal(r.status, 201);
   const done = await finished(r.body.run.id);
   assert.equal(done.state, 'done');
-  assert.equal(done.answer, 'answer from -p --model opus Round 1: open the case');
+  assert.equal(done.answer, 'answer from -p --output-format stream-json --verbose --model opus Round 1: open the case');
   assert.ok(!done.output.includes('\x1b'), 'colour codes stripped');
   const files = fs.readdirSync(path.join(dir, 'tasks', c.id)).sort();
   assert.deepEqual(files, ['r1-for-claude.answer.md', 'r1-for-claude.prompt.md']);

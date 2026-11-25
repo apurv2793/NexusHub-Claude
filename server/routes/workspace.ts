@@ -15,7 +15,7 @@ import { migrateChat, RunError, runFiles, writeRun } from '../services/runs.ts';
 const MODES = ['single', 'duel', 'debate', 'all', 'recipe'] as const;
 const STATES = ['pending', 'paste', 'done', 'error'] as const;
 type Mode = (typeof MODES)[number];
-type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null };
+type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null };
 type Entry = { q: string; at: string; answers: Answer[] };
 type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string };
 type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
@@ -179,6 +179,9 @@ export function registerWorkspaceRoutes(app: Express) {
     if (b.ms !== undefined) a.ms = typeof b.ms === 'number' && b.ms >= 0 ? Math.round(b.ms) : null;
     // Measured output tokens (local models report them); null = not measured, shown as "—".
     if (b.tokens !== undefined) a.tokens = typeof b.tokens === 'number' && Number.isInteger(b.tokens) && b.tokens >= 0 ? b.tokens : null;
+    if (b.tokensIn !== undefined) a.tokensIn = typeof b.tokensIn === 'number' && Number.isInteger(b.tokensIn) && b.tokensIn >= 0 ? b.tokensIn : null;
+    // Where the numbers came from: the tool's own report (measured) or its log matched by folder and time (attributed).
+    if (b.tokenSource !== undefined) a.tokenSource = b.tokenSource === 'measured' || b.tokenSource === 'attributed' ? b.tokenSource : null;
     if (b.kept !== undefined) a.kept = b.kept === true;
     if (a.state === 'done' && !a.text) throw new Bad('A done answer has text.');
     c.updatedAt = now();

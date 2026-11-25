@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from '../http.ts';
 import { CLI_TOOLS, type CliTool, getRun, listTools, startRun, stopRun } from '../services/cliTools.ts';
 import { answerFile, answerName, closeTerminal, deliverTurn, toolRunning, getTerminal, keys, openTerminal, resize, TERM_TOOLS, type TermTool, terminalInfo, typeInto } from '../services/terminals.ts';
+import { qwenUsageFor } from '../services/qwenUsage.ts';
 import { isSeat } from '../services/runs.ts';
 import { chatLocalOnly, workspaceChat } from './workspace.ts';
 
@@ -117,11 +118,14 @@ export function registerCliRoutes(app: Express) {
     resize(t, Math.round(cols), Math.round(rows));
     res.json({ ok: true });
   });
-  app.get('/api/v1/cli/terminals/:id/answer', (req: Request, res: Response) => {
+  app.get('/api/v1/cli/terminals/:id/answer', async (req: Request, res: Response) => {
     const t = term(req, res);
     if (!t) return;
     const label = typeof req.query.label === 'string' ? req.query.label : 'turn';
-    res.json({ file: answerName(label, t.tool), text: answerFile(t, label) });
+    const text = answerFile(t, label), since = Number(req.query.since);
+    // Phase 2: Qwen's own log, matched to this seat's folder and the turn's time window ("attributed by time").
+    const usage = text && t.tool === 'qwen' && since > 0 ? await qwenUsageFor(t.folder, since, Date.now()).catch(() => null) : null;
+    res.json({ file: answerName(label, t.tool), text, usage });
   });
   app.post('/api/v1/cli/terminals/:id/close', (req: Request, res: Response) => {
     const t = term(req, res);
