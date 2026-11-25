@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Page 5 Products final</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1280px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.d{color:var(--dim);font-size:11.5px}.st{color:var(--am)}.g{color:var(--ok)}.r{color:var(--rd)}.pk{color:#ff9cf7}
+.app{display:grid;grid-template-columns:52px 200px minmax(0,1fr);border:1px solid #234;min-height:520px;background:rgba(0,16,22,.6)}
+.rail{border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;color:#6fc4cc}
+.list{border-right:1px solid var(--ln);padding:10px}.list h4{font-size:10px;letter-spacing:.14em;color:var(--dim);margin-bottom:6px}
+.pi{border:1px solid var(--ln);padding:6px 8px;margin-bottom:4px;cursor:pointer;font-size:12.5px}.pi.on{border-color:var(--cy);color:var(--cy)}.pi .d{display:block}.pi.pz{opacity:.6}
+.main{padding:12px 14px;min-width:0}
+.ph{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--ln);padding-bottom:8px;margin-bottom:10px}.ph b{font-size:16px}
+.chip{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px}.badge{border:1px solid var(--mg);color:#ff9cf7;padding:2px 8px;font-size:11.5px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tile{border:1px solid var(--ln);background:#071820;padding:10px;font-size:12px;min-height:84px}.tile h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin-bottom:4px}
+.pj{border:1px solid var(--ln);padding:3px 8px;margin:2px 0;font-size:12px;display:flex;justify-content:space-between;gap:6px}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{border:1px solid var(--ln);padding:4px 6px;text-align:left}th{color:var(--cy);font-weight:500;background:#0a1c25}
+.tag{font:600 9.5px "JetBrains Mono";border:1px solid var(--am);color:var(--am);padding:0 4px;margin-left:4px}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;cursor:pointer;margin:4px 4px 0 0}.btn.pri{background:var(--cy);color:#000}.btn.off{opacity:.35;cursor:not-allowed}
+.card{border:1px solid var(--ln);background:#071820;padding:10px 12px;margin-top:10px}.card h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin-bottom:6px}
+.tg{display:inline-block;width:30px;height:16px;border-radius:8px;background:#2a3a44;vertical-align:middle;position:relative;margin:0 6px;cursor:pointer}.tg::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#7fa9b2}.tg.on{background:#00a89e}.tg.on::after{left:16px;background:#fff}.tg.lk{background:#7a1f74;cursor:not-allowed}.tg.lk::after{left:16px;background:#fff}
+.seat{display:inline-block;border:1px solid var(--ln);padding:1px 8px;margin:2px;font-size:11.5px}.seat.no{opacity:.35;text-decoration:line-through}
+.pack{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.pack div{border:1px solid var(--ln);padding:10px}.pack h4{color:var(--cy);font-size:12px;margin-bottom:4px}.pack li{margin-left:16px;font-size:12px}
+@media(max-width:900px){.app{grid-template-columns:1fr}.rail{display:none}.list{border-right:none;border-bottom:1px solid var(--ln)}.tiles,.pack{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>Page 5 · Products · full view with your choices</h1>
+<div class="ok">Decided 25 Nov: PR-1 A (badge + 🔒 on projects) · PR-2 A (only Manifold locked) · PR-3 B (Greyspace paused + Ashbound new). Exam numbers = real 23–24 Nov trial; projects and live-call figures are sample / "—".</div>
+<div class="app"><div class="rail"><b style="font-family:Unbounded;color:var(--cy)">N</b><span>⌂</span><span>✦</span><span>▦</span><span>⧉</span><span style="color:var(--cy)">◆</span><span>⚙</span></div><div class="list" id="list"></div><div class="main" id="main"></div></div>
+<div class="pack">
+ <div><h4>FROM PAGES 1–4</h4><ul><li>🔒 mark same as launcher (p1) and project chip (p3)</li><li>Projects open the page 3 history + compare</li><li>Recipes per product show their track record (p4)</li><li>Exam results feed model lessons (PJ-5, page 6)</li></ul></div>
+ <div><h4>BACKEND IT NEEDS</h4><ul><li>Locked-products list = Manifold (built)</li><li>New product Ashbound; Greyspace gets a "paused" state: read-only, no new projects or runs</li><li>Exam list per product: ashbound.engine_code on Ashbound; Unity exam stays on Greyspace marked stale</li><li>Compare accepts runs from two products</li></ul></div>
+ <div><h4>TESTS</h4><ul><li>Manifold badge + 🔒 on every project; switch can't turn off</li><li>Paused product: New project / Run buttons refused (server too)</li><li>Greyspace history intact after the split</li><li>Ashbound exam listed with its scores; stale exam not offered to run</li><li>Compare two runs from Greyspace + Ashbound</li></ul></div>
+</div>
+<script>
+const P={
+manifold:{n:'◆ Manifold',d:'🔒 locked',lock:1,uses:'Supervisor · checker · heartbeat',ex:[['Manifold supervisor (23)','100%','57%'],['Manifold checker (22)','95%','59%'],['Manifold heartbeat (10)','100%','100%']],pj:['Pricing','Risk review']},
+ashbound:{n:'◆ Ashbound',d:'new · game engine',uses:'Game code help · content packs',ex:[['Ashbound engine code (8)','4/8','5/8']],pj:['Engine content packs plan']},
+greyspace:{n:'◆ Greyspace',d:'paused · read only',pz:1,uses:'Unity game (paused 24 Nov)',ex:[['Greyspace Unity (12) <span class="tag">stale · not run</span>','25%','25%']],pj:['Unity combat prototype','Unity UI pass']},
+cineforge:{n:'◆ CineForge',d:'',uses:'—',ex:[],pj:[]},sideshow:{n:'◆ SIDESHOW',d:'',uses:'—',ex:[],pj:[]}};
+let sel='ashbound',np=false,inside=false;
+function main(){const p=P[sel];
+ const ex=p.ex.length?`<table><tr><th>Exam</th><th>Laguna</th><th>Inkling</th></tr>${p.ex.map(e=>`<tr><td>${e[0]}</td><td>${e[1]}</td><td>${e[2]}</td></tr>`).join('')}</table>`:'<span class="d">No exams yet</span>';
+ const pj=p.pj.map(x=>`<div class="pj"><span>${x}</span><span>${p.lock?'🔒':''}</span></div>`).join('')||'<span class="d">No projects yet</span>';
+ let h=`<div class="ph"><b>${p.n}</b>${p.lock?'<span class="badge">🔒 Stays inside NexusHub</span>':''}${p.pz?'<span class="chip st">⏸ paused · read only</span>':''}${sel=='ashbound'?'<span class="chip">new 24 Nov · Greyspace kept separately</span>':''}<span style="flex:1"></span>${p.pz?'<span class="btn off">＋ New project</span><span class="btn">▶ Resume product</span>':`<span class="btn pri" onclick="np=true;inside=${p.lock?1:0}==1;render()">＋ New project</span>`}</div>
+ <div class="tiles"><div class="tile"><h4>USES</h4>${p.uses}</div><div class="tile"><h4>LIVE CALLS</h4>${p.pz?'none (paused)':'— (sample page)'}</div><div class="tile"><h4>KEYS</h4>${p.pz?'kept, unused':'stored hashed'}</div><div class="tile" style="grid-column:span 2"><h4>EXAMS</h4>${ex}</div><div class="tile"><h4>PROJECTS</h4>${pj}${p.pz?'<div class="d">Open + compare still work</div>':''}</div></div>`;
+ if(np&&!p.pz){const s=p.lock?'lk':inside?'on':'';h+=`<div class="card"><h4>NEW PROJECT IN ${p.n.slice(2).toUpperCase()} · SPACE &amp; RULES</h4>Stays inside NexusHub <span class="tg ${s}" onclick="${p.lock?'':'inside=!inside;render()'}"></span>${p.lock?'<span class="pk">locked on for Manifold</span>':inside?'<span class="g">on</span> <span class="d">only local AIs</span>':'<span class="d">off · click to keep this project private</span>'}<div style="margin-top:6px">${['⌂ Laguna','⌂ Inkling'].map(x=>`<span class="seat">${x}</span>`).join('')}${['☁ Claude','☁ Qwen','☁ Gemini','☁ Kimi'].map(x=>`<span class="seat ${(p.lock||inside)?'no':''}">${x}</span>`).join('')}</div><span class="btn pri" onclick="np=false;render()">Create</span><span class="btn" onclick="np=false;render()">Cancel</span></div>`}
+ return h;}
+function render(){document.getElementById('list').innerHTML='<h4>PRODUCTS</h4>'+Object.entries(P).map(([k,p])=>`<div class="pi ${sel==k?'on':''} ${p.pz?'pz':''}" onclick="sel='${k}';np=false;render()">${p.n}<span class="d">${p.d}</span></div>`).join('');document.getElementById('main').innerHTML=main()}
+render();
+</script></div></body></html>
