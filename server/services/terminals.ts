@@ -44,6 +44,8 @@ export function openTerminal(chatId: string, tool: TermTool = 'qwen', seat: stri
 }
 
 export const getTerminal = (id: string) => terms.get(id);
+/** Phase 3c: is the owner's terminal for this chat seat still open? */
+export const liveTerminal = (chatId: string, seat: string) => [...terms.values()].some((t) => t.chatId === chatId && t.seat === seat && !t.ended);
 export const terminalInfo = (t: Term) => ({ id: t.id, chatId: t.chatId, tool: t.tool, seat: t.seat, ended: t.ended, startedAt: t.startedAt });
 /** Keys the owner pressed in the tile (xterm.js), passed through as they are. */
 export function keys(t: Term, data: string) { if (!t.ended) t.child.stdin!.write(data); }
