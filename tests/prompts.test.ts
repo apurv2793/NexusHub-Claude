@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { promptFor, PROMPT_MAX } from '../shared/prompts.ts';
+import { promptFor, PROMPT_MAX, needsSummary } from '../shared/prompts.ts';
 
 // Step 0 (owner, 24 Nov): the project brief and the question are never cut; other AIs' answers are quoted as data.
 const long = 'x'.repeat(1200);
@@ -32,4 +32,21 @@ test("another AI's answer is quoted as data and can't close its own quote", () =
 test('a short single prompt is just the question (no notes added)', () => {
   const p = promptFor({ mode: 'single', rounds: 1, entries: [{ q: 'Hi?', answers: [{ role: 'AI', round: 1, label: 'A', state: 'pending', text: null }] }] }, 0, 0, null);
   assert.equal(p, 'Hi?');
+});
+
+// Phase 4 (RC-2 A): earlier work is quoted whole, as a labelled local summary, or not at all.
+test('context: summary quotes labelled summaries; none quotes nothing; the judge always sees at least summaries', () => {
+  const ans = (role: string, round: number, text: string, summary?: string) => ({ role, round, label: `AI ${role}`, state: 'done', text, ...(summary ? { summary: { text: summary, by: 'laguna' } } : {}) });
+  const debate = (context: string) => ({ mode: 'debate', rounds: 2, context, entries: [{ q: 'Ship weekly?', answers: [ans('For', 1, 'FULL-FOR'), ans('Against', 1, 'FULL-AGAINST', 'SHORT-AGAINST'), { role: 'For', round: 2, label: 'AI For', state: 'pending', text: null }, { role: 'Judge', round: 2, label: 'Judge', state: 'pending', text: null }] }] });
+  const sum = promptFor(debate('summary'), 0, 2);
+  assert.match(sum, /SHORT-AGAINST>>> \(summary by laguna\)/);
+  assert.doesNotMatch(sum, /FULL-AGAINST/);
+  const none = promptFor(debate('none'), 0, 2);
+  assert.doesNotMatch(none, /<<</);
+  assert.match(none, /Make your case for/);
+  const judge = promptFor(debate('none'), 0, 3);
+  assert.match(judge, /SHORT-AGAINST/, 'judge sees summaries even with none');
+  assert.deepEqual(needsSummary(debate('none'), 0, 3), [[0, 0]], 'the judge needs a summary of For first');
+  assert.deepEqual(needsSummary(debate('full'), 0, 2), [], 'full needs none');
+  assert.match(promptFor(debate('full'), 0, 2), /FULL-AGAINST/);
 });

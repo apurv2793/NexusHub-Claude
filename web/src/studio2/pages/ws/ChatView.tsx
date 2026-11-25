@@ -62,6 +62,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
       return <>
         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{a.text}{a.by === 'pasted' && <span className="ok"> ⇣ captured</span>}</div>
         <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{a.by === 'pasted' ? 'pasted by you' : `${a.machine ?? '—'} · ${a.ms === null ? 'time not measured' : `${(a.ms / 1000).toFixed(1)} s (measured)`} · tokens ${tokensText(a)}`}</div>
+        {a.summary && <div className="dim" style={{ fontSize: 11, marginTop: 2 }} title={a.summary.text}>Summary for later turns (by {a.summary.by}): {a.summary.text.length > 160 ? `${a.summary.text.slice(0, 160)}…` : a.summary.text}</div>}
         <div className="acts" style={{ marginTop: 6 }}>
           <span className="btn gh" data-guide={n === 0 && i === 0 ? 'ch-keep' : undefined} aria-pressed={a.kept} onClick={() => save(n, i, { kept: !a.kept })}>{a.kept ? '★ kept' : '☆ Keep'}</span>
           <span className="btn gh" onClick={() => draft(ek, a.text ?? '')}>✎ Fix capture</span>
@@ -210,6 +211,11 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
             <span className="chip" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 300 }}>{chat.slots.map((s) => `${icn(s.kind)} ${s.label}`).join(' · ')}</span>
             <span style={{ flex: 1 }} />
             {seats.some((s) => !isTerm(cliOf(s.key))) && <button className="chip" data-guide="ch-auto" aria-pressed={!!chat.autoSend} title="Owner, 23 Nov: CLI prompts can be reviewed before they go" onClick={async () => { try { onChat((await ws.setAutoSend(chat.id, !chat.autoSend)).chat); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } }}>{chat.autoSend ? '⚡ sends automatically' : '✎ you review each prompt'}</button>}
+            <label className="chip" data-guide="ch-context" title="Phase 4: how much of the earlier answers each later turn is sent (summaries are written by a local model)">Earlier work:{' '}
+              <select aria-label="Earlier work each turn sees" value={chat.context ?? 'full'} style={{ background: 'transparent', color: 'inherit', border: 'none', font: 'inherit' }}
+                onChange={async (e) => { try { onChat((await ws.setContext(chat.id, e.target.value as 'full' | 'summary' | 'none')).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
+                <option value="full">full answers</option><option value="summary">summaries (local)</option><option value="none">none</option>
+              </select></label>
             {renaming === null && <button className="chip" data-guide="ch-rename" onClick={() => setRenaming(chat.title)}>✎ Rename</button>}
             <button className="chip mv" data-guide="ch-move" onClick={onMove}>↗ Move to…</button>
           </Top>
