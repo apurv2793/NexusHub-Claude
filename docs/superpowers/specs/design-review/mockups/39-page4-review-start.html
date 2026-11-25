@@ -1,0 +1,70 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Page 4 review start</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}h2{font-size:13px;letter-spacing:.12em;color:var(--dim);margin:18px 0 8px;font-weight:500}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.d{color:var(--dim);font-size:11.5px}.st{color:var(--am)}.g{color:var(--ok)}.r{color:var(--rd)}.pk{color:#ff9cf7}
+table{width:100%;border-collapse:collapse;table-layout:fixed;word-break:break-word;font-size:12.5px}td,th{border:1px solid var(--ln);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--cy);font-weight:500;background:#0a1c25}
+.ql li{margin-left:18px;margin-bottom:3px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{border:1px solid var(--ln);background:#071820;padding:10px}.card h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin-bottom:6px}
+textarea,input,select{width:100%;font:12px/1.6 "JetBrains Mono";color:#cfe;background:#020608;border:1px solid var(--ln);padding:6px;margin-bottom:6px}textarea{min-height:110px;resize:vertical}
+.chip{display:inline-block;border:1px solid var(--cy);color:var(--cy);font:11px "JetBrains Mono";padding:0 6px;margin:2px;cursor:pointer}
+.pr{font:11.5px/1.6 "JetBrains Mono";color:#cfe;background:#020608;border:1px solid var(--ln);padding:8px;white-space:pre-wrap;min-height:110px}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;margin:4px 4px 0 0;cursor:pointer}.btn.pri{background:var(--cy);color:#000}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+mark{background:rgba(0,255,240,.15);color:var(--cy)}mark.bad{background:rgba(255,107,107,.2);color:var(--rd)}
+@media(max-width:860px){.app,.why{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>Page 4 · Recipes · review start</h1>
+<div class="ok">Page 3 signed off 25 Nov (full view sheet 38). A recipe = a saved chain of stages (Draft → Review → Decide…), each with its own seat and prompt.</div>
+
+<h2>WHAT FLOWS FROM PAGES 2–3 INTO PAGE 4</h2>
+<table><tr><th style="width:34%">Decided earlier</th><th>What it means on this page</th><th style="width:12%">Question</th></tr>
+<tr><td>PJ-5 C · lessons with "add to prompts" switch</td><td>Stage prompts get a <b>{lessons}</b> blank; it fills only with lessons switched on for that model or recipe. Recipe lessons live in data/memory/templates/&lt;recipe&gt;.md</td><td>RC-1</td></tr>
+<tr><td>EC-3 B · round-review steer note</td><td><b>{steer}</b> blank carries your note into the next stage</td><td>RC-1</td></tr>
+<tr><td>EC-4 · judging framework (Standard / Thorough, report always on)</td><td>Review stages score 0–100 using the same framework; level picked per recipe</td><td>RC-1, RC-2</td></tr>
+<tr><td>D-3 · every answer in one layout (Answer · Key points · Confidence · Assumptions)</td><td>Every stage prompt ends with the same "save your answer" block; you don't write it</td><td>RC-1</td></tr>
+<tr><td>PJ-2 A · history list · PJ-3 A · side-by-side compare</td><td>A recipe's track record = the same history list filtered to that recipe; compare two runs or two recipes</td><td>RC-3</td></tr>
+<tr><td>PJ-4 · archive after 180 days</td><td>Archived runs still count in a recipe's stats: a small summary line per run stays outside the archive, so no unpacking needed</td><td>RC-3</td></tr>
+<tr><td>PJ-1 A · stays-inside per project</td><td>✓ Check warns when a recipe uses cloud seats: it can't run in a stays-inside project</td><td>RC-4</td></tr>
+<tr><td>NC-4 · two doors · experiment phase after build</td><td>"▶ Run in a new chat" opens the page 1 launcher; after the build every recipe gets tested and compared</td><td>RC-4</td></tr></table>
+
+<h2>QUESTIONS ON THIS PAGE</h2>
+<ul class="ql"><li><b>RC-1</b> How you edit a stage's prompt ← now</li><li><b>RC-2</b> How much each stage sees of earlier work (tokens vs depth)</li><li><b>RC-3</b> A recipe's track record</li><li><b>RC-4</b> What "▶ Run" does</li></ul>
+
+<h2>RC-1 · EDITING A STAGE'S PROMPT · try each tab</h2>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · Prompt box with blank chips <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Form fields</button><button data-v="C">C · Describe it, a local model drafts it</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+const FILL={question:'Should we ship weekly?',brief:'Two-person team, B2B app',previous:'(stage 1 answer, 420 words)',steer:'focus on the cost of a bad release',lessons:'- Qwen drifts past 600 words unless given a limit.',opponent:'(last point from the other side)',summary:'(local summary of earlier stages)'};
+let txt='Review {previous} against {brief}.\nNote: {steer}\n{lessons}\nGive a score 0–100 and the three biggest risks.';
+let B={goal:'Find the biggest risks',reads:'previous',tone:'direct',len:'300 words'};
+let drafted=false,desc='Check the draft for missing risks and score it';
+const SAVE='\n\n— added by NexusHub —\nSave your full answer, and nothing else, to <file>.\nLayout: Answer · Key points · Confidence · Assumptions';
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const fill=t=>esc(t).replace(/\{(\w+)\}/g,(m,k)=>FILL[k]!=null?`<mark>${esc(FILL[k])}</mark>`:`<mark class="bad">{${k}} ← unknown blank</mark>`);
+const check=t=>{const bad=[...t.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).filter(k=>FILL[k]==null);return bad.length?`<span class="r">✗ Check: unknown blank ${bad.map(b=>'{'+b+'}').join(', ')}. Can't publish until fixed.</span>`:'<span class="g">✓ Check: all blanks known · within size limit</span>'};
+const preview=t=>`<div class="card"><h4>WHAT THE MODEL SEES (sample filled in)</h4><div class="pr">${fill(t)}<span class="d">${esc(SAVE)}</span></div><div style="margin-top:6px">${check(t)}</div></div>`;
+const V={
+A:()=>`<div class="card"><h4>STAGE 2 · REVIEW · ☁ Claude sonnet</h4><textarea id="ta" oninput="txt=this.value;document.getElementById('pv').innerHTML=preview(txt)">${esc(txt)}</textarea><div class="d">Click a blank to insert it. Try typing {budget}.</div>${Object.keys(FILL).map(k=>`<span class="chip" onclick="ins('{${k}}')">{${k}}</span>`).join('')}</div><div id="pv">${preview(txt)}</div>`,
+B:()=>{const t=`Goal: ${B.goal}.\nRead: {${B.reads}}.\nTone: ${B.tone}. Length: about ${B.len}.\n{lessons}`;
+ return `<div class="card"><h4>STAGE 2 · REVIEW · ☁ Claude sonnet</h4>Goal<input value="${esc(B.goal)}" oninput="B.goal=this.value;rp()">Reads<select onchange="B.reads=this.value;rp()">${['previous','summary','brief','opponent'].map(o=>`<option ${o==B.reads?'selected':''}>${o}</option>`).join('')}</select>Tone<input value="${esc(B.tone)}" oninput="B.tone=this.value;rp()">Length<input value="${esc(B.len)}" oninput="B.len=this.value;rp()"><div class="d">No free writing; NexusHub builds the prompt from the fields.</div></div><div id="pv">${preview(t)}</div>`;},
+C:()=>{const t='You are reviewing a draft. Read {previous} and compare it with {brief}.\nList every risk the draft misses, most serious first.\nNote: {steer}\n{lessons}\nEnd with a score 0–100 and one line on why.';
+ return `<div class="card"><h4>STAGE 2 · REVIEW · ☁ Claude sonnet</h4>Describe what this stage should do:<input value="${esc(desc)}" oninput="desc=this.value"><span class="btn pri" onclick="drafted=true;show('C')">Draft it (Laguna, local, free)</span>${drafted?'<div class="d" style="margin-top:6px">Drafted. <span class="btn">✎ Edit</span><span class="btn">↻ Redraft</span> Editing opens the same box as A.</div>':'<div class="d" style="margin-top:6px">Nothing drafted yet.</div>'}</div><div id="pv">${drafted?preview(t):'<div class="card"><h4>WHAT THE MODEL SEES</h4><div class="d">Press Draft it.</div></div>'}</div>`;}};
+function ins(s){const ta=document.getElementById('ta');const p=ta.selectionStart;txt=txt.slice(0,p)+s+txt.slice(ta.selectionEnd);show('A')}
+function rp(){const t=`Goal: ${B.goal}.\nRead: {${B.reads}}.\nTone: ${B.tone}. Length: about ${B.len}.\n{lessons}`;document.getElementById('pv').innerHTML=preview(t)}
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>Full freedom to write each stage</li><li>Blanks as clickable chips; unknown ones caught by ✓ Check</li><li>Live preview of what the model sees</li></ul>','<h4>COST</h4><ul><li>You write prompts yourself (C can be added later as a "draft for me" button)</li></ul>','<h4>BUILD</h4><ul><li>Small: shared/prompts.ts fills blanks once, refuses unknown, size limits</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Guided; hard to make mistakes</li></ul>','<h4>COST</h4><ul><li>Can\'t say anything the fields don\'t cover</li><li>Recipes start to look alike</li></ul>','<h4>BUILD</h4><ul><li>Small-medium: fields → prompt builder</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Fastest start: describe, get a prompt</li><li>Local model, no cloud cost</li></ul>','<h4>COST</h4><ul><li>You trust the draft or edit it anyway</li><li>Draft quality depends on the local model</li></ul>','<h4>BUILD</h4><ul><li>Medium: drafting step + A\'s box for edits</li></ul>']};
+function show(v){document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('app').innerHTML=V[v]();document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));show('A');
+</script></div></body></html>
