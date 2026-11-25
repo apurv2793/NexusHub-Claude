@@ -1,0 +1,68 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Page 3 Projects final</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1280px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.d{color:var(--dim);font-size:11.5px}.st{color:var(--am)}.g{color:var(--ok)}.pk{color:#ff9cf7}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:5px 10px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.app{display:grid;grid-template-columns:52px minmax(0,1fr) 230px;border:1px solid #234;min-height:560px;background:rgba(0,16,22,.6)}
+.rail{border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;color:#6fc4cc}
+.main{padding:12px 14px;min-width:0}.side{border-left:1px solid var(--ln);padding:10px;font-size:11.5px}.side h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin:8px 0 4px}
+.ph{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--ln);padding-bottom:8px;margin-bottom:10px}.ph b{font-size:15px}
+.chip{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px}.lock{border-color:var(--mg);color:#ff9cf7}
+.hh{font-size:10px;letter-spacing:.14em;color:var(--dim);margin:8px 0 6px}
+.flt{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.flt span{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px;cursor:pointer}.flt span.on{border-color:var(--cy);color:var(--cy)}
+.row{display:grid;grid-template-columns:18px 22px minmax(0,1fr) 64px 60px 64px auto;gap:8px;align-items:center;border:1px solid var(--ln);padding:5px 8px;margin-bottom:4px;background:#071820}
+.row .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tk{font:11.5px "JetBrains Mono";color:var(--dim);text-align:right}
+.ar{opacity:.6}.flag{font:600 9.5px "JetBrains Mono";border:1px solid var(--mg);color:#ff9cf7;padding:0 4px;margin-left:4px}.atag{font:600 9.5px "JetBrains Mono";border:1px solid var(--am);color:var(--am);padding:0 4px;margin-left:4px}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;cursor:pointer;white-space:nowrap}.btn.pri{background:var(--cy);color:#000}
+.card{border:1px solid var(--ln);background:#071820;padding:10px 12px;margin-bottom:10px}.card h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin-bottom:6px}
+.dlg{border:1px solid var(--mg);background:#120818;padding:10px 12px;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;word-break:break-word;font-size:12.5px}td,th{border:1px solid var(--ln);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--cy);font-weight:500;background:#0a1c25}td:first-child{color:var(--dim);width:110px}.win{background:rgba(90,255,192,.08)}
+.tg{display:inline-block;width:30px;height:16px;border-radius:8px;background:#2a3a44;vertical-align:middle;position:relative;cursor:pointer;margin-left:6px}.tg::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#7fa9b2}.tg.on{background:#00a89e}.tg.on::after{left:16px;background:#fff}.tg.lk{cursor:not-allowed;background:#7a1f74}.tg.lk::after{left:16px;background:#fff}
+.les{border:1px solid var(--ln);padding:6px 8px;margin-bottom:6px;font-size:12px}
+.pack{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.pack div{border:1px solid var(--ln);padding:10px}.pack h4{color:var(--cy);font-size:12px;margin-bottom:4px}.pack li{margin-left:16px;font-size:12px}
+@media(max-width:900px){.app{grid-template-columns:1fr}.rail,.side{display:none}.pack{grid-template-columns:1fr}.row{grid-template-columns:18px 20px minmax(0,1fr) auto}.row .x{display:none}.row .t{white-space:normal}}
+</style></head><body><div class="pg">
+<h1>Page 3 · Projects · full view with your choices</h1>
+<div class="ok">Decided 25 Nov: PJ-1 A · PJ-2 A · PJ-3 A · PJ-4 A, changed to archive with max compression (Confirm kept) · PJ-5 C. Sample data for the picture only; "—" = not measured.</div>
+<div class="tabs" id="tabs"><button class="on" data-v="home">Project home</button><button data-v="rules">Space &amp; rules</button><button data-v="cmp">Compare two runs</button><button data-v="arch">Archive due</button><button data-v="les">Lessons</button></div>
+<div class="app"><div class="rail"><b style="font-family:Unbounded;color:var(--cy)">N</b><span>⌂</span><span>✦</span><span style="color:var(--cy)">▦</span><span>◆</span><span>⚙</span></div><div class="main" id="main"></div><div class="side" id="side"></div></div>
+<div class="pack">
+ <div><h4>FROM PAGE 2</h4><ul><li>Run folders = history rows</li><li>Verdict score + ★ rating shown + compared</li><li>⚑ flags: stopped turn, restart, mixed line-up</li><li>Ratings, verdicts, edits = lesson raw material</li></ul></div>
+ <div><h4>BACKEND IT NEEDS</h4><ul><li>History read from each run.json (no new database)</li><li>Compare reads two runs' run.json + verdict.md</li><li>Weekly age check; archive = one max-compressed file per run in data/archive/; unpack on open</li><li>data/memory/*.md: one line per lesson, with on/off, date, source, fingerprint</li><li>Local draft step (Laguna) after a run closes</li><li>meta.json records lessons used; "not helping?" check after 5+ runs</li><li>Stays-inside lock: Manifold projects can't turn it off</li></ul></div>
+ <div><h4>TESTS</h4><ul><li>Filters return the right rows; tokens "—" when unmeasured</li><li>Compare shades the better value; "only differ" hides equal rows</li><li>Archive: nothing moves without Confirm; ★ and lesson-source runs skipped; pack → unpack gives identical files</li><li>Lesson never saved without Keep; switch off = not in prompt</li><li>Model fingerprint change → lesson out of prompts</li><li>Manifold project: lock can't be switched off</li></ul></div>
+</div>
+<script>
+const R=[['⚔','Debate · Should we ship weekly?','Release rhythm','25 Nov',4,3200,['stopped turn'],0],['◉','Single · Draft launch email','Launch plan','25 Nov',5,null,[],0],['⛓','Code review v3 · checkout','Checkout','24 Nov',3,5400,['mixed line-up'],0],['⚔','Debate · Price tiers','Pricing','23 Nov',4,2900,[],0],['◉','Single · Price page copy','Pricing','22 Nov',2,800,[],0],['⚔','Debate · Free trial length','Pricing','20 Nov',5,4100,['restart'],0],['◉','Single · Old brainstorm','Launch plan','12 May',3,1200,[],1]];
+let F={type:'all',arch:0},tick=new Set([0,3]),inside=false,manifold=false,sw=[1,0,0],drafts=['Kimi answers fastest in round 1.'];
+const stars=s=>'<span class="st">'+'★'.repeat(s)+'<span style="opacity:.25">'+'★'.repeat(5-s)+'</span></span>';
+const tk=t=>t==null?'—':(t/1000).toFixed(1)+'k';
+const head=()=>`<div class="ph"><b>▦ Project · Shop relaunch</b><span class="chip">${R.length} runs</span><span class="chip ${inside?'lock':''}" onclick="go('rules')" style="cursor:pointer">${inside?'🔒 Stays inside NexusHub':'☁ Cloud allowed'}</span><span style="flex:1"></span><span class="chip">＋ New chat</span></div>`;
+const V={
+home:()=>{const types=[['all','All'],['⚔','⚔ Debate'],['◉','◉ Single'],['⛓','⛓ Code review']];
+ const rs=R.map((r,i)=>[r,i]).filter(([r])=>(F.type=='all'||r[0]==F.type)&&(F.arch||!r[7]));
+ return head()+`<div class="hh">HISTORY · NEWEST FIRST</div><div class="flt">${types.map(([k,l])=>`<span class="${F.type==k?'on':''}" onclick="F.type='${k}';go('home')">${l}</span>`).join('')}<span>Any ★ ▾</span><span>Thread ▾</span><span class="${F.arch?'on':''}" onclick="F.arch=1-F.arch;go('home')">Show archived</span></div>`+
+ rs.map(([r,i])=>`<div class="row ${r[7]?'ar':''}"><input type="checkbox" ${tick.has(i)?'checked':''} onclick="tick.has(${i})?tick.delete(${i}):tick.add(${i});go('home')"><span>${r[0]}</span><span class="t">${r[1]}${r[6].map(f=>`<span class="flag">⚑ ${f}</span>`).join('')}${r[7]?'<span class="atag">archived</span>':''} <span class="d">· ${r[2]}</span></span><span class="d x">${r[3]}</span><span class="x">${stars(r[4])}</span><span class="tk x">${tk(r[5])}</span><span class="btn">${r[7]?'Unpack &amp; open':'Open files'}</span></div>`).join('')+
+ `<div style="margin-top:6px"><span class="btn ${tick.size==2?'pri':''}" onclick="${tick.size==2?"go('cmp')":''}">⇄ Compare ${tick.size}/2 ticked</span> <span class="d">Tick exactly two runs.</span></div>`;},
+rules:()=>head()+`<div class="card"><h4>SPACE &amp; RULES</h4>Project type: <span class="flt" style="display:inline-flex"><span class="${manifold?'':'on'}" onclick="manifold=false;go('rules')">Other</span><span class="${manifold?'on':''}" onclick="manifold=true;inside=true;go('rules')">Manifold</span></span><br><br>
+ <b>Stays inside NexusHub</b><span class="tg ${manifold?'lk':inside?'on':''}" onclick="${manifold?'':"inside=!inside;go('rules')"}"></span><br>
+ <span class="d">${manifold?'Locked on: Manifold work never leaves your machines.':inside?'On: only local models in every chat of this project; cloud seats greyed out.':'Off: cloud models allowed. Turn on for private work.'}</span></div>
+ <div class="d">Set once here; every chat in the project follows it (page 1 launcher shows the same chip).</div>`,
+cmp:()=>{const [a,b]=[...tick].sort((x,y)=>y-x).map(i=>R[i]);if(!a||!b)return head()+'<div class="d">Tick two runs in Project home first.</div>';
+ const rows=[['Run',a[1],b[1]],['Date',a[3],b[3]],['Rating',stars(a[4]),stars(b[4])],['Tokens',tk(a[5]),tk(b[5])],['Flags',a[6].join(', ')||'—',b[6].join(', ')||'—'],['Lessons in prompt','1 (Qwen word limit)','0'],['Files','<span class="btn">Open</span>','<span class="btn">Open</span>']];
+ const better=(r)=>r[0]=='Rating'?(a[4]>b[4]?1:b[4]>a[4]?2:0):r[0]=='Tokens'?((a[5]??1e9)<(b[5]??1e9)?1:(b[5]??1e9)<(a[5]??1e9)?2:0):0;
+ return head()+`<div class="flt"><span class="on">Show all rows</span><span>Only rows that differ</span></div><table><tr><th></th><th>Older</th><th>Newer</th></tr>${rows.map(r=>`<tr><td>${r[0]}</td><td class="${better(r)==1?'win':''}">${r[1]}</td><td class="${better(r)==2?'win':''}">${r[2]}</td></tr>`).join('')}</table><div class="d" style="margin-top:6px">"Lessons in prompt" row = PJ-5's with/without test.</div>`;},
+arch:()=>head()+`<div class="dlg"><b>2 runs are older than 180 days.</b> Archive them with max compression? Nothing is lost; they stay in history (Show archived) and unpack when opened.<br><span class="d">Skipped: 1 ★ run, 1 run behind an approved lesson.</span><br><span class="btn pri">Archive</span> <span class="btn">★ Keep some</span> <span class="btn">Not now</span> <span class="d">· asked once a week at most</span></div><div class="d">Archives are never deleted by NexusHub. Only you can delete one, and it goes to Trash.</div>`,
+les:()=>{const L=[['Qwen drifts past 600 words unless given a limit.','qwen3.8-max · 24 Nov · from "Ship weekly?" · fp a3f9',''],['Gemini (Antigravity) skips the Assumptions section; remind it.','antigravity · 23 Nov · fp 77c1','<span class="pk">⚑ not helping? 6 runs, no score gain</span>'],['Debate: round 3 adds little when round 2 scores ≥ 80.','⚔ Debate recipe · 22 Nov','']];
+ return head()+`<div class="card"><h4>DRAFTS FROM LAST RUN (local model, nothing saved yet)</h4>${drafts.map((t,i)=>`<div class="les" style="border-color:var(--am)">"${t}"<br><span class="btn pri" onclick="drafts.splice(${i},1);go('les')">Keep</span> <span class="btn">Edit</span> <span class="btn" onclick="drafts.splice(${i},1);go('les')">Bin</span></div>`).join('')||'<div class="d">No drafts waiting.</div>'}</div>
+ <div class="card"><h4>APPROVED LESSONS</h4>${L.map((l,i)=>`<div class="les">${l[0]}<br><span class="d">${l[1]}</span> ${l[2]}<br><span class="d">Add to prompts</span><span class="tg ${sw[i]?'on':''}" onclick="sw[${i}]=1-sw[${i}];go('les')"></span></div>`).join('')}
+ <div class="les" style="opacity:.6">Kimi k2 times out above 8k words.<br><span class="d">kimi · model version changed → <span class="st">check again</span> · out of prompts until re-approved</span> <span class="btn">Re-approve</span></div></div>`;}};
+const side=()=>`<h4>PROJECT</h4>Shop relaunch<br>${inside?'🔒 stays inside':'☁ cloud allowed'}<h4>HISTORY</h4>${R.filter(r=>!r[7]).length} live · ${R.filter(r=>r[7]).length} archived<br>Tokens (measured runs): ${tk(R.filter(r=>r[5]!=null).reduce((s,r)=>s+r[5],0))}<h4>LESSONS</h4>${sw.filter(Boolean).length} in prompts · ${3-sw.filter(Boolean).length} shown only · ${drafts.length} draft${drafts.length==1?'':'s'}<h4>FILES</h4><span class="d">data/runs/… · data/archive/… · data/memory/…</span>`;
+function go(v){document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('main').innerHTML=V[v]();document.getElementById('side').innerHTML=side()}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));go('home');
+</script></div></body></html>
