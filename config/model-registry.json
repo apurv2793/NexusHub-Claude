@@ -263,6 +263,10 @@
     "local.chat": {
       "product": "QWEN CODE",
       "description": "OpenAI-compatible doorway (POST /v1/chat/completions) so the owner's Qwen Code CLI can code on the local models; the caller picks the model, every call is timed and logged without its text (docs/QWEN-CODE.md)"
+    },
+    "ashbound.engine_code": {
+      "product": "ASHBOUND VAULTS",
+      "description": "Write one engine TypeScript file to a brief (owner, 25 Nov 2026: the game baseline is the Ashbound modular engine)"
     }
   },
   "localOnlyUseCases": [
@@ -650,6 +654,29 @@
       ],
       "stage": "live",
       "notes": "Qwen Code doorway (POST /v1/chat/completions). The request's model picks one of these three and never falls back; the list is what GET /v1/models shows a local.chat key. Tool-heavy agent work: Laguna or Ornith (Ollama's Qwen tool-call reader can answer HTTP 500 on <tool_call> replies)."
+    },
+    "ashbound.engine_code": {
+      "useCase": "ashbound.engine_code",
+      "primary": {
+        "provider": "lmstudio-macbook",
+        "model": "poolside/laguna-s-2.1"
+      },
+      "fallbacks": [
+        {
+          "provider": "ollama-419c",
+          "model": "ornith-1.5:35b"
+        }
+      ],
+      "stage": "live",
+      "notes": "Owner, 25 Nov 2026: Laguna writes Ashbound engine drafts until the owner promotes Inkling. Promotion bar (G-1..G-3, docs/superpowers/plans/2026-11-25-game-code-shadow.md): at least 20 real requests, Inkling passes ashbound.check at least as often as Laguna, no engine-rule breaks.",
+      "candidates": [
+        {
+          "provider": "ollama-macbook",
+          "model": "inkling-2-mini:latest",
+          "stage": "shadow",
+          "notes": "Owner, 25 Nov 2026: candidate maker. Answers each real request after the caller has Laguna's; recorded and checked beside it, never used, never trained on."
+        }
+      ]
     }
   },
   "hosts": {
@@ -834,6 +861,27 @@
       "concurrency": 2,
       "dataRule": "Local models only (cloud providers refused in code). Call text is never kept or logged: the owner's own coding work. The timing log keeps model, machine, time, outcome and token counts.",
       "notes": "Caller: the owner's Qwen Code CLI through POST /v1/chat/completions (OpenAI-compatible pass-through, tools and streaming included), key file data/service-keys/local.chat.key. docs/QWEN-CODE.md."
+    },
+    "ashbound.engine_code": {
+      "label": "Ashbound engine draft (maker)",
+      "kind": "model",
+      "deployment": "ashbound.engine_code",
+      "deadlineSeconds": 600,
+      "stage": "live",
+      "concurrency": 1,
+      "retainDays": 90,
+      "systemFromExam": "ashbound",
+      "shadowCheck": "ashbound.check",
+      "dataRule": "Local models only. Calls kept 90 days (brief, code, check) as training material; shadow answers kept beside them, never trained on.",
+      "notes": "input {prompt, path: 'src/…/file.ts'}; default instructions are the Ashbound exam's (v1.2). Flow: ashbound.engine_code → ashbound.check → the caller fixes and integrates. The draft is a starting point, not a commit."
+    },
+    "ashbound.check": {
+      "label": "Ashbound check (engine rules + type check)",
+      "kind": "check",
+      "stage": "live",
+      "deadlineSeconds": 240,
+      "dataRule": "No model. Reads the game and type-checks in a temp copy; the game folder is never written.",
+      "notes": "input {path: 'src/…/file.ts', text: '<answer with one ```ts block>'} → {pass, compiles, rulesBroken, compileErrors}. Compiles is null when the game isn't on this machine."
     }
   },
   "layaEndpoints": {

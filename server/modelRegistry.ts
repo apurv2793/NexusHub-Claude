@@ -71,6 +71,10 @@ export interface ServiceCard {
   keepNegatives?: boolean;
   /** Caller's verification spec the owner approved (e.g. manifold-claude docs/contracts/...). */
   verificationSpec?: string;
+  /** Model services: default instructions taken from an exam file when the caller sends none ('ashbound': exams/ashbound.engine_code.json). */
+  systemFromExam?: 'ashbound';
+  /** Model services: check run on the real answer and on each shadow answer (owner, 25 Nov 2026). Needs input.path. */
+  shadowCheck?: 'ashbound.check';
   notes?: string;
 }
 

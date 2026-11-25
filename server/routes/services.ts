@@ -19,9 +19,11 @@ import {
 import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 import { localComplete } from '../services/brain.ts';
-import { assertLocalOnly, assertModelAllowed, deployments, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
+import { assertLocalOnly, assertModelAllowed, deployments, isCloudProvider, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
 import { compileGreyspace, projectScripts } from '../greyspace/compile.ts';
 import { unityRulesBroken } from '../exams/scoring.ts';
+import { ashboundSystemPrompt, checkAshboundFile } from '../exams/ashbound.ts';
+import { runShadow } from '../services/shadow.ts';
 import type { ContentJob, OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
 import { beginCall, endCall } from '../services/activeWork.ts';
 import { cancelJob, createJob, fileFor, jobFor, putFile, queuePosition, resultFile, UPLOAD_MAX_BYTES, UPLOAD_MIME } from '../services/content.ts';
@@ -117,6 +119,26 @@ async function runCheck(req: Request, res: Response, id: string) {
     service: id, requestId: uid('req'), status: 'ok',
     result: { pass: clean && compile.ok === true, lint, compile },
     confidence: null, provenance: { model: null, provider: null, layer: 'rules + Unity C# compiler', latencyMs: Date.now() - started }, error: null,
+  });
+}
+
+/** ashbound.check: one engine file → block, engine rules, type check inside a throwaway copy of the game. */
+async function runAshboundCheck(req: Request, res: Response, id: string) {
+  authorise(req, id);
+  const { path: filePath, text } = req.body?.input ?? {};
+  if (typeof filePath !== 'string' || typeof text !== 'string' || text.length > 200_000) {
+    throw new GatewayError(400, 'input must be {path: "src/…/file.ts", text: "<answer with one ```ts block>"} (under 200 KB).');
+  }
+  const started = Date.now();
+  let result;
+  try {
+    result = await checkAshboundFile(text, filePath);
+  } catch (e) {
+    throw new GatewayError(400, e instanceof Error ? e.message : String(e));
+  }
+  res.json({
+    service: id, requestId: uid('req'), status: 'ok', result,
+    confidence: null, provenance: { model: null, provider: null, layer: 'engine rules + game TypeScript', latencyMs: Date.now() - started }, error: null,
   });
 }
 
@@ -242,7 +264,11 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   const opts = req.body?.options ?? {};
   const messages: Array<{ role: string; content: string }> = Array.isArray(input.messages) ? input.messages : [];
   const prompt = typeof input.prompt === 'string' ? input.prompt : messages.filter((m) => m.role === 'user').map((m) => m.content).join('\n\n');
-  const system = typeof input.system === 'string' ? input.system : messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
+  const sent = typeof input.system === 'string' ? input.system : messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
+  // The Ashbound maker's default instructions are the exam's (one source, so exam scores describe live behaviour).
+  const system = (sent.trim() || c.systemFromExam !== 'ashbound') ? sent : ashboundSystemPrompt();
+  const filePath = typeof input.path === 'string' ? input.path : null;
+  if (c.shadowCheck && filePath !== null && !/^src\/[\w./-]+\.tsx?$/.test(filePath)) throw new GatewayError(400, 'input.path must be a .ts/.tsx file under src/ (e.g. src/engine/xpCurve.ts).');
   if (!prompt.trim()) throw new GatewayError(400, 'input.prompt (or input.messages with a user message) is required.');
 
   const limit = c.concurrency ?? 2;
@@ -343,6 +369,21 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       error: badJson ? 'JSON was requested but the model did not return valid JSON.'
         : inconsistent ? `Checker approved although its own check failed (${failed.join(', ')}); not a usable approval.` : null,
     });
+    // Shadow (owner, 25 Nov 2026): listed candidates answer the same request after the caller has this answer.
+    const cands = deployments()[c.deployment!]?.candidates ?? [];
+    if (!pin && !badJson && cands.some((x) => x.stage === 'shadow')) {
+      const primary = state.serviceCalls.find((x) => x.id === requestId);
+      setImmediate(() => void runShadow(
+        { serviceId: id, deploymentKey: c.deployment!, primaryId: requestId, primaryOutput: text, system: system || 'You are a helpful assistant.', prompt, retainDays: c.retainDays ?? 30, candidates: cands },
+        {
+          complete: (prov, model, sys, p) => localComplete(state.providers.find((x) => x.id === prov)!, model, sys, p, { useCase: id, timeoutMs: c.deadlineSeconds * 1000, maxTokens }),
+          save: (sh) => { if (primary) state.serviceCalls.push(sh); }, // no kept real call → nothing to pair with
+          busy: liveCallsInFlight,
+          cloud: (prov) => { const pv = state.providers.find((x) => x.id === prov); return !pv || isCloudProvider(pv); },
+          check: c.shadowCheck === 'ashbound.check' && filePath ? (t) => checkAshboundFile(t, filePath) : undefined,
+        },
+      ).then((r) => { if (primary && r.primaryCheck) primary.check = r.primaryCheck; }).catch(() => undefined));
+    }
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
     logTiming({ service: id, model: r?.model ?? null, provider: r?.provider ?? null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: timedOut ? 'timeout' : 'error', latencyMs: Date.now() - started, deadlineSeconds, think: think ?? null,
@@ -520,7 +561,7 @@ export function registerServiceRoutes(app: Express) {
       const c = cardOf(req.params.id);
       if (c.kind === 'workflow') return await runWorkflow(req, res, req.params.id, c);
       if (c.kind === 'model' && c.deployment) return await runModel(req, res, req.params.id, c);
-      if (c.kind === 'check') return await runCheck(req, res, req.params.id);
+      if (c.kind === 'check') return await (req.params.id === 'ashbound.check' ? runAshboundCheck : runCheck)(req, res, req.params.id);
       if (c.kind === 'content') return runContent(req, res, req.params.id);
       throw new GatewayError(501, `Service "${req.params.id}" (${c.kind}) is not available yet.`, 'not_implemented_error');
     } catch (err) {
