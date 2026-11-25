@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Page 6 Models final</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1280px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.d{color:var(--dim);font-size:11.5px}.st{color:var(--am)}.g{color:var(--ok)}.r{color:var(--rd)}.pk{color:#ff9cf7}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:5px 10px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.app{display:grid;grid-template-columns:52px minmax(0,1fr) 230px;border:1px solid #234;min-height:520px;background:rgba(0,16,22,.6)}
+.rail{border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;color:#6fc4cc}
+.main{padding:12px 14px;min-width:0}.side{border-left:1px solid var(--ln);padding:10px;font-size:11.5px}.side h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin:8px 0 4px}
+.hh{font-size:10px;letter-spacing:.14em;color:var(--dim);margin:8px 0 6px}
+.wall{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tile{border:1px solid var(--ln);background:#071820;padding:8px;font-size:12px;cursor:pointer}.tile b{display:block}.tile.cand{border-color:var(--am)}.tile.q{border-style:dashed}
+.sub{border:1px dashed var(--ln);padding:2px 6px;margin-top:4px;font-size:11px}
+table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}td,th{border:1px solid var(--ln);padding:4px 6px;text-align:left}th{color:var(--cy);font-weight:500;background:#0a1c25}.w{color:var(--ok)}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;cursor:pointer;margin:4px 4px 0 0}.btn.pri{background:var(--cy);color:#000}
+.card{border:1px solid var(--ln);background:#071820;padding:10px 12px;margin-top:8px}.card h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin-bottom:6px}
+.dlg{border:1px solid var(--mg);background:#120818;padding:10px 12px;margin-top:8px}
+.job{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;border-bottom:1px solid #13414a;padding:5px 0;font-size:12px;align-items:center}
+select{font:inherit;color:var(--cy);background:#020608;border:1px solid var(--cy);padding:1px 4px}
+.les{border:1px solid var(--ln);padding:5px 8px;margin-bottom:5px;font-size:12px}
+.pack{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.pack div{border:1px solid var(--ln);padding:10px}.pack h4{color:var(--cy);font-size:12px;margin-bottom:4px}.pack li{margin-left:16px;font-size:12px}
+@media(max-width:900px){.app{grid-template-columns:1fr}.rail,.side{display:none}.wall{grid-template-columns:repeat(2,1fr)}.pack{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>Page 6 · Models · full view with your choices</h1>
+<div class="ok">Decided 25 Nov: MD-1 A (trial lane, promote per job) · MD-2 A (a row per thinking level) · MD-3 A (Antigravity extras under its tile). Scores = real 23–24 Nov trial, "of all questions"; medium never run = "—".</div>
+<div class="tabs" id="tabs"><button class="on" data-v="wall">The Wall</button><button data-v="trial">Trial lane</button><button data-v="map">Use-case map</button><button data-v="model">Model page · Inkling</button><button data-v="new">New model</button></div>
+<div class="app"><div class="rail"><b style="font-family:Unbounded;color:var(--cy)">N</b><span>⌂</span><span>✦</span><span>▦</span><span>⧉</span><span>◆</span><span style="color:var(--cy)">◎</span><span>⚙</span></div><div class="main" id="main"></div><div class="side" id="side"></div></div>
+<div class="pack">
+ <div><h4>FROM PAGES 1–5</h4><ul><li>Seat names in the launcher (p1) use the same labels, e.g. "Antigravity · Claude sonnet"</li><li>Owner-driven rules for Qwen / Antigravity (p2, EC-5 B)</li><li>Lessons per model + fingerprint (p3, PJ-5 C)</li><li>Drafter / summariser used by p3 + p4</li><li>Exams per product (p5)</li></ul></div>
+ <div><h4>BACKEND IT NEEDS</h4><ul><li>Thinking level sent with each call; one registry row per level</li><li>Exams queued per row after you approve a download</li><li>Promote per job with gates (scores ≥ current) + Confirm</li><li>Use-case map stores model + level per job</li><li>Antigravity sub-models as seat options (owner-driven)</li></ul></div>
+ <div><h4>TESTS</h4><ul><li>Level rows scored separately; run records level</li><li>No download without your OK; YUGA models never offered</li><li>Promote blocked for a job where scores are lower</li><li>Model version change → its lessons "check again", out of prompts</li><li>Antigravity sub-model seat behaves like any paste tool</li></ul></div>
+</div>
+<script>
+const EX=[['Manifold supervisor (23)','100%','57%','—','L'],['Manifold checker (22)','95%','59%','—','L'],['Manifold heartbeat (10)','100%','100%','—',''],['Ashbound engine code (8)','4/8','5/8','—','I']];
+let promo=false,dl=0,jobs={sup:'Laguna',chk:'Laguna',hb:'Laguna',game:'Laguna',dr:'Laguna'};
+const tbl=()=>`<table><tr><th>Exam</th><th>Laguna</th><th>Inkling · high</th><th>Inkling · medium</th></tr>${EX.map(e=>`<tr><td>${e[0]}</td><td class="${e[4]=='L'?'w':''}">${e[1]}</td><td class="${e[4]=='I'?'w':''}">${e[2]}</td><td class="d">${e[3]}</td></tr>`).join('')}</table>`;
+const V={
+wall:()=>`<div class="hh">CLOUD</div><div class="wall"><div class="tile"><b>☁ Claude Code</b><span class="d">opus · sonnet · NexusHub runs it</span></div><div class="tile"><b>☁ Qwen Code</b><span class="d">you drive</span></div><div class="tile"><b>☁ Antigravity</b><span class="d">you drive</span><div class="sub">Gemini (main)</div><div class="sub">also: Claude sonnet · Claude opus · GPT-OSS</div></div><div class="tile"><b>☁ Kimi Code</b><span class="d">per chat only</span></div></div>
+ <div class="hh">LOCAL</div><div class="wall"><div class="tile" onclick="go('model')"><b>⌂ Laguna S 2.1</b><span class="d">main · 71 GB · no thinking level</span></div><div class="tile cand" onclick="go('trial')"><b>⌂ Inkling 2 Mini · high</b><span class="st">trial</span> <span class="d">· 22.3 GB</span></div><div class="tile cand q" onclick="go('trial')"><b>⌂ Inkling 2 Mini · medium</b><span class="st">exams queued</span></div></div><div class="d" style="margin-top:8px">Click Inkling to open its trial lane.</div>`,
+trial:()=>`<div class="hh">TRIAL LANE · INKLING 2 MINI vs LAGUNA (main)</div>${tbl()}<div class="d" style="margin-top:4px">Speed ~42–44 vs ~2–3 tok/s (Laguna was also serving live work) · Inkling thinks ~25–30 s on high.</div>
+ <span class="btn ${promo?'pri':''}" onclick="promo=!promo;go('trial')">Promote…</span><span class="btn">Keep as candidate</span><span class="btn">Retire to Trash</span>
+ ${promo?`<div class="dlg"><b>Promote Inkling for which job?</b><br><span class="btn" onclick="jobs.game='Inkling · high';promo=false;go('map')">Game code (Ashbound) · high: 5/8 vs 4/8 ✓</span><span class="btn">Heartbeat · high: tie 100%</span><br><span class="r">Manifold supervisor / checker: blocked (57% / 59% vs 100% / 95%)</span><br><span class="d">Medium: wait for its exams. Every promote asks Confirm.</span></div>`:''}`,
+map:()=>`<div class="hh">USE-CASE MAP · WHO DOES WHICH JOB (model + level)</div>${[['Manifold supervisor','sup'],['Manifold checker','chk'],['Heartbeat','hb'],['Game code (Ashbound)','game'],['Drafter / summariser (Draft it for me, summaries, lesson drafts)','dr']].map(([n,k])=>`<div class="job"><span>${n}</span><select onchange="jobs['${k}']=this.value;go('map')">${['Laguna','Inkling · high','Inkling · medium'].map(o=>`<option ${jobs[k]==o?'selected':''}>${o}</option>`).join('')}</select></div>`).join('')}<div class="d" style="margin-top:6px">A change here only sticks if that model + level passed the job's exams (otherwise: "needs exams first").</div>`,
+model:()=>`<div class="hh">MODEL PAGE · ⌂ INKLING 2 MINI</div><div class="d">Thinking Machines · via Ollama · fingerprint a3f9 · downloaded 23 Nov with your OK</div>${tbl()}<div class="card"><h4>LESSONS (from page 3)</h4><div class="les">Inkling on high can loop past the time limit on long supervisor questions.<br><span class="d">24 Nov · from trial run · fp a3f9 · add to prompts: off</span></div><div class="les" style="opacity:.6">Example: when the model updates, lessons show <span class="st">check again</span> and leave prompts until re-approved.</div></div><span class="btn">Try in a chat</span><span class="btn">Compare</span>`,
+new:()=>`<div class="hh">ADD A MODEL TO TRY</div><div class="card"><h4>SUGGESTED (you decide)</h4>⌂ Example: new local model · ~20 GB<br>${dl==0?'<span class="btn pri" onclick="dl=1;go(\'new\')">Download…</span>':dl==1?'<div class="dlg"><b>Download this model?</b> About 20 GB on the Mac. Nothing downloads without this OK.<br><span class="btn pri" onclick="dl=2;go(\'new\')">Download</span><span class="btn" onclick="dl=0;go(\'new\')">Not now</span></div>':'<span class="g">Downloading… then its exams run by themselves and it joins the trial lane.</span>'}</div><div class="d" style="margin-top:6px">YUGA models (qwen3-koinon-t1, qwen3:30b-a3b) are never offered here.</div>`};
+const side=()=>`<h4>JOBS NOW</h4>Supervisor: ${jobs.sup}<br>Checker: ${jobs.chk}<br>Heartbeat: ${jobs.hb}<br>Game code: ${jobs.game}<br>Drafter: ${jobs.dr}<h4>TRIALS</h4>Inkling · high: 4 exams done<br>Inkling · medium: queued<h4>MEMORY (Mac)</h4><span class="d">Laguna 71 GB · Inkling 22.3 GB</span>`;
+function go(v){document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('main').innerHTML=V[v]();document.getElementById('side').innerHTML=side()}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));go('wall');
+</script></div></body></html>
