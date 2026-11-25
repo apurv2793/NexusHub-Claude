@@ -1,0 +1,59 @@
+<!doctype html><html><head><meta charset="utf-8"><title>ST-4 Your defaults</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}.g{color:var(--ok)}.st{color:var(--am)}.pk{color:#ff9cf7}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:12px 14px;min-height:360px}
+.grp{font-size:10.5px;letter-spacing:.14em;color:var(--dim);margin:10px 0 5px}
+.df{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid var(--ln);background:#071820;padding:6px 9px;margin-bottom:4px;font-size:12.5px}
+.df.fx{opacity:.6}.df .d{display:block}
+.opts{display:flex;gap:4px;flex-wrap:wrap}.opts span{border:1px solid var(--ln);padding:1px 8px;font-size:11.5px;cursor:pointer}.opts span.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.chg{color:var(--am);font:600 10px "JetBrains Mono"}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;cursor:pointer;white-space:nowrap}
+input.s{width:100%;font:12px "JetBrains Mono";color:#cfe;background:#020608;border:1px solid var(--ln);padding:6px;margin-bottom:8px}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.why{grid-template-columns:1fr}.df{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>ST-4 · "Your defaults" in one place</h1>
+<div class="ok">ST-3 recorded: theme cards + Customise… editor with live preview.</div>
+<p class="lead">Every default that came out of pages 1–8, as one sample page. Change one: it's marked "changed" and "Reset to recommended" appears. Defaults apply to <b>new</b> chats, recipes and projects; each chat can still change its own on the Before-you-start card.</p>
+<div class="note">Greyed rows are your standing rules: shown so you know they exist, but they change only by telling Claude in a session, never by a click here.</div>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · One page, grouped by where each default applies <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Each default stays on its own page; Settings just links</button><button data-v="C">C · One searchable list</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+const D=[
+['Chats','Chat view','EC-1',['Sentences','Track'],'Sentences','page 2 switch'],
+['Chats','Judging level','EC-4',['Standard','Thorough'],'Standard','Before-you-start card'],
+['Chats','Feedback shown after judging','EC-4',['Card','Scoreboard'],'Card','verdict screen · full report (D3) always on'],
+['Chats','Round review','EC-3',['Review each round','Automatic'],'Review each round','Before-you-start card'],
+['Chats','Paste-tool prompts','D-list',['Review first','Automatic after Ready check'],'Review first','Before-you-start card'],
+['Recipes','New stage sees earlier work','RC-2',['full','summary','none'],'full','stage editor'],
+['Projects','Archive runs after','PJ-4',['90 days','180 days','365 days'],'180 days','asks Confirm, always'],
+['Lessons','New lessons in prompts','PJ-5',['off (shown only)','on'],'off (shown only)','Memory page switch'],
+['Home','Needs you opens on','HM-3',['All','Chats','Projects','Models'],'All','Home chips'],
+['Rules','One chat turn at a time per machine','MC-2',null,'fixed',''],
+['Rules','24 GB floor · quiet hours 04:30–07:45, 18:10–18:45 UAE','standing',null,'fixed',''],
+['Rules','Manifold stays inside NexusHub','PJ-1/PR-2',null,'locked','']];
+let val=D.map(d=>d[4]),q='',cur='A';
+const row=(d,i)=>d[3]?`<div class="df"><span>${d[1]} ${val[i]!=d[4]?'<span class="chg">CHANGED</span>':''}<span class="d">from ${d[2]} · also on: ${d[5]}</span></span><div class="opts">${d[3].map(o=>`<span class="${val[i]==o?'on':''}" onclick="val[${i}]='${o}';show(cur)">${o}</span>`).join('')}</div><span>${val[i]!=d[4]?`<span class="btn" onclick="val[${i}]=D[${i}][4];show(cur)">Reset to recommended</span>`:''}</span></div>`:`<div class="df fx"><span>${d[1]}<span class="d">standing rule · ${d[2]}</span></span><span class="d">${d[4]}</span><span></span></div>`;
+const V={
+A:()=>[...new Set(D.map(d=>d[0]))].map(g=>`<div class="grp">${g.toUpperCase()}</div>`+D.map((d,i)=>[d,i]).filter(([d])=>d[0]==g).map(([d,i])=>row(d,i)).join('')).join('')+`<div style="margin-top:8px"><span class="btn" onclick="val=D.map(d=>d[4]);show('A')">Reset all to recommended</span></div>`,
+B:()=>`<div class="d" style="margin-bottom:6px">Settings › Your defaults lists them; to change one you go to its page.</div>`+D.filter(d=>d[3]).map(d=>`<div class="df"><span>${d[1]}<span class="d">current: ${d[4]}</span></span><span class="d">change it on: ${d[5]}</span><span class="btn">Go there →</span></div>`).join(''),
+C:()=>`<input class="s" placeholder="Search defaults… try 'judg' or 'archive'" value="${q}" oninput="q=this.value;document.getElementById('lst').innerHTML=lst()"><div id="lst">${lst()}</div>`};
+function lst(){return D.map((d,i)=>[d,i]).filter(([d])=>!q||(d[1]+d[0]).toLowerCase().includes(q.toLowerCase())).map(([d,i])=>row(d,i)).join('')||'<span class="d">No match.</span>'}
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>All defaults together, grouped Chats / Recipes / Projects / Lessons / Home</li><li>"Changed" marks + Reset to recommended</li><li>Standing rules visible but not clickable</li></ul>','<h4>COST</h4><ul><li>A longer settings page</li></ul>','<h4>BUILD</h4><ul><li>Small: one defaults file read by each page</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Change each default where you use it</li></ul>','<h4>COST</h4><ul><li>Jumping between pages to adjust several</li><li>No "reset all"</li></ul>','<h4>BUILD</h4><ul><li>Small</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Find any default by typing</li></ul>','<h4>COST</h4><ul><li>No grouping; you need to know what to search for</li></ul>','<h4>BUILD</h4><ul><li>Small</li></ul>']};
+function show(v){cur=v;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('app').innerHTML='<b style="color:var(--cy);font-size:11px;letter-spacing:.1em">⚙ YOUR DEFAULTS</b>'+V[v]();document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));show('A');
+</script></div></body></html>
