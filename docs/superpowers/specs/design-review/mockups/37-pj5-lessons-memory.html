@@ -1,0 +1,64 @@
+<!doctype html><html><head><meta charset="utf-8"><title>PJ-5 Lessons and memory</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}h2{font-size:13px;letter-spacing:.12em;color:var(--dim);margin:16px 0 8px;font-weight:500}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}.st{color:var(--am)}.g{color:var(--ok)}.r{color:var(--rd)}.pk{color:#ff9cf7}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:22px;position:relative}
+.st5{border:1px solid var(--ln);background:#071820;padding:8px;font-size:12px;position:relative}
+.st5 h4{font-size:11px;letter-spacing:.08em;margin-bottom:4px}
+.st5:not(:last-child)::after{content:"▶";position:absolute;right:-17px;top:40%;color:var(--cy);font-size:12px}
+.st5 li{margin-left:14px}
+.loop{border:1px dashed var(--ok);color:var(--ok);padding:6px 10px;margin-top:10px;font-size:12px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{border:1px solid var(--ln);background:#071820;padding:10px}.card h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin-bottom:6px}
+.les{border:1px solid var(--ln);padding:6px 8px;margin-bottom:6px;font-size:12px}
+.tg{display:inline-block;width:30px;height:16px;border-radius:8px;background:#2a3a44;vertical-align:middle;position:relative;cursor:pointer;margin-left:6px}.tg::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#7fa9b2}
+.tg.on{background:#00a89e}.tg.on::after{left:16px;background:#fff}
+.pr{font:11.5px/1.6 "JetBrains Mono";color:#cfe;background:#020608;border:1px solid var(--ln);padding:8px;white-space:pre-wrap}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;margin:4px 4px 0 0;cursor:pointer}.btn.pri{background:var(--cy);color:#000}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.flow{grid-template-columns:1fr;gap:16px}.st5:not(:last-child)::after{content:"▼";right:auto;left:50%;top:auto;bottom:-15px}.app,.why{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>PJ-5 · Lessons and memory (D-4)</h1>
+<p class="lead">You asked (D-4) how to justify the flow and the memory. Part 1 is the flow, same for every option. Part 2 is the one choice: where approved lessons are used.</p>
+<div class="note">A <b>lesson</b> = one short line about a model or a recipe, e.g. "Qwen drifts past 600 words unless told a limit". Not a database, not "AI memory" that changes by itself. Sample lessons below are made up for the picture.</div>
+
+<h2>PART 1 · THE FLOW (fixed)</h2>
+<div class="flow">
+ <div class="st5"><h4 class="pk">1 · RAW MATERIAL</h4>From finished runs (page 2):<ul><li>your ★ ratings + "why"</li><li>verdict.md scores</li><li>stops, timeouts, restarts</li><li>your edits in round review</li><li>experiment-phase results</li></ul></div>
+ <div class="st5"><h4 class="st">2 · DRAFT</h4>A local model (Laguna) reads a run's files and <b>proposes</b> 0–3 lessons. Free (local), never cloud. Nothing saved yet.</div>
+ <div class="st5"><h4 class="g">3 · YOU APPROVE</h4>Each draft: <b>Keep · Edit · Bin</b>. Only kept lines become lessons. Peer or model messages never count as approval.</div>
+ <div class="st5"><h4 style="color:var(--cy)">4 · STORED</h4>Plain text files you can open:<br><span class="d">data/memory/models/&lt;model&gt;.md<br>data/memory/templates/&lt;recipe&gt;.md</span><br>Each line: date · source run · model fingerprint.</div>
+ <div class="st5"><h4 style="color:#6fb6ff">5 · USED</h4>Launcher card + model page always. In prompts: <b>Part 2 choice</b>. Model changes version → its lessons marked "check again", not used in prompts until re-approved.</div>
+</div>
+<div class="loop"><b>↻ How a lesson justifies itself.</b> Every run records which lessons were in its prompts. Compare (PJ-3) shows runs with vs without a lesson: score, ★, tokens. A lesson in prompts for 5+ runs with no gain gets a "not helping?" flag; you decide keep or bin. This is the experiment phase's job for lessons.</div>
+
+<h2>PART 2 · YOUR CHOICE: WHERE APPROVED LESSONS ARE USED</h2>
+<div class="tabs" id="tabs"><button class="on" data-v="C">C · Per-lesson "add to prompts" switch <span class="rec">RECOMMENDED</span></button><button data-v="A">A · Shown only, never in prompts</button><button data-v="B">B · All approved lessons go into prompts</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+const L=[['Qwen drifts past 600 words unless given a limit.','qwen3.8-max',1],['Gemini (Antigravity) skips the Assumptions section; remind it.','antigravity',0],['Debate recipe: round 3 adds little when round 2 scores ≥ 80.','⚔ Debate',0]];
+let sw=[1,0,0];
+const card=(mode)=>`<div class="card"><h4>LAUNCHER · LESSONS FOR THIS LINE-UP</h4>${L.map(([t,s],i)=>`<div class="les">${t}<br><span class="d">${s} · 24 Nov · from run "Ship weekly?" · fp a3f9</span>${mode=='C'?`<br><span class="d">Add to prompts</span><span class="tg ${sw[i]?'on':''}" onclick="sw[${i}]=1-sw[${i}];show('C')"></span>`:mode=='B'?'<br><span class="g">✓ in prompts</span>':'<br><span class="d">shown to you only</span>'}</div>`).join('')}<div class="les" style="border-color:var(--am)"><span class="st">Draft from last run:</span> "Kimi answers fastest at round 1."<br><span class="btn pri">Keep</span><span class="btn">Edit</span><span class="btn">Bin</span></div></div>`;
+const prompt=(mode)=>{const on=mode=='A'?[]:mode=='B'?L:L.filter((_,i)=>sw[i]);
+ return `<div class="card"><h4>QWEN'S ROUND-1 PROMPT (what the model sees)</h4><div class="pr">You are seat "Against" in a debate.
+Question: Should we ship weekly?
+${on.length?'\nNotes from earlier runs (approved by the owner):\n'+on.map(x=>'- '+x[0]).join('\n')+'\n':''}
+Save your full answer, and nothing else, to
+q01-r1-against-qwen.answer.md
+Layout: Answer · Key points · Confidence · Assumptions</div><div class="d" style="margin-top:6px">${on.length?on.length+' lesson line'+(on.length>1?'s':'')+' added · recorded in this run\'s meta.json':'No lessons in the prompt.'}</div></div>`;};
+const W={
+C:['<h4>WHAT YOU GET</h4><ul><li>You pick which lessons steer the models</li><li>Clean with/without test per lesson (the justification loop)</li><li>New lessons start "shown only" until you switch them on</li></ul>','<h4>COST</h4><ul><li>One extra switch per lesson</li></ul>','<h4>BUILD</h4><ul><li>Small: one on/off per line in the .md file</li></ul>'],
+A:['<h4>WHAT YOU GET</h4><ul><li>Lessons guide <b>you</b> (line-up, recipe), never the models</li><li>Prompts stay exactly as designed</li></ul>','<h4>COST</h4><ul><li>Memory never improves answers directly</li><li>Can\'t test whether a lesson helps</li></ul>','<h4>BUILD</h4><ul><li>Smallest</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Every approved lesson used, no extra clicks</li></ul>','<h4>COST</h4><ul><li>Prompts grow with every lesson (more tokens)</li><li>Hard to tell which lesson helped or hurt</li><li>Approving = changing every future prompt</li></ul>','<h4>BUILD</h4><ul><li>Small</li></ul>']};
+function show(v){document.getElementById('app').innerHTML=card(v)+prompt(v);document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));show(b.dataset.v)});show('C');
+</script></div></body></html>
