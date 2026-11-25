@@ -32,7 +32,7 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
   const copy = (t: string) => { navigator.clipboard?.writeText(t).catch(() => {}); };
   const M = MODES[chat.mode];
   // Step 1 (owner, 24 Nov): turns typed into an owner-driven terminal, waiting for the answer file (picked up by itself).
-  const [sent, setSent] = useState<Record<string, { term: string; label: string; mode: 'start' | 'pointer'; at: number; name: string; late?: boolean }>>({});
+  const [sent, setSent] = useState<Record<string, { term: string; label: string; mode: 'start' | 'pointer' | 'launch'; at: number; name: string; late?: boolean }>>({});
   const sentRef = useRef(sent);
   useEffect(() => { sentRef.current = sent; }, [sent]);
   useEffect(() => {
@@ -102,7 +102,7 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
       </div>
       {tt && term && <>
         <div className="acts" style={{ marginTop: 6 }}>
-          {sent[key] ? <span className="warn" data-guide="ch-wait">{sent[key].mode === 'start' ? `Typed ${tool}'s start command with this turn: press Enter in the terminal.` : 'Typed a one-line pointer to the prompt file: press Enter in the terminal.'} {sent[key].late ? `Still no answer file. If ${tool} answered on screen, paste it below.` : 'The answer is picked up by itself once saved.'}</span>
+          {sent[key] ? <span className="warn" data-guide="ch-wait">{sent[key].mode === 'start' ? `Typed ${tool}'s start command with this turn: press Enter in the terminal.` : sent[key].mode === 'launch' ? `Typed the command that starts ${tool} (it can't take the turn at start): press Enter, then ⤓ Type it in again.` : 'Typed a one-line pointer to the prompt file: press Enter in the terminal.'} {sent[key].late ? `Still no answer file. If ${tool} answered on screen, paste it below.` : 'The answer is picked up by itself once saved.'}</span>
             : <span className="dim" style={{ fontSize: 11 }}>NexusHub types; you press Enter, always.</span>}
           <span className="btn gh" data-guide="ch-get" onClick={async () => { const r = await cli.answer(term, turnLabel(a, n)); if (r.text) { if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${TERM[tt].name} (you pressed Enter)` })) run(chat.id, n); } else setLook(`No finished answer file yet (${r.file}).`); }}>⇣ Check now</span>
         </div>
@@ -156,7 +156,12 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
   const yourTurn = waitingYou.length ? (
     <div className="q" data-guide="ch-yourturn" style={{ border: '1px solid #ffd15a', padding: '8px 12px', color: 'var(--tx)', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
       <b style={{ color: '#ffd15a' }}>Your turn</b>
-      {waitingYou.map(({ x, i }) => <span key={i}>{x.label} · {x.role}{chat.mode === 'debate' ? ` · round ${x.round}` : ''}: {sent[`${lastN}:${i}`] ? <span className="warn">typed: press Enter in its terminal</span> : <span className="btn pri" onClick={() => typeTurn(lastN, i)}>⤓ Type it in</span>}</span>)}
+      {waitingYou.map(({ x, i }) => {
+        const s = sent[`${lastN}:${i}`];
+        return <span key={i}>{x.label} · {x.role}{chat.mode === 'debate' ? ` · round ${x.round}` : ''}: {s && s.mode !== 'launch'
+          ? <span className="warn">typed: press Enter in its terminal</span>
+          : <>{s && <span className="warn">press Enter to start it, then </span>}<span className="btn pri" onClick={() => typeTurn(lastN, i)}>⤓ Type it in{s ? ' again' : ''}</span></>}</span>;
+      })}
     </div>
   ) : null;
   const last = chat.entries.at(-1), kept = chat.entries.flatMap((e) => e.answers).filter((a) => a.kept).length;

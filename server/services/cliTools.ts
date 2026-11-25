@@ -5,11 +5,11 @@ import path from 'node:path';
 import { ROOT_DIR } from '../config.ts';
 import { uid } from '../util.ts';
 
-// Piece 3 (owner, 23 Nov: "build it"): the subscription CLIs answer a chat's turns themselves. NexusHub runs the
-// real CLI in one-prompt mode (claude -p, kimi -p) inside the chat's task folder, shows its output live in the tool's
-// tile and keeps the answer. Qwen Code (Token Plan) and Antigravity (Gemini; Gemini CLI stopped serving personal
-// accounts in June 2026) are never started here: their terms bar automated or third-party use, so their tiles are
-// terminals the owner drives (server/services/terminals.ts; owner chose this "safe" route, 23 Nov).
+// Piece 3 (owner, 23 Nov: "build it"): Claude Code answers a chat's turns itself: NexusHub runs `claude -p` inside the
+// chat's task folder, shows its output live in the tool's tile and keeps the answer. Qwen Code (Token Plan),
+// Antigravity (Gemini; Gemini CLI stopped serving personal accounts in June 2026) and, since 26 Nov (D-7), Kimi Code
+// are never started here: they are terminals the owner drives (server/services/terminals.ts). Kimi stays in
+// CLI_TOOLS only so /api/v1/cli/tools reports whether it is installed and which models its config.toml offers.
 export const CLI_TOOLS = ['claude', 'kimi'] as const;
 export type CliTool = (typeof CLI_TOOLS)[number];
 

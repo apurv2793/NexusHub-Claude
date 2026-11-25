@@ -16,8 +16,8 @@ export const icn = (k: string) => (k === 'cloud' ? '☁' : k === 'local' ? '⌂'
 export const HOUSE_RULES = ['Paper money only', 'No paid APIs without scope', 'Keys in files only', 'Never touch YUGA models', 'Downloads need your OK'];
 
 const isYuga = (m: RegisterModel) => !!m.roleLock?.some((u) => u.startsWith('yuga.')) || /koinon|yuga/i.test(m.id);
-/** Every AI the launcher can offer: the subscription CLIs (piece 3: Claude, Gemini, Kimi answer through their CLI;
- *  Qwen Code is a terminal you drive) and live local models. Each cloud AI lists the models its own CLI offers. */
+/** Every AI the launcher can offer: the subscription CLIs (piece 3: Claude answers through its CLI; Qwen Code,
+ *  Antigravity and Kimi are terminals you drive) and live local models. Each cloud AI lists the models its own CLI offers. */
 export function aiList(reg: RegisterModel[], fleet: FleetLoad | null, tools: CliTool[] | null, lanes: Record<'qwen' | 'agy', string[]> | null): AI[] {
   const t = (name: string) => tools?.find((x) => x.tool === name);
   const viaCli = (name: string, a: Omit<AI, 'note' | 'models'>): AI => {
@@ -29,7 +29,7 @@ export function aiList(reg: RegisterModel[], fleet: FleetLoad | null, tools: Cli
     { key: 'cloud:alibaba', n: 'Qwen · Alibaba', k: 'cloud', c: '#ffd15a', note: 'you press Enter', models: lanes?.qwen ?? [] },
     // Gemini CLI stopped serving personal accounts (June 2026): Gemini now comes through Antigravity, driven by you.
     { key: 'cloud:gemini', n: 'Gemini · Antigravity', k: 'cloud', c: '#6fb6ff', note: 'you press Enter', models: lanes?.agy ?? [] },
-    { ...viaCli('kimi', { key: 'cloud:kimi', n: 'Kimi', k: 'cloud', c: '#3fe0d0' }), note: 'off · switch on per chat' },
+    { ...viaCli('kimi', { key: 'cloud:kimi', n: 'Kimi', k: 'cloud', c: '#3fe0d0' }), note: 'you press Enter · switch on per chat' },
   ];
   const online = (p: string) => fleet?.machines.find((x) => x.providerId === p)?.online ?? true;
   const local = reg.filter((m) => !isYuga(m) && m.status === 'live' && m.where.length > 0).map((m): AI => {

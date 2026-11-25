@@ -29,14 +29,17 @@ export const ws = {
   tryLocal: (provider: string, model: string, message: string) => req<{ answer: string; ms: number; machine: string; tokens: number | null }>('/api/v1/models/try', json('POST', { provider, model, message })),
 };
 
-// Piece 3: subscription CLIs (server/routes/cli.ts). Claude and Kimi answer in one-prompt mode; Qwen Code and
-// Antigravity (Gemini) tiles are live terminals the owner drives (NexusHub types, never presses Enter).
+// Piece 3: subscription CLIs (server/routes/cli.ts). Claude answers in one-prompt mode; Qwen Code, Antigravity
+// (Gemini) and Kimi Code (owner, 26 Nov: D-7) tiles are live terminals the owner drives (NexusHub types, never
+// presses Enter). Kimi stays a CliToolName only because /cli/tools reports its install and models.
 export type CliToolName = 'claude' | 'kimi';
-export type TermToolName = 'qwen' | 'agy';
+export type TermToolName = 'qwen' | 'agy' | 'kimi';
 /** Paste-only tools: lane in config/desk-lanes.json, how the owner starts it, its name. */
 export const TERM: Record<TermToolName, { lane: string; name: string; start: (model?: string) => string }> = {
   qwen: { lane: 'token-plan', name: 'Qwen Code', start: (m) => (m ? `qwen -m ${m}` : 'qwen') },
   agy: { lane: 'antigravity', name: 'Antigravity', start: (m) => (m ? `agy --model ${m}` : 'agy') },
+  // No desk lane: Kimi's models come from /cli/tools (its config.toml), so laneModels gives it an empty list.
+  kimi: { lane: 'kimi-cli', name: 'Kimi Code', start: (m) => (m ? `kimi -m ${m}` : 'kimi') },
 };
 export interface CliTool { tool: CliToolName; installed: boolean; version: string | null; models: string[] }
 export interface CliRun { id: string; tool: CliToolName; model: string; state: 'running' | 'done' | 'error'; output: string; answer: string | null; error: string | null; ms: number | null; folder: string }
@@ -52,14 +55,14 @@ export const cli = {
   openTerminal: (chatId: string, tool: TermToolName) => req<{ terminal: { id: string; ended: boolean } }>(`${C}/terminals`, json('POST', { chatId, tool })),
   type: (id: string, text: string) => req<{ ok: boolean }>(`${C}/terminals/${id}/type`, json('POST', { text })),
   /** Step 1: one turn for an owner-driven tool: the start command carrying the prompt, or a one-line pointer. Never sent. */
-  turn: (id: string, label: string, prompt: string, model?: string) => req<{ mode: 'start' | 'pointer'; promptFile: string; answerFile: string; typed: string }>(`${C}/terminals/${id}/turn`, json('POST', { label, prompt, model })),
+  turn: (id: string, label: string, prompt: string, model?: string) => req<{ mode: 'start' | 'pointer' | 'launch'; promptFile: string; answerFile: string; typed: string }>(`${C}/terminals/${id}/turn`, json('POST', { label, prompt, model })),
   keys: (id: string, data: string) => req<{ ok: boolean }>(`${C}/terminals/${id}/keys`, json('POST', { data })),
   resize: (id: string, cols: number, rows: number) => req<{ ok: boolean }>(`${C}/terminals/${id}/resize`, json('POST', { cols, rows })),
   answer: (id: string, label: string) => req<{ file: string; text: string | null }>(`${C}/terminals/${id}/answer?label=${encodeURIComponent(label)}`),
   streamUrl: (id: string) => `${C}/terminals/${id}/stream`,
 };
-/** Which CLI answers a cloud key: claude/kimi run by NexusHub; Qwen (Alibaba) and Gemini (Antigravity) are the owner's terminals. */
+/** Which CLI answers a cloud key: Claude is run by NexusHub; Qwen (Alibaba), Gemini (Antigravity) and Kimi are the owner's terminals. */
 export const cliOf = (key: string): CliToolName | TermToolName | null => (key === 'cloud:claude' ? 'claude' : key === 'cloud:kimi' ? 'kimi' : key === 'cloud:alibaba' ? 'qwen' : key === 'cloud:gemini' ? 'agy' : null);
-export const isTerm = (t: string | null): t is TermToolName => t === 'qwen' || t === 'agy';
+export const isTerm = (t: string | null): t is TermToolName => t === 'qwen' || t === 'agy' || t === 'kimi';
 /** The file name a turn's answer is saved under in the chat's task folder. */
 export const turnLabel = (a: { round: number; role: string }, n: number) => `q${n + 1}-r${a.round}-${a.role.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
