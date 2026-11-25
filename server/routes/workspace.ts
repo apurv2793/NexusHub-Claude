@@ -6,6 +6,7 @@ import { writeJsonAtomic } from '../modelRegistry.ts';
 import { uid } from '../util.ts';
 import { TASKS_DIR } from '../services/cliTools.ts';
 import { migrateChat, RunError, runFiles, writeRun } from '../services/runs.ts';
+import { kick, startPickup, stopTurn } from '../services/runner.ts';
 
 // Studio v2 › Workspace (spec: Workspace structure, Side rail, New chat, Moving, Existing chat/project; 19 Nov).
 // Stores chats, projects and their answers in one JSON file. It never calls a model: the screen asks local models
@@ -13,12 +14,12 @@ import { migrateChat, RunError, runFiles, writeRun } from '../services/runs.ts';
 // Moves never delete anything and can be undone for 10 minutes. YUGA models are refused; Kimi only when the owner
 // switches it on for that chat (owner, 23 Nov: "on when required for the debate or any mandate").
 const MODES = ['single', 'duel', 'debate', 'all', 'recipe'] as const;
-const STATES = ['pending', 'paste', 'done', 'error'] as const;
+const STATES = ['pending', 'paste', 'running', 'done', 'error'] as const;
 type Mode = (typeof MODES)[number];
-type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null };
+type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean };
 type Entry = { q: string; at: string; answers: Answer[] };
 type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string };
-type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
+type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
 type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
@@ -59,7 +60,8 @@ const mode = (v: unknown): Mode => { if (!MODES.includes(v as Mode)) throw new B
 const product = (v: unknown) => { const p = str(v, 'A product', 40); if (forbidden(p)) throw new Bad('YUGA is never shown or used.'); return p; };
 function findChat(s: Store, id: string) { const c = s.chats.find((x) => x.id === id); if (!c) throw new Bad('No such chat.', 404); return c; }
 function findProject(s: Store, id: string) { const p = s.projects.find((x) => x.id === id); if (!p) throw new Bad('No such project.', 404); return p; }
-const summary = (c: Chat) => ({ ...c, entries: undefined, asked: c.entries.length, waiting: c.entries.flatMap((e) => e.answers).filter((a) => a.state === 'paste' && a.prompt).length, kept: c.entries.flatMap((e) => e.answers).filter((a) => a.kept).length });
+const firstRunning = (c: Chat) => { for (const [n, e] of c.entries.entries()) { const i = e.answers.findIndex((x) => x.state === 'running'); if (i >= 0) return `${n}:${i}`; } return null; };
+const summary = (c: Chat) => ({ ...c, entries: undefined, running: firstRunning(c), asked: c.entries.length, waiting: c.entries.flatMap((e) => e.answers).filter((a) => a.state === 'paste' && a.prompt).length, kept: c.entries.flatMap((e) => e.answers).filter((a) => a.kept).length });
 const listing = (s: Store) => ({ chats: s.chats.map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), projects: [...s.projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), undo: s.undo && Date.now() - Date.parse(s.undo.at) < UNDO_MS ? { at: s.undo.at, label: s.undo.label } : null });
 function newProject(s: Store, b: Record<string, unknown>, from?: Chat): Project {
   const p: Project = {
@@ -91,6 +93,26 @@ export function chatLocalOnly(id: string): boolean {
   return !!c && localOnlyProject(s.projects.find((p) => p.id === c.projectId));
 }
 
+// ---- phase 3a: the server runner changes chats only through these (read, change, save in one tick) ----
+/** A chat and its project, read fresh. */
+export function runnerChat(id: string): { chat: Chat; project: Project | null } | null {
+  const s = read(), c = s.chats.find((x) => x.id === id);
+  return c ? { chat: c, project: s.projects.find((p) => p.id === c.projectId) ?? null } : null;
+}
+/** Change one answer and save, unless `when` says the answer has moved on (e.g. a Stop came first). */
+export function patchAnswer(id: string, n: number, i: number, patch: Partial<Answer>, when?: (a: Answer) => boolean): Chat | null {
+  const s = read(), c = s.chats.find((x) => x.id === id), a = c?.entries[n]?.answers[i];
+  if (!c || !a || (when && !when(a))) return null;
+  Object.assign(a, patch);
+  c.updatedAt = now();
+  save(s, c);
+  return c;
+}
+/** Owner-driven turns typed and waiting for their answer file. */
+export function sentAnswers(): Array<{ chatId: string; n: number; i: number }> {
+  return read().chats.flatMap((c) => c.entries.flatMap((e, n) => e.answers.flatMap((a, i) => (a.state === 'paste' && a.sentAt ? [{ chatId: c.id, n, i }] : []))));
+}
+
 export function registerWorkspaceRoutes(app: Express) {
   // Phase 1: older chats get their run folder once; answers without a seat get one (by slot order).
   try {
@@ -106,8 +128,15 @@ export function registerWorkspaceRoutes(app: Express) {
       const p = s0.projects.find((x) => x.id === c.projectId) ?? null;
       migrateChat(c, p, localOnlyProject(p), TASKS_DIR());
     }
+    // Phase 3a: a turn the server was running when it stopped is never re-run by itself (EC-6).
+    for (const c of s0.chats) for (const e of c.entries) for (const a of e.answers) {
+      if (a.state !== 'running') continue;
+      Object.assign(a, { state: 'error', runId: null, error: 'Interrupted by a NexusHub restart. ↻ Redo runs it again (a cloud turn uses quota again).' });
+      changed = true;
+    }
     if (changed) writeJsonAtomic(FILE(), s0);
   } catch (e) { console.error('[runs] migration', e); }
+  startPickup();
   const route = (fn: (req: Request, s: Store) => unknown, status = 200) => (req: Request, res: Response) => {
     try {
       const s = read(), out = fn(req, s);
@@ -135,6 +164,38 @@ export function registerWorkspaceRoutes(app: Express) {
   }, 201));
 
   app.get('/api/v1/workspace/chats/:id', route((req, s) => ({ chat: findChat(s, req.params.id) })));
+
+  // Phase 3a: the server runs the turns. These only mark what the owner decided and wake the runner.
+  const entryNo = (c: Chat, v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || !c.entries[n]) throw new Bad('No such question.', 404); return n; };
+  const answerOf = (c: Chat, n: unknown, i: unknown) => { const a = c.entries[Number(n)]?.answers[Number(i)]; if (!a) throw new Bad('No such answer.', 404); return a; };
+  app.post('/api/v1/workspace/chats/:id/run', route((req, s) => {
+    const c = findChat(s, req.params.id), n = entryNo(c, req.body?.n);
+    kick(c.id, n);
+    return { chat: c };
+  }));
+  app.post('/api/v1/workspace/chats/:id/start', route((req, s) => {
+    const c = findChat(s, req.params.id), n = entryNo(c, req.body?.n);
+    c.started = true; c.updatedAt = now();
+    save(s, c);
+    kick(c.id, n);
+    return { chat: c };
+  }));
+  app.post('/api/v1/workspace/chats/:id/entries/:n/answers/:a/send', route((req, s) => {
+    const c = findChat(s, req.params.id), a = answerOf(c, req.params.n, req.params.a);
+    a.approved = true; c.updatedAt = now();
+    save(s, c);
+    kick(c.id, Number(req.params.n));
+    return { chat: c };
+  }));
+  app.post('/api/v1/workspace/chats/:id/entries/:n/answers/:a/stop', route((req, s) => {
+    const c = findChat(s, req.params.id), a = answerOf(c, req.params.n, req.params.a);
+    if (a.state === 'running') { stopTurn(c.id, Number(req.params.n), Number(req.params.a)); Object.assign(a, { state: 'error', error: 'stopped by you', runId: null }); }
+    else if (a.state === 'paste' && a.sentAt) Object.assign(a, { state: 'error', error: 'stopped by you · a late answer is ignored', sentAt: null });
+    else throw new Bad('This turn is not running.', 409);
+    c.updatedAt = now();
+    save(s, c);
+    return { chat: c };
+  }));
 
   // Phase 1: the chat's run folder, file by file with plain names (the 📁 panel arrives in phase 5).
   app.get('/api/v1/workspace/chats/:id/files', route((req, s) => {
@@ -183,6 +244,8 @@ export function registerWorkspaceRoutes(app: Express) {
     // Where the numbers came from: the tool's own report (measured) or its log matched by folder and time (attributed).
     if (b.tokenSource !== undefined) a.tokenSource = b.tokenSource === 'measured' || b.tokenSource === 'attributed' ? b.tokenSource : null;
     if (b.kept !== undefined) a.kept = b.kept === true;
+    // Phase 3a: an owner-driven turn was typed at this time; the server picks its answer file up from then on.
+    if (b.sentAt !== undefined) a.sentAt = typeof b.sentAt === 'string' && !Number.isNaN(Date.parse(b.sentAt)) ? b.sentAt : null;
     if (a.state === 'done' && !a.text) throw new Bad('A done answer has text.');
     c.updatedAt = now();
     save(s, c);

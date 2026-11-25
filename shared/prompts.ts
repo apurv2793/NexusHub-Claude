@@ -44,3 +44,6 @@ export function promptFor(chat: PromptChat, n: number, i: number, project?: Prom
 }
 /** Debate and Recipe answers wait for the ones before them; the others run side by side. */
 export const chained = (m: string) => m === 'debate' || m === 'recipe';
+/** Spot i may run: in Debate and Recipe only after every earlier spot is done; otherwise at once (phase 3a: shared). */
+export const ready = (chat: { mode: string; entries: Array<{ answers: Array<{ state: string }> }> }, n: number, i: number) =>
+  !chained(chat.mode) || chat.entries[n].answers.slice(0, i).every((x) => x.state === 'done');

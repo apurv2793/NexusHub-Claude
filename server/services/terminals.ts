@@ -101,8 +101,9 @@ export function deliverTurn(t: Term, label: string, prompt: string, model = '') 
 }
 const seen = new Map<string, { size: number; at: number }>();
 /** The answer file, once it has stopped growing (same size at least 1.5 s apart): a half-written file is never taken. */
-export function answerFile(t: Term, label: string, now = Date.now()): string | null {
-  const f = path.join(t.folder, answerName(label, t.tool));
+export const answerFile = (t: Term, label: string, now = Date.now()) => stableAnswer(path.join(t.folder, answerName(label, t.tool)), now);
+/** Same rule for any answer file path (phase 3a: the server's pick-up reads seat folders directly). */
+export function stableAnswer(f: string, now = Date.now()): string | null {
   let size: number;
   try { size = fs.statSync(f).size; } catch { return null; }
   const prev = seen.get(f);
