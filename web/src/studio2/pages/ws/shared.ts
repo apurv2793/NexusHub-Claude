@@ -7,7 +7,7 @@ export const MODES: Record<Mode, { l: string; ic: string; d: string; min: number
   single: { l: 'Single', ic: '◉', d: 'one AI', min: 1, max: 1, view: 'Notebook' },
   duel: { l: 'Duel', ic: '⇆', d: '2 side by side', min: 2, max: 2, view: 'Lanes' },
   debate: { l: 'Debate', ic: '⚔', d: 'turns, N rounds', min: 2, max: 4, view: 'Mondrian' },
-  all: { l: 'Ask all', ic: '✶', d: '3–5 at once', min: 3, max: 5, view: 'Mondrian' },
+  all: { l: 'Ask all', ic: '✶', d: '3 or more at once', min: 3, max: Infinity, view: 'Mondrian' },
   recipe: { l: 'Recipe', ic: '⛓', d: 'chain in order', min: 2, max: 4, view: 'Stages' },
 };
 export const ROLES: Partial<Record<Mode, string[]>> = { single: ['AI'], duel: ['A', 'B'], recipe: ['Draft', 'Review', 'Check', 'Polish'] };
