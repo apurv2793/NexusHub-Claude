@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8"><title>RC-4 Run a recipe</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}.g{color:var(--ok)}.st{color:var(--am)}.r{color:var(--rd)}.pk{color:#ff9cf7}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:14px 16px;min-height:380px}
+.ph{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--ln);padding-bottom:8px;margin-bottom:10px}.ph b{font-size:15px}
+.chip{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:2px 10px;font-size:12px;display:inline-block;cursor:pointer;margin:2px 4px 2px 0}.btn.pri{background:var(--cy);color:#000}
+.steps{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.steps span{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px}.steps span.on{border-color:var(--cy);color:var(--cy)}.steps span.dn{border-color:var(--ok);color:var(--ok)}
+.card{border:1px solid var(--ln);background:#071820;padding:10px 12px;margin-bottom:8px}.card h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin-bottom:6px}
+.byc{border:1px solid var(--mg);background:#120818;padding:10px 12px;margin-bottom:8px}
+input{width:100%;font:12px "JetBrains Mono";color:#cfe;background:#020608;border:1px solid var(--ln);padding:6px;margin:4px 0}
+.seat{display:flex;gap:8px;border:1px solid var(--ln);padding:4px 8px;margin-bottom:4px;font-size:12px}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.why{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>RC-4 · What "▶ Run" does on a recipe</h1>
+<div class="ok">RC-3 recorded: stats card with version chips, run list one click away.</div>
+<p class="lead">Press ▶ on the recipe in each tab and follow what happens. Project "Shop relaunch" is cloud-allowed; flip it to stays-inside to see the safety check.</p>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · Opens the New chat launcher pre-filled <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Starts straight away</button><button data-v="C">C · Two buttons, choose each time</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+let step=0,inside=false,cur='A';
+const head=()=>`<div class="ph"><b>⧉ Code review · v3</b><span class="chip">★4.3 · judge avg 83</span><span class="chip" style="cursor:pointer" onclick="inside=!inside;step=0;show(cur)">${inside?'🔒 project stays inside':'☁ project cloud-allowed'} (click to flip)</span></div>`;
+const seats=`<div class="seat">1 · Draft · ⌂ Laguna (local)</div><div class="seat">2 · Review · ☁ Claude sonnet ${inside?'<span class="r">✗ cloud: not allowed in this project</span>':''}</div><div class="seat">3 · Decide · ● You</div>`;
+const before=()=>`<div class="byc"><b class="pk">Before you start</b><br>Privacy: ${inside?'<span class="r">blocked: stage 2 uses cloud. Swap to a local model to run.</span> <span class="btn">Swap to Laguna</span>':'<span class="g">cloud allowed</span>'}<br>Enters you owe: 0 (no paste tools in this recipe)<br>Tokens (NexusHub's share): about 4.5k, from this recipe's past runs<br>Judging: Standard ▾ · View: Sentences ▾</div>`;
+const done=`<div class="card" style="border-color:var(--ok)"><b class="g">▶ Running.</b> Chat opened; stage 1 (Laguna) working.</div>`;
+const V={
+A:()=>head()+(step==0?`<span class="btn pri" onclick="step=1;show('A')">▶ Run in a new chat</span><div class="d" style="margin-top:6px">Press it.</div>`:
+ `<div class="steps"><span class="${step==1?'on':'dn'}">1 · Question</span><span class="${step==2?'on':step>2?'dn':''}">2 · Seats (filled from recipe)</span><span class="${step==3?'on':step>3?'dn':''}">3 · Before you start</span></div>`+
+ (step==1?`<div class="card"><h4>SAME LAUNCHER AS NEW CHAT (PAGE 1)</h4>What should it review?<input value="Checkout flow v2 code"><span class="btn pri" onclick="step=2;show('A')">Next</span></div>`:
+  step==2?`<div class="card"><h4>SEATS · FROM THE RECIPE, CHANGE ANY</h4>${seats}<span class="btn pri" onclick="step=3;show('A')">Next</span></div>`:
+  step==3?before()+(inside?'<span class="btn" style="opacity:.4">Start (blocked)</span>':`<span class="btn pri" onclick="step=4;show('A')">Start</span>`):done)),
+B:()=>head()+(step==0?`<span class="btn pri" onclick="step=1;show('B')">▶ Run</span><div class="d" style="margin-top:6px">Press it.</div>`:
+ step==1?`<div class="card"><h4>QUICK QUESTION BOX</h4><input value="Checkout flow v2 code"><span class="btn pri" onclick="step=2;show('B')">Go</span></div>`:
+ inside?`<div class="card" style="border-color:var(--rd)"><b class="r">Can't run:</b> stage 2 uses cloud and this project stays inside. Edit the recipe or use the launcher.</div>`:done+`<div class="d">Seats, privacy, Enters, tokens and judging level were never shown to you.</div>`),
+C:()=>head()+(step==0?`<span class="btn pri" onclick="cur='A';step=1;show('A',1)">▶ Run with checks</span><span class="btn" onclick="cur='B';step=1;show('B',1)">⚡ Run now</span><div class="d" style="margin-top:6px">Two buttons every time; each behaves like A or B.</div>`:'')};
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>Same launcher as New chat (NC-4 two doors)</li><li>Seats pre-filled, still changeable</li><li>Before-you-start card catches privacy, Enters, tokens</li></ul>','<h4>COST</h4><ul><li>Two extra clicks (Next, Start)</li></ul>','<h4>BUILD</h4><ul><li>Small: launcher already planned; recipe fills it</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Fastest: question, Go</li></ul>','<h4>COST</h4><ul><li>Skips the Before-you-start card</li><li>Can\'t swap a seat for this run</li><li>Stays-inside clash found only at the end</li></ul>','<h4>BUILD</h4><ul><li>Small, but a second start path to test</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Pick per run</li></ul>','<h4>COST</h4><ul><li>Two buttons to think about every time</li><li>Both paths to build and test</li></ul>','<h4>BUILD</h4><ul><li>A + B</li></ul>']};
+function show(v,keep){cur=v;if(!keep)step=0;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===(keep?'C':v)));document.getElementById('app').innerHTML=V[v]();document.getElementById('why').innerHTML=W[keep?'C':v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));show('A');
+</script></div></body></html>
