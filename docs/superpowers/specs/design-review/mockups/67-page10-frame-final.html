@@ -1,0 +1,69 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Page 10 Frame final</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1280px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.d{color:var(--dim);font-size:11.5px}.st{color:var(--am)}.g{color:var(--ok)}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.ctl button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:5px 10px;cursor:pointer}.ctl button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.app{display:grid;grid-template-columns:52px minmax(0,1fr) 0;border:1px solid #234;min-height:520px;background:rgba(0,16,22,.6);position:relative;overflow:hidden;transition:box-shadow .4s}
+.app.glow{box-shadow:inset 0 0 0 2px rgba(255,209,90,.55),inset 0 0 40px rgba(255,209,90,.25)}
+.app.list{grid-template-columns:52px minmax(0,1fr) 240px}
+.rail{border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:16px;padding:12px 0;color:#6fc4cc;font-size:16px}
+.rail span{position:relative}.bd{position:absolute;top:-7px;right:-12px;background:var(--am);color:#000;font:600 10px "JetBrains Mono";border-radius:8px;padding:0 5px}
+.main{padding:12px 14px;min-width:0;position:relative}
+.top{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--ln);padding-bottom:8px;margin-bottom:10px;flex-wrap:wrap}
+.gc{border:1px solid var(--am);color:var(--am);padding:2px 10px;font-size:12px}
+.gb{border:1px solid var(--cy);color:var(--cy);padding:1px 10px;font-size:12px;cursor:pointer}
+.blk{border:1px solid var(--ln);background:#071820;padding:8px 10px;margin-bottom:10px;font-size:12px;position:relative;z-index:1;transition:all .2s}.blk.hl{border-color:var(--am);box-shadow:0 0 0 2px rgba(255,209,90,.5)}
+.mon{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+svg.syn{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+svg.syn path{fill:none;stroke:#00fff0;stroke-width:1.6;stroke-dasharray:6 5;animation:dash 1.2s linear infinite}@keyframes dash{to{stroke-dashoffset:-22}}
+.narr{position:absolute;left:14px;right:14px;bottom:10px;border:1px solid var(--cy);background:#020a10;padding:6px 10px;font-size:12px;z-index:3}
+.ghost{position:absolute;width:18px;height:18px;z-index:4;transition:left .9s ease,top .9s ease;pointer-events:none;font-size:18px;filter:drop-shadow(0 0 6px #00fff0)}
+.gpanel{position:absolute;right:12px;top:52px;border:1px solid var(--cy);background:#071820;padding:8px 10px;font-size:12px;z-index:5;width:240px}
+.nudge{position:absolute;right:12px;bottom:12px;border:1px solid var(--am);background:#120f05;padding:8px 10px;font-size:12px;z-index:5;max-width:300px;animation:slide .4s ease}@keyframes slide{from{transform:translateX(40px);opacity:0}}
+.side{border-left:1px solid var(--ln);padding:10px;font-size:12px;overflow:hidden}.side h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin-bottom:6px}
+.step{padding:4px 6px;border-left:2px solid transparent;cursor:pointer}.step.on{border-left-color:var(--am);color:var(--am)}
+.ask{position:absolute;left:50%;top:70px;transform:translateX(-50%);width:min(460px,90%);border:1px solid var(--cy);background:#020a10;padding:10px;z-index:6;font-size:12.5px}
+.ask input{width:100%;font:12px "JetBrains Mono";color:#cfe;background:#071820;border:1px solid var(--ln);padding:6px;margin-bottom:6px}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;cursor:pointer;margin:4px 4px 0 0}.btn.pri{background:var(--cy);color:#000}
+.pack{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.pack div{border:1px solid var(--ln);padding:10px}.pack h4{color:var(--cy);font-size:12px;margin-bottom:4px}.pack li{margin-left:16px;font-size:12px}
+@media(max-width:960px){.app,.app.list{grid-template-columns:1fr}.rail,.side{display:none}.pack,.mon{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>Page 10 · Frame &amp; guides · full view with your choices</h1>
+<div class="ok">Decided 26 Nov: FG-1 A+B (rail badge + top counter) · FG-2 C (? Guide list + ✦ Show me) · helper B+D+F (ghost walkthrough, Synapse threads, ambient nudges; no character). Sample chat; the frame looks the same on every page.</div>
+<div class="ctl" id="ctl"><button data-a="nudge">F · Something needs you (glow + nudge)</button><button data-a="syn">D · Synapse: how this page connects</button><button data-a="list">? Guide (list)</button><button data-a="show">✦ Show me (ghost walkthrough)</button><button data-a="ask">⌘/ Ask anything</button><button data-a="reset">Reset</button></div>
+<div class="app" id="app"><div class="rail"><b style="font-family:Unbounded;color:var(--cy)">N</b><span>⌂<span class="bd">2</span></span><span style="color:var(--cy)">✦</span><span>▦</span><span>⧉</span><span>◆</span><span>◎</span><span>▣</span><span>⚙</span></div>
+<div class="main" id="main">
+ <div class="top"><b>Should we ship weekly?</b><span class="d">⚔ Debate · round 2</span><span style="flex:1"></span><span class="gc">⛔ 2 waiting for you</span><span class="gb" onclick="act('list')">? Guide</span><span class="gb" onclick="act('show')">✦ Show me</span></div>
+ <div class="blk" id="b-q">Question · brief: "Two-person team, B2B app"</div>
+ <div class="mon"><div class="blk" id="b-seat">☁ Qwen · Against · round 2<br><span class="st">⏎ Your turn: press Enter in Qwen's terminal</span></div><div class="blk" id="b-term">⌨ Qwen terminal · prompt typed for you<br><span class="d">q1-r2-against-qwen.prompt.md</span></div></div>
+ <div class="blk" id="b-ans">📁 Answer file (picked up by itself): q1-r2-against-qwen.answer.md · layout Answer · Key points · Confidence · Assumptions</div>
+ <div class="blk" id="b-rev">Round 2 review card (review mode: round 3 waits for you)</div>
+ <div id="over"></div>
+</div><div class="side" id="side"></div></div>
+<div class="pack">
+ <div><h4>FROM PAGES 1–9</h4><ul><li>Count = Home's "⛔ Stopping a run" (HM-3)</li><li>Nudges follow page 9 notifications (quiet-hours rule)</li><li>Guide steps rewritten for every decided flow</li><li>Answers from the local drafter / helper model (page 6 job map)</li></ul></div>
+ <div><h4>BACKEND IT NEEDS</h4><ul><li>Runner publishes waiting count + items (badge, counter, nudge)</li><li>Guide steps as data: used by the list, the ghost walkthrough and the journey tests</li><li>Per-page "connections" map for Synapse threads</li><li>⌘/ ask: local model, page context, answers quoted as data</li></ul></div>
+ <div><h4>TESTS</h4><ul><li>Badge = counter = Home's stopping count</li><li>Every guide still passes as a journey test (122 → rewritten)</li><li>Ghost walkthrough never clicks anything for real</li><li>No nudge in quiet hours unless a run is stopped</li><li>⌘/ never sends page content to a cloud model</li></ul></div>
+</div>
+<script>
+const STEPS=[['b-seat','Qwen\'s turn is waiting: this tile says what to do'],['b-term','Its terminal has the prompt typed in; you press Enter there'],['b-ans','Qwen saves its answer to this file; NexusHub picks it up by itself'],['b-rev','At the end of the round you review before round 3']];
+let st=0,timer=null;
+const app=document.getElementById('app'),over=document.getElementById('over'),side=document.getElementById('side');
+const R=id=>{const a=document.getElementById(id).getBoundingClientRect(),m=document.getElementById('main').getBoundingClientRect();return {x:a.left-m.left,y:a.top-m.top,w:a.width,h:a.height}};
+function hl(id){document.querySelectorAll('.blk').forEach(b=>b.classList.toggle('hl',b.id===id))}
+function reset(){clearInterval(timer);timer=null;over.innerHTML='';side.innerHTML='';app.classList.remove('glow','list');hl(null);document.querySelectorAll('#ctl button').forEach(b=>b.classList.remove('on'))}
+function act(a){reset();if(a=='reset')return;document.querySelector(`#ctl button[data-a="${a}"]`).classList.add('on');
+ if(a=='nudge'){app.classList.add('glow');over.innerHTML=`<div class="nudge"><b class="st">Qwen is waiting: press Enter in its terminal.</b><br><span class="d">"Ship weekly?" round 2 · 1 more run waiting</span><br><span class="btn pri" onclick="act('reset')">Open</span><span class="btn" onclick="act('reset')">Later</span></div>`}
+ if(a=='syn'){const ids=['b-q','b-seat','b-term','b-ans','b-rev'];const pts=ids.map(R);let d='';for(let i=0;i<pts.length-1;i++){const p=pts[i],q=pts[i+1];const x1=p.x+p.w/2,y1=p.y+p.h,x2=q.x+q.w/2,y2=q.y;d+=`<path d="M${x1} ${y1} C ${x1} ${(y1+y2)/2+20}, ${x2} ${(y1+y2)/2-20}, ${x2} ${y2}"/>`}
+  over.innerHTML=`<svg class="syn">${d}</svg><div class="narr">Your question → Qwen's seat (Against) → its terminal, where you press Enter → the answer file NexusHub picks up → the round review before round 3.</div>`}
+ if(a=='list'){app.classList.add('list');const draw=()=>{side.innerHTML='<h4>? GUIDE · THIS PAGE</h4>'+STEPS.map((s,i)=>`<div class="step ${st==i?'on':''}" onclick="st=${i};hl('${s[0]}');this.parentNode&&listDraw()">${i+1}. ${s[1]}</div>`).join('')+'<div class="d" style="margin-top:6px">Click a step: it lights up on the page.</div>';hl(STEPS[st][0])};window.listDraw=draw;st=0;draw()}
+ if(a=='show'){st=0;const go=()=>{const s=STEPS[st],r=R(s[0]);hl(s[0]);over.innerHTML=`<div class="ghost" id="gh" style="left:${(window._gx??20)}px;top:${(window._gy??20)}px">➤</div><div class="gpanel"><b>✦ Show me · step ${st+1} of ${STEPS.length}</b><br>${s[1]}<br><span class="btn" onclick="st=Math.max(0,st-1);window._show()">◀ Rewind</span><span class="btn pri" onclick="if(st<STEPS.length-1){st++;window._show()}else act('reset')">${st<STEPS.length-1?'Next ▶':'Done'}</span><span class="btn" onclick="act('reset')">Let me do it</span><div class="d">The ghost only points; it never clicks for real.</div></div>`;requestAnimationFrame(()=>{const g=document.getElementById('gh');g.style.left=(r.x+r.w*0.6)+'px';g.style.top=(r.y+r.h*0.5)+'px';window._gx=r.x+r.w*0.6;window._gy=r.y+r.h*0.5})};window._show=go;go()}
+ if(a=='ask'){over.innerHTML=`<div class="ask"><b>⌘/ Ask anything</b> <span class="d">answered by a local model, about this page</span><input value="Why is Qwen waiting for me?"><div><b>Answer:</b> Qwen runs on the Alibaba Token Plan, which allows interactive use only, so NexusHub types the prompt but never presses Enter. Press Enter in Qwen's terminal and the answer is picked up by itself. <span class="d">(source: Terms page · Qwen Code)</span></div><span class="btn" onclick="act('reset')">Close</span></div>`}}
+document.querySelectorAll('#ctl button').forEach(b=>b.onclick=()=>act(b.dataset.a));
+</script></div></body></html>
