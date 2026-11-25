@@ -4,6 +4,8 @@ import type { Express, Request, Response } from '../http.ts';
 import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
 import { uid } from '../util.ts';
+import { TASKS_DIR } from '../services/cliTools.ts';
+import { migrateChat, RunError, runFiles, writeRun } from '../services/runs.ts';
 
 // Studio v2 › Workspace (spec: Workspace structure, Side rail, New chat, Moving, Existing chat/project; 19 Nov).
 // Stores chats, projects and their answers in one JSON file. It never calls a model: the screen asks local models
@@ -13,7 +15,7 @@ import { uid } from '../util.ts';
 const MODES = ['single', 'duel', 'debate', 'all', 'recipe'] as const;
 const STATES = ['pending', 'paste', 'done', 'error'] as const;
 type Mode = (typeof MODES)[number];
-type Answer = { role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null };
+type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null };
 type Entry = { q: string; at: string; answers: Answer[] };
 type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string };
 type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
@@ -23,7 +25,11 @@ type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
 
 const FILE = () => process.env.NEXUSHUB_WORKSPACE_FILE || path.join(ROOT_DIR, 'data', 'workspace.json');
 const read = (): Store => { try { return { undo: null, ...JSON.parse(fs.readFileSync(FILE(), 'utf8')) } as Store; } catch { return { chats: [], projects: [], undo: null }; } };
-const save = (s: Store) => writeJsonAtomic(FILE(), s);
+/** Save the store, then mirror the changed chats into their run folders (phase 1). A mirror error never loses the save. */
+const save = (s: Store, ...touched: Chat[]) => {
+  writeJsonAtomic(FILE(), s);
+  for (const c of touched) mirror(s, c);
+};
 const now = () => new Date().toISOString();
 const UNDO_MS = 10 * 60_000;
 
@@ -74,6 +80,9 @@ export const workspaceChat = (id: string): Chat | undefined => read().chats.find
 // your machines" when its project sits in a product on this list. No override: the rule is the owner's.
 export const LOCAL_ONLY_PRODUCTS = ['Manifold'];
 const localOnlyProject = (p: Project | undefined | null) => !!p?.product && LOCAL_ONLY_PRODUCTS.includes(p.product);
+const mirror = (s: Store, c: Chat) => {
+  try { const p = s.projects.find((x) => x.id === c.projectId) ?? null; writeRun(c, p, localOnlyProject(p)); } catch (e) { console.error('[runs]', e); }
+};
 const cloudIn = (slots: Slot[], judge?: Slot | null) => [...slots, ...(judge ? [judge] : [])].some((x) => x.kind === 'cloud');
 const STAYS = 'stays on your machines (Manifold), so cloud AIs are never used here';
 /** True when this chat must never reach a cloud AI. */
@@ -83,6 +92,22 @@ export function chatLocalOnly(id: string): boolean {
 }
 
 export function registerWorkspaceRoutes(app: Express) {
+  // Phase 1: older chats get their run folder once; answers without a seat get one (by slot order).
+  try {
+    const s0 = read();
+    let changed = false;
+    for (const c of s0.chats) {
+      c.entries.forEach((e) => e.answers.forEach((a) => {
+        if (a.seat) return;
+        const i = c.slots.findIndex((x) => x.key === a.key && x.role === a.role), j = i >= 0 ? i : c.slots.findIndex((x) => x.key === a.key);
+        a.seat = a.role === 'Judge' && c.judge?.key === a.key ? 'judge' : j >= 0 ? `s${j + 1}` : 'judge';
+        changed = true;
+      }));
+      const p = s0.projects.find((x) => x.id === c.projectId) ?? null;
+      migrateChat(c, p, localOnlyProject(p), TASKS_DIR());
+    }
+    if (changed) writeJsonAtomic(FILE(), s0);
+  } catch (e) { console.error('[runs] migration', e); }
   const route = (fn: (req: Request, s: Store) => unknown, status = 200) => (req: Request, res: Response) => {
     try {
       const s = read(), out = fn(req, s);
@@ -105,11 +130,17 @@ export function registerWorkspaceRoutes(app: Express) {
       judge: m === 'debate' && b.judge ? slot(b.judge, kimiOn) : null, projectId, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
     if (localOnlyProject(proj) && cloudIn(c.slots, c.judge)) throw new Bad(`This project ${STAYS}. Pick local models only.`);
     s.chats.unshift(c);
-    save(s);
+    save(s, c);
     return { chat: c };
   }, 201));
 
   app.get('/api/v1/workspace/chats/:id', route((req, s) => ({ chat: findChat(s, req.params.id) })));
+
+  // Phase 1: the chat's run folder, file by file with plain names (the 📁 panel arrives in phase 5).
+  app.get('/api/v1/workspace/chats/:id/files', route((req, s) => {
+    const c = findChat(s, req.params.id);
+    try { return { files: runFiles(c.id) }; } catch (e) { if (e instanceof RunError) throw new Bad(e.message, e.status); throw e; }
+  }));
 
   app.patch('/api/v1/workspace/chats/:id', route((req, s) => {
     const c = findChat(s, req.params.id), b = (req.body ?? {}) as Record<string, unknown>;
@@ -117,18 +148,20 @@ export function registerWorkspaceRoutes(app: Express) {
     if (b.autoSend !== undefined) c.autoSend = b.autoSend === true;
     if (b.title !== undefined || b.autoSend === undefined) c.title = str(b.title, 'A title', 120);
     c.updatedAt = now();
-    save(s);
+    save(s, c);
     return { chat: c };
   }));
 
   // One question: an answer spot for every AI (and every round), in the order they run.
   app.post('/api/v1/workspace/chats/:id/entries', route((req, s) => {
     const c = findChat(s, req.params.id), q = str(req.body?.q, 'A question', 4000);
-    const spot = (sl: Slot, round: number, role = sl.role): Answer => ({ role, round, key: sl.key, label: sl.label, kind: sl.kind, state: sl.kind === 'cloud' ? 'paste' : 'pending', prompt: null, text: null, by: null, ms: null, machine: null, error: null, kept: false });
-    const answers = c.mode === 'debate' ? Array.from({ length: c.rounds }, (_, r) => c.slots.map((sl) => spot(sl, r + 1))).flat().concat(c.judge ? [spot(c.judge, c.rounds, 'Judge')] : []) : c.slots.map((sl) => spot(sl, 1));
+    const spot = (sl: Slot, seat: string, round: number, role = sl.role): Answer => ({ seat, role, round, key: sl.key, label: sl.label, kind: sl.kind, state: sl.kind === 'cloud' ? 'paste' : 'pending', prompt: null, text: null, by: null, ms: null, machine: null, error: null, kept: false });
+    const answers = c.mode === 'debate'
+      ? Array.from({ length: c.rounds }, (_, r) => c.slots.map((sl, i) => spot(sl, `s${i + 1}`, r + 1))).flat().concat(c.judge ? [spot(c.judge, 'judge', c.rounds, 'Judge')] : [])
+      : c.slots.map((sl, i) => spot(sl, `s${i + 1}`, 1));
     c.entries.push({ q, at: now(), answers });
     c.updatedAt = now();
-    save(s);
+    save(s, c);
     return { chat: c };
   }, 201));
 
@@ -149,7 +182,7 @@ export function registerWorkspaceRoutes(app: Express) {
     if (b.kept !== undefined) a.kept = b.kept === true;
     if (a.state === 'done' && !a.text) throw new Bad('A done answer has text.');
     c.updatedAt = now();
-    save(s);
+    save(s, c);
     return { chat: c };
   }));
 
@@ -188,7 +221,7 @@ export function registerWorkspaceRoutes(app: Express) {
       dest = p.product && b.to === 'product' ? p.product : p.name; fresh = p.id;
     } else throw new Bad('Say what moves: a chat or a project.');
     s.undo = undo;
-    save(s);
+    save(s, ...s.chats);
     return { ...listing(s), dest, fresh };
   }));
 
@@ -203,7 +236,7 @@ export function registerWorkspaceRoutes(app: Express) {
     }
     if (u.projectId) { const p = findProject(s, u.projectId); p.product = u.prevProduct; p.movedAt = null; }
     s.undo = null;
-    save(s);
+    save(s, ...s.chats);
     return { ...listing(s), undone: u.label };
   }));
 }
