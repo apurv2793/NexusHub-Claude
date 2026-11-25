@@ -1,0 +1,62 @@
+<!doctype html><html><head><meta charset="utf-8"><title>ST-3 Appearance</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:12px 14px;display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px}
+.ctl h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin:8px 0 5px}
+.opts{display:flex;gap:5px;flex-wrap:wrap}.opts span{border:1px solid var(--ln);padding:2px 9px;font-size:12px;cursor:pointer}.opts span.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.row{display:flex;gap:8px;align-items:center;margin:4px 0;font-size:12px}.row input[type=color]{width:34px;height:22px;border:none;background:none}.row input[type=range]{flex:1;accent-color:#00fff0}
+.btn0{border:1px solid var(--cy);color:var(--cy);padding:2px 10px;font-size:12px;display:inline-block;cursor:pointer;margin-top:8px}
+/* preview, driven by --p-* vars */
+.pv{background:var(--p-bg);color:var(--p-tx);font-family:var(--p-font);border-radius:calc(var(--p-r) * 1.5);padding:var(--p-pad);min-height:330px;transition:all .2s}
+.pv .hd{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--p-ln);padding-bottom:8px;margin-bottom:var(--p-pad)}
+.pv .hd b{color:var(--p-ac);font-size:15px}
+.pv .chip{border:1px solid var(--p-ln);border-radius:var(--p-r);padding:1px 8px;font-size:11.5px}
+.pv .grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--p-gap)}
+.pv .tile{border-radius:var(--p-r);padding:var(--p-pad);border-top:5px solid;font-size:12px}
+.pv.glass .tile{background:var(--p-card);backdrop-filter:blur(6px);border-left:1px solid var(--p-ln);border-right:1px solid var(--p-ln);border-bottom:1px solid var(--p-ln);box-shadow:0 0 var(--p-glow) var(--p-ac)}
+.pv.flat .tile{background:var(--p-card);border-left:none;border-right:none;border-bottom:none}
+.pv.outline .tile{background:transparent;border-left:1px solid var(--p-ln);border-right:1px solid var(--p-ln);border-bottom:1px solid var(--p-ln)}
+.pv .b{display:inline-block;border-radius:var(--p-r);padding:2px 10px;font-size:11.5px;margin-top:6px;border:1px solid var(--p-ac);color:var(--p-ac)}.pv .b.f{background:var(--p-ac);color:var(--p-bg)}
+.pv.focus .grid{grid-template-columns:1fr}.pv.focus .tile:not(:first-child){display:none}
+.pv.compact{--p-pad:6px;--p-gap:4px;font-size:12px}.pv.comfortable{--p-pad:12px;--p-gap:10px}.pv.focus{--p-pad:16px;--p-gap:12px}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.app,.why{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>ST-3 · Appearance: picking and changing the look</h1>
+<div class="ok">ST-2 recorded: Memory page with Drafts / Library / Check again.</div>
+<p class="lead">VS-1 is decided (one theme file + module styles + layout presets per page). This decides how you control it. Change things on the left; the page sample on the right updates live. Tool colours (Claude orange, Qwen gold, Antigravity blue, Kimi teal) never change with the theme.</p>
+<div class="tabs" id="tabs"><button data-v="A">A · Pick from made themes + presets</button><button data-v="B">B · Theme editor only</button><button class="on" data-v="C">C · Both: theme cards + "Customise…" editor, live preview <span class="rec">RECOMMENDED</span></button></div>
+<div class="app"><div class="ctl" id="ctl"></div><div><div class="d" style="margin-bottom:4px">Live preview · Existing chat</div><div id="pv"></div></div></div>
+<div class="why" id="why"></div>
+<script>
+const TH={Holo:{bg:'#04121a',tx:'#dffcff',ac:'#00fff0',card:'rgba(0,40,52,.6)',ln:'rgba(0,255,240,.25)',font:'"Chakra Petch",sans-serif',glow:'10px',r:2},
+Daylight:{bg:'#f4f7fa',tx:'#16222b',ac:'#0a7f86',card:'#ffffff',ln:'#cdd8e0',font:'Inter,sans-serif',glow:'0px',r:8},
+Paper:{bg:'#f5efe2',tx:'#2b2418',ac:'#8a4b1f',card:'#fffaf0',ln:'#d9ccb3',font:'Georgia,serif',glow:'0px',r:3},
+Studio:{bg:'#16161a',tx:'#ececf1',ac:'#b9a7ff',card:'#202027',ln:'#34343c',font:'Inter,sans-serif',glow:'0px',r:10}};
+let th='Holo',mod='glass',lay='comfortable',custom=null,cur='C',editing=false;
+const vals=()=>Object.assign({},TH[th],custom||{});
+function pv(){const v=vals();return `<div class="pv ${mod} ${lay}" style="--p-bg:${v.bg};--p-tx:${v.tx};--p-ac:${v.ac};--p-card:${v.card};--p-ln:${v.ln};--p-font:${v.font};--p-glow:${v.glow};--p-r:${v.r}px"><div class="hd"><b>Should we ship weekly?</b><span class="chip">⚔ Debate · round 2</span><span class="chip">☁ cloud allowed</span></div><div class="grid">${[['☁ Claude · For','#ff9a5a','Small batches surface problems early…','✓ answered · 412 tokens'],['☁ Qwen · Against','#ffd15a','Prompt ready.','⏎ your turn'],['☁ Antigravity · For','#6fb6ff','','waits for Qwen'],['☁ Kimi · Against','#3fe0d0','','waits']].map(([h,c,b,s])=>`<div class="tile" style="border-top-color:${c}"><b style="color:${c}">${h}</b><br>${b}<br><span style="opacity:.7">${s}</span>${h.includes('Qwen')?'<br><span class="b f">⤓ Type it in</span>':''}</div>`).join('')}</div></div>`}
+const opt=(arr,curv,fn)=>`<div class="opts">${arr.map(x=>`<span class="${curv==x?'on':''}" onclick="${fn}('${x}')">${x}</span>`).join('')}</div>`;
+function setTh(x){th=x;custom=null;render()}function setMod(x){mod=x;render()}function setLay(x){lay=x;render()}
+function ed(k,v){custom=Object.assign(custom||{},{[k]:v});document.getElementById('pv').innerHTML=pv()}
+const editor=()=>{const v=vals();return `<h4>CUSTOMISE "${th}${custom?' (edited)':''}"</h4><div class="row">Background <input type="color" value="${v.bg}" oninput="ed('bg',this.value)"></div><div class="row">Text <input type="color" value="${v.tx}" oninput="ed('tx',this.value)"></div><div class="row">Accent <input type="color" value="${v.ac}" oninput="ed('ac',this.value)"></div><div class="row">Corners <input type="range" min="0" max="16" value="${v.r}" oninput="ed('r',this.value)"></div><div class="row">Glow <input type="range" min="0" max="20" value="${parseInt(v.glow)}" oninput="ed('glow',this.value+'px')"></div><div class="d">Saved as your own theme in the one theme file; made themes stay untouched.</div>`};
+const C={
+A:()=>`<h4>THEME</h4>${opt(Object.keys(TH),th,'setTh')}<h4>MODULE STYLE</h4>${opt(['glass','flat','outline'],mod,'setMod')}<h4>LAYOUT PRESET · THIS PAGE</h4>${opt(['compact','comfortable','focus'],lay,'setLay')}<div class="d" style="margin-top:6px">Each page remembers its own preset.</div>`,
+B:()=>`<div class="d">No made themes to start from: you set every colour yourself.</div>${editor()}<h4>MODULE STYLE</h4>${opt(['glass','flat','outline'],mod,'setMod')}<h4>LAYOUT PRESET · THIS PAGE</h4>${opt(['compact','comfortable','focus'],lay,'setLay')}`,
+C:()=>C.A()+`<span class="btn0" onclick="editing=!editing;render()">${editing?'▾ Close editor':'Customise…'}</span>${editing?editor():''}`};
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>4 ready looks, 3 module styles, 3 layouts per page</li><li>Can\'t make it unreadable</li></ul>','<h4>COST</h4><ul><li>No own colours</li></ul>','<h4>BUILD</h4><ul><li>Small: theme file + variants (VS-1)</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Full control</li></ul>','<h4>COST</h4><ul><li>Start from nothing every time</li><li>Easy to make text hard to read</li></ul>','<h4>BUILD</h4><ul><li>Medium: editor + contrast check</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Quick picks for everyday</li><li>"Customise…" when you want your own, starting from a made theme</li><li>Live preview before saving</li></ul>','<h4>COST</h4><ul><li>A bit more to build</li></ul>','<h4>BUILD</h4><ul><li>Medium: A + editor with a readability check</li></ul>']};
+function render(){document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===cur));document.getElementById('ctl').innerHTML=C[cur]();document.getElementById('pv').innerHTML=pv();document.getElementById('why').innerHTML=W[cur].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{cur=b.dataset.v;render()});render();
+</script></div></body></html>
