@@ -75,3 +75,13 @@ test('workspace: a new project from the board, a thread in it, and the project i
   assert.equal(mv.body.projects.find((x: { id: string }) => x.id === p.id).product, 'Manifold');
   assert.equal((await call(srv.base, 'POST', `${W}/move`, { kind: 'project', id: p.id, product: 'Greyspace', ack: true })).status, 409);
 });
+
+test('Ask all takes any number of AIs from 3 up (owner, 26 Nov: D-8); fewer than 3 is refused', async () => {
+  const eight = Array.from({ length: 8 }, (_, i) => ({ role: String(i + 1), key: `local:ollama-macbook/stub-${i}`, label: `Stub ${i}`, kind: 'local' }));
+  const r = await call(srv.base, 'POST', `${W}/chats`, { title: 'Ask everyone', mode: 'all', slots: eight });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.chat.slots.length, 8);
+  const two = await call(srv.base, 'POST', `${W}/chats`, { title: 'Too few', mode: 'all', slots: eight.slice(0, 2) });
+  assert.equal(two.status, 400);
+  assert.match(two.body.error, /at least 3/);
+});

@@ -46,7 +46,7 @@ function slot(v: unknown, kimiOn = false): Slot {
   return { role, key, label, kind: o.kind, ...(model ? { model } : {}) };
 }
 const slots = (v: unknown, min: number, max: number, kimiOn = false) => {
-  if (!Array.isArray(v) || v.length < min || v.length > max) throw new Bad(`Pick ${min}–${max} AIs.`);
+  if (!Array.isArray(v) || v.length < min || v.length > max) throw new Bad(max === Infinity ? `Pick at least ${min} AIs.` : `Pick ${min}–${max} AIs.`);
   return v.map((x) => slot(x, kimiOn));
 };
 const mode = (v: unknown): Mode => { if (!MODES.includes(v as Mode)) throw new Bad(`The run type is one of ${MODES.join(', ')}.`); return v as Mode; };
@@ -99,7 +99,7 @@ export function registerWorkspaceRoutes(app: Express) {
   app.post('/api/v1/workspace/chats', route((req, s) => {
     const b = (req.body ?? {}) as Record<string, unknown>, m = mode(b.mode);
     // Debate: up to 4 speakers (owner, 23 Nov; the spec said 2–3).
-    const lim = { single: [1, 1], duel: [2, 2], debate: [2, 4], all: [3, 5], recipe: [2, 4] }[m], kimiOn = b.kimiOn === true;
+    const lim = { single: [1, 1], duel: [2, 2], debate: [2, 4], all: [3, Infinity] /* owner, 26 Nov (D-8): any number of AIs */, recipe: [2, 4] }[m], kimiOn = b.kimiOn === true;
     const proj = b.projectId ? findProject(s, String(b.projectId)) : null, projectId = proj?.id ?? null;
     const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: b.autoSend === true, slots: slots(b.slots, lim[0], lim[1], kimiOn), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
       judge: m === 'debate' && b.judge ? slot(b.judge, kimiOn) : null, projectId, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };

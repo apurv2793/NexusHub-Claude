@@ -8,8 +8,8 @@ import { TASKS_DIR } from './cliTools.ts';
 // Piece 3: a real terminal in a chat tile (spec: "Every tool window is a live terminal"; Qwen paste flow). It opens
 // the owner's shell in the chat's task folder through scripts/pty-bridge.py (Python's own pty, nothing native).
 // NexusHub only TYPES into it (⤓ Paste, and the start command); it never presses Enter for the owner, so Qwen Code
-// (Token Plan) and Antigravity (agy) are always started and driven by the owner (interactive use only).
-export const TERM_TOOLS = ['qwen', 'agy'] as const;
+// (Token Plan), Antigravity (agy) and Kimi Code (owner, 26 Nov: D-7) are always started and driven by the owner.
+export const TERM_TOOLS = ['qwen', 'agy', 'kimi'] as const;
 export type TermTool = (typeof TERM_TOOLS)[number];
 type Term = { id: string; chatId: string; tool: TermTool; folder: string; child: ChildProcess; buffer: string; listeners: Set<(b64: string) => void>; ended: boolean; bracketed: boolean; startedAt: string };
 const terms = new Map<string, Term>();
@@ -67,21 +67,34 @@ export function toolRunning(t: Term): boolean {
 // SIT can point these at scripts/paste-standin.sh (NEXUSHUB_QWEN_CMD / NEXUSHUB_AGY_CMD) to play whole chats without
 // the real tools; the command is still only TYPED, never run by NexusHub.
 // A path with spaces ("Claude only") is quoted so the shell keeps it whole.
-const cmd = (t: TermTool) => { const c = (t === 'qwen' ? process.env.NEXUSHUB_QWEN_CMD : process.env.NEXUSHUB_AGY_CMD) || t; return /\s/.test(c) ? `'${c.replace(/'/g, `'\\''`)}'` : c; };
-const START: Record<TermTool, (model: string, file: string) => string> = {
+const CMD_ENV: Record<TermTool, string> = { qwen: 'NEXUSHUB_QWEN_CMD', agy: 'NEXUSHUB_AGY_CMD', kimi: 'NEXUSHUB_KIMI_CMD' };
+const cmd = (t: TermTool) => { const c = process.env[CMD_ENV[t]] || t; return /\s/.test(c) ? `'${c.replace(/'/g, `'\\''`)}'` : c; };
+/** Tools that can start with the turn's prompt: one Enter starts them and sends the turn. */
+const START: Partial<Record<TermTool, (model: string, file: string) => string>> = {
   qwen: (m, f) => `${cmd('qwen')}${m ? ` -m ${m}` : ''} -i "$(cat '${f}')"`,
   agy: (m, f) => `${cmd('agy')}${m ? ` --model ${m}` : ''} -i "$(cat '${f}')"`,
 };
+/** Tools with no start-with-a-prompt option (Kimi Code: only -p, which is headless). Their first turn types just the
+ *  start command ("launch"); once the tool runs, ⤓ Type it in again sends the one-line pointer. Two Enters, once. */
+const LAUNCH: Partial<Record<TermTool, (model: string) => string>> = {
+  kimi: (m) => `${cmd('kimi')}${m ? ` -m ${m}` : ''}`,
+};
+export type TurnMode = 'start' | 'pointer' | 'launch';
 /** One turn for an owner-driven tool. The whole prompt goes to a file in the task folder; what gets TYPED is short:
  *  the tool's start command carrying this prompt when the tool isn't running yet (one Enter starts it and sends the
- *  turn), or a one-line pointer to the file when it is. Never a line end: the owner presses Enter, always. */
+ *  turn), the bare start command for a tool that can't take a prompt at start, or a one-line pointer to the file when
+ *  it is running. Never a line end: the owner presses Enter, always. */
 export function deliverTurn(t: Term, label: string, prompt: string, model = '') {
   if (!/^[\w.:/-]*$/.test(model)) throw new Error('A model name is letters, digits and . : / - only.');
   const promptFile = `${safe(label)}-${t.tool}.prompt.md`, answer = answerName(label, t.tool);
   const save = `When you have answered, also save your full answer, and nothing else, to the file ${answer} in this folder.`;
   fs.writeFileSync(path.join(t.folder, promptFile), `${prompt}\n\n${save}\n`);
-  const mode = toolRunning(t) ? 'pointer' : 'start';
-  const line = mode === 'start' ? START[t.tool](model, promptFile) : `Read ${promptFile} in this folder and follow it. Save your full answer, and nothing else, to ${answer} in this folder.`;
+  const start = START[t.tool], launch = LAUNCH[t.tool];
+  let mode: TurnMode, line: string;
+  if (toolRunning(t)) { mode = 'pointer'; line = `Read ${promptFile} in this folder and follow it. Save your full answer, and nothing else, to ${answer} in this folder.`; }
+  else if (start) { mode = 'start'; line = start(model, promptFile); }
+  else if (launch) { mode = 'launch'; line = launch(model); }
+  else throw new Error(`NexusHub has no start command for ${t.tool}.`);
   typeInto(t, line);
   return { mode, promptFile, answerFile: answer, typed: line };
 }

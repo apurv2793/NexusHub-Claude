@@ -45,7 +45,7 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
   const toggle = (k: string) => {
     if (picked.length === 1 && picked[0] === k) return setErr('Keep at least one AI: pick another one first.');
     setErr('');
-    setPick(picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k].slice(-5));
+    setPick(picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k]);
   };
   const setMode = (k: Mode) => { if (okModes()[k]) { setModeS(k); setTypeOpen(false); } };
   const slots = (): Array<[string, string]> => {
@@ -73,7 +73,7 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
     );
   };
   const ok = okModes();
-  const need = (k: Mode) => `needs ${MODES[k].min === MODES[k].max ? MODES[k].min : `${MODES[k].min}–${MODES[k].max}`}`;
+  const need = (k: Mode) => `needs ${MODES[k].min === MODES[k].max ? MODES[k].min : MODES[k].max === Infinity ? `${MODES[k].min} or more` : `${MODES[k].min}–${MODES[k].max}`}`;
   const mondrian = (maxw: number) => (
     <div style={{ position: 'relative', width: '100%', maxWidth: maxw, containerType: 'inline-size' }}>
       <div style={{ position: 'relative', aspectRatio: '616 / 316' }}>
