@@ -1,0 +1,65 @@
+<!doctype html><html><head><meta charset="utf-8"><title>PJ-3 Compare runs</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:14px 16px;min-height:380px}
+.ph{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--ln);padding-bottom:8px;margin-bottom:10px}
+.chip{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px}
+.d{color:var(--dim);font-size:11.5px}.st{color:var(--am)}.g{color:var(--ok)}.r{color:var(--rd)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border:1px solid var(--ln);padding:6px 8px;vertical-align:top;text-align:left}th{color:var(--cy);font-weight:500;background:#0a1c25}td:first-child{color:var(--dim);width:120px}
+.win{background:rgba(90,255,192,.08)}
+.sw{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.sw span{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px;cursor:pointer}.sw span.on{border-color:var(--cy);color:var(--cy)}
+.ans{border:1px solid var(--ln);padding:10px;background:#071820;font-size:12.5px;line-height:1.7}
+.add{background:rgba(90,255,192,.15);color:var(--ok)}.del{background:rgba(255,107,107,.15);color:var(--rd);text-decoration:line-through}
+.sc{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sc div{border:1px solid var(--ln);padding:12px;text-align:center;background:#071820}.sc b{font-size:28px;font-family:Unbounded;font-weight:300;display:block}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;cursor:pointer;display:inline-block;margin-top:6px}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+.tbl{overflow-x:auto}
+@media(max-width:760px){.why{grid-template-columns:1fr}td:first-child{width:auto}}
+</style></head><body><div class="pg">
+<h1>PJ-3 · Comparing two runs</h1>
+<p class="lead">From the history list (PJ-2 A): tick two runs → Compare. Same two runs shown three ways. Click the tabs.</p>
+<div class="note">Example: the same debate run twice, once with Claude Opus as judge, once with Sonnet. Sample numbers, for the picture only. "—" = not measured.</div>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · Side by side <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Differences highlighted</button><button data-v="C">C · Scores only</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+const head=`<div class="ph"><b>⇄ Compare</b><span class="chip">Run 1 · ⚔ Debate · 23 Nov · judge Opus</span><span class="chip">Run 2 · ⚔ Debate · 25 Nov · judge Sonnet</span><span style="flex:1"></span><span class="chip">✕ Close</span></div>`;
+const rows=[
+['Question','Should we ship weekly?','Should we ship weekly?'],
+['Seats','Claude · Qwen · Gemini · Kimi','Claude · Qwen · Gemini · <b>Laguna (local)</b>'],
+['Rounds','3','3'],
+['Verdict','For wins · <b>78</b>/100','For wins · <b>84</b>/100'],
+['Your rating','<span class="st">★★★★</span>☆','<span class="st">★★★★★</span>'],
+['Tokens','3.2k','2.1k'],
+['Time','14 min','11 min'],
+['Flags','⚑ stopped turn','—'],
+['Final answer','Ship weekly; small batches surface problems early…','Ship weekly behind a flag; roll back within a day…'],
+['Files','<span class="btn">Open run 1 folder</span>','<span class="btn">Open run 2 folder</span>']];
+let only=false;
+function A(){
+ const same=r=>r[1].replace(/<[^>]+>/g,'')==r[2].replace(/<[^>]+>/g,'');
+ const rs=rows.filter(r=>!only||!same(r)||r[0]=='Files');
+ return head+`<div class="sw"><span class="${only?'':'on'}" onclick="only=false;show('A')">Show all rows</span><span class="${only?'on':''}" onclick="only=true;show('A')">Only rows that differ</span></div><div class="tbl"><table><tr><th></th><th>Run 1 (judge Opus)</th><th>Run 2 (judge Sonnet)</th></tr>${rs.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td class="${['Verdict','Your rating','Tokens','Time'].includes(r[0])?'win':''}">${r[2]}</td></tr>`).join('')}</table></div><div class="d" style="margin-top:6px">Green cell = better of the two (higher score/rating, fewer tokens/minutes). Every row the same shape for any run type.</div>`;}
+function B(){
+ return head+`<div class="d" style="margin-bottom:6px">Final answer, run 1 → run 2. <span class="add">green = added</span> · <span class="del">red = removed</span></div>
+ <div class="ans">Ship weekly<span class="del">; small batches surface problems early</span><span class="add"> behind a feature flag</span>. <span class="del">Keep a release checklist and</span> <span class="add">Roll back within a day if a metric drops, and</span> review the cost of a bad release each month.<br><br><span class="d">Verdict 78 → 84 · tokens 3.2k → 2.1k · ★4 → ★5</span></div>
+ <div class="d" style="margin-top:6px">Best for "I changed the prompt / a model, what changed in the answer?". Seats, time and flags not shown side by side.</div>`;}
+function C(){
+ return head+`<div class="sc"><div><span class="d">Run 1 · judge Opus</span><b>78</b><span class="st">★★★★☆</span><br><span class="d">3.2k tokens · 14 min</span></div><div class="win"><span class="d">Run 2 · judge Sonnet</span><b class="g">84</b><span class="st">★★★★★</span><br><span class="d">2.1k tokens · 11 min</span></div></div><div class="d" style="margin-top:8px">One glance: run 2 scored higher, cost less. No answers, no seats; open the folders to see why.</div>`;}
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>Everything for both runs, row by row</li><li>"Only rows that differ" switch hides the noise</li><li>Better value highlighted</li></ul>','<h4>COST</h4><ul><li>Long answers sit in narrow columns</li><li>Wording changes in answers not marked</li></ul>','<h4>BUILD</h4><ul><li>Small: reads two run.json + verdict files</li><li>Fits the after-build experiment phase (model vs model, recipe vs recipe)</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Exactly which words changed in the final answer</li><li>Best for prompt tweaks</li></ul>','<h4>COST</h4><ul><li>Seats, time, flags not side by side</li><li>Very different answers = a sea of red and green</li></ul>','<h4>BUILD</h4><ul><li>Medium: word-difference view</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Fastest answer to "which was better?"</li></ul>','<h4>COST</h4><ul><li>No why: no answers, seats, flags</li></ul>','<h4>BUILD</h4><ul><li>Smallest</li></ul>']};
+const V={A,B,C};
+function show(v){document.getElementById('app').innerHTML=V[v]();document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));show(b.dataset.v)});show('A');
+</script></div></body></html>
