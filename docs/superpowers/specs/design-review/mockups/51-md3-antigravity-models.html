@@ -32,13 +32,13 @@ h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
 let pick=0;
 const T=(c,n,s,extra='')=>`<div class="tile" style="border-top-color:${c}"><b>${n}</b><span class="d">${s}</span>${extra}</div>`;
 const SEATS={
-A:[['☁ Claude Code · opus','NexusHub runs it'],['☁ Qwen Code','you drive'],['☁ Antigravity · Gemini 3','you drive'],['☁ Antigravity · Claude sonnet','you drive · inside Antigravity'],['☁ Antigravity · GPT-OSS','you drive · inside Antigravity'],['⌂ Laguna','local']],
-B:[['☁ Claude Code · opus','NexusHub runs it'],['☁ Claude sonnet','you drive'],['☁ Qwen Code','you drive'],['☁ Gemini 3','you drive'],['☁ GPT-OSS','you drive'],['⌂ Laguna','local']],
-C:[['☁ Claude Code · opus','NexusHub runs it'],['☁ Qwen Code','you drive'],['☁ Antigravity · Gemini 3','you drive'],['⌂ Laguna','local']]};
+A:[['☁ Claude Code · opus','NexusHub runs it'],['☁ Qwen Code','you drive'],['☁ Antigravity · Gemini','you drive'],['☁ Antigravity · Claude sonnet','you drive · inside Antigravity'],['☁ Antigravity · GPT-OSS','you drive · inside Antigravity'],['⌂ Laguna','local']],
+B:[['☁ Claude Code · opus','NexusHub runs it'],['☁ Claude sonnet','you drive'],['☁ Qwen Code','you drive'],['☁ Gemini','you drive'],['☁ GPT-OSS','you drive'],['⌂ Laguna','local']],
+C:[['☁ Claude Code · opus','NexusHub runs it'],['☁ Qwen Code','you drive'],['☁ Antigravity · Gemini','you drive'],['⌂ Laguna','local']]};
 const wall={
-A:()=>T('#ff9a5a','☁ Claude Code','opus · sonnet · NexusHub runs it')+T('#ffd15a','☁ Qwen Code','you drive')+T('#6fb6ff','☁ Antigravity','you drive','<div class="sub">Gemini 3 (main)</div><div class="sub">also: Claude sonnet · Claude opus · GPT-OSS</div>')+T('#3fe0d0','☁ Kimi Code','per chat'),
-B:()=>T('#ff9a5a','☁ Claude Code','opus · sonnet')+T('#ff9a5a','☁ Claude sonnet','you drive')+T('#ffd15a','☁ Qwen Code','you drive')+T('#6fb6ff','☁ Gemini 3','you drive')+T('#9be7ff','☁ GPT-OSS','you drive')+T('#3fe0d0','☁ Kimi Code','per chat'),
-C:()=>T('#ff9a5a','☁ Claude Code','opus · sonnet')+T('#ffd15a','☁ Qwen Code','you drive')+T('#6fb6ff','☁ Antigravity · Gemini 3','you drive')+T('#3fe0d0','☁ Kimi Code','per chat')};
+A:()=>T('#ff9a5a','☁ Claude Code','opus · sonnet · NexusHub runs it')+T('#ffd15a','☁ Qwen Code','you drive')+T('#6fb6ff','☁ Antigravity','you drive','<div class="sub">Gemini (main)</div><div class="sub">also: Claude sonnet · Claude opus · GPT-OSS</div>')+T('#3fe0d0','☁ Kimi Code','per chat'),
+B:()=>T('#ff9a5a','☁ Claude Code','opus · sonnet')+T('#ff9a5a','☁ Claude sonnet','you drive')+T('#ffd15a','☁ Qwen Code','you drive')+T('#6fb6ff','☁ Gemini','you drive')+T('#9be7ff','☁ GPT-OSS','you drive')+T('#3fe0d0','☁ Kimi Code','per chat'),
+C:()=>T('#ff9a5a','☁ Claude Code','opus · sonnet')+T('#ffd15a','☁ Qwen Code','you drive')+T('#6fb6ff','☁ Antigravity · Gemini','you drive')+T('#3fe0d0','☁ Kimi Code','per chat')};
 function V(v){const s=SEATS[v];const p=s[Math.min(pick,s.length-1)];
  const confuse=v=='B'&&p[0]=='☁ Claude sonnet';
  return `<div><div class="hh">MODEL WALL · CLOUD</div><div class="wall">${wall[v]()}</div></div><div class="card"><h4>NEW CHAT · PICK A SEAT</h4>${s.map((x,i)=>`<div class="opt ${pick==i?'on':''}" onclick="pick=${i};show('${v}')">${x[0]}<span class="d">${x[1]}</span></div>`).join('')}
