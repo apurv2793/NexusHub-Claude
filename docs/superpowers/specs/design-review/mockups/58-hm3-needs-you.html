@@ -1,0 +1,56 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HM-3 Needs you</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}.g{color:var(--ok)}.st{color:var(--am)}.r{color:var(--rd)}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:12px 14px;max-width:720px}
+.hh{font-size:10.5px;letter-spacing:.14em;margin:8px 0 6px;display:flex;gap:8px;align-items:center}
+.it{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--ln);padding:6px 8px;margin-bottom:4px;background:#071820;font-size:12.5px}
+.it.blk{border-color:var(--am)}.it .d{display:block}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;cursor:pointer;white-space:nowrap}
+.sub{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.sub span{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px;cursor:pointer}.sub span.on{border-color:var(--cy);color:var(--cy)}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.why{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>HM-3 · What goes in "Needs you", and in what order</h1>
+<div class="ok">HM-2 recorded: waiting paste turn = branch pulses + Needs-you item with Open.</div>
+<p class="lead">Everything from pages 1–7 that waits for you, in one sample moment. Press "Done" on items to clear them; try each tab.</p>
+<div class="note">"Blocking" = a run is stopped until you act. Parked turns (quiet hours / memory) need no action, so they stay in "Running now" and on the Machines card, not here. Times are sample.</div>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · Two groups: "Stopping a run" first, then "When you have time" <span class="rec">RECOMMENDED</span></button><button data-v="B">B · One list, newest first</button><button data-v="C">C · Split by area (Chats / Projects / Models)</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+const I=[
+{i:'⏎',t:'Qwen turn ready · "Ship weekly?" round 2',k:'blk',a:'Chats',age:22,act:'Open'},
+{i:'✎',t:'Round 1 review · "Checkout" (review mode)',k:'blk',a:'Chats',age:40,act:'Review'},
+{i:'⚖',t:'Your verdict + ★ · "Price tiers"',k:'blk',a:'Chats',age:8,act:'Judge'},
+{i:'⤓',t:'Download OK? new local model · ~20 GB',k:'blk',a:'Models',age:65,act:'Decide'},
+{i:'✦',t:'2 lesson drafts to Keep / Edit / Bin',k:'',a:'Projects',age:5,act:'Look'},
+{i:'⚑',t:'Lesson "not helping?" · Gemini Assumptions',k:'',a:'Projects',age:180,act:'Look'},
+{i:'◎',t:'Inkling · medium exams done: promote?',k:'',a:'Models',age:30,act:'Open trial'},
+{i:'▦',t:'2 runs older than 180 days: archive?',k:'',a:'Projects',age:1440,act:'Confirm'},
+{i:'↻',t:'Kimi updated: 1 lesson needs "check again"',k:'',a:'Models',age:300,act:'Look'}];
+let done=new Set(),sub='Chats';
+const ag=m=>m<60?m+' min':m<1440?Math.round(m/60)+' h':Math.round(m/1440)+' d';
+const row=(x)=>`<div class="it ${x.k}"><span>${x.i}</span><span>${x.t}<span class="d">waiting ${ag(x.age)}${x.k?' · run stopped':''}</span></span><span><span class="btn">${x.act}</span> <span class="btn" onclick="done.add(${I.indexOf(x)});show(cur)">Done</span></span></div>`;
+const live=()=>I.filter((x,i)=>!done.has(i));
+let cur='A';
+const V={
+A:()=>{const L=live(),b=L.filter(x=>x.k).sort((p,q)=>q.age-p.age),o=L.filter(x=>!x.k);return `<div class="hh st">⛔ STOPPING A RUN (${b.length}) <span class="d">longest waiting first</span></div>${b.map(row).join('')||'<span class="d">Nothing is stopped.</span>'}<div class="hh" style="color:var(--dim)">☕ WHEN YOU HAVE TIME (${o.length})</div>${o.map(row).join('')}`},
+B:()=>live().sort((p,q)=>p.age-q.age).map(row).join(''),
+C:()=>{const L=live();return `<div class="sub">${['Chats','Projects','Models'].map(a=>`<span class="${sub==a?'on':''}" onclick="sub='${a}';show('C')">${a} (${L.filter(x=>x.a==a).length})</span>`).join('')}</div>${L.filter(x=>x.a==sub).map(row).join('')}`}};
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>Things stopping a run always on top, the one stuck longest first</li><li>Everything else below, never lost</li><li>Each item jumps straight to where you act</li></ul>','<h4>COST</h4><ul><li>Two headings to read</li></ul>','<h4>BUILD</h4><ul><li>Small: each item carries "stops a run: yes/no"</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Simple: latest on top</li></ul>','<h4>COST</h4><ul><li>A run stuck 40 min sinks below a fresh lesson draft</li></ul>','<h4>BUILD</h4><ul><li>Smallest</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Tidy by area</li></ul>','<h4>COST</h4><ul><li>A stuck Models download hides behind the Chats tab</li><li>Clicks to see everything</li></ul>','<h4>BUILD</h4><ul><li>Small</li></ul>']};
+function show(v){cur=v;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('app').innerHTML='<b style="color:var(--cy);font-size:11px;letter-spacing:.1em">NEEDS YOU</b> <span class="btn" onclick="done.clear();show(cur)">reset sample</span>'+V[v]();document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));show('A');
+</script></div></body></html>
