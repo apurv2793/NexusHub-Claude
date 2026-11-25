@@ -14,6 +14,7 @@ alignment). Decisions are recorded here as they are made, with the date and the 
 | — | Kimi on only when switched on for a chat | 23 Nov |
 | D-7 | **Kimi becomes owner-driven like Qwen** (owner, 26 Nov): NexusHub types, the owner presses Enter; no more headless `kimi -p`. Per-chat switch stays. Kimi has no start-with-prompt option, so its first turn is two Enters (start Kimi, then the one-line pointer); later turns one. Included in step 1b. Closes the D-5 terms question by approach | 26 Nov |
 | — | Debates take up to 4 speakers | 23 Nov |
+| D-8 | **Ask all takes any number of AIs from 3 up** (owner, 26 Nov; was 3–5). Built in PR 185 with D-7 | 26 Nov |
 | — | CLI prompts reviewed first by default; automatic after a Ready check | 23 Nov |
 
 ## Open items: owner answers 24 Nov

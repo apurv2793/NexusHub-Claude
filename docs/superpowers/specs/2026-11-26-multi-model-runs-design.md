@@ -81,6 +81,7 @@ read only as a backup when no answer file appears.
   Ready check), lessons in prompts, local turns that may wait in a machine's line. Defaults from ST-4; changes here
   affect this chat only.
 - In a stays-inside chat, cloud blocks stay visible, greyed, labelled, with one line above (NC-3).
+- **Ask all** takes any number of AIs from 3 up (D-8, 26 Nov).
 - Recipes through two doors: pick a published recipe in the launcher, or "▶ Run with checks" on the recipe (NC-4, RC-4).
 
 ### 5.2 Existing chat (page 2) · sheets 22–32

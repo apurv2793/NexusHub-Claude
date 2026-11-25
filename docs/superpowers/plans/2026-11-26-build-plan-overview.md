@@ -26,7 +26,7 @@ tested software that is merged and deployed on its own.
 
 | Phase | What it delivers | Design refs | Solution-plan step | Size | Gate before the next phase |
 |---|---|---|---|---|---|
-| **0** | Kimi joins the owner-driven tools (typed, owner presses Enter; first turn = start Kimi + pointer); headless `kimi -p` refused; Terms note updated | D-7, §2 rule 2 | (1, extended) | S | merged + deployed; owner runs step 1b |
+| **0** | Kimi joins the owner-driven tools (typed, owner presses Enter; first turn = start Kimi + pointer); headless `kimi -p` refused; Terms note updated; Ask all any number from 3 (D-8). **PR 185** | D-7, D-8, §2 rule 2 | (1, extended) | S | merged + deployed; owner runs step 1b |
 | **1b** | **Owner test on the real tools:** Qwen, Antigravity, Kimi (see "Step 1b" below) | AP-24, AP-59 | 1b | owner | results recorded; if a tool fails to save its answer file, phase 2 starts with the fix |
 | **1** | Run folders: `data/runs/<chat>/`, `run.json`, seat folders, `meta.json`, one answer layout, migration of `data/cli-tasks` | §4, D-3 | 2 | M | old chats still open; new runs write folders |
 | **2** | Metering: measured / attributed by time / `null` per seat and tool | HM-1, NC-1 | 3 | S | token chip + Home bars read real numbers |
