@@ -58,8 +58,6 @@ export const ago = (iso: string, now: number) => {
   return s < 90 ? 'now' : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${Math.round(s / 3600)}h` : new Date(iso).toLocaleDateString('en-GB', { weekday: 'short' });
 };
 export const threadsOf = (l: Listing, p: Project) => l.chats.filter((c) => c.projectId === p.id);
-export { briefOf, chained, promptFor } from '../../../../../shared/prompts.ts';
-import { chained } from '../../../../../shared/prompts.ts';
-export const ready = (chat: Chat, n: number, i: number) => !chained(chat.mode) || chat.entries[n].answers.slice(0, i).every((x) => x.state === 'done');
+export { briefOf, chained, promptFor, ready } from '../../../../../shared/prompts.ts';
 export const status = (a: Answer) => (a.state === 'done' ? '▶' : a.state === 'paste' ? '⧗' : a.state === 'error' ? '✕' : '○');
 export type { Chat, ChatSummary, Listing, Project };

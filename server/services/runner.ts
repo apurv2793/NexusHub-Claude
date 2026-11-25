@@ -1,0 +1,130 @@
+import path from 'node:path';
+import { chained, promptFor, ready } from '../../shared/prompts.ts';
+import { state } from '../state.ts';
+import { assertModelAllowed, isCloudProvider } from '../modelRegistry.ts';
+import { chatLocalOnly, patchAnswer, runnerChat, sentAnswers } from '../routes/workspace.ts';
+import { localComplete } from './brain.ts';
+import { getRun, listTools, startRun, stopRun } from './cliTools.ts';
+import { qwenUsageFor } from './qwenUsage.ts';
+import { seatFolder, seatOf, toolTag, turnLabel } from './runs.ts';
+import { stableAnswer } from './terminals.ts';
+
+// Phase 3a (owner-approved design, 26 Nov 2026): chat turns run here, not in the browser tab. A closed tab or a reload
+// no longer stops a debate. The runner never holds a chat across an await: every change goes through patchAnswer()
+// (read, change, save in one tick), so it cannot overwrite a concurrent HTTP change; result saves are guarded so a
+// Stop that happened meanwhile wins. Owner-driven tools (Qwen, Antigravity, Kimi) are never started here: the owner
+// types the turn and presses Enter; the pick-up below reads the answer file from the seat folder.
+const walking = new Map<string, number | null>(); // chat → queued entry to walk again (latest wins)
+const inFlight = new Map<string, { stop: () => void }>(); // "chat:n:i" → how to stop it
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const running = (a: { state: string }) => a.state === 'running';
+
+/** Turns running right now (deploys wait for these: GET /api/v1/system/health busy.chatTurns). */
+export const runningTurns = () => inFlight.size;
+
+/** Walk entry n of a chat; a kick while the chat is already walking runs once more afterwards. */
+export function kick(chatId: string, n: number): void {
+  if (walking.has(chatId)) { walking.set(chatId, n); return; }
+  walking.set(chatId, null);
+  walk(chatId, n).catch((e) => console.error('[runner]', msg(e))).finally(() => {
+    const again = walking.get(chatId);
+    walking.delete(chatId);
+    if (typeof again === 'number') kick(chatId, again);
+  });
+}
+
+/** Stop a running turn: Claude's CLI is stopped, a local call is aborted. The caller marks the answer. */
+export function stopTurn(chatId: string, n: number, i: number): boolean {
+  const t = inFlight.get(`${chatId}:${n}:${i}`);
+  t?.stop();
+  return !!t;
+}
+
+async function walk(chatId: string, n: number) {
+  for (let i = 0; ; i++) {
+    const got = runnerChat(chatId);
+    const e = got?.chat.entries[n];
+    if (!got || !e || i >= e.answers.length) return;
+    const { chat: c, project } = got, a = e.answers[i];
+    if (a.state === 'done' || a.state === 'error' || running(a)) continue;
+    if (!ready(c, n, i)) return;
+    if (a.kind === 'cloud') {
+      if (!a.prompt) patchAnswer(chatId, n, i, { prompt: promptFor(c, n, i, project) });
+      // Owner, 23 Nov: a Claude prompt waits for review (▶ Send) unless the chat sends automatically after Ready.
+      if (a.key === 'cloud:claude' && (a.approved || (c.autoSend && c.started))) await runClaude(chatId, n, i);
+      else if (chained(c.mode)) return; // the owner's turn (review, or a terminal they drive) comes first
+      else continue;
+    } else await runLocal(chatId, n, i);
+    const after = runnerChat(chatId)?.chat.entries[n]?.answers[i];
+    if (after?.state === 'error' && chained(c.mode)) return;
+  }
+}
+
+async function runLocal(chatId: string, n: number, i: number) {
+  const got = runnerChat(chatId);
+  if (!got) return;
+  const { chat: c, project } = got, a = c.entries[n].answers[i];
+  const [pid, ...rest] = a.key.slice('local:'.length).split('/'), model = rest.join('/');
+  const provider = state.providers.find((p) => p.id === pid);
+  const fail = (error: string) => void patchAnswer(chatId, n, i, { state: 'error', error });
+  if (!provider) return fail(`${pid} is not a known machine.`);
+  if (isCloudProvider(provider)) return fail('This AI is not local.');
+  try { assertModelAllowed(model, 'local.chat'); } catch (e) { return fail(msg(e)); }
+  const key = `${chatId}:${n}:${i}`, ctl = new AbortController(), t0 = Date.now(), meta: { tokens?: number } = {};
+  if (!patchAnswer(chatId, n, i, { state: 'running', error: null })) return;
+  inFlight.set(key, { stop: () => ctl.abort() });
+  try {
+    const answer = await localComplete(provider, model, '', promptFor(c, n, i, project), { timeoutMs: 120_000, maxTokens: 800, meta, signal: ctl.signal });
+    patchAnswer(chatId, n, i, { state: 'done', text: answer || '(empty answer)', by: 'model', ms: Date.now() - t0, machine: provider.name, error: null, tokens: meta.tokens ?? null, tokenSource: typeof meta.tokens === 'number' ? 'measured' : null }, running);
+  } catch (e) {
+    patchAnswer(chatId, n, i, { state: 'error', error: ctl.signal.aborted ? 'stopped by you' : `${provider.name} did not answer: ${msg(e)}` }, running);
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+async function runClaude(chatId: string, n: number, i: number) {
+  const got = runnerChat(chatId);
+  if (!got) return;
+  const { chat: c } = got, a = c.entries[n].answers[i];
+  const fail = (error: string) => void patchAnswer(chatId, n, i, { state: 'error', error });
+  if (chatLocalOnly(chatId)) return fail('This chat stays inside NexusHub, so cloud AIs are never used here.');
+  const info = (await listTools()).find((t) => t.tool === 'claude');
+  if (!info?.installed) return fail('Claude Code is not installed on this Mac.');
+  const seat = seatOf(c, a), slot = seat === 'judge' ? c.judge : c.slots[Number(seat.slice(1)) - 1];
+  const model = slot?.model ?? info.models[0] ?? 'opus';
+  const r = startRun('claude', model, a.prompt ?? '', chatId, turnLabel(a, n), seat);
+  const key = `${chatId}:${n}:${i}`;
+  if (!patchAnswer(chatId, n, i, { state: 'running', runId: r.id, error: null })) { stopRun(r.id); return; }
+  inFlight.set(key, { stop: () => stopRun(r.id) });
+  try { while (getRun(r.id)?.state === 'running') await sleep(500); } finally { inFlight.delete(key); }
+  const d = getRun(r.id);
+  if (d?.state === 'done' && d.answer) patchAnswer(chatId, n, i, { state: 'done', text: d.answer, by: 'model', ms: d.ms, machine: `Claude Code · ${model}`, error: null, runId: null, tokens: d.usage?.output ?? null, tokensIn: d.usage?.input ?? null, tokenSource: d.usage ? 'measured' : null }, running);
+  else patchAnswer(chatId, n, i, { state: 'error', error: d?.error ?? 'Claude Code gave no answer', runId: null }, running);
+}
+
+// ---- owner-driven turns: the answer file in the seat folder, picked up by the server (survives a closed tab) ----
+const NAME: Record<string, string> = { qwen: 'Qwen Code', agy: 'Antigravity', kimi: 'Kimi Code' };
+async function pickup() {
+  for (const { chatId, n, i } of sentAnswers()) {
+    const got = runnerChat(chatId);
+    const a = got?.chat.entries[n]?.answers[i];
+    if (!got || !a?.sentAt) continue;
+    const tool = toolTag(a.key), folder = seatFolder(chatId, seatOf(got.chat, a));
+    const text = stableAnswer(path.join(folder, `${turnLabel(a, n)}-${tool}.answer.md`));
+    if (!text) continue;
+    const usage = tool === 'qwen' ? await qwenUsageFor(folder, Date.parse(a.sentAt), Date.now()).catch(() => null) : null;
+    const done = patchAnswer(chatId, n, i, { state: 'done', text, by: 'model', machine: `${NAME[tool] ?? tool} (you pressed Enter)`, sentAt: null, error: null, tokens: usage?.outputTokens ?? null, tokensIn: usage?.inputTokens ?? null, tokenSource: usage ? 'attributed' : null }, (x) => x.state === 'paste' && !!x.sentAt);
+    if (done) kick(chatId, n);
+  }
+}
+let picking = false;
+/** Check typed owner-driven turns for their answer file every few seconds (one check at a time). */
+export function startPickup(ms = 3000) {
+  setInterval(() => {
+    if (picking) return;
+    picking = true;
+    pickup().catch((e) => console.error('[runner] pick-up', msg(e))).finally(() => { picking = false; });
+  }, ms).unref();
+}

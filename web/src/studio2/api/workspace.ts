@@ -3,11 +3,11 @@ import { req } from '@/lib/api';
 // Studio v2 › Workspace calls (server/routes/workspace.ts). Local models answer through /api/v1/models/try.
 export type Mode = 'single' | 'duel' | 'debate' | 'all' | 'recipe';
 export interface Slot { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string }
-export interface Answer extends Slot { seat?: string; round: number; state: 'pending' | 'paste' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null }
+export interface Answer extends Slot { seat?: string; round: number; state: 'pending' | 'paste' | 'running' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean }
 export interface Entry { q: string; at: string; answers: Answer[] }
-export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
+export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Chat extends ChatBase { entries: Entry[] }
-export interface ChatSummary extends ChatBase { asked: number; waiting: number; kept: number }
+export interface ChatSummary extends ChatBase { asked: number; waiting: number; kept: number; running?: string | null }
 export interface Project { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Listing { chats: ChatSummary[]; projects: Project[]; undo: { at: string; label: string } | null }
 export type MoveBody = { kind: 'chat'; id: string; to: 'new' | 'project' | 'product'; name?: string; projectId?: string; product?: string; ack?: boolean } | { kind: 'project'; id: string; product: string; ack?: boolean };
@@ -22,6 +22,11 @@ export const ws = {
   setAutoSend: (id: string, autoSend: boolean) => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { autoSend })),
   ask: (id: string, q: string) => req<{ chat: Chat }>(`${W}/chats/${id}/entries`, json('POST', { q })),
   answer: (id: string, n: number, a: number, b: Partial<Answer>) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/answers/${a}`, json('PUT', b)),
+  // Phase 3a: the server runs the turns; these wake it or record the owner's decision.
+  run: (id: string, n: number) => req<{ chat: Chat }>(`${W}/chats/${id}/run`, json('POST', { n })),
+  start: (id: string, n: number) => req<{ chat: Chat }>(`${W}/chats/${id}/start`, json('POST', { n })),
+  send: (id: string, n: number, a: number) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/answers/${a}/send`, json('POST', {})),
+  stop: (id: string, n: number, a: number) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/answers/${a}/stop`, json('POST', {})),
   createProject: (b: Partial<Project>) => req<{ project: Project }>(`${W}/projects`, json('POST', b)),
   move: (b: MoveBody) => req<Listing & { dest: string; fresh: string }>(`${W}/move`, json('POST', b)),
   undo: () => req<Listing & { undone: string }>(`${W}/undo`, json('POST', {})),

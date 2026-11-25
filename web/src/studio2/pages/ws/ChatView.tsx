@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type Answer, type Chat, type TermToolName } from '../../api/workspace';
 import { Term } from './Term';
@@ -36,21 +36,7 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
   const M = MODES[chat.mode];
   // Step 1 (owner, 24 Nov): turns typed into an owner-driven terminal, waiting for the answer file (picked up by itself).
   const [sent, setSent] = useState<Record<string, { term: string; label: string; mode: 'start' | 'pointer' | 'launch'; at: number; name: string; late?: boolean }>>({});
-  const sentRef = useRef(sent);
-  useEffect(() => { sentRef.current = sent; }, [sent]);
-  useEffect(() => {
-    const t = setInterval(async () => {
-      for (const [key, s] of Object.entries(sentRef.current)) {
-        const [n, i] = key.split(':').map(Number);
-        const r = await cli.answer(s.term, s.label, s.at).catch(() => null);
-        if (!r?.text) { if (!s.late && Date.now() - s.at > 15 * 60_000) setSent((x) => (x[key] ? { ...x, [key]: { ...x[key], late: true } } : x)); continue; }
-        setSent((x) => { const y = { ...x }; delete y[key]; return y; });
-        if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${s.name} (you pressed Enter)`, tokens: r.usage?.outputTokens ?? null, tokensIn: r.usage?.inputTokens ?? null, tokenSource: r.usage ? 'attributed' : null })) run(chat.id, n);
-      }
-    }, 3000);
-    return () => clearInterval(t);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat.id]);
+  // Phase 3a: the server picks typed turns' answers up from the seat folder (survives a closed tab).
   /** ⤓ Type it in: open the tool's terminal if needed, then type its start command carrying this prompt (tool not
    *  running) or a one-line pointer to the prompt file (tool running). The owner presses Enter. */
   const typeTurn = async (n: number, i: number) => {
@@ -63,6 +49,7 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
       const model = seatSlot(chat, a)?.model;
       const label = turnLabel(a, n), r = await cli.turn(id, label, a.prompt, model);
       setSent((x) => ({ ...x, [`${n}:${i}`]: { term: id, label, mode: r.mode, at: Date.now(), name: TERM[tt].name } }));
+      await save(n, i, { sentAt: new Date().toISOString() });
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   };
 
@@ -85,13 +72,13 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
     }
     if (a.state === 'error') return <><div style={{ color: '#ff9cf7' }}>⚠ {a.error}</div><div className="acts" style={{ marginTop: 6 }}><span className="btn gh" onClick={async () => { if (await save(n, i, { state: 'pending', error: '' })) run(chat.id, n); }}>↻ Redo</span></div></>;
     if (!ready(chat, n, i)) return <div className="dim">⧗ waits for the step before</div>;
-    if (a.kind === 'local') return busy === key ? <div className="dim">⧗ {a.label} is answering… (local)</div>
+    if (a.kind === 'local') return busy === key ? <><div className="dim">⧗ {a.label} is answering… (local)</div><div className="acts"><span className="btn gh" onClick={() => ws.stop(chat.id, n, i).then((r) => onChat(r.chat)).catch(() => {})}>■ Stop</span></div></>
       : <><div className="dim">Not answered yet.</div><div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={() => run(chat.id, n)}>▶ Run</span></div></>;
     if (!a.prompt) return <><div className="dim">The prompt is built when this spot's turn comes.</div><div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={() => run(chat.id, n)}>▶ Build the prompt</span></div></>;
     const pk = `${key}:prompt`, tl = cliOf(a.key), lv = live[`${chat.id}:${key}`], tt = isTerm(tl) ? tl : null, term = tt ? terms[a.seat ?? tt]?.id : undefined;
     if (lv) return <><div className="dim" style={{ fontSize: 11 }}>⧗ {tool} is answering · its output, live:</div>
       <pre className="pv" data-guide="ch-live" style={{ maxHeight: 220, overflow: 'auto', fontFamily: 'JetBrains Mono, monospace', fontSize: 11, background: '#020608' }}>{lv.out || '…starting'}</pre>
-      <div className="acts"><span className="btn gh" onClick={() => cli.stop(lv.id).catch(() => {})}>■ Stop</span></div></>;
+      <div className="acts"><span className="btn gh" onClick={() => ws.stop(chat.id, n, i).then((r) => onChat(r.chat)).catch(() => {})}>■ Stop</span></div></>;
     if (edit[pk] !== undefined) return <><div className="dim" style={{ fontSize: 11 }}>Editing · only changes this turn</div><textarea className="pv" rows={4} value={edit[pk]} onChange={(e) => draft(pk, e.target.value)} aria-label="Edit the prompt" />
       <div className="acts"><span className="btn pri" onClick={async () => { if (await save(n, i, { prompt: edit[pk] })) draft(pk, undefined); }}>✓ Done</span><span className="btn gh" onClick={() => draft(pk, promptFor(chat, n, i, project))}>↺ Reset to original</span><span className="btn gh" onClick={() => draft(pk, undefined)}>Cancel</span></div></>;
     return <>
@@ -178,7 +165,7 @@ export function ChatView({ chat, project, ais, busy, live, started, sendCli, sta
     if (!renaming?.trim()) return;
     try { onChat((await ws.rename(chat.id, renaming)).chat); setRenaming(null); reload(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   };
-  const words = { pending: 'not answered yet', paste: 'waiting for your paste', done: 'done', error: 'did not answer' };
+  const words = { pending: 'not answered yet', paste: 'waiting for your paste', running: 'answering', done: 'done', error: 'did not answer' };
   const side = panel === 'slim' ? (
     <div className="panel slim" aria-label="Run strip">
       <button title="Show the run cards" aria-label="Show the run cards" style={{ border: 0, padding: 0, fontSize: 16 }} onClick={() => setPanel('cards')}>{M.ic}</button>
