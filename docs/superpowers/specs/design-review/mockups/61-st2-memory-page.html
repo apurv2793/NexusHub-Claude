@@ -1,0 +1,54 @@
+<!doctype html><html><head><meta charset="utf-8"><title>ST-2 Memory page</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}.d{color:var(--dim);font-size:11.5px}.g{color:var(--ok)}.st{color:var(--am)}.pk{color:#ff9cf7}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:12px 14px;min-height:380px}
+.sub,.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.sub span,.chips span{border:1px solid var(--ln);padding:2px 9px;font-size:12px;cursor:pointer}.sub span.on,.chips span.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.les{border:1px solid var(--ln);background:#071820;padding:6px 9px;margin-bottom:5px;font-size:12.5px}.les.dr{border-color:var(--am)}.les.ex{opacity:.6}
+.tg{display:inline-block;width:30px;height:16px;border-radius:8px;background:#2a3a44;vertical-align:middle;position:relative;cursor:pointer;margin-left:6px}.tg::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#7fa9b2}.tg.on{background:#00a89e}.tg.on::after{left:16px;background:#fff}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:0 8px;font-size:11px;display:inline-block;cursor:pointer;margin:3px 4px 0 0}.btn.pri{background:var(--cy);color:#000}
+.tree{display:grid;grid-template-columns:200px minmax(0,1fr);gap:10px}.fold div{padding:4px 6px;cursor:pointer;font-size:12.5px}.fold div.on{color:var(--cy);border-left:2px solid var(--cy)}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:860px){.why,.tree{grid-template-columns:1fr}}
+</style></head><body><div class="pg">
+<h1>ST-2 · The Memory page (all lessons in one place)</h1>
+<div class="ok">ST-1 recorded: Terms page = one dated card per tool. ST-4 "Your defaults" added for after ST-3.</div>
+<p class="lead">The lesson rules are decided (PJ-5 C): local drafts → you Keep / Edit / Bin → plain files → "add to prompts" switch, default off → "check again" when a model changes. This only decides how the page is laid out. Click around in each tab.</p>
+<div class="note">Sample lessons. Each lesson shows its date, the run it came from and whether it's in prompts.</div>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · Drafts + library (+ check again) <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Folders by model / recipe</button><button data-v="C">C · One flat list</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+let L=[
+{t:'Kimi answers fastest in round 1.',w:'Kimi',s:'dr',src:'"Ship weekly?" · 25 Nov'},
+{t:'Inkling on high can loop past the time limit on long supervisor questions.',w:'Inkling · high',s:'dr',src:'trial · 24 Nov'},
+{t:'Qwen drifts past 600 words unless given a limit.',w:'Qwen',s:'ok',on:1,src:'"Ship weekly?" · 24 Nov'},
+{t:'Gemini (Antigravity) skips the Assumptions section; remind it.',w:'Antigravity · Gemini',s:'ok',on:1,flag:1,src:'"Price tiers" · 23 Nov'},
+{t:'Debate: round 3 adds little when round 2 scores ≥ 80.',w:'⚔ Debate recipe',s:'ok',on:0,src:'5 runs · 22 Nov'},
+{t:'Laguna is strongest on Manifold supervisor questions.',w:'Laguna',s:'ok',on:0,src:'trial · 24 Nov'},
+{t:'Kimi k2 times out above 8k words.',w:'Kimi',s:'ex',src:'"Cart" · 15 Nov'}];
+let sub='dr',who='All',fold='Qwen',cur='A';
+const card=(x,i)=>x.s=='dr'?`<div class="les dr">"${x.t}"<br><span class="d">${x.w} · from ${x.src}</span><br><span class="btn pri" onclick="L[${i}].s='ok';L[${i}].on=0;show(cur)">Keep</span><span class="btn">Edit</span><span class="btn" onclick="L.splice(${i},1);show(cur)">Bin</span></div>`:
+ x.s=='ex'?`<div class="les ex">${x.t}<br><span class="d">${x.w} · model changed → </span><span class="st">check again</span> <span class="d">· out of prompts</span> <span class="btn" onclick="L[${i}].s='ok';show(cur)">Re-approve</span><span class="btn" onclick="L.splice(${i},1);show(cur)">Bin</span></div>`:
+ `<div class="les">${x.t} ${x.flag?'<span class="pk">⚑ not helping? 6 runs, no gain</span>':''}<br><span class="d">${x.w} · from ${x.src} · add to prompts</span><span class="tg ${x.on?'on':''}" onclick="L[${i}].on=1-L[${i}].on;show(cur)"></span></div>`;
+const cnt=s=>L.filter(x=>x.s==s).length;
+const V={
+A:()=>{const ws=['All',...new Set(L.filter(x=>x.s=='ok').map(x=>x.w))];return `<div class="sub">${[['dr','Drafts to review'],['ok','Library'],['ex','Check again']].map(([k,n])=>`<span class="${sub==k?'on':''}" onclick="sub='${k}';show('A')">${n} (${cnt(k)})</span>`).join('')}</div>`+(sub=='ok'?`<div class="chips">${ws.map(w=>`<span class="${who==w?'on':''}" onclick="who='${w}';show('A')">${w}</span>`).join('')}</div>`:'')+L.map((x,i)=>[x,i]).filter(([x])=>x.s==sub&&(sub!='ok'||who=='All'||x.w==who)).map(([x,i])=>card(x,i)).join('')||'<span class="d">Nothing here.</span>'},
+B:()=>{const ws=[...new Set(L.map(x=>x.w))];if(!ws.includes(fold))fold=ws[0];return `<div class="tree"><div class="fold">${ws.map(w=>`<div class="${fold==w?'on':''}" onclick="fold='${w}';show('B')">📁 ${w} (${L.filter(x=>x.w==w).length})</div>`).join('')}</div><div>${L.map((x,i)=>[x,i]).filter(([x])=>x.w==fold).map(([x,i])=>card(x,i)).join('')}</div></div><div class="d" style="margin-top:6px">Drafts and "check again" sit inside each folder; no single place shows everything waiting.</div>`},
+C:()=>L.map((x,i)=>card(x,i)).join('')+`<div class="d">Drafts, library and expired all mixed, newest first.</div>`};
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>Drafts waiting for you in one tab (same items as Home "When you have time")</li><li>Library filtered by model or recipe, switches right there</li><li>"Check again" lessons gathered after a model update</li></ul>','<h4>COST</h4><ul><li>Three tabs</li></ul>','<h4>BUILD</h4><ul><li>Small: reads data/memory/*.md</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Browse everything about one model</li></ul>','<h4>COST</h4><ul><li>Drafts scattered across folders</li><li>Model page (p6) already shows per-model lessons</li></ul>','<h4>BUILD</h4><ul><li>Small</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Simplest</li></ul>','<h4>COST</h4><ul><li>Drafts, kept and expired mixed; gets long fast</li></ul>','<h4>BUILD</h4><ul><li>Smallest</li></ul>']};
+function show(v){cur=v;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('app').innerHTML='<b style="color:var(--cy);font-size:11px;letter-spacing:.1em">🧠 MEMORY</b><div style="height:8px"></div>'+V[v]();document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));show('A');
+</script></div></body></html>
