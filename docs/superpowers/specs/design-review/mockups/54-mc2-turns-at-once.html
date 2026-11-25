@@ -23,12 +23,12 @@ select{font:inherit;color:var(--cy);background:#020608;border:1px solid var(--cy
 <h1>MC-2 · How many chat turns run at once on a machine</h1>
 <div class="ok">MC-1 recorded: parked line on the card + quiet-hour parks marked on the 24 h schedule.</div>
 <p class="lead">Press "+ Add a turn" a few times in each tab and watch which turns run and which park. The 24 GB floor (red line) always applies.</p>
-<div class="note">Sample machine: 121 GB total, 40 GB already used by other work. Each turn's memory is sample too; real numbers come from the loaded model. Turns sharing an already-loaded model cost little extra.</div>
+<div class="note">Sample machine: 121 GB total, 70 GB already used by other work. Each turn's memory is sample too; real numbers come from the loaded model. Turns sharing an already-loaded model cost little extra.</div>
 <div class="tabs" id="tabs"><button data-v="A">A · One at a time</button><button data-v="B">B · A number you set</button><button class="on" data-v="C">C · As many as fit above the floor, with a cap <span class="rec">RECOMMENDED</span></button></div>
 <div class="app" id="app"></div>
 <div class="why" id="why"></div>
 <script>
-const TOT=121,BASE=40,FLOOR=24;
+const TOT=121,BASE=70,FLOOR=24;
 const POOL=[['"Ship weekly?" · round 2 · local model',8],['Summary for "Price tiers" · local model',4],['Draft it for me · local model',4],['Trial exam · bigger model',23],['"Checkout" review · stage 1 · local model',8],['Lesson drafts · local model',4]];
 let n=3,limB=2,cap=3,cur='C';
 function plan(v){let used=BASE,run=0;return POOL.slice(0,n).map(([t,m])=>{const fits=used+m<=TOT-FLOOR;const lim=v=='A'?1:v=='B'?limB:cap;let st;
