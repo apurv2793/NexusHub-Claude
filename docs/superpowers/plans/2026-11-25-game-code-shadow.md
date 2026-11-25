@@ -30,6 +30,8 @@
 | G-2 | When is Inkling ready to promote? | **A (rec.)** After at least 20 real requests: Inkling passes the game check at least as often as Laguna and never breaks the engine rules. You then press Promote (MD-1). · B Your call each time, no fixed bar. |
 | G-3 | When to build? | The design review says "finalise every page before any build". This is mostly back-end work, plus one small screen-free summary. **A (rec.)** Build now, back-end only. The Models page view comes with the MD-1 build. · B Wait until every page is final. |
 
+**Owner answers (25 Nov 2026):** G-1 = A (Ashbound sessions ask NexusHub for engine drafts; the Ashbound rule is its own PR, owner OK first) · G-2 = A (≥ 20 real requests, pass rate ≥ Laguna's, no engine-rule breaks, then owner presses Promote) · G-3 = A (build now, back-end only, no screens).
+
 **Not in this plan:** sending a thinking level per call (MD-2, signed off today, so the Inkling "medium" test is now unblocked once that is built), any Models page screen, training, and the bigger Ashbound exam.
 
 ---

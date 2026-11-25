@@ -85,3 +85,15 @@ export async function checkAshbound(text: string, c: AshCase, def: AshDef): Prom
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
+
+const examFile = () => JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'exams', 'ashbound.engine_code.json'), 'utf8'));
+/** The exam's instructions are the live service's instructions too, so exam scores describe live behaviour. */
+export const ashboundSystemPrompt = (): string => examFile().system;
+export const ashboundEngineRules = (): AshRule[] => examFile().engineRules ?? [];
+
+/** Live check for one engine file: block, engine rules, type check (no brief-specific parts or behaviour). */
+export async function checkAshboundFile(text: string, filePath: string) {
+  if (!/^src\/[\w./-]+\.tsx?$/.test(filePath) || filePath.includes('..')) throw new Error('path must be a .ts/.tsx file under src/');
+  const r = await checkAshbound(text, { id: 'live', kind: 'live', path: filePath, prompt: '' }, { engineRules: ashboundEngineRules() });
+  return { pass: r.codeBlock && r.rulesClean && r.compiles !== false, compiles: r.compiles, rulesBroken: r.rulesBroken, compileErrors: r.compileErrors, note: r.behaviourNote };
+}

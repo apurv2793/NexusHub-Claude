@@ -29,6 +29,10 @@ export interface ServiceCall {
   options: { json: boolean; temperature: number | null; think?: boolean | string | null };
   output: string;
   latencyMs: number;
+  /** Shadow answers (owner, 25 Nov 2026): the real call this one shadows. Never returned to a caller, never trained on. */
+  shadowOf?: string;
+  /** The service's own check on this answer (e.g. ashbound.check): pass, type check, engine rules broken. */
+  check?: { pass: boolean; compiles: boolean | null; rulesBroken: string[] };
   feedback?: { level: FeedbackLevel; failedCheck: string | null; runId: string | null; outOfSample: unknown; paper?: PaperResult | null; at: string };
 }
 

@@ -55,3 +55,11 @@ test('v1.1: a valid export list at the end of the file counts (it was wrongly fa
   const alt = ref(c).replace(/export (interface|const|function) /g, '$1 ').replace('```\n', '').replace(/\n```$/, '\nexport { REGIONS, REGION_MAP, regionName };\nexport type { RegionEntry };\n```');
   assert.equal(staticCheck(alt, c, def).specComplete, true);
 });
+
+test('live check: an engine rule broken is caught; a path outside src/ is refused', async () => {
+  const { checkAshboundFile } = await import('../server/exams/ashbound.ts');
+  const r = await checkAshboundFile('```ts\nexport const x = Math.random();\n```', 'src/engine/x.ts');
+  assert.equal(r.pass, false);
+  assert.ok(r.rulesBroken.length > 0);
+  await assert.rejects(checkAshboundFile('```ts\n```', '../etc/x.ts'));
+});
