@@ -43,3 +43,22 @@ test('shadow: a failing candidate is recorded as a failed shadow, never thrown',
   assert.equal(saved[0].output, '');
   assert.equal(saved[0].check.pass, false);
 });
+
+test('summary pairs each shadow answer with its real call; the promotion bar needs 20 clean pairs', async () => {
+  const { shadowModelsSummary } = await import('../server/routes/training.ts');
+  const base = { service: 'ashbound.engine_code', caller: 'x', callerRef: null, at: '', expiresAt: '', provider: 'p', usedFallback: false, input: { system: '', prompt: '' }, options: { json: false, temperature: null }, output: '' };
+  const ok = { pass: true, compiles: true, rulesBroken: [] }, bad = { pass: false, compiles: false, rulesBroken: [] };
+  const pairs = (n: number, shadowCheck: any) => Array.from({ length: n }, (_, i) => [
+    { ...base, id: `r${i}`, model: 'laguna', latencyMs: 10, check: ok },
+    { ...base, id: `s${i}`, shadowOf: `r${i}`, model: 'inkling', latencyMs: 30, check: shadowCheck },
+  ]).flat();
+  const few = shadowModelsSummary([...pairs(2, bad), { ...base, id: 'orphan', shadowOf: 'gone', model: 'inkling', latencyMs: 1 }] as any)['ashbound.engine_code'];
+  assert.equal(few.pairs, 2, 'a shadow whose real call expired is not counted');
+  assert.equal(few.main, 'laguna');
+  assert.equal(few.models.laguna.passed, 2);
+  assert.equal(few.models.inkling.passed, 0);
+  assert.equal(few.models.inkling.medianMs, 30);
+  assert.deepEqual(few.readyToPromote, []);
+  assert.deepEqual(shadowModelsSummary(pairs(20, ok) as any)['ashbound.engine_code'].readyToPromote, ['inkling']);
+  assert.deepEqual(shadowModelsSummary(pairs(20, { ...ok, rulesBroken: ['name in engine'] }) as any)['ashbound.engine_code'].readyToPromote, [], 'a rule break blocks it');
+});
