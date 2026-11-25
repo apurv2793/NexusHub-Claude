@@ -1,0 +1,52 @@
+<!doctype html><html><head><meta charset="utf-8"><title>PJ-4 Old runs</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1100px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.lead{color:var(--dim);margin:4px 0 10px}
+.note{border:1px solid var(--ln);padding:6px 10px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:6px 12px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.rec{font:600 9.5px "JetBrains Mono";background:var(--cy);color:#000;padding:1px 5px;margin-left:6px}
+.app{border:1px solid #234;background:rgba(0,16,22,.6);padding:14px 16px;min-height:400px;position:relative}
+.d{color:var(--dim);font-size:11.5px}.st{color:var(--am)}
+.sl{display:flex;gap:10px;align-items:center;margin:4px 0 10px;flex-wrap:wrap}.sl input{flex:1;min-width:160px;accent-color:#00fff0}.sl b{color:var(--cy);font-family:"JetBrains Mono"}
+.lanes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.lane{border:1px solid var(--ln);padding:8px;min-height:180px;background:#071820}.lane h4{font-size:11px;letter-spacing:.1em;margin-bottom:6px}
+.run{border:1px solid var(--ln);padding:3px 6px;margin-bottom:4px;font-size:11.5px;display:flex;justify-content:space-between;gap:6px}
+.run .a{color:var(--dim);font:10.5px "JetBrains Mono";white-space:nowrap}
+.k{border-color:var(--am)}
+.dlg{border:1px solid var(--mg);background:#120818;padding:10px 12px;margin-top:10px;font-size:12.5px}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:1px 8px;font-size:11px;display:inline-block;margin:6px 4px 0 0;cursor:pointer}.btn.pri{background:var(--cy);color:#000}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.why div{border:1px solid var(--ln);padding:10px}.why h4{color:var(--cy);font-size:12px;margin-bottom:4px}.why li{margin-left:16px;font-size:12px}
+@media(max-width:760px){.lanes,.why{grid-template-columns:1fr}.lane{min-height:0}}
+</style></head><body><div class="pg">
+<h1>PJ-4 · What happens to old runs</h1>
+<p class="lead">Each run leaves a folder (prompts, answers, verdict). Drag the slider forward in time and watch where the runs go under each rule.</p>
+<div class="note">8 sample runs. ★ = runs you starred to keep. Nothing is ever hard-deleted: NexusHub's rule is "deletes go to Trash". Folder sizes not measured yet, so none shown.</div>
+<div class="tabs" id="tabs"><button class="on" data-v="A">A · 180 days, then Trash (with Confirm) <span class="rec">RECOMMENDED</span></button><button data-v="B">B · Keep forever</button><button data-v="C">C · Archive after 90 days</button></div>
+<div class="app" id="app"></div>
+<div class="why" id="why"></div>
+<script>
+const R=[['⚔ Debate · Ship weekly?',5,1],['◉ Single · Launch email',20,0],['⛓ Code review · checkout',45,0],['⚔ Debate · Price tiers',80,1],['◉ Single · Price copy',110,0],['⚔ Debate · Trial length',150,0],['⛓ Code review · login',170,0],['◉ Single · Old brainstorm',200,0]];
+let m=0;
+const lane=(t,c,rs,extra='')=>`<div class="lane"><h4 style="color:${c}">${t} (${rs.length})</h4>${rs.map(([n,a,k])=>`<div class="run ${k?'k':''}"><span>${k?'<span class="st">★</span> ':''}${n}</span><span class="a">${a+m} d</span></div>`).join('')||'<div class="d">none</div>'}${extra}</div>`;
+const slider=()=>`<div class="sl">Today <input type="range" min="0" max="180" step="15" value="${m}" oninput="m=+this.value;show(cur)"> <b>+${m} days</b></div>`;
+function A(){const age=r=>r[1]+m;
+ const live=R.filter(r=>r[2]||age(r)<=180), due=R.filter(r=>!r[2]&&age(r)>180);
+ return slider()+`<div class="lanes">${lane('IN HISTORY','#5affc0',live)}${lane('DUE FOR TRASH','#ff3df2',due)}${lane('IN TRASH','#7fa9b2',[],'<div class="d">Only after you press Confirm. Restorable from Trash.</div>')}</div>`+
+ (due.length?`<div class="dlg"><b>${due.length} run${due.length>1?'s are':' is'} older than 180 days.</b> Move ${due.length>1?'them':'it'} to Trash? ★ runs and runs behind an approved lesson stay.<br><span class="btn pri">Move to Trash</span><span class="btn">★ Keep some</span><span class="btn">Not now</span> <span class="d">· asked once a week at most</span></div>`:'<div class="d" style="margin-top:8px">Nothing due yet. Move the slider.</div>');}
+function B(){return slider()+`<div class="lanes">${lane('IN HISTORY','#5affc0',R)}${lane('—','#7fa9b2',[],'<div class="d">Nothing moves. Ever.</div>')}${lane('—','#7fa9b2',[],'<div class="d">Folder only grows; you tidy by hand.</div>')}</div>`;}
+function C(){const age=r=>r[1]+m;
+ const live=R.filter(r=>r[2]||age(r)<=90), arch=R.filter(r=>!r[2]&&age(r)>90);
+ return slider()+`<div class="lanes">${lane('IN HISTORY','#5affc0',live)}${lane('ARCHIVED (packed, hidden)','#ffd15a',arch,'<div class="d">Happens by itself, no ask. Unpack to open or compare.</div>')}${lane('IN TRASH','#7fa9b2',[],'<div class="d">never</div>')}</div>`;}
+const W={
+A:['<h4>WHAT YOU GET</h4><ul><li>History stays short and useful</li><li>Nothing leaves without your Confirm</li><li>★ runs + runs behind lessons (PJ-5) always kept</li><li>Trash = still restorable</li></ul>','<h4>COST</h4><ul><li>One Confirm prompt now and then</li><li>Unstarred old runs gone from Compare</li></ul>','<h4>BUILD</h4><ul><li>Small: age check + existing Confirm + Trash move</li></ul>'],
+B:['<h4>WHAT YOU GET</h4><ul><li>Every run, always</li><li>No prompts</li></ul>','<h4>COST</h4><ul><li>Folder grows without limit (experiment phase adds many runs)</li><li>History filters do all the work</li></ul>','<h4>BUILD</h4><ul><li>Nothing to build</li></ul>'],
+C:['<h4>WHAT YOU GET</h4><ul><li>Recent history clean</li><li>Nothing ever thrown away</li></ul>','<h4>COST</h4><ul><li>Moves things without asking</li><li>Archived runs need unpacking before Compare</li><li>Folder still grows</li></ul>','<h4>BUILD</h4><ul><li>Medium: pack, unpack, hidden view</li></ul>']};
+const V={A,B,C};let cur='A';
+function show(v){cur=v;document.getElementById('app').innerHTML=V[v]();document.getElementById('why').innerHTML=W[v].map(x=>'<div>'+x+'</div>').join('')}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));show(b.dataset.v)});show('A');
+</script></div></body></html>
