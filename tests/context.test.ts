@@ -22,7 +22,7 @@ before(async () => {
 after(async () => { await srv.stop(); stub.close(); });
 
 async function debate(context?: string) {
-  const c = (await call(srv.base, 'POST', `${W}/chats`, { title: `ctx ${context ?? 'default'}`, mode: 'debate', rounds: 2, ...(context ? { context } : {}), slots: [local('For'), local('Against')] })).body.chat;
+  const c = (await call(srv.base, 'POST', `${W}/chats`, { title: `ctx ${context ?? 'default'}`, mode: 'debate', rounds: 2, review: 'auto', ...(context ? { context } : {}), slots: [local('For'), local('Against')] })).body.chat;
   await call(srv.base, 'POST', `${W}/chats/${c.id}/entries`, { q: 'Ship weekly?' });
   const from = stub.bodies.length;
   await call(srv.base, 'POST', `${W}/chats/${c.id}/run`, { n: 0 });

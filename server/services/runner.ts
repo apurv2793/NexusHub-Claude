@@ -56,6 +56,12 @@ async function steps(chatId: string, n: number, side: Array<Promise<void>>) {
     const { chat: c, project } = got, a = e.answers[i];
     if (a.state === 'done' || a.state === 'error' || running(a)) continue;
     if (!ready(c, n, i)) return;
+    // Phase 5a (EC-3 B): in "review each round" debates the owner reviews round r before round r+1 (and the last round
+    // before the verdict).
+    if (c.mode === 'debate' && c.review !== 'auto') {
+      const need = a.role === 'Judge' ? c.rounds : a.round - 1;
+      if (need >= 1 && !e.reviews?.[need]) return;
+    }
     if (a.kind === 'cloud') {
       if (!a.prompt) {
         if (needsSummary(c, n, i).length) await ensureSummaries(chatId, n, i); // only waits when summaries are due
@@ -112,7 +118,7 @@ async function runClaude(chatId: string, n: number, i: number) {
   if (chatLocalOnly(chatId)) return fail('This chat stays inside NexusHub, so cloud AIs are never used here.');
   const info = (await listTools()).find((t) => t.tool === 'claude');
   if (!info?.installed) return fail('Claude Code is not installed on this Mac.');
-  const seat = seatOf(c, a), slot = seat === 'judge' ? c.judge : c.slots[Number(seat.slice(1)) - 1];
+  const seat = seatOf(c, a), slot = seat === 'judge' ? c.judge : c.slots.find((s, k) => (s.seat ?? `s${k + 1}`) === seat);
   const model = slot?.model ?? info.models[0] ?? 'opus';
   const r = startRun('claude', model, a.prompt ?? '', chatId, turnLabel(a, n), seat);
   const key = `${chatId}:${n}:${i}`;

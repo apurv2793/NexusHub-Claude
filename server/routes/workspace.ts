@@ -19,10 +19,10 @@ const STATES = ['pending', 'paste', 'running', 'done', 'error'] as const;
 const CONTEXTS = ['full', 'summary', 'none'] as const;
 type ContextMode = (typeof CONTEXTS)[number];
 type Mode = (typeof MODES)[number];
-type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null };
-type Entry = { q: string; at: string; answers: Answer[] };
-type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string };
-type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: ContextMode; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
+type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null };
+type Entry = { q: string; at: string; answers: Answer[]; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
+type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string; seat?: string };
+type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
 type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
@@ -62,6 +62,12 @@ const slots = (v: unknown, min: number, max: number, kimiOn = false) => {
   if (!Array.isArray(v) || v.length < min || v.length > max) throw new Bad(max === Infinity ? `Pick at least ${min} AIs.` : `Pick ${min}–${max} AIs.`);
   return v.map((x) => slot(x, kimiOn));
 };
+/** A slot's stable seat id (phase 5a): new chats store it; older slots use their place in the line-up. */
+const seatId = (sl: Slot, i: number) => sl.seat ?? `s${i + 1}`;
+const spot = (sl: Slot, seat: string, round: number, role = sl.role): Answer => ({ seat, role, round, key: sl.key, label: sl.label, kind: sl.kind, state: sl.kind === 'cloud' ? 'paste' : 'pending', prompt: null, text: null, by: null, ms: null, machine: null, error: null, kept: false });
+/** A debate's answer spots from `from` to the last round for the current line-up, then the judge. */
+const debateSpots = (c: Chat, from: number): Answer[] =>
+  Array.from({ length: c.rounds - from + 1 }, (_, r) => c.slots.map((sl, i) => spot(sl, seatId(sl, i), from + r))).flat().concat(c.judge ? [spot(c.judge, 'judge', c.rounds, 'Judge')] : []);
 const mode = (v: unknown): Mode => { if (!MODES.includes(v as Mode)) throw new Bad(`The run type is one of ${MODES.join(', ')}.`); return v as Mode; };
 const product = (v: unknown) => { const p = str(v, 'A product', 40); if (forbidden(p)) throw new Bad('YUGA is never shown or used.'); return p; };
 function findChat(s: Store, id: string) { const c = s.chats.find((x) => x.id === id); if (!c) throw new Bad('No such chat.', 404); return c; }
@@ -171,7 +177,7 @@ export function registerWorkspaceRoutes(app: Express) {
     // Debate: up to 4 speakers (owner, 23 Nov; the spec said 2–3).
     const lim = { single: [1, 1], duel: [2, 2], debate: [2, 4], all: [3, Infinity] /* owner, 26 Nov (D-8): any number of AIs */, recipe: [2, 4] }[m], kimiOn = b.kimiOn === true;
     const proj = b.projectId ? findProject(s, String(b.projectId)) : null, projectId = proj?.id ?? null;
-    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: b.autoSend === true, ...(CONTEXTS.includes(b.context as ContextMode) && b.context !== 'full' ? { context: b.context as ContextMode } : {}), slots: slots(b.slots, lim[0], lim[1], kimiOn), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
+    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: b.autoSend === true, ...(CONTEXTS.includes(b.context as ContextMode) && b.context !== 'full' ? { context: b.context as ContextMode } : {}), slots: slots(b.slots, lim[0], lim[1], kimiOn).map((x, i) => ({ ...x, seat: `s${i + 1}` })), ...(b.review === 'auto' ? { review: 'auto' as const } : {}), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
       judge: m === 'debate' && b.judge ? slot(b.judge, kimiOn) : null, projectId, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
     if (localOnlyProject(proj) && cloudIn(c.slots, c.judge)) throw new Bad(`This project ${STAYS}. Pick local models only.`);
     s.chats.unshift(c);
@@ -180,6 +186,45 @@ export function registerWorkspaceRoutes(app: Express) {
   }, 201));
 
   app.get('/api/v1/workspace/chats/:id', route((req, s) => ({ chat: findChat(s, req.params.id) })));
+
+  // Phase 5a (EC-3 B, EC-7 B): the owner reviews a debate round: a note for the next round and, for the rounds still to
+  // come, a changed line-up (swap a seat's model, drop a seat, add one). Page-1 checks run again; Continue resumes.
+  app.post('/api/v1/workspace/chats/:id/entries/:n/review', route((req, s) => {
+    const c = findChat(s, req.params.id), e = c.entries[Number(req.params.n)], b = (req.body ?? {}) as Record<string, unknown>;
+    if (!e || c.mode !== 'debate') throw new Bad('Round review is for debates.', 404);
+    const round = Number(b.round);
+    if (!Number.isInteger(round) || round < 1 || round > c.rounds) throw new Bad('Which round?');
+    if (e.answers.some((a) => a.role !== 'Judge' && a.round <= round && a.state !== 'done' && a.state !== 'error')) throw new Bad('That round has not finished yet.', 409);
+    if (e.answers.some((a) => (a.round > round || a.role === 'Judge') && a.state !== 'pending' && a.state !== 'paste')) throw new Bad('Later turns have already started; the line-up can no longer change.', 409);
+    const steer = str(b.steer, 'The note', 2000, false);
+    let changed = false;
+    if (Array.isArray(b.swap) || Array.isArray(b.drop) || Array.isArray(b.add)) {
+      let next = [...c.slots];
+      for (const x of (Array.isArray(b.swap) ? b.swap : []) as Array<{ seat?: unknown; slot?: unknown }>) {
+        const k = next.findIndex((sl, i) => seatId(sl, i) === x.seat);
+        if (k < 0) throw new Bad('No such seat.', 404);
+        next[k] = { ...slot(x.slot, c.kimiOn), role: next[k].role, seat: seatId(next[k], k) };
+      }
+      const drop = new Set((Array.isArray(b.drop) ? b.drop : []) as string[]);
+      next = next.map((sl, i) => ({ ...sl, seat: seatId(sl, i) })).filter((sl) => !drop.has(sl.seat as string));
+      let top = Math.max(0, ...next.map((sl) => Number(String(sl.seat).slice(1)) || 0), ...c.slots.map((sl, i) => Number(seatId(sl, i).slice(1)) || 0));
+      for (const v of (Array.isArray(b.add) ? b.add : [])) next.push({ ...slot(v, c.kimiOn), seat: `s${++top}` });
+      if (next.length < 2 || next.length > 4) throw new Bad('A debate has 2 to 4 speakers.');
+      const p = s.projects.find((x) => x.id === c.projectId);
+      if (localOnlyProject(p) && cloudIn(next, c.judge)) throw new Bad(`This project ${STAYS}. Pick local models only.`);
+      changed = JSON.stringify(next.map((sl) => [sl.seat, sl.key, sl.model ?? ''])) !== JSON.stringify(c.slots.map((sl, i) => [seatId(sl, i), sl.key, sl.model ?? '']));
+      if (changed) {
+        c.slots = next;
+        c.mixedLineup = true;
+        e.answers = e.answers.filter((a) => a.role !== 'Judge' && a.round <= round).concat(round < c.rounds ? debateSpots(c, round + 1) : c.judge ? [spot(c.judge, 'judge', c.rounds, 'Judge')] : []);
+      }
+    }
+    e.reviews = { ...(e.reviews ?? {}), [round]: { steer, at: now(), changed } };
+    c.updatedAt = now();
+    save(s, c);
+    kick(c.id, Number(req.params.n));
+    return { chat: runnerChat(c.id)?.chat ?? c };
+  }));
 
   // Phase 3a: the server runs the turns. These only mark what the owner decided and wake the runner.
   const entryNo = (c: Chat, v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || !c.entries[n]) throw new Bad('No such question.', 404); return n; };
@@ -238,8 +283,9 @@ export function registerWorkspaceRoutes(app: Express) {
     // Owner, 23 Nov: CLI prompts can be reviewed and edited before they go ("not always instant answering").
     if (b.autoSend !== undefined) c.autoSend = b.autoSend === true;
     // Phase 4 (RC-2 A): how much earlier work each turn sees.
+    if (b.review !== undefined) { if (b.review !== 'each' && b.review !== 'auto') throw new Bad('Round review is each or auto.'); c.review = b.review; }
     if (b.context !== undefined) { if (!CONTEXTS.includes(b.context as ContextMode)) throw new Bad('Earlier work is full, summary or none.'); c.context = b.context as ContextMode; }
-    if (b.title !== undefined || (b.autoSend === undefined && b.context === undefined)) c.title = str(b.title, 'A title', 120);
+    if (b.title !== undefined || (b.autoSend === undefined && b.context === undefined && b.review === undefined)) c.title = str(b.title, 'A title', 120);
     c.updatedAt = now();
     save(s, c);
     return { chat: c };
@@ -248,10 +294,7 @@ export function registerWorkspaceRoutes(app: Express) {
   // One question: an answer spot for every AI (and every round), in the order they run.
   app.post('/api/v1/workspace/chats/:id/entries', route((req, s) => {
     const c = findChat(s, req.params.id), q = str(req.body?.q, 'A question', 4000);
-    const spot = (sl: Slot, seat: string, round: number, role = sl.role): Answer => ({ seat, role, round, key: sl.key, label: sl.label, kind: sl.kind, state: sl.kind === 'cloud' ? 'paste' : 'pending', prompt: null, text: null, by: null, ms: null, machine: null, error: null, kept: false });
-    const answers = c.mode === 'debate'
-      ? Array.from({ length: c.rounds }, (_, r) => c.slots.map((sl, i) => spot(sl, `s${i + 1}`, r + 1))).flat().concat(c.judge ? [spot(c.judge, 'judge', c.rounds, 'Judge')] : [])
-      : c.slots.map((sl, i) => spot(sl, `s${i + 1}`, 1));
+    const answers = c.mode === 'debate' ? debateSpots(c, 1) : c.slots.map((sl, i) => spot(sl, seatId(sl, i), 1));
     c.entries.push({ q, at: now(), answers });
     c.updatedAt = now();
     save(s, c);
@@ -265,7 +308,12 @@ export function registerWorkspaceRoutes(app: Express) {
     const b = (req.body ?? {}) as Record<string, unknown>;
     if (b.state !== undefined) { if (!STATES.includes(b.state as Answer['state'])) throw new Bad('Unknown state.'); a.state = b.state as Answer['state']; }
     if (b.prompt !== undefined) a.prompt = str(b.prompt, 'The prompt', 8000, false) || null;
-    if (b.text !== undefined) { a.text = str(b.text, 'The answer', 20000, false) || null; a.summary = null; } // a new text needs a new summary
+    if (b.text !== undefined) {
+      const t = str(b.text, 'The answer', 20000, false) || null;
+      // Phase 5a (EC-3): an edited answer keeps its first text, so "Show original" always works.
+      if (a.state === 'done' && a.text && t && t !== a.text && b.state === undefined) a.original ??= a.text;
+      a.text = t; a.summary = null; // a new text needs a new summary
+    }
     if (b.by !== undefined) a.by = b.by === 'pasted' ? 'pasted' : b.by === 'model' ? 'model' : null;
     if (b.error !== undefined) a.error = str(b.error, 'The error', 600, false) || null;
     if (b.machine !== undefined) a.machine = str(b.machine, 'The machine', 80, false) || null;
