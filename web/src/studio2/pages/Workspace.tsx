@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties, type DragEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { api, type FleetLoad, type Health, type RegisterModel, type ServiceOverview } from '@/lib/api';
-import { cli, cliOf, isTerm, seatSlot, turnLabel, ws, type Chat, type CliTool, type CliToolName, type Listing, type MoveBody } from '../api/workspace';
+import { cli, ws, type Chat, type CliTool, type Listing, type MoveBody } from '../api/workspace';
 import { NotBuilt, Top } from '../frame';
-import { aiList, ago, chained, HOUSE_RULES, MODES, productsOf, promptFor, ready, threadsOf, type Project } from './ws/shared';
+import { aiList, ago, HOUSE_RULES, MODES, productsOf, threadsOf, type Project } from './ws/shared';
 import { Launcher } from './ws/Launcher';
 import { ChatView } from './ws/ChatView';
 import { NewProject, ProjectHome } from './ws/Projects';
@@ -40,82 +40,36 @@ export function Workspace() {
   // the open chat (its answers), kept fresh by the runner while local models answer
   const [chat, setChat] = useState<Chat | null>(null);
   useEffect(() => { if (kind !== 'c' || !id) return; const t = setTimeout(() => { ws.chat(id).then((r) => setChat(r.chat)).catch(() => setChat(null)); }, 0); return () => clearTimeout(t); }, [kind, id]);
-  const [busy, setBusy] = useState<Record<string, string>>({});
-  const running = useRef(new Set<string>());
-  const listRef = useRef(list);
-  useEffect(() => { listRef.current = list; }, [list]);
-  // Piece 3: a CLI turn's live output per spot ("chat:n:i"), the runs that can be stopped, and the one-shot "▶ Send".
+  // Phase 3a: the server runs the turns. The page asks it to run / send / start, and re-reads the open chat while a
+  // turn is running or typed; a Claude turn's output is read live from its CLI run.
   const [live, setLive] = useState<Record<string, { out: string; id: string }>>({});
-  const [started, setStarted] = useState<Set<string>>(new Set()); // chats past the "Ready" check (send automatically)
-  const startedRef = useRef(started);
-  useEffect(() => { startedRef.current = started; }, [started]);
-  const go = useRef(new Set<string>()), again = useRef(new Map<string, number>());
-  const TOOL_NAME: Record<CliToolName, string> = { claude: 'Claude Code', kimi: 'Kimi Code' };
-  const askCli = async (c: Chat, n: number, i: number): Promise<Chat> => {
-    const a = c.entries[n].answers[i], tool = cliOf(a.key) as CliToolName, k = `${c.id}:${n}:${i}`;
-    const model = seatSlot(c, a)?.model ?? d.tools?.find((t) => t.tool === tool)?.models[0] ?? '';
-    try {
-      let r = (await cli.start({ chatId: c.id, tool, model, prompt: a.prompt ?? '', label: turnLabel(a, n), seat: a.seat })).run;
-      while (r.state === 'running') {
-        setLive((l) => ({ ...l, [k]: { out: r.output.slice(-6000), id: r.id } }));
-        await new Promise((ok) => setTimeout(ok, 1000));
-        r = (await cli.run(r.id)).run;
-      }
-      return r.state === 'done' && r.answer
-        ? (await ws.answer(c.id, n, i, { state: 'done', text: r.answer, by: 'model', ms: r.ms, machine: `${TOOL_NAME[tool]} · ${model}`, error: null, tokens: r.usage?.output ?? null, tokensIn: r.usage?.input ?? null, tokenSource: r.usage ? 'measured' : null })).chat
-        : (await ws.answer(c.id, n, i, { state: 'error', error: r.error ?? `${TOOL_NAME[tool]} gave no answer` })).chat;
-    } catch (e) {
-      return (await ws.answer(c.id, n, i, { state: 'error', error: e instanceof Error ? e.message : String(e) })).chat;
-    } finally {
-      setLive((l) => { const x = { ...l }; delete x[k]; return x; });
-    }
-  };
-  const run = useCallback(async (chatId: string, n: number) => {
-    if (running.current.has(chatId)) { again.current.set(chatId, n); return; }
-    running.current.add(chatId);
-    const put = (c: Chat) => setChat((o) => (o?.id === c.id ? c : o));
-    try {
-      let c = (await ws.chat(chatId)).chat;
-      const project = listRef.current.projects.find((p) => p.id === c.projectId);
-      for (let i = 0; i < c.entries[n].answers.length; i++) {
-        const a = c.entries[n].answers[i];
-        if (a.state === 'done' || a.state === 'error' || !ready(c, n, i)) { if (!ready(c, n, i)) break; continue; }
-        if (a.kind === 'cloud') {
-          if (!a.prompt) { c = (await ws.answer(chatId, n, i, { prompt: promptFor(c, n, i, project) })).chat; put(c); }
-          const tool = cliOf(a.key), k = `${chatId}:${n}:${i}`;
-          // Owner, 23 Nov: prompts wait for review (✎ Edit, ▶ Send) unless the chat sends automatically after Ready.
-          if (tool && !isTerm(tool) && ((c.autoSend && startedRef.current.has(chatId)) || go.current.delete(k))) {
-            setBusy((b) => ({ ...b, [chatId]: `${n}:${i}` }));
-            c = await askCli(c, n, i);
-            put(c);
-            if (c.entries[n].answers[i].state === 'error' && chained(c.mode)) break;
-            continue;
-          }
-          if (chained(c.mode)) break;
-          continue;
-        }
-        const [provider, ...rest] = a.key.slice('local:'.length).split('/');
-        setBusy((b) => ({ ...b, [chatId]: `${n}:${i}` }));
-        try {
-          const r = await ws.tryLocal(provider, rest.join('/'), promptFor(c, n, i, project));
-          c = (await ws.answer(chatId, n, i, { state: 'done', text: r.answer || '(empty answer)', by: 'model', ms: r.ms ?? null, machine: r.machine ?? null, error: null, tokens: r.tokens ?? null, tokenSource: typeof r.tokens === 'number' ? 'measured' : null })).chat;
-        } catch (e) {
-          c = (await ws.answer(chatId, n, i, { state: 'error', error: e instanceof Error ? e.message : String(e) })).chat;
-        }
+  const put = useCallback((c: Chat) => setChat((o) => (o?.id === c.id ? c : o)), []);
+  const run = useCallback(async (chatId: string, n: number) => { try { put((await ws.run(chatId, n)).chat); } catch { /* shown on the next refresh */ } }, [put]);
+  const sendCli = useCallback((chatId: string, n: number, i: number) => { ws.send(chatId, n, i).then((r) => put(r.chat)).catch(() => {}); }, [put]);
+  const startAuto = useCallback((chatId: string, n: number) => { ws.start(chatId, n).then((r) => put(r.chat)).catch(() => {}); }, [put]);
+  const openId = chat?.id;
+  const active = !!chat?.entries.some((e) => e.answers.some((a) => a.state === 'running' || (a.state === 'paste' && !!a.sentAt)));
+  useEffect(() => {
+    if (!openId || !active) return;
+    const t = setInterval(async () => {
+      try {
+        const c = (await ws.chat(openId)).chat;
         put(c);
-        if (c.entries[n].answers[i].state === 'error' && chained(c.mode)) break;
-      }
-    } finally {
-      running.current.delete(chatId);
-      setBusy((b) => { const x = { ...b }; delete x[chatId]; return x; });
-      load();
-      const next = again.current.get(chatId);
-      if (next !== undefined) { again.current.delete(chatId); setTimeout(() => run(chatId, next), 0); }
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load, d.tools]);
-  const sendCli = useCallback((chatId: string, n: number, i: number) => { go.current.add(`${chatId}:${n}:${i}`); run(chatId, n); }, [run]);
-  const startAuto = useCallback((chatId: string, n: number) => { setStarted((s) => new Set(s).add(chatId)); startedRef.current = new Set(startedRef.current).add(chatId); run(chatId, n); }, [run]);
+        const out: Record<string, { out: string; id: string }> = {};
+        for (const [n, e] of c.entries.entries()) for (const [i, a] of e.answers.entries()) {
+          if (a.state !== 'running' || !a.runId) continue;
+          const r = (await cli.run(a.runId).catch(() => null))?.run;
+          out[`${c.id}:${n}:${i}`] = { out: r?.output.slice(-6000) ?? '', id: a.runId };
+        }
+        setLive(out);
+        if (!c.entries.some((e) => e.answers.some((a) => a.state === 'running'))) load();
+      } catch { /* try again next tick */ }
+    }, 1500);
+    return () => clearInterval(t);
+  }, [openId, active, put, load]);
+  const busy: Record<string, string> = Object.fromEntries(list.chats.filter((c) => c.running).map((c) => [c.id, c.running as string]));
+  const openRunning = chat?.entries.flatMap((e, n) => e.answers.map((a, i) => (a.state === 'running' ? `${n}:${i}` : ''))).find(Boolean);
+  if (chat) { if (openRunning) busy[chat.id] = openRunning; else delete busy[chat.id]; }
 
   // moving (M1 header button, M2 drag in the side rail): one dialog, a pink "will land here" line in the rail
   const [dlg, setDlg] = useState<Dlg | null>(null);
@@ -312,7 +266,7 @@ export function Workspace() {
   const project = kind === 'p' ? projById(id) : undefined;
   const sp = new URLSearchParams(search), preProject = projById(sp.get('project')), spin = sp.get('q');
   const screen = kind === 'c' && id ? (chat && chat.id === id
-    ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} started={started.has(chat.id)} sendCli={sendCli} startAuto={startAuto} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
+    ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} started={!!chat.started} sendCli={sendCli} startAuto={startAuto} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
     : <Msg text={list.chats.some((c) => c.id === id) || !now ? 'Opening the chat…' : 'This chat is not here (it may have been moved or the address is wrong).'} />)
     : kind === 'p' ? (project ? <ProjectHome project={project} list={list} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
       : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p) => { await load(); nav(`/chats/new?project=${p.id}`); }} />
