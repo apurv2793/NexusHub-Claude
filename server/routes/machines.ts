@@ -6,6 +6,8 @@ import { state } from '../state.ts';
 import { assertModelAllowed, isYugaModel, modelRegistry, writeJsonAtomic } from '../modelRegistry.ts';
 import { loadedOn } from './modelPlatform.ts';
 import { sitDryRun } from '../sit.ts';
+import type { ModelProvider } from '../../shared/types.ts';
+import { lineup, moveToFront } from '../services/machineQueue.ts';
 
 // Studio v2 › Machines (spec: Machines FINAL features, owner 19 Nov):
 //  - Book a window: checks quiet hours and clashes, suggests the next free slot, saves only on the owner's Confirm.
@@ -24,11 +26,13 @@ export const ownerBookings = (): Booking[] => readJson(OWNER_FILE()).bookings ??
 const allBookings = (): Booking[] => [...(readJson(path.join(ROOT_DIR, 'config', 'bookings.json')).bookings ?? []), ...ownerBookings()];
 
 const overlaps = (a0: number, a1: number, b0: number, b1: number) => a0 < b1 && b0 < a1;
+/** The quiet-hour table; NEXUSHUB_QUIET (JSON, tests only) adds to it. */
+const quietTable = (): Record<string, Array<[string, string]>> => { try { return { ...QUIET, ...JSON.parse(process.env.NEXUSHUB_QUIET || '{}') }; } catch { return QUIET; } };
 /** Quiet-hour intervals (ms) touching [from, to] on this provider. */
 function quietIn(provider: string, from: number, to: number): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   for (let d = Math.floor((from + UAE_MS) / 86_400_000) - 1; d <= Math.floor((to + UAE_MS) / 86_400_000); d++) {
-    for (const [a, b] of QUIET[provider] ?? []) {
+    for (const [a, b] of quietTable()[provider] ?? []) {
       const at = (hm: string) => d * 86_400_000 - UAE_MS + (Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3))) * 60_000;
       out.push([at(a), at(b)]);
     }
@@ -42,7 +46,47 @@ function checks(provider: string, from: number, to: number) {
 }
 const iso = (ms: number) => new Date(ms + UAE_MS).toISOString().slice(0, 16) + '+04:00';
 
+// ---- phase 3b: the checks a machine's chat-turn line uses (server/services/machineQueue.ts) ----
+/** End (ms) of the quiet interval `now` falls in on this provider, or null. */
+export function quietUntil(providerId: string, now = Date.now()): number | null {
+  const hit = quietIn(providerId, now, now).find(([a, b]) => a <= now && now < b);
+  return hit ? hit[1] : null;
+}
+/** May a chat turn run this model now without breaking the 24 GB floor? null = yes; otherwise the plain reason it
+ *  waits. A loaded model needs no new memory. Fails closed: anything that can't be measured means "wait". */
+export async function turnFits(provider: ModelProvider, model: string): Promise<string | null> {
+  const on = await loadedOn(provider.baseUrl, provider.type);
+  if (on?.some((m) => m.model === model)) return null;
+  const hosts = modelRegistry().hosts ?? {}, host = hosts[provider.id];
+  if (!host?.memoryGb) return `memory can't be checked: ${provider.name}'s memory size is not recorded`;
+  if (on === null) return `memory can't be checked: ${provider.name} doesn't say what it has loaded`;
+  let size: number | undefined;
+  if (provider.type === 'ollama') {
+    try {
+      const r = await fetch(provider.baseUrl.replace(/\/+$/, '') + '/api/tags', { signal: AbortSignal.timeout(6000) });
+      size = r.ok ? ((await r.json()) as { models?: Array<{ name: string; size?: number }> }).models?.find((m) => m.name === model)?.size : undefined;
+    } catch { size = undefined; }
+  }
+  if (!size) return `memory can't be checked: the size of ${model} is not known, so loading it might break the ${FLOOR_GB} GB floor`;
+  let usedGb = 0;
+  for (const [pid, h] of Object.entries(hosts)) {
+    if (pid !== provider.id && (!host.machine || h.machine !== host.machine)) continue;
+    const p = state.providers.find((x) => x.id === pid);
+    const l = pid === provider.id ? on : p ? await loadedOn(p.baseUrl, p.type) : [];
+    if (l === null || l.some((m) => m.gb === null)) return `memory can't be checked: ${p?.name ?? pid} shares this machine and its use can't be measured`;
+    usedGb += l.reduce((n, m) => n + (m.gb ?? 0), 0);
+  }
+  const freeAfter = host.memoryGb - usedGb - size / 1e9;
+  return freeAfter < FLOOR_GB ? `waiting for memory: loading ${model} would leave ${Math.max(0, freeAfter).toFixed(0)} GB, under the ${FLOOR_GB} GB floor` : null;
+}
+
 export function registerMachineRoutes(app: Express) {
+  // Phase 3b: each machine's chat-turn line (what runs, what waits, why the head waits) and the owner's Move to front.
+  app.get('/api/v1/system/lineup', (_req: Request, res: Response) => { res.json({ lanes: lineup() }); });
+  app.post('/api/v1/system/lineup/:id/front', (req: Request, res: Response) => {
+    if (!moveToFront(req.params.id)) return void res.status(404).json({ error: 'That turn is not waiting in a line (it may be running or done).' });
+    res.json({ lanes: lineup() });
+  });
   app.post('/api/v1/bookings', (req: Request, res: Response) => {
     const { provider, start, end, what, dryRun } = (req.body ?? {}) as Record<string, unknown>;
     const from = Date.parse(String(start)), to = Date.parse(String(end));

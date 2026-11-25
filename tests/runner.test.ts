@@ -24,7 +24,7 @@ let stub: Stub;
 const local = (role = 'AI') => ({ role, key: 'local:ollama-macbook/stub-model', label: `Stub ${role}`, kind: 'local' });
 
 before(async () => {
-  stub = await openAiStub({ reply: (b) => (b.includes('Against') ? 'Against: risky.' : 'For: ship it.') });
+  stub = await openAiStub({ ps: [{ name: 'stub-model', size_vram: 1e9 }], reply: (b) => (b.includes('Against') ? 'Against: risky.' : 'For: ship it.') });
   await srv.start({ NEXUSHUB_RUNS_DIR: runs, NEXUSHUB_WORKSPACE_FILE: wsFile, NEXUSHUB_CLI_TASKS_DIR: path.join(dir, 'tasks'), NEXUSHUB_CLAUDE_BIN: claude, NEXUSHUB_KIMI_BIN: claude, NEXUSHUB_CLI_HOME: dir, NEXUSHUB_QWEN_DIR: path.join(dir, 'qwen'), NEXUSHUB_TERMINAL_SHELL: '/bin/sh' });
   assert.equal((await call(srv.base, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: stub.origin })).status, 200);
 });
@@ -86,7 +86,7 @@ test('review first: a Claude turn waits until ▶ Send; auto-send waits for Star
 });
 
 test('Stop wins over a late reply; deploys see the running turn', async () => {
-  const slow = await openAiStub({ delayMs: 2500, reply: 'late reply' });
+  const slow = await openAiStub({ ps: [{ name: 'stub-model', size_vram: 1e9 }], delayMs: 2500, reply: 'late reply' });
   await call(srv.base, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: slow.origin });
   try {
     const c = await make({ mode: 'single', slots: [local()] });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { api, type BookingResult, type Calendar, type FleetLoad, type LiveMetrics, type ModelPlatform } from '@/lib/api';
 import { NotBuilt, Top } from '../frame';
+import { ws, type LineupLane } from '../api/workspace';
 import { useFrame } from '../frameCtx';
 
 // Machines (spec: Machines FINAL layout MX3 + features, 19 Nov; mockup docs/superpowers/specs/mockups/machines-guide.html).
@@ -23,18 +24,19 @@ const lbl = (t: string) => <div style={{ color: 'var(--cy)', fontSize: 10, lette
 const hrs = <div className="dim" style={{ fontSize: 10, display: 'flex', justifyContent: 'space-between' }}><span>00</span><span>06</span><span>12</span><span>18</span><span>24 UAE</span></div>;
 const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-type Data = { at: number; fleet: FleetLoad | null; cal: Calendar | null; live: LiveMetrics | null; plat: ModelPlatform | null; avail: Record<string, string[]>; err: string };
+type Data = { at: number; fleet: FleetLoad | null; cal: Calendar | null; live: LiveMetrics | null; plat: ModelPlatform | null; avail: Record<string, string[]>; lanes: LineupLane[]; err: string };
 type Ov = null | 'ld' | 'ulc' | 'why' | 'book' | 'more' | 'purge' | 'temp' | 'down';
 
 export function Machines() {
   const { sit } = useFrame();
-  const [d, setD] = useState<Data>(() => ({ at: Date.now(), fleet: null, cal: null, live: null, plat: null, avail: {}, err: '' }));
+  const [d, setD] = useState<Data>(() => ({ at: Date.now(), fleet: null, cal: null, live: null, plat: null, avail: {}, lanes: [], err: '' }));
   const load = useCallback(async () => {
-    const r = await Promise.allSettled([api.fleetLoad(), api.calendar(), api.liveMetrics(), api.modelPlatform(), api.providers()]);
+    const r = await Promise.allSettled([api.fleetLoad(), api.calendar(), api.liveMetrics(), api.modelPlatform(), api.providers(), ws.lineup()]);
     const v = <T,>(x: PromiseSettledResult<T>, prev: T) => (x.status === 'fulfilled' ? x.value : prev);
     setD((p) => ({
       at: Date.now(),
       fleet: v(r[0], p.fleet), cal: v(r[1], p.cal), live: v(r[2], p.live), plat: v(r[3], p.plat),
+      lanes: r[5].status === 'fulfilled' ? r[5].value.lanes : p.lanes,
       avail: r[4].status === 'fulfilled' ? Object.fromEntries(r[4].value.providers.map((x) => [x.id, (x as { availableModels?: string[] }).availableModels ?? []])) : p.avail,
       err: r.some((x) => x.status === 'rejected') ? 'Some data could not be read; what is shown may be out of date.' : '',
     }));
@@ -93,8 +95,21 @@ export function Machines() {
         <span className="btn gh" style={{ fontSize: 11 }} data-guide={`ld-${k}`} onClick={() => open('ld', k)}>Load / unload…</span>
         <span className="btn gh" style={{ fontSize: 11 }} data-guide={`why-${k}`} onClick={() => open('why', k)}>Why slow?</span>
       </div>
+      {lineOf(k)}
     </div>
   );
+  // Phase 3b (MC-1, MC-2): this machine's chat-turn line: one at a time, the rest in order; why the next one waits.
+  const lineOf = (k: Key) => {
+    const l = d.lanes.find((x) => [x.running, ...x.waiting].some((t) => t && M[k].providers.includes(t.provider)));
+    if (!l) return <div className="dim" style={{ fontSize: 11, marginTop: 6 }}>Chat turns: none running or waiting.</div>;
+    const goTo = (c: string) => <a href={`/chats/c/${c}`} style={{ color: 'var(--cy)' }}>Which chat?</a>;
+    return <div style={{ fontSize: 11, marginTop: 6 }}>
+      {l.running && <div>▶ Running: {l.running.label} · {goTo(l.running.chatId)}</div>}
+      {l.parked && <div className="warn">⏸ Next turn parked: {l.parked.reason}</div>}
+      {l.waiting.length > 0 && <div className="dim">In line: {l.waiting.length}</div>}
+      {l.waiting.map((t, i) => <div key={t.id}>{i + 1}. {t.label} · {goTo(t.chatId)}{i > 0 && <> · <span className="src" onClick={() => ws.front(t.id).then((r) => setD((p) => ({ ...p, lanes: r.lanes }))).catch(() => {})}>Move to front</span></>}</div>)}
+    </div>;
+  };
 
   // ---------- schedule (MA3 part)
   const now = d.at;
