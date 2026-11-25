@@ -3,7 +3,7 @@ import { req } from '@/lib/api';
 // Studio v2 › Workspace calls (server/routes/workspace.ts). Local models answer through /api/v1/models/try.
 export type Mode = 'single' | 'duel' | 'debate' | 'all' | 'recipe';
 export interface Slot { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string }
-export interface Answer extends Slot { round: number; state: 'pending' | 'paste' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null }
+export interface Answer extends Slot { seat?: string; round: number; state: 'pending' | 'paste' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null }
 export interface Entry { q: string; at: string; answers: Answer[] }
 export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Chat extends ChatBase { entries: Entry[] }
@@ -49,10 +49,10 @@ export const cli = {
   /** Models of each paste-only tool's lane (Token Plan for Qwen, Antigravity for Gemini). */
   laneModels: () => req<{ lanes: Record<string, { models: string[]; modelPrefix?: string; defaultModel?: string }> }>('/api/v1/desk/lanes')
     .then((r) => Object.fromEntries(Object.entries(TERM).map(([t, x]) => { const l = r.lanes[x.lane]; return [t, (l?.models ?? []).map((m) => (l?.modelPrefix ?? '') + m)]; })) as Record<TermToolName, string[]>),
-  start: (b: { chatId: string; tool: CliToolName; model: string; prompt: string; label: string }) => req<{ run: CliRun }>(`${C}/runs`, json('POST', b)),
+  start: (b: { chatId: string; tool: CliToolName; model: string; prompt: string; label: string; seat?: string }) => req<{ run: CliRun }>(`${C}/runs`, json('POST', b)),
   run: (id: string) => req<{ run: CliRun }>(`${C}/runs/${id}`),
   stop: (id: string) => req<{ stopped: boolean }>(`${C}/runs/${id}/stop`, json('POST', {})),
-  openTerminal: (chatId: string, tool: TermToolName) => req<{ terminal: { id: string; ended: boolean } }>(`${C}/terminals`, json('POST', { chatId, tool })),
+  openTerminal: (chatId: string, tool: TermToolName, seat?: string) => req<{ terminal: { id: string; ended: boolean } }>(`${C}/terminals`, json('POST', { chatId, tool, seat })),
   type: (id: string, text: string) => req<{ ok: boolean }>(`${C}/terminals/${id}/type`, json('POST', { text })),
   /** Step 1: one turn for an owner-driven tool: the start command carrying the prompt, or a one-line pointer. Never sent. */
   turn: (id: string, label: string, prompt: string, model?: string) => req<{ mode: 'start' | 'pointer' | 'launch'; promptFile: string; answerFile: string; typed: string }>(`${C}/terminals/${id}/turn`, json('POST', { label, prompt, model })),
@@ -64,5 +64,8 @@ export const cli = {
 /** Which CLI answers a cloud key: Claude is run by NexusHub; Qwen (Alibaba), Gemini (Antigravity) and Kimi are the owner's terminals. */
 export const cliOf = (key: string): CliToolName | TermToolName | null => (key === 'cloud:claude' ? 'claude' : key === 'cloud:kimi' ? 'kimi' : key === 'cloud:alibaba' ? 'qwen' : key === 'cloud:gemini' ? 'agy' : null);
 export const isTerm = (t: string | null): t is TermToolName => t === 'qwen' || t === 'agy' || t === 'kimi';
+/** The slot an answer belongs to: by its seat (s1…sN, judge); older answers by key. */
+export const seatSlot = (c: Chat, a: Answer): Slot | undefined =>
+  a.seat === 'judge' ? c.judge ?? undefined : a.seat ? c.slots[Number(a.seat.slice(1)) - 1] : [...c.slots, ...(c.judge ? [c.judge] : [])].find((s) => s.key === a.key);
 /** The file name a turn's answer is saved under in the chat's task folder. */
 export const turnLabel = (a: { round: number; role: string }, n: number) => `q${n + 1}-r${a.round}-${a.role.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
