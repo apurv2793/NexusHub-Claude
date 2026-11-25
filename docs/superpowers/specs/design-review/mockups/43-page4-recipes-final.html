@@ -1,0 +1,79 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Page 4 Recipes final</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--ok:#5affc0;--am:#ffd15a;--rd:#ff6b6b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Chakra Petch",system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#0f2840,#03050a 60%) #03050a;color:var(--tx);font-size:13px;padding:18px 16px 60px;line-height:1.45}
+.pg{max-width:1280px;margin:0 auto}
+h1{font-family:Unbounded;font-weight:300;font-size:20px;color:var(--cy)}
+.ok{border:1px solid var(--ok);color:var(--ok);padding:6px 10px;margin:8px 0;font-size:12px}
+.d{color:var(--dim);font-size:11.5px}.st{color:var(--am)}.g{color:var(--ok)}.r{color:var(--rd)}.pk{color:#ff9cf7}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.tabs button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);padding:5px 10px;cursor:pointer}.tabs button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.app{display:grid;grid-template-columns:52px minmax(0,1fr) 230px;border:1px solid #234;min-height:560px;background:rgba(0,16,22,.6)}
+.rail{border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;color:#6fc4cc}
+.main{padding:12px 14px;min-width:0}.side{border-left:1px solid var(--ln);padding:10px;font-size:11.5px}.side h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin:8px 0 4px}
+.ph{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--ln);padding-bottom:8px;margin-bottom:10px}.ph b{font-size:15px}
+.chip{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px}
+.btn{border:1px solid var(--cy);color:var(--cy);padding:2px 10px;font-size:12px;display:inline-block;cursor:pointer;margin:2px 4px 2px 0;white-space:nowrap}.btn.pri{background:var(--cy);color:#000}
+.vs,.ctl{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.vs span,.ctl span{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px;cursor:pointer}.vs span.on,.ctl span.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px}.stats div{border:1px solid var(--ln);background:#071820;padding:8px;text-align:center}.stats b{display:block;font-family:Unbounded;font-weight:300;font-size:20px}
+.row{display:grid;grid-template-columns:70px minmax(0,1fr) 64px 46px 60px;gap:8px;align-items:center;border:1px solid var(--ln);padding:5px 8px;margin-bottom:4px;background:#071820;font-size:12px}
+.stg{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--ln);padding:6px 8px;margin-bottom:4px;background:#071820;cursor:pointer}.stg.on{border-color:var(--cy)}
+.card{border:1px solid var(--ln);background:#071820;padding:10px 12px;margin-bottom:8px}.card h4{color:var(--cy);font-size:11px;letter-spacing:.1em;margin-bottom:6px}
+.byc{border:1px solid var(--mg);background:#120818;padding:10px 12px;margin-bottom:8px}
+textarea,input{width:100%;font:12px/1.6 "JetBrains Mono";color:#cfe;background:#020608;border:1px solid var(--ln);padding:6px;margin:4px 0}textarea{min-height:90px}
+.bl{display:inline-block;border:1px solid var(--cy);color:var(--cy);font:11px "JetBrains Mono";padding:0 6px;margin:2px;cursor:pointer}
+.pr{font:11.5px/1.6 "JetBrains Mono";color:#cfe;background:#020608;border:1px solid var(--ln);padding:8px;white-space:pre-wrap}
+mark{background:rgba(0,255,240,.15);color:var(--cy)}mark.bad{background:rgba(255,107,107,.2);color:var(--rd)}
+.steps{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.steps span{border:1px solid var(--ln);padding:2px 8px;font-size:11.5px}.steps span.on{border-color:var(--cy);color:var(--cy)}.steps span.dn{border-color:var(--ok);color:var(--ok)}
+.seat{border:1px solid var(--ln);padding:4px 8px;margin-bottom:4px;font-size:12px}
+.flag{font:600 9.5px "JetBrains Mono";border:1px solid var(--mg);color:#ff9cf7;padding:0 4px;margin-left:4px}.atag{font:600 9.5px "JetBrains Mono";border:1px solid var(--am);color:var(--am);padding:0 4px;margin-left:4px}
+.ed{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pack{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.pack div{border:1px solid var(--ln);padding:10px}.pack h4{color:var(--cy);font-size:12px;margin-bottom:4px}.pack li{margin-left:16px;font-size:12px}
+@media(max-width:900px){.app{grid-template-columns:1fr}.rail,.side{display:none}.pack,.ed{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:60px minmax(0,1fr) auto}.row .x{display:none}}
+</style></head><body><div class="pg">
+<h1>Page 4 · Recipes · full view with your choices</h1>
+<div class="ok">Decided 25 Nov: RC-1 A+C (write or "Draft it for me") · RC-2 A (full / summary / none) · RC-3 C (stats card + runs) · RC-4 C (Run with checks · Run now). Sample data for the picture only; "—" = not measured.</div>
+<div class="tabs" id="tabs"><button class="on" data-v="page">Recipe page</button><button data-v="edit">Edit a stage</button><button data-v="checks">▶ Run with checks</button><button data-v="now">⚡ Run now</button></div>
+<div class="app"><div class="rail"><b style="font-family:Unbounded;color:var(--cy)">N</b><span>⌂</span><span>✦</span><span>▦</span><span style="color:var(--cy)">⧉</span><span>⚙</span></div><div class="main" id="main"></div><div class="side" id="side"></div></div>
+<div class="pack">
+ <div><h4>FROM PAGES 1–3</h4><ul><li>Launcher + Before-you-start card (page 1, NC-4 two doors)</li><li>One answer layout; judging framework; steer note (page 2)</li><li>History list, Compare, archive, stays-inside, lessons switch (page 3)</li></ul></div>
+ <div><h4>BACKEND IT NEEDS</h4><ul><li>shared/prompts.ts: fill blanks once, refuse unknown, size limits</li><li>"Draft it for me": local model only, result goes into the same box</li><li>Context rule per stage: full / summary / none; summaries local + labelled</li><li>Recipe interpreter runs stages inside chats (plan step 6b, large)</li><li>Stats from run.json + the summary lines of archived runs</li><li>Run now: same privacy check as the launcher, before starting</li></ul></div>
+ <div><h4>TESTS</h4><ul><li>Unknown blank blocks publish; known blanks fill once</li><li>Draft never saved without your edit/accept; never cloud</li><li>Stage set to "none" receives no earlier answers</li><li>Stats match the runs; "x of y measured" correct; archived runs counted</li><li>Run with checks pre-fills seats; changes affect this run only</li><li>Run now in a stays-inside project with a cloud stage is refused before anything runs</li></ul></div>
+</div>
+<script>
+const R=[['v3','Checkout flow','25 Nov',4,82,5400,['mixed line-up'],0],['v3','Login page','24 Nov',5,88,3600,[],0],['v3','Search API','23 Nov',4,79,null,[],0],['v2','Payments','18 Nov',3,70,4900,['restart'],0],['v2','Cart','15 Nov',3,64,5200,[],0],['v1','Old signup','10 May',2,58,6100,[],1]];
+const STG=[['Draft','⌂ Laguna','none','Write a first review of {question} for {brief}.\n{lessons}'],['Review','☁ Claude sonnet','full','Review {previous} against {brief}.\nNote: {steer}\nGive a score 0–100 and the three biggest risks.'],['Decide','● You','summary','Decide: ship, fix or drop. Read {summary}.']];
+const FILL={question:'Checkout flow v2 code',brief:'Two-person team, B2B app',previous:'(stage 1 answer)',steer:'focus on payment errors',lessons:'- Qwen drifts past 600 words unless given a limit.',summary:'[summary · Laguna] 5 key points',opponent:'(other side\'s last point)'};
+let ver='all',showRuns=false,si=1,inside=false,step=1,nowStep=0;
+const stars=s=>'<span class="st">'+'★'.repeat(s)+'<span style="opacity:.25">'+'★'.repeat(5-s)+'</span></span>';
+const tk=t=>t==null?'—':(t/1000).toFixed(1)+'k';
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const cloud=()=>STG.some(s=>s[1].startsWith('☁'));
+const head=()=>`<div class="ph"><b>⧉ Code review · v3 published</b><span class="chip" style="cursor:pointer" onclick="inside=!inside;go(cur)">${inside?'🔒 project stays inside':'☁ project cloud-allowed'} (click)</span><span style="flex:1"></span><span class="btn pri" onclick="step=1;go('checks')">▶ Run with checks</span><span class="btn" onclick="nowStep=1;go('now')">⚡ Run now</span></div>`;
+const sel=()=>R.filter(r=>ver=='all'||r[0]==ver);const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
+const V={
+page:()=>{const rs=sel(),m=rs.filter(r=>r[5]!=null),a=avg(rs.map(r=>r[3])),j=avg(rs.map(r=>r[4])),t=avg(m.map(r=>r[5]));
+ return head()+`<div class="vs">${['all','v3','v2','v1'].map(v=>`<span class="${ver==v?'on':''}" onclick="ver='${v}';go('page')">${v=='all'?'All versions':v}</span>`).join('')}</div><div class="stats"><div><span class="d">Runs</span><b>${rs.length}</b></div><div><span class="d">Your ★ avg</span><b class="st">${a?a.toFixed(1):'—'}</b></div><div><span class="d">Judge avg</span><b>${j?Math.round(j):'—'}</b></div><div><span class="d">Tokens / run</span><b>${t?(t/1000).toFixed(1)+'k':'—'}</b><span class="d">${m.length} of ${rs.length} measured</span></div><div><span class="d">Flags</span><b class="r">${rs.filter(r=>r[6].length).length}</b></div></div>
+ <span class="btn" onclick="showRuns=!showRuns;go('page')">${showRuns?'▾ Hide runs':'▸ See all '+rs.length+' runs'}</span><span class="btn">⇄ Compare v2 vs v3</span>${showRuns?'<div style="margin-top:6px">'+rs.map(r=>`<div class="row"><span class="d">${r[0]} · ${r[2]}</span><span>${r[1]}${r[6].map(f=>`<span class="flag">⚑ ${f}</span>`).join('')}${r[7]?'<span class="atag">archived</span>':''}</span><span class="x">${stars(r[3])}</span><span class="x">${r[4]}</span><span class="x d">${tk(r[5])}</span></div>`).join('')+'</div>':''}
+ <div class="hh d" style="margin-top:10px">STAGES (click one to edit)</div>${STG.map((s,i)=>`<div class="stg" onclick="si=${i};go('edit')"><span>${i+1}</span><span>${s[0]} · ${s[1]}</span><span class="d">sees: ${s[2]}</span></div>`).join('')}`;},
+edit:()=>{const s=STG[si];const bad=[...s[3].matchAll(/\{(\w+)\}/g)].map(m=>m[1]).filter(k=>FILL[k]==null);
+ const fill=esc(s[3]).replace(/\{(\w+)\}/g,(m,k)=>FILL[k]!=null?`<mark>${esc(FILL[k])}</mark>`:`<mark class="bad">{${k}} ← unknown</mark>`);
+ return head()+`<div class="vs">${STG.map((x,i)=>`<span class="${si==i?'on':''}" onclick="si=${i};go('edit')">${i+1} · ${x[0]}</span>`).join('')}</div><div class="ed"><div class="card"><h4>STAGE ${si+1} · ${s[0].toUpperCase()} · ${s[1]}</h4>Sees earlier work: <span class="ctl" style="display:inline-flex">${['full','summary','none'].map(k=>`<span class="${s[2]==k?'on':''}" onclick="STG[${si}][2]='${k}';go('edit')">${k}</span>`).join('')}</span>
+ <textarea oninput="STG[${si}][3]=this.value;document.getElementById('pv').outerHTML=pv()" id="ta">${esc(s[3])}</textarea>${Object.keys(FILL).map(k=>`<span class="bl" onclick="ins('{${k}}')">{${k}}</span>`).join('')}<br><span class="btn" onclick="STG[${si}][3]='Read {previous}. List every risk it misses, most serious first.\\nNote: {steer}\\n{lessons}\\nEnd with a score 0–100.';go('edit')">✎ Draft it for me (Laguna, local)</span><div class="d">Write it yourself or draft it, then edit here. Try typing {budget}.</div></div>${pv()}</div>`;},
+checks:()=>{const steps=['Question','Seats (from recipe)','Before you start'];
+ return head()+`<div class="steps">${steps.map((t,i)=>`<span class="${step==i+1?'on':step>i+1?'dn':''}">${i+1} · ${t}</span>`).join('')}</div>`+
+ (step==1?`<div class="card"><h4>SAME LAUNCHER AS NEW CHAT</h4>What should it review?<input value="Checkout flow v2 code"><span class="btn pri" onclick="step=2;go('checks')">Next</span></div>`:
+  step==2?`<div class="card"><h4>SEATS · CHANGE ANY FOR THIS RUN</h4>${STG.map((s,i)=>`<div class="seat">${i+1} · ${s[0]} · ${s[1]} ${inside&&s[1].startsWith('☁')?'<span class="r">✗ cloud not allowed here</span> <span class="btn" onclick="STG['+i+'][1]=\'⌂ Laguna\';go(\'checks\')">Swap to Laguna</span>':''}</div>`).join('')}<span class="btn pri" onclick="step=3;go('checks')">Next</span></div>`:
+  step==3?`<div class="byc"><b class="pk">Before you start</b><br>Privacy: ${inside&&cloud()?'<span class="r">blocked: a stage uses cloud</span>':'<span class="g">OK</span>'}<br>Enters you owe: 0<br>Tokens (NexusHub's share): about 4.5k, from past runs<br>Judging: Standard ▾ · View: Sentences ▾</div>${inside&&cloud()?'<span class="btn" style="opacity:.4">Start (blocked)</span>':`<span class="btn pri" onclick="step=4;go('checks')">Start</span>`}`:
+  `<div class="card" style="border-color:var(--ok)"><b class="g">▶ Running</b> in a new chat. Stage 1 working.</div>`);},
+now:()=>head()+(nowStep<=1?`<div class="card"><h4>⚡ RUN NOW · QUESTION ONLY</h4><input value="Checkout flow v2 code"><span class="btn pri" onclick="nowStep=2;go('now')">Go</span><div class="d">Seats, judging and view as saved in the recipe. Privacy is checked before anything starts.</div></div>`:
+ inside&&cloud()?`<div class="card" style="border-color:var(--rd)"><b class="r">Not started:</b> this project stays inside and stage 2 uses cloud. Nothing ran. <span class="btn" onclick="step=2;go('checks')">Open with checks to swap a seat</span></div>`:`<div class="card" style="border-color:var(--ok)"><b class="g">▶ Running</b> in a new chat with the recipe's saved seats.</div>`)};
+function pv(){const s=STG[si];const bad=[...s[3].matchAll(/\{(\w+)\}/g)].map(m=>m[1]).filter(k=>FILL[k]==null);const fill=esc(s[3]).replace(/\{(\w+)\}/g,(m,k)=>FILL[k]!=null?`<mark>${esc(FILL[k])}</mark>`:`<mark class="bad">{${k}} ← unknown</mark>`);
+ return `<div class="card" id="pv"><h4>WHAT THE MODEL SEES</h4><div class="pr">${fill}<span class="d">\n\n— added by NexusHub —\nSave your full answer to &lt;file&gt;.\nLayout: Answer · Key points · Confidence · Assumptions</span></div><div style="margin-top:6px">${bad.length?`<span class="r">✗ Check: unknown ${bad.map(b=>'{'+b+'}').join(', ')}; can't publish</span>`:'<span class="g">✓ Check: blanks known · size OK</span>'}</div></div>`;}
+function ins(t){const ta=document.getElementById('ta');const p=ta.selectionStart;STG[si][3]=STG[si][3].slice(0,p)+t+STG[si][3].slice(ta.selectionEnd);go('edit')}
+const side=()=>`<h4>RECIPE</h4>Code review · v3<br>${STG.length} stages · ${cloud()?'uses cloud':'local only'}<h4>CHECK</h4>${inside&&cloud()?'<span class="r">✗ can\'t run in this project</span>':'<span class="g">✓ ready</span>'}<h4>LESSONS</h4>1 in prompts (switch on page 3)<h4>FILES</h4><span class="d">recipes/code-review/v3.json<br>data/memory/templates/code-review.md</span>`;
+let cur='page';
+function go(v){cur=v;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));document.getElementById('main').innerHTML=V[v]();document.getElementById('side').innerHTML=side()}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{step=1;nowStep=1;go(b.dataset.v)});go('page');
+</script></div></body></html>
