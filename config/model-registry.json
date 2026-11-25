@@ -28,7 +28,7 @@
       "label": "Inkling 2 Mini (Thinking Machines)",
       "family": "Thinking Machines",
       "status": "shadow",
-      "notes": "Mac Ollama (inkling-2-mini:latest, 22.3 GB, thinking 'high' by default). Owner, 25 Nov 2026: Manifold stays on its current models (no Inkling in any Manifold job, heartbeat included, for now); Greyspace and Ashbound game code move towards Inkling, shadow first, with better instructions before any training. Trial 23-24 Nov (SIT :3400, MODEL-TRIAL-inkling-vs-laguna.md): Ashbound engine code 5/8 vs Laguna 4/8 and kept the engine rules 8/8; Manifold supervisor 57% and checker 59% vs Laguna 100% and 95%; heartbeat 100% both. No roleLock on purpose: a lock would also block its exams and local chat; Manifold deployments simply never list it."
+      "notes": "Mac Ollama (inkling-2-mini:latest, 22.3 GB, thinking 'high' by default). Owner, 25 Nov 2026: Manifold stays on its current models (no Inkling in any Manifold job, heartbeat included, for now); Greyspace and Ashbound game code move towards Inkling, shadow first, with better instructions before any training. Trial 23-24 Nov (SIT :3400, MODEL-TRIAL-inkling-vs-laguna.md): Ashbound engine code 5/8 vs Laguna 4/8 and kept the engine rules 8/8; Manifold supervisor 57% and checker 59% vs Laguna 100% and 95%; heartbeat 100% both. No roleLock on purpose: a lock would also block its exams and local chat; Manifold deployments simply never list it. Ashbound exam v1.2 (25 Nov, instructions name the bestiary call shape and union types; SIT :3400): Inkling 7/8, Laguna 6/8, both kept the engine rules 8/8; both runs shared the Mac at once, so times (median 60 s vs 12 s) are not a fair speed comparison."
     },
     "ornith-1.5:35b": {
       "label": "Ornith 1.5 35B (MoE)",
