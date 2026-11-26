@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type LineupLane, type Answer, type Chat, type TermToolName } from '../../api/workspace';
 import { Term } from './Term';
 import { NotBuilt, Top } from '../../frame';
-import { chained, CRITERIA, icn, lastView, VIEW_KEY, isJudgeTurn, MODES, promptFor, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
+import { chained, CRITERIA, icn, useDefaults, isJudgeTurn, MODES, promptFor, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
 
 // Existing chat (spec: Existing chat FINAL; mockup existing-chat-final.html): the view follows the run type (Single →
 // Notebook, Duel → Lanes, Debate / Ask all → Mondrian, Recipe → stages) with the E4 slim run strip on the right.
@@ -22,6 +22,7 @@ const tokensText = (a: Answer) => typeof a.tokens !== 'number' ? '—'
 type Props = { lanes?: LineupLane[]; chat: Chat; project?: Project; ais: AI[]; busy?: string; live: Record<string, { out: string; id: string }>; started: boolean; sendCli: (id: string, n: number, i: number) => void; startAuto: (id: string, n: number) => void; banner: ReactNode; onChat: (c: Chat) => void; run: (id: string, n: number) => void; onMove: () => void; reload: () => void };
 export function ChatView({ lanes = [], chat, project, ais, busy, live, started, sendCli, startAuto, banner, onChat, run, onMove, reload }: Props) {
   const nav = useNavigate();
+  const defaults = useDefaults();
   const [panel, setPanel] = useState<'slim' | 'cards' | 'ws'>('slim');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [follow, setFollow] = useState('');
@@ -270,7 +271,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     </div>
   ) : null;
   // EC-1 B: the newest question's run as a strip of cells; a click jumps to the tile.
-  const viewMode = chat.view ?? lastView();
+  const viewMode = chat.view ?? defaults?.chatView ?? 'sentences'; // phase 5f: older chats follow Your defaults
   const track = viewMode === 'track' && lastN >= 0 ? (
     <div data-guide="ch-track" aria-label="Run track" style={{ display: 'flex', gap: 3, flexWrap: 'wrap', margin: '0 0 10px' }}>
       {chat.entries[lastN].answers.map((a, i) => { const st = turnState(lastN, i); return <span key={i} role="button" title={`${a.label} · ${a.role} · ${st.text}`} onClick={() => document.getElementById(`tile-${lastN}-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
@@ -355,7 +356,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
               </select></label>}
             <label className="chip" data-guide="ch-view" title="Phase 5c: a sentence on every tile; Track adds the whole run as a strip across the top">View:{' '}
               <select aria-label="Chat view" value={viewMode} style={{ background: 'transparent', color: 'inherit', border: 'none', font: 'inherit' }}
-                onChange={async (e) => { const v = e.target.value as 'sentences' | 'track'; try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked: the chat still keeps it */ } try { onChat((await ws.setView(chat.id, v)).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
+                onChange={async (e) => { const v = e.target.value as 'sentences' | 'track'; try { onChat((await ws.setView(chat.id, v)).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
                 <option value="track">Track + sentences</option><option value="sentences">Sentences</option>
               </select></label>
             {chat.mode === 'debate' && chat.judge && <label className="chip" data-guide="ch-judging" title="Phase 5b: Standard scores each side after every round from round 2; Thorough scores every criterion after every round (more judge turns)">Judging:{' '}

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import type { FleetLoad } from '@/lib/api';
 import { ws, type Chat, type Mode, type Slot } from '../../api/workspace';
 import { NotBuilt, Top } from '../../frame';
-import { entersOwed, icn, lastView, MODES, rememberView, ROLES, slotOf, staysInside, type AI, type Project } from './shared';
+import { entersOwed, icn, MODES, ROLES, useDefaults, slotOf, staysInside, type AI, type Project } from './shared';
 
 // New chat (spec: New chat FINAL; mockup new-chat-final.html, R2a): the L3 Mondrian launcher, the step rail whose
 // current tile grows, and the "You'll run" line. Cloud on top, local below; unavailable AIs are greyed with the reason.
@@ -43,11 +43,15 @@ export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais:
   // for your review unless "send automatically" is chosen (then a Ready check comes first).
   const [models, setModels] = useState<Record<string, string>>({});
   const [kimiOn, setKimiOn] = useState(false);
-  const [autoSend, setAutoSend] = useState(false);
-  // NC-1 v3: this chat's choices on the Before-you-start card (defaults: today's, and your last view).
-  const [view, setView] = useState(lastView());
-  const [judging, setJudging] = useState<'standard' | 'thorough'>('standard');
-  const [review, setReview] = useState<'each' | 'auto'>('each');
+  // NC-1 v3: this chat's choices on the Before-you-start card, starting from Your defaults (phase 5f).
+  // Your own pick on the card, else the default.
+  const defaults = useDefaults();
+  const [viewO, setView] = useState<'sentences' | 'track' | null>(null);
+  const [judgingO, setJudging] = useState<'standard' | 'thorough' | null>(null);
+  const [reviewO, setReview] = useState<'each' | 'auto' | null>(null);
+  const [autoSendO, setAutoSend] = useState<boolean | null>(null);
+  const view = viewO ?? defaults?.chatView ?? 'sentences', judging = judgingO ?? defaults?.judging ?? 'standard';
+  const review = reviewO ?? defaults?.roundReview ?? 'each', autoSend = autoSendO ?? defaults?.cliPrompts === 'auto';
 
   const by = (k: string) => (k === 'you' ? YOU : ais.find((a) => a.key === k) ?? { ...YOU, key: k, n: k });
   const n = picked.length;
@@ -174,7 +178,6 @@ export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais:
       const jk = mode === 'debate' ? sl.find(([r]) => r === 'Judge')?.[1] : undefined;
       const title = q.trim().replace(/\s+/g, ' ').slice(0, 80) || `New ${MODES[mode].l.toLowerCase()}`;
       const c = (await ws.createChat({ title, mode, slots: real, rounds, judge: jk && jk !== 'you' ? slotOf(by(jk), 'Judge', mo(jk)) : null, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend, view, ...(mode === 'debate' ? { review, ...(jk && jk !== 'you' ? { judging } : {}) } : {}) })).chat;
-      rememberView(view);
       onStart((await ws.ask(c.id, q.trim() || title)).chat);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setStarting(false); }
   };
@@ -198,7 +201,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais:
   );
   const card = (
     <div data-guide="lc-before" style={{ border: '1px solid var(--mg, #ff3df2)', padding: '10px 12px', margin: '12px 0', maxWidth: 820, width: '100%', boxSizing: 'border-box', fontSize: 13 }}>
-      <div><b className="pk" style={{ whiteSpace: 'nowrap' }}>Before you start</b> <span className="dim" style={{ fontSize: 11.5 }}>· changes here apply to this chat only</span></div>
+      <div><b className="pk" style={{ whiteSpace: 'nowrap' }}>Before you start</b> <span className="dim" style={{ fontSize: 11.5 }}>· starts from Your defaults; changes here apply to this chat only</span></div>
       <div style={{ marginTop: 4 }} className={stays || cloud.length ? 'ok' : undefined}>{stays ? `🔒 Stays inside NexusHub: only local models (${project?.product ? `${project.product} project` : 'set in Space & rules'})` : cloud.length ? '✓ Cloud allowed: this chat does not have to stay inside NexusHub' : '⌂ Local models only in this chat'}</div>
       <div className={owed.total ? 'warn' : undefined}>{owed.total ? `⏎ You will press Enter ${owed.total} time${owed.total === 1 ? '' : 's'} (${owed.parts.map((p) => `${p.who} ${p.n}`).join(', ')}${owed.parts.some((p) => p.who === 'Kimi') ? '; Kimi\'s first turn takes two' : ''})` : `⏎ No Enters needed: ${cloud.length ? 'NexusHub sends these itself' : 'local models answer by themselves'}`}</div>
       <div>Tokens: NexusHub's share only · {toks.join(' · ')}</div>

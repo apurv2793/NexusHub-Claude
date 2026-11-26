@@ -1,4 +1,5 @@
 import { req } from '@/lib/api';
+import type { Defaults } from '../../../../shared/defaults.ts';
 
 // Studio v2 › Workspace calls (server/routes/workspace.ts). Local models answer through /api/v1/models/try.
 export type Mode = 'single' | 'duel' | 'debate' | 'all' | 'recipe';
@@ -17,6 +18,8 @@ export type MoveBody = { kind: 'chat'; id: string; to: 'new' | 'project' | 'prod
 
 const W = '/api/v1/workspace';
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+/** Phase 5f (ST-4 A): "Your defaults", read by every page. */
+export const defaultsApi = { get: () => req<{ defaults: Defaults }>('/api/v1/defaults') };
 export const ws = {
   list: () => req<Listing>(W),
   chat: (id: string) => req<{ chat: Chat }>(`${W}/chats/${id}`),

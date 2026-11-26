@@ -8,6 +8,7 @@ import { uid } from '../util.ts';
 import { TASKS_DIR } from '../services/cliTools.ts';
 import { migrateChat, readRunFile, RunError, runFiles, writeRun } from '../services/runs.ts';
 import { kick, startPickup, stopTurn } from '../services/runner.ts';
+import { readDefaults } from '../services/defaults.ts';
 import { judgingOf, scoredRounds, type Judging } from '../../shared/judging.ts';
 import { LOCAL_ONLY_PRODUCTS, staysInside } from '../../shared/runPlan.ts';
 
@@ -204,7 +205,10 @@ export function registerWorkspaceRoutes(app: Express) {
     // Debate: up to 4 speakers (owner, 23 Nov; the spec said 2–3).
     const lim = { single: [1, 1], duel: [2, 2], debate: [2, 4], all: [3, Infinity] /* owner, 26 Nov (D-8): any number of AIs */, recipe: [2, 4] }[m], kimiOn = b.kimiOn === true;
     const proj = b.projectId ? findProject(s, String(b.projectId)) : null, projectId = proj?.id ?? null;
-    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: b.autoSend === true, ...(CONTEXTS.includes(b.context as ContextMode) && b.context !== 'full' ? { context: b.context as ContextMode } : {}), slots: slots(b.slots, lim[0], lim[1], kimiOn).map((x, i) => ({ ...x, seat: `s${i + 1}` })), ...(b.review === 'auto' ? { review: 'auto' as const } : {}), ...(b.judging === 'thorough' ? { judging: 'thorough' as const } : {}), ...(b.view === 'sentences' || b.view === 'track' ? { view: b.view } : {}), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
+    // Phase 5f (ST-4 A): what the request does not choose comes from "Your defaults".
+    const d = readDefaults(), pickOf = <T extends string>(v: unknown, ok: readonly T[], dflt: T): T => (ok.includes(v as T) ? (v as T) : dflt);
+    const context = pickOf(b.context, CONTEXTS, d.context), review = pickOf(b.review, ['each', 'auto'] as const, d.roundReview), judging = pickOf(b.judging, ['standard', 'thorough'] as const, d.judging);
+    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: typeof b.autoSend === 'boolean' ? b.autoSend : d.cliPrompts === 'auto', ...(context !== 'full' ? { context } : {}), slots: slots(b.slots, lim[0], lim[1], kimiOn).map((x, i) => ({ ...x, seat: `s${i + 1}` })), ...(review === 'auto' ? { review } : {}), ...(judging === 'thorough' ? { judging } : {}), view: pickOf(b.view, ['sentences', 'track'] as const, d.chatView), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
       judge: m === 'debate' && b.judge ? slot(b.judge, kimiOn) : null, projectId, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
     if (localOnlyProject(proj) && cloudIn(c.slots, c.judge)) throw new Bad(`This project ${STAYS}. Pick local models only.`);
     s.chats.unshift(c);
