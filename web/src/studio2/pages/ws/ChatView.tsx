@@ -81,6 +81,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     if (!ready(chat, n, i)) { const w = e.answers.slice(0, i).find((x) => x.state !== 'done' && !x.skipped); return { tone: 'wait', text: `waits for ${w ? `${w.label} (${w.role})` : 'the step before'}` }; }
     if (chat.mode === 'debate' && chat.review !== 'auto' && a.role !== 'Score') { const need = a.role === 'Judge' ? chat.rounds : a.round - 1; if (need >= 1 && !e.reviews?.[need]) return { tone: 'you', text: `waits for your round ${need} review` }; }
     if (a.kind === 'local') return { tone: 'wait', text: a.queuedAt ? 'in line for its machine' : 'not started' };
+    if (a.kind === 'you') return { tone: 'you', text: 'your turn: write your answer' };
     if (!a.prompt) return { tone: 'wait', text: 'its prompt is built when its turn comes' };
     if (isTerm(tl)) return a.sentAt ? { tone: 'you', text: a.restartAt ? 'its terminal ended in a restart: ⤓ Type it in again' : 'typed: press Enter in its terminal' } : { tone: 'you', text: 'your turn: ⤓ Type it in' };
     return { tone: 'you', text: tl ? `ready: ▶ Send to ${TOOL[a.key] ?? 'its CLI'}` : 'waits for its answer' };
@@ -119,6 +120,11 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     if (a.kind === 'local') return busy === key ? <><div className="dim">⧗ {a.label} is answering… (local)</div><div className="acts"><span className="btn gh" onClick={() => ws.stop(chat.id, n, i).then((r) => onChat(r.chat)).catch(() => {})}>■ Stop</span></div></>
       : <><div className="dim">Not answered yet.</div><div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={() => run(chat.id, n)}>▶ Run</span></div></>;
     if (!a.prompt) return <><div className="dim">The prompt is built when this spot's turn comes.</div><div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={() => run(chat.id, n)}>▶ Build the prompt</span></div></>;
+    // Phase 6a: a recipe stage that is yours (You, or a decision without an AI): its prompt, then your answer.
+    if (a.kind === 'you') return <>
+      <div className="dim" style={{ fontSize: 11 }}>What this stage asks of you:</div><div className="pv">{a.prompt}</div>
+      <textarea className="pv" rows={4} style={{ marginTop: 8 }} placeholder="Write your answer (or decision) here…" value={paste[key] ?? ''} onChange={(e) => setPaste((p) => ({ ...p, [key]: e.target.value }))} aria-label="Your answer" />
+      <div className="acts"><span className="btn pri" onClick={async () => { const t = (paste[key] ?? '').trim(); if (t && await save(n, i, { state: 'done', text: t, by: 'pasted' })) { setPaste((p) => ({ ...p, [key]: '' })); run(chat.id, n); } }}>✓ Save my answer</span></div></>;
     const pk = `${key}:prompt`, tl = cliOf(a.key), lv = live[`${chat.id}:${key}`], tt = isTerm(tl) ? tl : null, term = tt ? terms[a.seat ?? tt]?.id : undefined;
     if (lv) return <><div className="dim" style={{ fontSize: 11 }}>⧗ {tool} is answering · its output, live:</div>
       <pre className="pv" data-guide="ch-live" style={{ maxHeight: 220, overflow: 'auto', fontFamily: 'JetBrains Mono, monospace', fontSize: 11, background: '#020608' }}>{lv.out || '…starting'}</pre>
@@ -354,6 +360,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
                 onChange={async (e) => { try { onChat((await ws.setReview(chat.id, e.target.value as 'each' | 'auto')).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
                 <option value="each">each round</option><option value="auto">automatic</option>
               </select></label>}
+            {chat.recipe && <span className="chip" data-guide="ch-recipe" title="Phase 6a: this chat runs a copy of this recipe version">⛓ {chat.recipe.title} · {chat.recipe.label}</span>}
             <label className="chip" data-guide="ch-view" title="Phase 5c: a sentence on every tile; Track adds the whole run as a strip across the top">View:{' '}
               <select aria-label="Chat view" value={viewMode} style={{ background: 'transparent', color: 'inherit', border: 'none', font: 'inherit' }}
                 onChange={async (e) => { const v = e.target.value as 'sentences' | 'track'; try { onChat((await ws.setView(chat.id, v)).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
@@ -377,6 +384,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
             {restartBanner}
             {err && <div className="q" role="alert">⚠ {err}</div>}
             {yourTurn}
+            {lastN >= 0 && chat.entries[lastN].recipeWait && <div className="q" role="status" style={{ border: '1px solid var(--am)', padding: '6px 12px', color: 'var(--tx)' }}>⧗ {chat.entries[lastN].recipeWait}</div>}
             {track}
             {gate}
             {view}

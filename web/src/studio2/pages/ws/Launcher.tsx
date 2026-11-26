@@ -1,9 +1,11 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { recipesApi, type RecipeRow } from '../../api/recipes';
+import type { Stage } from '../../../../../shared/recipes.ts';
 import { useNavigate } from 'react-router';
 import type { FleetLoad } from '@/lib/api';
 import { ws, type Chat, type Mode, type Slot } from '../../api/workspace';
 import { NotBuilt, Top } from '../../frame';
-import { entersOwed, icn, MODES, ROLES, useDefaults, slotOf, staysInside, type AI, type Project } from './shared';
+import { entersOwed, icn, MODES, ownerStage, ROLES, runnable, useDefaults, slotOf, staysInside, type AI, type Project } from './shared';
 
 // New chat (spec: New chat FINAL; mockup new-chat-final.html, R2a): the L3 Mondrian launcher, the step rail whose
 // current tile grows, and the "You'll run" line. Cloud on top, local below; unavailable AIs are greyed with the reason.
@@ -16,10 +18,12 @@ const CLOUD_R: Record<string, number[]> = { 'cloud:claude': [60, 10, 190, 110], 
 const FILL = [[250, 80, 170, 40, '#0a1b26'], [420, 80, 120, 40, '#0d2230'], [60, 120, 190, 80, '#071520'], [470, 120, 190, 80, '#0b1e2a']] as const;
 
 /** Phase 5d (NC-2): one seat per row: a tool, its model and its role; the same tool can sit more than once. */
-type Seat = { key: string; model?: string; role?: string };
+type Seat = { key: string; model?: string; role?: string; stage?: string };
+/** Phase 6a (NC-4, RC-4): the recipe this chat will run, and which version. */
+type RecipePick = { id: string; title: string; label: string; draft: boolean; stages: Stage[] };
 const STAYS_TAG = 'stays inside';
 
-export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais: AI[]; fleet: FleetLoad | null; project?: Project; initialQ?: string; onStart: (c: Chat) => void }) {
+export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, onStart }: { ais: AI[]; fleet: FleetLoad | null; project?: Project; initialQ?: string; initialRecipe?: { id: string; draft: boolean }; onStart: (c: Chat) => void }) {
   const nav = useNavigate();
   // NC-3: in a project that stays inside NexusHub, cloud blocks stay visible but greyed, with the reason.
   const stays = staysInside(project);
@@ -46,6 +50,28 @@ export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais:
   // NC-1 v3: this chat's choices on the Before-you-start card, starting from Your defaults (phase 5f).
   // Your own pick on the card, else the default.
   const defaults = useDefaults();
+  // Phase 6a (NC-4): Recipe lists the published recipes; picking one fills the seats from its stages (AIs changeable).
+  const [rcp, setRcp] = useState<RecipePick | null>(null);
+  const [rows, setRows] = useState<RecipeRow[] | null>(null);
+  const loadRows = () => recipesApi.list().then((r) => setRows(r.recipes.filter((x) => x.status === 'published')), (e) => { setRows([]); setErr(`Recipes could not be loaded: ${e instanceof Error ? e.message : String(e)}`); });
+  const keyFor = (s: Stage) => (ownerStage(s) ? 'you' : s.ai.startsWith('cloud:') ? s.ai : all.find((a) => a.k === 'local' && !a.dis && (a.model === s.ai || a.key.endsWith(`/${s.ai}`)))?.key ?? '');
+  const pickRecipe = async (id: string, draft = false) => {
+    try {
+      const { recipe: r } = await recipesApi.get(id);
+      const label = draft ? `${r.draft ? `v${r.published}.${r.draft}` : `v${r.published}`} draft (test run)` : `v${r.published} · published`;
+      const body = draft || r.draft === 0 ? r : [...r.versions].reverse().find((v) => v.label === label)?.body ?? r;
+      const st = runnable(body);
+      const next = st.map((s): Seat => ({ key: keyFor(s), role: (s.name || s.role || 'Stage').slice(0, 30), stage: s.id }));
+      const gone = st.filter((_, i) => !next[i].key);
+      setErr(gone.length ? `Pick an AI for ${gone.map((s) => `"${s.name}"`).join(', ')}: ${gone.length === 1 ? 'its' : 'their'} recipe AI isn't available here.` : '');
+      setSeats(next.map((x) => (x.key ? x : { ...x, key: ok0.find((a) => a.k === 'local')?.key ?? ok0[0]?.key ?? 'you' })));
+      setModeS('recipe');
+      setRcp({ id, title: body.title, label, draft, stages: st });
+    } catch (e) { setErr(`That recipe could not be opened: ${e instanceof Error ? e.message : String(e)}`); }
+  };
+  // Arriving from a recipe's "▶ Run with checks" (or a draft's test run): fill the launcher once.
+  const want = initialRecipe ? `${initialRecipe.id}:${initialRecipe.draft}` : '';
+  useEffect(() => { if (!want) return; const [id, d] = want.split(':'); void Promise.resolve().then(() => { void loadRows(); void pickRecipe(id, d === 'true'); }); }, [want]); // eslint-disable-line react-hooks/exhaustive-deps
   const [viewO, setView] = useState<'sentences' | 'track' | null>(null);
   const [judgingO, setJudging] = useState<'standard' | 'thorough' | null>(null);
   const [reviewO, setReview] = useState<'each' | 'auto' | null>(null);
@@ -60,13 +86,14 @@ export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais:
   const setSeatsM = (next: Seat[], m?: Mode) => {
     if (!next.length) return setErr('Keep at least one AI: pick another one first.');
     setErr('');
+    setRcp(null); // picking AIs by hand leaves the recipe
     setSeats(next);
     setModeS(m && fit(m, next.length) ? m : fit(mode, next.length) ? mode : suggest(next.length));
   };
   const setPick = (p: string[], m?: Mode) => setSeatsM(p.map((key) => ({ key })), m);
   // A block adds a seat of its tool, or takes all of that tool's seats out.
   const toggle = (k: string) => setSeatsM(picked.includes(k) ? seats.filter((s) => s.key !== k) : [...seats, { key: k }]);
-  const setMode = (k: Mode) => { if (okModes()[k]) { setModeS(k); setSeats((xs) => xs.map(({ key, model }) => ({ key, model }))); setTypeOpen(false); } };
+  const setMode = (k: Mode) => { if (k === 'recipe' && !rows) void loadRows(); if (k !== 'recipe') setRcp(null); if (k === 'recipe' || okModes()[k]) { setModeS(k); setSeats((xs) => xs.map(({ key, model }) => ({ key, model }))); setTypeOpen(false); } };
   const roleAt = (i: number) => seats[i]?.role ?? (mode === 'all' ? String(i + 1) : mode === 'debate' ? (i % 2 ? 'Against' : 'For') : (ROLES[mode] ?? ['AI'])[i] ?? `Seat ${i + 1}`);
   const slots = (): Array<[string, string]> => {
     const base = seats.map((s, i): [string, string] => [roleAt(i), s.key]);
@@ -142,6 +169,17 @@ export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais:
   );
   // NC-2: the seat list. "＋ Add a seat" can repeat any tool (each seat gets its own folder and terminal).
   const roleChoices = mode === 'debate' ? ['For', 'Against'] : mode === 'recipe' ? (ROLES.recipe ?? []) : null;
+  const recipeSeats = rcp && (
+    <div className="rolem" data-guide="lc-recipe-seats">
+      {seats.map((s, i) => { const m = by(s.key); return [
+        <div key={`${i}k`} className="rk">STAGE {i + 1}</div>,
+        <div key={`${i}v`} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b>{s.role}</b>
+          {s.key === 'you' ? <span style={{ color: YOU.c }}>● You decide</span> : <select className="sel" aria-label={`AI for stage ${i + 1}`} value={s.key} onChange={(e) => setSeat(i, { key: e.target.value, model: undefined })}>{okA.map((a) => <option key={a.key} value={a.key}>{icn(a.k)} {a.n}</option>)}</select>}
+          {m.k === 'cloud' && m.models?.length && s.key !== 'you' ? <select className="sel" aria-label={`Stage ${i + 1} model`} value={seatModel(i)} onChange={(e) => setSeat(i, { model: e.target.value })}>{m.models.map((x) => <option key={x} value={x}>{x.replace(/^token-plan\//, '')}</option>)}</select> : null}</div>,
+      ]; })}
+      <div className="rk">FROM</div><div className="dim">⛓ {rcp.title} · {rcp.label}. Change any AI here; the stages, arrows and loops come from the recipe.</div>
+    </div>
+  );
   const roles = (
     <div className="rolem" data-guide="lc-seats">
       {seats.map((s, i) => { const m = by(s.key); return [
@@ -177,6 +215,12 @@ export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais:
       const sl = slots(), real = seats.map((s, i): Slot => slotOf(by(s.key), roleAt(i), by(s.key).k === 'cloud' && by(s.key).models?.length ? seatModel(i) : undefined));
       const jk = mode === 'debate' ? sl.find(([r]) => r === 'Judge')?.[1] : undefined;
       const title = q.trim().replace(/\s+/g, ' ').slice(0, 80) || `New ${MODES[mode].l.toLowerCase()}`;
+      if (rcp) {
+        const rs = seats.map((x, i): Slot => (x.key === 'you' ? { role: roleAt(i), key: 'you', label: 'You', kind: 'you' } : slotOf(by(x.key), roleAt(i), by(x.key).k === 'cloud' && by(x.key).models?.length ? seatModel(i) : undefined)));
+        const rc = (await ws.createChat({ title, mode: 'recipe', recipeId: rcp.id, draft: rcp.draft, slots: rs, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend, view })).chat;
+        onStart((await ws.ask(rc.id, q.trim() || title)).chat);
+        return;
+      }
       const c = (await ws.createChat({ title, mode, slots: real, rounds, judge: jk && jk !== 'you' ? slotOf(by(jk), 'Judge', mo(jk)) : null, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend, view, ...(mode === 'debate' ? { review, ...(jk && jk !== 'you' ? { judging } : {}) } : {}) })).chat;
       onStart((await ws.ask(c.id, q.trim() || title)).chat);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setStarting(false); }
@@ -204,6 +248,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais:
       <div><b className="pk" style={{ whiteSpace: 'nowrap' }}>Before you start</b> <span className="dim" style={{ fontSize: 11.5 }}>· starts from Your defaults; changes here apply to this chat only</span></div>
       <div style={{ marginTop: 4 }} className={stays || cloud.length ? 'ok' : undefined}>{stays ? `🔒 Stays inside NexusHub: only local models (${project?.product ? `${project.product} project` : 'set in Space & rules'})` : cloud.length ? '✓ Cloud allowed: this chat does not have to stay inside NexusHub' : '⌂ Local models only in this chat'}</div>
       <div className={owed.total ? 'warn' : undefined}>{owed.total ? `⏎ You will press Enter ${owed.total} time${owed.total === 1 ? '' : 's'} (${owed.parts.map((p) => `${p.who} ${p.n}`).join(', ')}${owed.parts.some((p) => p.who === 'Kimi') ? '; Kimi\'s first turn takes two' : ''})` : `⏎ No Enters needed: ${cloud.length ? 'NexusHub sends these itself' : 'local models answer by themselves'}`}</div>
+      {rcp && <div>⛓ Recipe "{rcp.title}" ({rcp.label}): {rcp.stages.map((x) => x.name).join(' → ')}{rcp.stages.length ? ' · loops and branches may add turns' : ''}</div>}
       <div>Tokens: NexusHub's share only · {toks.join(' · ')}</div>
       {kimiIn && <div className={kimiOn ? 'dim' : 'warn'}>ⓘ {kimiOn ? 'Kimi is on for this chat only' : 'Kimi is off by your rule: switch it on in step 2, or take Kimi out'}</div>}
       {waits.map(({ p, f, name }) => <div key={p} className="warn">⌂ Local turns may wait in the machine's line: {name} {f?.online ? `is booked (${f.windowNow?.name})` : 'is not answering'}</div>)}
@@ -224,7 +269,15 @@ export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais:
   );
 
   const staysLine = stays && <div data-guide="lc-stays" style={{ border: '1px solid #5affc0', padding: '6px 10px', marginBottom: 8, maxWidth: 820, width: '100%', boxSizing: 'border-box' }}>🔒 Stays inside NexusHub: this project keeps its work on your machines, so cloud AIs are not used ({project?.product ? `${project.product} project` : 'set in Space & rules'}).</div>;
-  const body = step === 1 ? <>{staysLine}{mondrian(820)}{typeChips}{mixRow}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{roles}{extras}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}{card}</>;
+  const recipePicker = mode === 'recipe' && (
+    <div className="who-row" data-guide="lc-recipe" style={{ flexWrap: 'wrap', gap: 8 }}><span style={{ color: 'var(--dim)' }}>⛓ Recipe:</span>
+      <select className="sel" aria-label="Recipe to run" value={rcp?.id ?? ''} onChange={(e) => { if (e.target.value) void pickRecipe(e.target.value); }}>
+        <option value="">{rows === null ? 'Loading recipes…' : rows.length ? 'Pick a published recipe…' : 'No published recipes yet'}</option>
+        {rcp && !(rows ?? []).some((r) => r.id === rcp.id) && <option value={rcp.id}>{rcp.title} · {rcp.label}</option>}
+        {(rows ?? []).map((r) => <option key={r.id} value={r.id}>{r.title} · {r.label}</option>)}</select>
+      {rcp ? <span className="dim">{rcp.stages.map((x) => x.name).join(' → ')}</span> : <span className="dim">or keep your own Draft → Review chain</span>}</div>
+  );
+  const body = step === 1 ? <>{staysLine}{mondrian(820)}{typeChips}{recipePicker}{mixRow}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{rcp ? recipeSeats : roles}{extras}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}{card}</>;
   return (
     <div className="m-newchat" style={{ display: 'contents' }}>
       <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr)' }}>

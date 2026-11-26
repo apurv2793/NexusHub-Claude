@@ -11,10 +11,15 @@ export interface Stage {
   timeLimitMin: number;
   /** decision blocks: the rule in plain words */
   rule?: string;
+  /** Phase 6a: the stage's prompt with blanks ({question} {brief} {previous} {opponent} {summary} {steer} {lessons});
+   *  empty = NexusHub builds one from the name, role, "gets" and "hands on" (the editor comes in 6b). */
+  prompt?: string;
   x: number; y: number;
 }
 export const ARROWS = ['hands on', 'challenges', 'agrees in part', 'merges', 'yes', 'no', 'send back'] as const;
-export interface Link { from: string; to: string; kind: string; maxRounds?: number }
+/** Phase 6a (RC-2, RC-5): an arrow can carry a condition ("score ≥ 80") and how much the next stage sees of the work
+ *  it hands on (full / summary / none; missing = the chat's setting). */
+export interface Link { from: string; to: string; kind: string; maxRounds?: number; when?: { score: '>=' | '<'; n: number }; sees?: 'full' | 'summary' | 'none' }
 export interface ChatView { turn: string; view: string; result: string; terminal: string }
 export interface RecipeBody { title: string; stages: Stage[]; links: Link[]; chatView: ChatView }
 export interface Recipe extends RecipeBody {
@@ -64,6 +69,7 @@ export function checkRecipe(r: RecipeBody, ais: RecipeAi[]): CheckLine[] {
     const a = r.stages.find((s) => s.id === l.from)?.name ?? '?', b = r.stages.find((s) => s.id === l.to)?.name ?? '?';
     if (!l.kind) L.push({ s: 'n', t: `The arrow ${a} → ${b} has no meaning`, fix: { link: i } });
     if (l.kind === 'send back' && !(Number(l.maxRounds) >= 1)) L.push({ s: 'n', t: `The loop ${a} → ${b} needs max rounds`, fix: { link: i } });
+    else if (l.kind === 'send back' && !l.when) L.push({ s: 'w', t: `The loop ${a} → ${b} has no condition, so a run always goes round it ${l.maxRounds} time${Number(l.maxRounds) === 1 ? '' : 's'}`, fix: { link: i } });
   });
   ok(n, 'Tools set, decisions have a rule, every arrow has a meaning, every loop has max rounds');
   n = L.length;
