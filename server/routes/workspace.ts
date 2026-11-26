@@ -20,10 +20,10 @@ const STATES = ['pending', 'paste', 'running', 'done', 'error'] as const;
 const CONTEXTS = ['full', 'summary', 'none'] as const;
 type ContextMode = (typeof CONTEXTS)[number];
 type Mode = (typeof MODES)[number];
-type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null };
+type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null; restartAt?: string | null; skipped?: boolean };
 type Entry = { q: string; at: string; answers: Answer[]; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
 type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string; seat?: string };
-type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
+type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
 type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
@@ -162,20 +162,23 @@ export function registerWorkspaceRoutes(app: Express) {
       const p = s0.projects.find((x) => x.id === c.projectId) ?? null;
       migrateChat(c, p, localOnlyProject(p), TASKS_DIR());
     }
-    // Phase 3a: a turn the server was running when it stopped is never re-run by itself (EC-6).
+    // Phase 3a: a turn the server was running when it stopped is never re-run by itself (EC-6). Phase 5c: each such
+    // turn is marked with the restart time, for the chat's banner and the run folder.
+    const restartAt = now();
     for (const c of s0.chats) for (const e of c.entries) for (const a of e.answers) {
       if (a.state === 'pending' && a.queuedAt) {
-        Object.assign(a, { state: 'error', queuedAt: null, error: "Interrupted by a NexusHub restart while it was waiting in the machine's line. ↻ Redo queues it again." });
+        Object.assign(a, { state: 'error', queuedAt: null, error: "Interrupted by a NexusHub restart while it was waiting in the machine's line. ↻ Redo queues it again.", restartAt });
         changed = true;
       }
       // Phase 3c: the owner's terminal ended with the restart; the answer file may still arrive (kept watching).
       if (a.state === 'paste' && a.sentAt) {
         const tool = ({ 'cloud:alibaba': 'Qwen Code', 'cloud:gemini': 'Antigravity', 'cloud:kimi': 'Kimi Code' } as Record<string, string>)[a.key] ?? 'The tool';
         a.error = `${tool}'s terminal ended in a NexusHub restart. ⤓ Type it in starts it again.`;
+        a.restartAt = restartAt;
         changed = true;
       }
       if (a.state !== 'running') continue;
-      Object.assign(a, { state: 'error', runId: null, error: 'Interrupted by a NexusHub restart. ↻ Redo runs it again (a cloud turn uses quota again).' });
+      Object.assign(a, { state: 'error', runId: null, error: 'Interrupted by a NexusHub restart. ↻ Redo runs it again (a cloud turn uses quota again).', restartAt });
       changed = true;
     }
     if (changed) writeJsonAtomic(FILE(), s0);
@@ -309,7 +312,9 @@ export function registerWorkspaceRoutes(app: Express) {
     if (b.context !== undefined) { if (!CONTEXTS.includes(b.context as ContextMode)) throw new Bad('Earlier work is full, summary or none.'); c.context = b.context as ContextMode; }
     // Phase 5b (EC-4): Standard or Thorough, changeable between rounds.
     if (b.judging !== undefined) { if (b.judging !== 'standard' && b.judging !== 'thorough') throw new Bad('Judging is standard or thorough.'); c.judging = b.judging; replanScores(c); }
-    if (b.title !== undefined || (b.autoSend === undefined && b.context === undefined && b.review === undefined && b.judging === undefined)) c.title = str(b.title, 'A title', 120);
+    // Phase 5c (EC-1 Y): Sentences or Track + sentences.
+    if (b.view !== undefined) { if (b.view !== 'sentences' && b.view !== 'track') throw new Bad('The view is sentences or track.'); c.view = b.view; }
+    if (b.title !== undefined || (b.autoSend === undefined && b.context === undefined && b.review === undefined && b.judging === undefined && b.view === undefined)) c.title = str(b.title, 'A title', 120);
     c.updatedAt = now();
     save(s, c);
     return { chat: c };
@@ -341,7 +346,13 @@ export function registerWorkspaceRoutes(app: Express) {
     const c = findChat(s, req.params.id), a = c.entries[Number(req.params.n)]?.answers[Number(req.params.a)];
     if (!a) throw new Bad('No such answer.', 404);
     const b = (req.body ?? {}) as Record<string, unknown>;
-    if (b.state !== undefined) { if (!STATES.includes(b.state as Answer['state'])) throw new Bad('Unknown state.'); a.state = b.state as Answer['state']; }
+    if (b.state !== undefined) {
+      if (!STATES.includes(b.state as Answer['state'])) throw new Bad('Unknown state.');
+      if (b.state !== a.state) { a.restartAt = null; a.skipped = false; } // the owner acted on it
+      a.state = b.state as Answer['state'];
+    }
+    // Phase 5c (EC-5 B): a stopped or failed turn can be skipped, so the run goes on without it.
+    if (b.skipped !== undefined) { if (b.skipped === true && a.state !== 'error') throw new Bad('Only a stopped or failed turn can be skipped.'); a.skipped = b.skipped === true; }
     if (b.prompt !== undefined) a.prompt = str(b.prompt, 'The prompt', 8000, false) || null;
     if (b.text !== undefined) {
       const t = str(b.text, 'The answer', 20000, false) || null;
@@ -361,7 +372,7 @@ export function registerWorkspaceRoutes(app: Express) {
     if (b.kept !== undefined) a.kept = b.kept === true;
     // Phase 3a: an owner-driven turn was typed at this time; the server picks its answer file up from then on.
     if (b.sentAt !== undefined) a.sentAt = typeof b.sentAt === 'string' && !Number.isNaN(Date.parse(b.sentAt)) ? b.sentAt : null;
-    if (b.sentAt && a.state === 'paste') a.error = null; // typed again: a restart note no longer applies
+    if (b.sentAt && a.state === 'paste') { a.error = null; a.restartAt = null; } // typed again: a restart note no longer applies
     if (a.state === 'done' && !a.text) throw new Bad('A done answer has text.');
     c.updatedAt = now();
     save(s, c);

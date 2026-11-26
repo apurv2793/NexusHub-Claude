@@ -14,7 +14,7 @@ const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 80);
 import { CRITERIA, judgingOf, readScores, SIGN_OFF, totalsLine } from '../../shared/judging.ts';
 import { isJudgeTurn } from '../../shared/prompts.ts';
 export type RunSlot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string; seat?: string };
-export type RunAnswer = { seat?: string; role: string; round: number; key: string; label: string; state: string; prompt: string | null; text: string | null; by: string | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: string | null; summary?: { text: string; by: string } | null };
+export type RunAnswer = { seat?: string; role: string; round: number; key: string; label: string; state: string; prompt: string | null; text: string | null; by: string | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: string | null; summary?: { text: string; by: string } | null; restartAt?: string | null };
 export type RunChat = { id: string; title: string; mode: string; kimiOn?: boolean; judging?: string; slots: RunSlot[]; rounds: number; judge: RunSlot | null; createdAt: string; updatedAt: string; entries: Array<{ q: string; answers: RunAnswer[]; rating?: number | null }> };
 export type RunProject = { name: string; goal: string; done: string; rules: string[] } | null;
 export type RunManifest = { schema: 1; chatId: string; title: string; mode: string; tier: 'stays-inside' | 'cloud-allowed'; kimiOn: boolean; rounds: number;
@@ -96,7 +96,7 @@ export function writeRun(c: RunChat, project: RunProject, staysInside: boolean, 
       if (a.prompt) putOnce(`${base}.prompt.md`, a.prompt);
       if (a.text) putAnswer(`${base}.answer.md`, a.text);
       if (a.summary?.text) put(`${base}.summary.md`, `Summary by ${a.summary.by}:\n\n${a.summary.text}\n`);
-      put(`${base}.meta.json`, `${JSON.stringify({ schema: 1, seat, key: a.key, label: a.label, role: a.role, round: a.round, question: n + 1, state: a.state, by: a.by, ms: a.ms, tokens: a.tokens ?? null, tokensIn: a.tokensIn ?? null, tokenSource: a.tokenSource ?? (typeof a.tokens === 'number' ? 'measured' : null), machine: a.machine, error: a.error, kept: !!a.kept, summaryBy: a.summary?.by ?? null }, null, 2)}\n`);
+      put(`${base}.meta.json`, `${JSON.stringify({ schema: 1, seat, key: a.key, label: a.label, role: a.role, round: a.round, question: n + 1, state: a.state, by: a.by, ms: a.ms, tokens: a.tokens ?? null, tokensIn: a.tokensIn ?? null, tokenSource: a.tokenSource ?? (typeof a.tokens === 'number' ? 'measured' : null), machine: a.machine, error: a.error, kept: !!a.kept, summaryBy: a.summary?.by ?? null, restartAt: a.restartAt ?? null }, null, 2)}\n`);
     }
   });
   const kept = c.entries.flatMap((e, n) => e.answers.filter((a) => a.kept && a.text).map((a) => `## Question ${n + 1} · ${a.label} · ${a.role}\n\n${a.text}\n`));

@@ -82,5 +82,5 @@ function build(chat: PromptChat, n: number, i: number, project: PromptProject | 
 /** Debate and Recipe answers wait for the ones before them; the others run side by side. */
 export const chained = (m: string) => m === 'debate' || m === 'recipe';
 /** Spot i may run: in Debate and Recipe only after every earlier spot is done; otherwise at once (phase 3a: shared). */
-export const ready = (chat: { mode: string; entries: Array<{ answers: Array<{ state: string }> }> }, n: number, i: number) =>
-  !chained(chat.mode) || chat.entries[n].answers.slice(0, i).every((x) => x.state === 'done');
+export const ready = (chat: { mode: string; entries: Array<{ answers: Array<{ state: string; skipped?: boolean }> }> }, n: number, i: number) =>
+  !chained(chat.mode) || chat.entries[n].answers.slice(0, i).every((x) => x.state === 'done' || x.skipped); // phase 5c: a skipped turn counts as finished

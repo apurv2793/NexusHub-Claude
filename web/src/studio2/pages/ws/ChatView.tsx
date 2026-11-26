@@ -1,9 +1,9 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type LineupLane, type Answer, type Chat, type TermToolName } from '../../api/workspace';
 import { Term } from './Term';
 import { NotBuilt, Top } from '../../frame';
-import { CRITERIA, icn, isJudgeTurn, MODES, promptFor, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
+import { chained, CRITERIA, icn, isJudgeTurn, MODES, promptFor, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
 
 // Existing chat (spec: Existing chat FINAL; mockup existing-chat-final.html): the view follows the run type (Single →
 // Notebook, Duel → Lanes, Debate / Ask all → Mondrian, Recipe → stages) with the E4 slim run strip on the right.
@@ -13,6 +13,11 @@ import { CRITERIA, icn, isJudgeTurn, MODES, promptFor, readScores, ready, SIGN_O
 // types the start command and the prompt, you press Enter, and the answer file in the task folder is picked up.
 const TOOL: Record<string, string> = { 'cloud:alibaba': 'Qwen Code', 'cloud:claude': 'Claude Code', 'cloud:gemini': 'Antigravity', 'cloud:kimi': 'Kimi Code' };
 const nb = { opacity: 0.5, cursor: 'not-allowed' } as const;
+// Phase 5c (EC-1 Y): the view of a chat. A chat without its own setting uses the owner's last choice (this browser).
+const VIEW_KEY = 'nx.chatView';
+const lastView = (): 'sentences' | 'track' => { try { return localStorage.getItem(VIEW_KEY) === 'sentences' ? 'sentences' : 'track'; } catch { return 'track'; } };
+type Tone = 'done' | 'you' | 'wait' | 'err';
+const TONE: Record<Tone, string> = { done: '#5affc0', you: '#ffd15a', wait: '#7fa9b2', err: '#ff9cf7' };
 /** Tokens as recorded: "412 out · 1230 in (measured)", "(attributed by time)", or "—" when nothing was recorded. */
 const tokensText = (a: Answer) => typeof a.tokens !== 'number' ? '—'
   : `${a.tokens} out${typeof a.tokensIn === 'number' ? ` · ${a.tokensIn} in` : ''} (${a.tokenSource === 'attributed' ? 'attributed by time' : 'measured'})`;
@@ -32,6 +37,16 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   // Phase 5a: the round-review card's draft per "entry:round", and which edited answers show their original.
   const [rv, setRv] = useState<Record<string, { steer: string; swap: Record<string, string>; drop: string[]; add: string[] }>>({});
   const [orig, setOrig] = useState<Record<string, boolean>>({});
+  // Phase 5c (EC-2 B, EC-5 B): the spotlight on a typed turn (or on a turn the owner just stopped).
+  const [focus, setFocus] = useState<{ n: number; i: number; stopped?: boolean } | null>(null);
+  const [hideRestart, setHideRestart] = useState(false);
+  useEffect(() => {
+    if (!focus) return;
+    // Esc inside the terminal belongs to the tool (it may cancel its answer); Esc anywhere else lifts the spotlight.
+    const k = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && !(ev.target instanceof Element && ev.target.closest('.xterm'))) setFocus(null); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [focus]);
   const color = (k: string) => ais.find((a) => a.key === k)?.c ?? (k.startsWith('cloud:') ? '#ffd15a' : '#5affc0');
   const save = async (n: number, i: number, b: Partial<Answer>) => { try { setErr(''); onChat((await ws.answer(chat.id, n, i, b)).chat); return true; } catch (e) { setErr(e instanceof Error ? e.message : String(e)); return false; } };
   const draft = (k: string, v: string | undefined) => setEdit((o) => { const x = { ...o }; if (v === undefined) delete x[k]; else x[k] = v; return x; });
@@ -52,9 +67,27 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
       const model = seatSlot(chat, a)?.model;
       const label = turnLabel(a, n), r = await cli.turn(id, label, a.prompt, model);
       setSent((x) => ({ ...x, [`${n}:${i}`]: { term: id, label, mode: r.mode, at: Date.now(), name: TERM[tt].name } }));
-      await save(n, i, { sentAt: new Date().toISOString() });
+      if (await save(n, i, { sentAt: new Date().toISOString() })) setFocus({ n, i });
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   };
+  /** EC-5 B: NexusHub stops waiting at once; the owner stops the tool itself (Ctrl-C), shown in the spotlight. */
+  const stopTyped = async (n: number, i: number) => { try { onChat((await ws.stop(chat.id, n, i)).chat); setFocus({ n, i, stopped: true }); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } };
+  const redo = async (n: number, i: number) => { const a = chat.entries[n].answers[i]; if (await save(n, i, { state: a.kind === 'cloud' ? 'paste' : 'pending', error: '', sentAt: null })) run(chat.id, n); };
+  const skip = async (n: number, i: number) => { if (await save(n, i, { skipped: true })) run(chat.id, n); };
+  /** EC-1: where a turn stands, in words (tile sentence) and as a colour (track cell). */
+  const turnState = (n: number, i: number): { tone: Tone; text: string } => {
+    const e = chat.entries[n], a = e.answers[i], key = `${n}:${i}`, tl = cliOf(a.key);
+    if (a.state === 'done') return { tone: 'done', text: a.by === 'pasted' ? 'answered · pasted by you' : `answered${a.ms !== null ? ` · ${(a.ms / 1000).toFixed(1)} s` : ''}${typeof a.tokens === 'number' ? ` · ${a.tokens} tokens` : ''}` };
+    if (a.state === 'error') return { tone: 'err', text: a.skipped ? 'skipped by you' : a.error?.startsWith('stopped by you') ? 'stopped by you' : a.restartAt ? 'interrupted by a restart: needs your click' : 'failed: needs you' };
+    if (busy === key || live[`${chat.id}:${key}`] || a.state === 'running') return { tone: 'wait', text: 'answering…' };
+    if (!ready(chat, n, i)) { const w = e.answers.slice(0, i).find((x) => x.state !== 'done' && !x.skipped); return { tone: 'wait', text: `waits for ${w ? `${w.label} (${w.role})` : 'the step before'}` }; }
+    if (chat.mode === 'debate' && chat.review !== 'auto' && a.role !== 'Score') { const need = a.role === 'Judge' ? chat.rounds : a.round - 1; if (need >= 1 && !e.reviews?.[need]) return { tone: 'you', text: `waits for your round ${need} review` }; }
+    if (a.kind === 'local') return { tone: 'wait', text: a.queuedAt ? 'in line for its machine' : 'not started' };
+    if (!a.prompt) return { tone: 'wait', text: 'its prompt is built when its turn comes' };
+    if (isTerm(tl)) return a.sentAt ? { tone: 'you', text: a.restartAt ? 'its terminal ended in a restart: ⤓ Type it in again' : 'typed: press Enter in its terminal' } : { tone: 'you', text: 'your turn: ⤓ Type it in' };
+    return { tone: 'you', text: tl ? `ready: ▶ Send to ${TOOL[a.key] ?? 'its CLI'}` : 'waits for its answer' };
+  };
+  const sentence = (n: number, i: number): ReactNode => { const st = turnState(n, i), a = chat.entries[n].answers[i]; return <div data-guide="ch-sentence" style={{ fontSize: 11.5, marginBottom: 4 }}><span style={{ color: TONE[st.tone] }}>●</span> <span className="dim">{a.label} · {a.role} · </span><span style={{ color: TONE[st.tone] }}>{st.text}</span></div>; };
 
   const spot = (n: number, i: number): ReactNode => {
     const a = chat.entries[n].answers[i], key = `${n}:${i}`, tool = TOOL[a.key] ?? 'its CLI';
@@ -75,7 +108,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
           {project && <span className="btn gh" onClick={() => nav(`/chats/new?project=${project.id}&q=${encodeURIComponent((a.text ?? '').slice(0, 300))}`)}>⤴ Spin off a thread</span>}
         </div></>;
     }
-    if (a.state === 'error') return <><div style={{ color: '#ff9cf7' }}>⚠ {a.error}</div><div className="acts" style={{ marginTop: 6 }}><span className="btn gh" onClick={async () => { if (await save(n, i, { state: 'pending', error: '' })) run(chat.id, n); }}>↻ Redo</span></div></>;
+    if (a.state === 'error') return <><div style={{ color: '#ff9cf7' }}>⚠ {a.skipped ? 'Skipped by you · ' : ''}{a.error}</div><div className="acts" style={{ marginTop: 6 }}><span className="btn gh" onClick={() => redo(n, i)}>↻ Redo{a.kind === 'cloud' && !isTerm(cliOf(a.key)) ? ' (uses quota)' : ''}</span>{chained(chat.mode) && !a.skipped && <span className="btn gh" onClick={() => skip(n, i)}>⤼ Skip this seat</span>}</div></>;
     if (!ready(chat, n, i)) return <div className="dim">⧗ waits for the step before</div>;
     if (a.kind === 'local' && a.state === 'pending' && a.queuedAt) {
       // Phase 3b: waiting in the machine's line (one chat turn at a time); the head may be parked with a reason.
@@ -101,6 +134,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
       <div className="acts">
         {tl && !tt && <span className="btn pri" data-guide="ch-send-cli" onClick={() => sendCli(chat.id, n, i)}>▶ Send to {tool}</span>}
         {tt && <span className="btn pri" data-guide="ch-paste" onClick={() => typeTurn(n, i)}>⤓ Type it into {tool}</span>}
+        {tt && a.sentAt && <span className="btn gh" data-guide="ch-stop-typed" onClick={() => stopTyped(n, i)}>■ Stop</span>}
         <span className="btn gh" onClick={() => draft(pk, a.prompt ?? '')}>✎ Edit</span>
         <span className="btn gh" onClick={() => copy(a.prompt ?? '')}>⧉ Copy</span>
       </div>
@@ -111,14 +145,14 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
           <span className="btn gh" data-guide="ch-get" onClick={async () => { const r = await cli.answer(term, turnLabel(a, n), sent[key]?.at); if (r.text) { if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${TERM[tt].name} (you pressed Enter)`, tokens: r.usage?.outputTokens ?? null, tokensIn: r.usage?.inputTokens ?? null, tokenSource: r.usage ? 'attributed' : null })) run(chat.id, n); } else setLook(`No finished answer file yet (${r.file}).`); }}>⇣ Check now</span>
         </div>
         {look && <div className="dim" style={{ fontSize: 11 }}>{look}</div>}
-        <Term id={term} /></>}
+        {!(focus && `${focus.n}:${focus.i}` === key) && <Term id={term} />}</>}
       <textarea className="pv" rows={3} style={{ marginTop: 8 }} placeholder={`Or paste ${tool}'s answer here yourself…`} value={paste[key] ?? ''} onChange={(e) => setPaste((p) => ({ ...p, [key]: e.target.value }))} aria-label="Paste the answer" />
       <div className="acts"><span className="btn pri" onClick={async () => { const t = (paste[key] ?? '').trim(); if (t && await save(n, i, { state: 'done', text: t, by: 'pasted' })) { setPaste((p) => ({ ...p, [key]: '' })); run(chat.id, n); } }}>⇣ Save the pasted answer</span></div>
       <div className="strip">{tt ? `⌨ one ${tool} terminal per chat, in its task folder · you start ${tool} and press Enter` : `☁ ${tool} answers in one-prompt mode in this chat's task folder · ✎ edit the prompt first if you like`}</div></>;
   };
   const U = (n: number, i: number, lab: string) => {
     const a = chat.entries[n].answers[i], c = color(a.key);
-    return <div key={`${n}:${i}`} className={`u${a.state === 'paste' && a.prompt ? ' act' : ''}`} style={{ borderTopColor: c }}><div className="uh" style={{ color: c }}>{icn(a.kind)} {a.label}{lab && <> · <span className="dim">{lab}</span></>}</div>{sheet(n, i)}{spot(n, i)}</div>;
+    return <div key={`${n}:${i}`} id={`tile-${n}-${i}`} className={`u${a.state === 'paste' && a.prompt ? ' act' : ''}`} style={{ borderTopColor: c }}><div className="uh" style={{ color: c }}>{icn(a.kind)} {a.label}{lab && <> · <span className="dim">{lab}</span></>}</div>{sentence(n, i)}{sheet(n, i)}{spot(n, i)}</div>;
   };
   // Phase 5b (EC-4): the judge's sheet as read from its reply. Off the sheet → flagged and shown as text, never scored.
   const rolesOf = (n: number) => [...new Set(chat.entries[n].answers.filter((a) => !isJudgeTurn(a)).map((a) => a.role))];
@@ -177,6 +211,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     return <div className="card" data-guide="ch-review" style={{ borderColor: 'var(--mg)', margin: '8px 0' }}>
       <b className="pk">Round {r} review</b> <span className="dim">· {r < chat.rounds ? `round ${r + 1}` : 'the verdict'} waits for you · edit any answer above with ✎ Fix capture (the original is kept)</span>
       {(() => { const sc = mine.find((a) => a.role === 'Score'), v = sc && scoresOf(n, sc); return sc ? <div style={{ fontSize: 12, marginTop: 4 }}>{v ? <>Round {r} · {totalsLine(v)}{v.why && <span className="dim"> · {v.why}</span>}</> : <span className="warn">⚑ the round score didn't fit the scoring sheet</span>}</div> : null; })()}
+      {mine.filter((a) => a.state === 'error').map((a) => { const i = e.answers.indexOf(a); return <div key={i} style={{ fontSize: 12, marginTop: 4 }}><span className="pk">{a.label} · {a.role}: {a.skipped ? 'skipped' : a.error}</span> <span className="btn gh" onClick={() => redo(n, i)}>↻ Redo</span>{!a.skipped && <span className="btn gh" onClick={() => skip(n, i)}>⤼ Skip this seat</span>}</div>; })}
       <textarea className="pv" rows={2} style={{ marginTop: 6 }} placeholder={`Note for ${r < chat.rounds ? `round ${r + 1}` : 'the judge'} (goes into every prompt), optional`} value={f.steer} onChange={(ev) => set({ steer: ev.target.value })} aria-label="Note for the next round" />
       {r < chat.rounds && <div style={{ fontSize: 12, marginTop: 6 }}>Line-up for the rounds still to come:{' '}
         {seatsNow.map(({ s, id }) => <span key={id} style={{ marginRight: 10 }}>{s.role}: <select style={sel} aria-label={`AI for ${id}`} value={f.swap[id] ?? s.key} onChange={(ev) => set({ swap: { ...f.swap, [id]: ev.target.value } })}>{!ais.some((a) => a.key === s.key) && <option value={s.key}>{s.label}</option>}{ais.map((a) => <option key={a.key} value={a.key}>{a.n}</option>)}</select>{' '}
@@ -191,7 +226,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     const idx = e.answers.map((_, i) => i);
     if (chat.mode === 'single') return (
       <div className="nb" key={n}><div className="cell"><h5>You · Q{n + 1}</h5>{e.q}</div>
-        {idx.map((i) => { const a = e.answers[i]; return <div key={i} className={`cell${a.kept ? ' k' : ''}`} style={a.state === 'paste' ? { borderLeftColor: 'var(--am)' } : undefined}><h5 style={a.state === 'paste' ? { color: 'var(--am)' } : undefined}>{a.kept ? '★ kept · ' : ''}{icn(a.kind)} {a.label} · answer to Q{n + 1}</h5>{spot(n, i)}</div>; })}</div>);
+        {idx.map((i) => { const a = e.answers[i]; return <div key={i} id={`tile-${n}-${i}`} className={`cell${a.kept ? ' k' : ''}`} style={a.state === 'paste' ? { borderLeftColor: 'var(--am)' } : undefined}><h5 style={a.state === 'paste' ? { color: 'var(--am)' } : undefined}>{a.kept ? '★ kept · ' : ''}{icn(a.kind)} {a.label} · answer to Q{n + 1}</h5>{sentence(n, i)}{spot(n, i)}</div>; })}</div>);
     if (chat.mode === 'duel') return (
       <div key={n} style={{ marginBottom: 14 }}><div className="q">You · turn {n + 1} · {e.q}</div>
         <div className="lanes" style={{ height: 'auto' }}>{idx.map((i) => { const a = e.answers[i]; return <div className="lane" key={i}><div className="lh" style={{ color: color(a.key) }}>{a.role} · {icn(a.kind)} {a.label}</div>{U(n, i, `turn ${n + 1}`)}</div>; })}</div></div>);
@@ -237,6 +272,38 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
       })}
     </div>
   ) : null;
+  // EC-1 B: the newest question's run as a strip of cells; a click jumps to the tile.
+  const viewMode = chat.view ?? lastView();
+  const track = viewMode === 'track' && lastN >= 0 ? (
+    <div data-guide="ch-track" aria-label="Run track" style={{ display: 'flex', gap: 3, flexWrap: 'wrap', margin: '0 0 10px' }}>
+      {chat.entries[lastN].answers.map((a, i) => { const st = turnState(lastN, i); return <span key={i} role="button" title={`${a.label} · ${a.role} · ${st.text}`} onClick={() => document.getElementById(`tile-${lastN}-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+        style={{ cursor: 'pointer', background: TONE[st.tone], color: '#000', fontSize: 10.5, padding: '1px 7px', minWidth: 46, textAlign: 'center' }}>{chat.mode === 'debate' ? `R${a.round} ` : ''}{isJudgeTurn(a) ? a.role : a.label.split(' ')[0]}</span>; })}
+    </div>) : null;
+  // EC-6 A: after an unplanned restart, one banner with one line per affected turn; nothing re-runs without a click.
+  const hit = chat.entries.flatMap((e, n) => e.answers.map((a, i) => ({ a, n, i }))).filter(({ a }) => a.restartAt && (a.state === 'error' || (a.state === 'paste' && !!a.error)));
+  const restartBanner = hit.length && !hideRestart ? (
+    <div className="q" role="status" data-guide="ch-restart" style={{ border: '1px solid #ff9cf7', padding: '8px 12px', color: 'var(--tx)' }}>
+      <b className="pk">NexusHub restarted at {new Date(hit[0].a.restartAt as string).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</b> Nothing re-runs without your click.
+      {hit.map(({ a, n, i }) => <div key={`${n}:${i}`} style={{ fontSize: 12.5, marginTop: 4 }}>{a.label} · {a.role}{chat.mode === 'debate' ? ` · round ${a.round}` : ''}{chat.entries.length > 1 ? ` · Q${n + 1}` : ''}: {a.state === 'paste'
+        ? <>its terminal ended. <span className="btn pri" onClick={() => typeTurn(n, i)}>⤓ Type it in</span></>
+        : <>interrupted. <span className="btn gh" onClick={() => redo(n, i)}>↻ Redo{a.kind === 'cloud' ? ' (uses quota)' : ''}</span></>}</div>)}
+      <div className="acts" style={{ marginTop: 4 }}><span className="btn gh" onClick={() => setHideRestart(true)}>Hide</span></div>
+    </div>) : null;
+  // EC-2 B: the page dims and the seat's terminal comes to the centre; Esc, Close or the answer arriving lifts it.
+  const fa = focus ? chat.entries[focus.n]?.answers[focus.i] : undefined;
+  const spotlight = focus && fa && (focus.stopped || (fa.state === 'paste' && fa.sentAt)) ? (() => {
+    const tt = cliOf(fa.key), tool = TOOL[fa.key] ?? 'the tool', term = isTerm(tt) ? terms[fa.seat ?? tt]?.id : undefined, s = sent[`${focus.n}:${focus.i}`];
+    const owed = chat.entries[focus.n].answers.map((x, j) => ({ x, j })).filter(({ x }) => isTerm(cliOf(x.key)));
+    const k = owed.findIndex(({ j }) => j === focus.i) + 1;
+    return <div role="dialog" aria-label={`${tool} terminal`} data-guide="ch-spotlight" onClick={() => setFocus(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.72)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div onClick={(ev) => ev.stopPropagation()} style={{ width: 'min(900px, 92vw)', background: '#03050a', border: `1px solid ${focus.stopped ? '#ff9cf7' : '#ffd15a'}`, padding: 12 }}>
+        <div style={{ marginBottom: 8 }}>{focus.stopped
+          ? <><b className="pk">NexusHub stopped waiting for {tool}.</b> To stop {tool} too, press Ctrl-C in its terminal below. NexusHub never presses keys there.</>
+          : <><b style={{ color: '#ffd15a' }}>{fa.label} · {fa.role}{chat.mode === 'debate' ? ` · round ${fa.round}` : ''}</b> · {s?.mode === 'launch' ? `Typed the command that starts ${tool}: press Enter there, then ⤓ Type it in again.` : s?.mode === 'start' ? `Typed ${tool}'s start command with this turn: press Enter there ↘` : 'Typed a one-line pointer to the prompt file: press Enter there ↘'}{owed.length > 0 && <span className="dim"> · Enter {k} of {owed.length}</span>}</>}</div>
+        {term ? <Term id={term} height={420} /> : <div className="dim">This terminal isn't open in this tab.</div>}
+        <div className="acts" style={{ marginTop: 8 }}>{!focus.stopped && <span className="btn gh" onClick={() => stopTyped(focus.n, focus.i)}>■ Stop</span>}<span className="btn gh" onClick={() => setFocus(null)}>Close (Esc)</span>{!focus.stopped && <span className="dim" style={{ fontSize: 11 }}>Lifts by itself when the answer arrives.</span>}</div>
+      </div></div>;
+  })() : null;
   const last = chat.entries.at(-1), kept = chat.entries.flatMap((e) => e.answers).filter((a) => a.kept).length;
   const sending = !!busy;
   const send = async () => {
@@ -289,6 +356,11 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
                 onChange={async (e) => { try { onChat((await ws.setReview(chat.id, e.target.value as 'each' | 'auto')).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
                 <option value="each">each round</option><option value="auto">automatic</option>
               </select></label>}
+            <label className="chip" data-guide="ch-view" title="Phase 5c: a sentence on every tile; Track adds the whole run as a strip across the top">View:{' '}
+              <select aria-label="Chat view" value={viewMode} style={{ background: 'transparent', color: 'inherit', border: 'none', font: 'inherit' }}
+                onChange={async (e) => { const v = e.target.value as 'sentences' | 'track'; try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked: the chat still keeps it */ } try { onChat((await ws.setView(chat.id, v)).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
+                <option value="track">Track + sentences</option><option value="sentences">Sentences</option>
+              </select></label>
             {chat.mode === 'debate' && chat.judge && <label className="chip" data-guide="ch-judging" title="Phase 5b: Standard scores each side after every round from round 2; Thorough scores every criterion after every round (more judge turns)">Judging:{' '}
               <select aria-label="Judging level" value={chat.judging ?? 'standard'} style={{ background: 'transparent', color: 'inherit', border: 'none', font: 'inherit' }}
                 onChange={async (e) => { try { onChat((await ws.setJudging(chat.id, e.target.value as 'standard' | 'thorough')).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
@@ -304,11 +376,14 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
           </Top>
           <div className="body"><div className="view" style={{ overflow: 'auto' }}>
             {banner}
+            {restartBanner}
             {err && <div className="q" role="alert">⚠ {err}</div>}
             {yourTurn}
+            {track}
             {gate}
             {view}
             {!chat.entries.length && <div className="dim">No questions yet. Ask one below.</div>}
+            {spotlight}
           </div></div>
           <div className="composer">
             <input className="in" data-guide="ch-q" value={follow} onChange={(e) => setFollow(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} placeholder="Ask a follow-up…" aria-label="Ask a follow-up"
