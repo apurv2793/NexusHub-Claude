@@ -13,12 +13,12 @@ const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 80);
 
 import { CRITERIA, judgingOf, readScores, SIGN_OFF, totalsLine } from '../../shared/judging.ts';
 import { isJudgeTurn } from '../../shared/prompts.ts';
-export type RunSlot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string; seat?: string };
+export type RunSlot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string };
 export type RunAnswer = { seat?: string; role: string; round: number; key: string; label: string; state: string; prompt: string | null; text: string | null; by: string | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: string | null; summary?: { text: string; by: string } | null; restartAt?: string | null };
-export type RunChat = { id: string; title: string; mode: string; kimiOn?: boolean; judging?: string; slots: RunSlot[]; rounds: number; judge: RunSlot | null; createdAt: string; updatedAt: string; entries: Array<{ q: string; answers: RunAnswer[]; rating?: number | null }> };
+export type RunChat = { id: string; title: string; mode: string; kimiOn?: boolean; judging?: string; recipe?: { id: string; title: string; label: string }; slots: RunSlot[]; rounds: number; judge: RunSlot | null; createdAt: string; updatedAt: string; entries: Array<{ q: string; answers: RunAnswer[]; rating?: number | null }> };
 export type RunProject = { name: string; goal: string; done: string; rules: string[] } | null;
 export type RunManifest = { schema: 1; chatId: string; title: string; mode: string; tier: 'stays-inside' | 'cloud-allowed'; kimiOn: boolean; rounds: number;
-  seats: Array<{ id: string; role: string; key: string; label: string; kind: string; model: string | null }>; questions: number; ratings?: Array<number | null>; createdAt: string; updatedAt: string; migratedFrom?: string };
+  seats: Array<{ id: string; role: string; key: string; label: string; kind: string; model: string | null }>; questions: number; ratings?: Array<number | null>; recipe?: { id: string; title: string; label: string }; createdAt: string; updatedAt: string; migratedFrom?: string };
 export class RunError extends Error { constructor(msg: string, public status: number) { super(msg); } }
 
 const SEAT = /^(s\d{1,2}|judge)$/;
@@ -32,7 +32,7 @@ export function seatOf(c: RunChat, a: Pick<RunAnswer, 'seat' | 'key' | 'role'>):
   const i = c.slots.findIndex((s) => s.key === a.key && s.role === a.role), j = i >= 0 ? i : c.slots.findIndex((s) => s.key === a.key);
   return j >= 0 ? c.slots[j].seat ?? `s${j + 1}` : 'judge';
 }
-const TAG: Record<string, string> = { 'cloud:claude': 'claude', 'cloud:alibaba': 'qwen', 'cloud:gemini': 'agy', 'cloud:kimi': 'kimi' };
+const TAG: Record<string, string> = { you: 'you', 'cloud:claude': 'claude', 'cloud:alibaba': 'qwen', 'cloud:gemini': 'agy', 'cloud:kimi': 'kimi' };
 /** The tool part of a file name (same as the CLI and terminal files): claude, qwen, agy, kimi or local. */
 export const toolTag = (key: string) => TAG[key] ?? (key.startsWith('local:') ? 'local' : 'cloud');
 /** Same formula as the screen's turnLabel (web/src/studio2/api/workspace.ts): q<n>-r<round>-<role>. */
@@ -81,7 +81,7 @@ export function writeRun(c: RunChat, project: RunProject, staysInside: boolean, 
   const m: RunManifest = {
     schema: 1, chatId: c.id, title: c.title, mode: c.mode, tier: staysInside ? 'stays-inside' : 'cloud-allowed', kimiOn: !!c.kimiOn, rounds: c.rounds,
     seats: seatsOf(c).map(({ id, s }) => ({ id, role: s.role, key: s.key, label: s.label, kind: s.kind, model: s.model ?? null })),
-    questions: c.entries.length, ratings: c.entries.map((e) => e.rating ?? null), createdAt: c.createdAt, updatedAt: c.updatedAt, ...(prev.migratedFrom ? { migratedFrom: prev.migratedFrom } : {}), ...extra,
+    questions: c.entries.length, ratings: c.entries.map((e) => e.rating ?? null), ...(c.recipe ? { recipe: { id: c.recipe.id, title: c.recipe.title, label: c.recipe.label } } : {}), createdAt: c.createdAt, updatedAt: c.updatedAt, ...(prev.migratedFrom ? { migratedFrom: prev.migratedFrom } : {}), ...extra,
   };
   writeJsonAtomic(RUN_FILE(c.id), m);
   if (project) put(path.join(dir, 'brief.md'), `# ${project.name}\n\nGoal: ${project.goal}\n${project.done ? `Done looks like: ${project.done}\n` : ''}${project.rules.length ? `Rules: ${project.rules.join(' · ')}\n` : ''}`);

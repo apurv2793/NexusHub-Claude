@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ARROWS, CHAT_FIELDS, checkRecipe, tidy, versionLabel, type BlockKind, type CheckLine, type Link, type RecipeAi, type RecipeBody, type Stage } from '../../../../shared/recipes.ts';
+import { useNavigate } from 'react-router';
 import { NotBuilt, Top } from '../frame';
+import { ws } from '../api/workspace';
 import { recipesApi, type FullRecipe, type RecipeRow, type Run } from '../api/recipes';
 
 // Recipe studio (spec: "Recipe studio" FINAL + features, 19 Nov; mockups recipe-studio-guide.html and
@@ -23,6 +25,9 @@ const opt: CSSProperties = { cursor: 'pointer', padding: '1px 0' };
 type Mode = 'start' | 'describe' | 'stages' | 'canvas' | 'test';
 
 export function Recipes() {
+  const nav = useNavigate();
+  // Phase 6a (RC-4): ⚡ Run now asks only the question; ▶ Run with checks opens the New chat launcher pre-filled.
+  const [runQ, setRunQ] = useState<string | null>(null);
   const [d, setD] = useState<{ rows: RecipeRow[]; ais: RecipeAi[]; err: string }>({ rows: [], ais: [], err: '' });
   const [selId, setSelId] = useState<string | null>(null); // '' = a new recipe, not saved yet
   const [cur, setCur] = useState<FullRecipe | null>(null);
@@ -266,6 +271,8 @@ export function Recipes() {
     <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>Your verdict on this saved draft. There are no sandbox answers to read yet.</div></div>;
   const judge = st.map((s) => s.kind).lastIndexOf('you');
   const testv = <div style={{ padding: '14px 18px', overflow: 'auto', minHeight: 0 }}>
+    {selId && <div className="cardx" data-guide="rc-test-chat" style={{ margin: '0 0 10px', borderColor: 'var(--cy)' }}><b style={{ color: 'var(--cy)' }}>TEST RUN IN A CHAT</b> · runs this saved draft for real in a new chat (its turns, loops and your own stages), then come back here to rate it ★.{' '}
+      {dirty ? <span className="w">Save the draft first.</span> : <span className="tbtn p" onClick={() => nav(`/chats/new?recipe=${selId}&draft=1`)}>▶ Test-run in a new chat</span>}</div>}
     <div className="cardx" style={{ margin: '0 0 10px', borderColor: 'var(--am)' }}><b style={{ color: 'var(--am)' }}>SANDBOX TEST RUN</b> · sample question:{' '}
       <input className="inp" style={{ ...IN, width: 260, display: 'inline-block', padding: '2px 8px' }} placeholder="e.g. How many seeds for Stage 2?" value={sample} onChange={(e) => setSample(e.target.value)} /> · no product data · paper money only · nothing published <NotBuilt what="running it in the sandbox" /></div>
     {st.map((s, i) => <div className="cell2" key={s.id} style={{ borderLeftColor: color(s) }}>
@@ -329,6 +336,12 @@ export function Recipes() {
       <span className="tbtn" style={{ float: 'right', padding: '0 6px' }} onClick={() => setArrow(null)}>✕</span>
       <b style={{ color: A.kind === 'send back' ? '#ff9cf7' : 'var(--cy)' }}>{A.kind === 'send back' ? 'Send back' : 'What does this arrow mean?'}</b><br /><span className="dim">{at(A.from)?.name} → {at(A.to)?.name}</span>
       {kinds.map((k, n) => <div key={k} data-guide={!A.kind && n === 0 ? 'pop' : undefined} style={opt} onClick={() => setLink(arrow, { kind: k, ...(k === 'send back' ? { maxRounds: A.maxRounds ?? 2 } : {}) })}>{A.kind === k ? '●' : '○'} {k} <span className="dim">{words[k]}</span></div>)}
+      {A.kind && A.kind !== 'yes' && A.kind !== 'no' && <div style={{ marginTop: 6 }} data-guide="arrow-when">Goes this way when:{' '}
+        <select className="inp" style={{ ...IN, width: 'auto', display: 'inline-block', padding: '1px 6px' }} aria-label="Condition" value={A.when ? A.when.score : 'always'} onChange={(e) => setLink(arrow, { when: e.target.value === 'always' ? undefined : { score: e.target.value as '>=' | '<', n: A.when?.n ?? 80 } })}>
+          <option value="always">{A.kind === 'send back' ? 'every time (up to max)' : 'always'}</option><option value=">=">score ≥</option><option value="<">score &lt;</option></select>
+        {A.when && <input type="number" min={0} max={100} className="inp" style={{ ...IN, width: 56, display: 'inline-block', padding: '1px 6px', marginLeft: 4 }} aria-label="Score" value={A.when.n} onChange={(e) => setLink(arrow, { when: { score: A.when!.score, n: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } })} />}
+        {A.when && <div className="dim" style={{ fontSize: 11 }}>{at(A.from)?.name} is asked to end with "Score: N".</div>}</div>}
+      {A.kind && <div style={{ marginTop: 6 }} data-guide="arrow-sees">Next stage sees:{' '}{(['full', 'summary', 'none'] as const).map((k) => <span key={k} style={{ ...opt, marginRight: 8 }} onClick={() => setLink(arrow, { sees: k })}>{(A.sees ?? 'full') === k ? '●' : '○'} {k}</span>)}</div>}
       {A.kind === 'send back' && <div style={{ marginTop: 6 }}>Max rounds <input type="number" min={1} className="inp" style={{ ...IN, width: 60, display: 'inline-block', padding: '1px 8px' }} value={A.maxRounds ?? ''} onChange={(e) => setLink(arrow, { maxRounds: e.target.value ? Number(e.target.value) : undefined })} /> <span className="n">required</span><br />After the last round: <b>it goes on anyway</b><br /><span className="dim">so a run can never loop forever</span></div>}
       {A.kind && A.kind !== 'send back' && !hasLoop && <div style={{ marginTop: 6 }}><span className="tbtn" data-guide="pop" style={{ fontSize: 11 }} onClick={() => { edit((b) => ({ ...b, links: [...b.links, { from: A.to, to: A.from, kind: 'send back', maxRounds: 2 }] })); setArrow(draft.links.length); }}>↺ Loop back: {at(A.to)?.name} → {at(A.from)?.name}, max 2 rounds</span></div>}
       <div style={{ marginTop: 6 }}><span className="tbtn" style={{ fontSize: 11 }} onClick={() => { edit((b) => ({ ...b, links: b.links.filter((_, n) => n !== arrow) })); setArrow(null); }}>Delete arrow</span></div>
@@ -431,6 +444,12 @@ export function Recipes() {
         <Top><b style={{ maxWidth: 260, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={draft.title}>Recipes · {mode === 'start' ? 'New recipe' : draft.title || 'New recipe'}</b>
           {chip('describe', '✦ Describe')}{chip('stages', '▤ Stages')}{chip('canvas', '◇ Canvas')}
           <span style={{ flex: 1, display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+            {selId && cur && cur.published > 0 && <>
+              <span className="tbtn" data-guide="rc-run-checks" title="Opens New chat with this recipe's seats; check them, then Start" onClick={() => nav(`/chats/new?recipe=${selId}`)}>▶ Run with checks</span>
+              {runQ === null ? <span className="tbtn" data-guide="rc-run-now" title="Asks only the question, then starts" onClick={() => setRunQ('')}>⚡ Run now</span>
+                : <span style={{ display: 'inline-flex', gap: 4 }}><input className="inp" autoFocus style={{ ...IN, width: 220, padding: '1px 8px' }} placeholder="Your question…" aria-label="Question for this recipe" value={runQ} onChange={(e) => setRunQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setRunQ(null); }} />
+                  <span className="tbtn p" onClick={async () => { const q = (runQ ?? '').trim(); if (!q) return; try { const c = (await ws.createChat({ title: q.slice(0, 80), mode: 'recipe', recipeId: selId })).chat; await ws.ask(c.id, q); nav(`/chats/c/${c.id}`); } catch (e) { flash(`Not started: ${msg(e)}`); } }}>Go ▸</span>
+                  <span className="tbtn" onClick={() => setRunQ(null)}>✕</span></span>}</>}
             <span className="tbtn" data-guide="check" onClick={runCheck}>✓ Check</span>
             <span className={`tbtn ${mode === 'test' ? 'mch on' : ''}`} data-guide="test" aria-current={mode === 'test' ? 'page' : undefined} onClick={() => { setMode('test'); setOv(''); }}>▶ Test run</span>
             <span className="tbtn" data-guide="save" onClick={busy ? undefined : save}>{busy ? 'Saving…' : 'Save draft'}</span>

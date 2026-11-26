@@ -2,7 +2,7 @@ import path from 'node:path';
 import { chained, needsSummary, promptFor, QUOTE_NOTE, ready } from '../../shared/prompts.ts';
 import { state } from '../state.ts';
 import { assertModelAllowed, isCloudProvider } from '../modelRegistry.ts';
-import { chatLocalOnly, patchAnswer, runnerChat, sentAnswers } from '../routes/workspace.ts';
+import { chatLocalOnly, extendRecipe, patchAnswer, runnerChat, sentAnswers } from '../routes/workspace.ts';
 import { localBrain, localComplete } from './brain.ts';
 import { getRun, listTools, startRun, stopRun } from './cliTools.ts';
 import { qwenUsageFor } from './qwenUsage.ts';
@@ -52,7 +52,9 @@ async function steps(chatId: string, n: number, side: Array<Promise<void>>) {
   for (let i = 0; ; i++) {
     const got = runnerChat(chatId);
     const e = got?.chat.entries[n];
-    if (!got || !e || i >= e.answers.length) return;
+    if (!got || !e) return;
+    // Phase 6a: at the end of a recipe chat's turns, the recipe adds its next stages; walk on into them.
+    if (i >= e.answers.length) { if (got.chat.recipe && extendRecipe(chatId, n)) { i--; continue; } return; }
     const { chat: c, project } = got, a = e.answers[i];
     if (a.state === 'done' || a.state === 'error' || running(a)) continue;
     if (!ready(c, n, i)) return;
@@ -63,7 +65,7 @@ async function steps(chatId: string, n: number, side: Array<Promise<void>>) {
       const need = a.role === 'Judge' ? c.rounds : a.round - 1;
       if (need >= 1 && !e.reviews?.[need]) return;
     }
-    if (a.kind === 'cloud') {
+    if (a.kind !== 'local') { // cloud tools, and your own turn in a recipe (phase 6a)
       if (!a.prompt) {
         if (needsSummary(c, n, i).length) await ensureSummaries(chatId, n, i); // only waits when summaries are due
         const now = runnerChat(chatId);

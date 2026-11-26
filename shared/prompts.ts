@@ -3,10 +3,11 @@
 // Owner rule: the project brief (goal and rules) and the question are never cut. Only older context and quoted
 // answers shrink when a prompt is too long, oldest first.
 import { judgingOf, sheetFor } from './judging.ts';
-export interface PromptAnswer { role: string; round: number; label: string; state: string; text: string | null; kept?: boolean; summary?: { text: string; by: string } | null }
+import type { RecipeBody } from './recipes.ts';
+export interface PromptAnswer { role: string; round: number; label: string; state: string; text: string | null; stage?: string; from?: number | null; via?: number | null; kept?: boolean; summary?: { text: string; by: string } | null }
 /** Phase 4 (RC-2 A): how much earlier work a turn sees: whole answers, local summaries of them, or none. */
 export type ContextMode = 'full' | 'summary' | 'none';
-export interface PromptChat { mode: string; rounds: number; context?: string; judging?: string; entries: Array<{ q: string; answers: PromptAnswer[]; reviews?: Record<string, { steer: string }> }> }
+export interface PromptChat { mode: string; rounds: number; context?: string; judging?: string; recipe?: { body: RecipeBody }; entries: Array<{ q: string; answers: PromptAnswer[]; reviews?: Record<string, { steer: string }> }> }
 export interface PromptProject { name: string; goal: string; done?: string; rules: string[] }
 
 export const PROMPT_MAX = 4000;
@@ -54,6 +55,8 @@ function build(chat: PromptChat, n: number, i: number, project: PromptProject | 
   const said = before.filter((x) => !isJudgeTurn(x));
   const roles = [...new Set(e.answers.filter((x) => !isJudgeTurn(x)).map((x) => x.role))];
   const judged = (xs: PromptAnswer[]) => xs.map((x) => `${x.role} (round ${x.round}, ${x.label}): ${show(x, Math.min(500, Math.floor(q(0.9) / Math.max(1, xs.length))), true)}`).join('\n');
+  // Phase 6a: a labelled local summary when there is one (made first by the runner), else the whole text.
+  const sum = (x: PromptAnswer, len: number) => { wantsSummary?.add(x); return x.summary?.text ? `${quote(x.summary.text, len)} (summary by ${x.summary.by})` : quote(x.text, len); };
   let body: string;
   if (chat.mode === 'duel') body = `[Duel · you are ${a.role}] ${e.q}`;
   // The judge always sees the case: summaries at least, even when the chat sends no earlier work.
@@ -62,7 +65,8 @@ function build(chat: PromptChat, n: number, i: number, project: PromptProject | 
   else if (chat.mode === 'debate') {
     const other = ctx === 'none' ? undefined : said.filter((x) => x.role !== a.role).pop();
     body = `[Debate · ${a.role} · round ${a.round} of ${chat.rounds}]\nQuestion: ${e.q}\n${other ? `${other.label} (${other.role}) said: ${show(other, Math.min(700, q(0.6)))}\nReply to that point.` : a.round > 1 || said.length ? `Make your case ${a.role === 'For' ? 'for' : 'against'}.` : `Open the case ${a.role === 'For' ? 'for' : 'against'}.`}${note(a.round - 1)} Under 150 words.`;
-  } else if (chat.mode === 'recipe') {
+  } else if (chat.mode === 'recipe' && chat.recipe) body = recipeTurn(chat.recipe.body, e, a, brief, ctx, (x, len, force) => (force ? sum(x, len) : quote(x.text, len)), q);
+  else if (chat.mode === 'recipe') {
     const prev = ctx === 'none' ? undefined : before.pop();
     body = `[Recipe · stage ${i + 1} of ${e.answers.length}: ${a.role}]\nQuestion: ${e.q}\n${prev ? `The ${prev.role} stage wrote:\n${show(prev, Math.min(1500, q(0.8)))}\n` : ''}Do the ${a.role} step.`;
   } else body = e.q;
@@ -79,6 +83,24 @@ function build(chat: PromptChat, n: number, i: number, project: PromptProject | 
   const out = brief + earlier.join('') + body;
   return out.includes('<<<') ? `${out}\n${QUOTE_NOTE}` : out;
 }
+/** Phase 6a (RC-1, RC-2): one recipe stage's prompt: its template (or one built from its name, role, "gets" and "hands
+ *  on") with the blanks filled. {previous} is the work the arrow hands on, as much as the arrow lets it see. */
+export const BLANKS = ['question', 'brief', 'previous', 'opponent', 'summary', 'steer', 'lessons'] as const;
+function recipeTurn(R: RecipeBody, e: PromptChat['entries'][number], a: PromptAnswer, brief: string, ctx: ContextMode, show: (x: PromptAnswer, len: number, summary?: boolean) => string, q: (k: number) => number): string {
+  const st = R.stages.find((s) => s.id === a.stage), link = typeof a.via === 'number' ? R.links[a.via] : undefined;
+  const src = typeof a.from === 'number' ? e.answers[a.from] : undefined, srcStage = R.stages.find((s) => s.id === src?.stage);
+  const sees = link?.sees ?? ctx;
+  const prev = src?.state === 'done' && src.text && sees !== 'none'
+    ? `${link?.kind === 'send back' ? `The ${srcStage?.name ?? 'next'} stage sent this back to you` : `The ${srcStage?.name ?? 'previous'} stage (${src.label}) wrote`}:\n${show(src, Math.min(1500, q(0.6)), sees === 'summary')}` : '';
+  const earlier = e.answers.filter((x) => x !== a && x.state === 'done' && x.text);
+  const fill: Record<string, string> = { question: e.q, brief: brief.trim(), previous: prev, opponent: prev, summary: earlier.map((x) => `${x.role}: ${show(x, Math.min(400, Math.floor(q(0.3) / Math.max(1, earlier.length))), true)}`).join('\n'), steer: '', lessons: '' };
+  const tpl = st?.prompt?.trim() || [`[Recipe · ${st?.name ?? a.role}${st?.role && st.role !== st.name ? ` · ${st.role}` : ''}]`, 'Question: {question}', '{previous}', st?.gets ? `You get: ${st.gets}` : '', st?.handsOn ? `Hand on: ${st.handsOn}` : ''].filter(Boolean).join('\n');
+  const outs = R.links.filter((l) => l.from === st?.id);
+  return tpl.replace(/\{(\w+)\}/g, (m, k: string) => (k in fill ? fill[k] : m)).replace(/\n{3,}/g, '\n\n').trim()
+    + (st?.kind === 'decision' ? `\nDecide by this rule: ${st.rule ?? ''}\nAnswer "yes" or "no" on the first line, then say why.` : '')
+    + (outs.some((l) => l.when) ? '\nEnd with one line: "Score: N" (0–100: how good the work you were given is).' : '');
+}
+
 /** Debate and Recipe answers wait for the ones before them; the others run side by side. */
 export const chained = (m: string) => m === 'debate' || m === 'recipe';
 /** Spot i may run: in Debate and Recipe only after every earlier spot is done; otherwise at once (phase 3a: shared). */

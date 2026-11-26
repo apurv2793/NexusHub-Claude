@@ -1,15 +1,16 @@
 import { req } from '@/lib/api';
 import type { Defaults } from '../../../../shared/defaults.ts';
+import type { RecipeBody } from '../../../../shared/recipes.ts';
 
 // Studio v2 › Workspace calls (server/routes/workspace.ts). Local models answer through /api/v1/models/try.
 export type Mode = 'single' | 'duel' | 'debate' | 'all' | 'recipe';
-export interface Slot { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string; seat?: string }
-export interface Answer extends Slot { seat?: string; round: number; restartAt?: string | null; skipped?: boolean; state: 'pending' | 'paste' | 'running' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null }
+export interface Slot { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string; stage?: string }
+export interface Answer extends Slot { seat?: string; round: number; from?: number | null; via?: number | null; restartAt?: string | null; skipped?: boolean; state: 'pending' | 'paste' | 'running' | 'done' | 'error'; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null }
 /** Phase 3b: one machine's chat-turn line (GET /api/v1/system/lineup). */
 export interface LineupTurn { id: string; chatId: string; n: number; i: number; label: string; provider: string }
 export interface LineupLane { lane: string; machine: string; running: LineupTurn | null; waiting: LineupTurn[]; parked: { reason: string; until: number | null } | null }
-export interface Entry { q: string; at: string; answers: Answer[]; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> }
-export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: 'full' | 'summary' | 'none'; review?: 'each' | 'auto'; judging?: 'standard' | 'thorough'; view?: 'sentences' | 'track'; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
+export interface Entry { q: string; at: string; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> }
+export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: 'full' | 'summary' | 'none'; review?: 'each' | 'auto'; judging?: 'standard' | 'thorough'; view?: 'sentences' | 'track'; recipe?: { id: string; title: string; label: string; body: RecipeBody }; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Chat extends ChatBase { entries: Entry[] }
 export interface ChatSummary extends ChatBase { asked: number; waiting: number; kept: number; running?: string | null }
 export interface Project { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; staysInside?: boolean; movedAt: string | null; createdAt: string; updatedAt: string }
@@ -23,7 +24,7 @@ export const defaultsApi = { get: () => req<{ defaults: Defaults }>('/api/v1/def
 export const ws = {
   list: () => req<Listing>(W),
   chat: (id: string) => req<{ chat: Chat }>(`${W}/chats/${id}`),
-  createChat: (b: { title: string; mode: Mode; slots: Slot[]; rounds?: number; judge?: Slot | null; projectId?: string | null; kimiOn?: boolean; autoSend?: boolean; view?: 'sentences' | 'track'; judging?: 'standard' | 'thorough'; review?: 'each' | 'auto' }) => req<{ chat: Chat }>(`${W}/chats`, json('POST', b)),
+  createChat: (b: { title: string; mode: Mode; slots?: Slot[]; recipeId?: string; draft?: boolean; rounds?: number; judge?: Slot | null; projectId?: string | null; kimiOn?: boolean; autoSend?: boolean; view?: 'sentences' | 'track'; judging?: 'standard' | 'thorough'; review?: 'each' | 'auto' }) => req<{ chat: Chat }>(`${W}/chats`, json('POST', b)),
   rename: (id: string, title: string) => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { title })),
   setAutoSend: (id: string, autoSend: boolean) => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { autoSend })),
   /** Phase 4 (RC-2 A): how much earlier work each turn sees. */

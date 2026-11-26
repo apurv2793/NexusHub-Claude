@@ -9,6 +9,9 @@ import { TASKS_DIR } from '../services/cliTools.ts';
 import { migrateChat, readRunFile, RunError, runFiles, writeRun } from '../services/runs.ts';
 import { kick, startPickup, stopTurn } from '../services/runner.ts';
 import { readDefaults } from '../services/defaults.ts';
+import { recipeForRun, stageSlot } from './recipes.ts';
+import { firstStage, nextSpots, runnable } from '../../shared/recipeRun.ts';
+import type { RecipeBody } from '../../shared/recipes.ts';
 import { judgingOf, scoredRounds, type Judging } from '../../shared/judging.ts';
 import { LOCAL_ONLY_PRODUCTS, staysInside } from '../../shared/runPlan.ts';
 
@@ -22,10 +25,10 @@ const STATES = ['pending', 'paste', 'running', 'done', 'error'] as const;
 const CONTEXTS = ['full', 'summary', 'none'] as const;
 type ContextMode = (typeof CONTEXTS)[number];
 type Mode = (typeof MODES)[number];
-type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null; restartAt?: string | null; skipped?: boolean };
-type Entry = { q: string; at: string; answers: Answer[]; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
-type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string; seat?: string };
-type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
+type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local' | 'you'; stage?: string; from?: number | null; via?: number | null; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null; restartAt?: string | null; skipped?: boolean };
+type Entry = { q: string; at: string; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
+type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string; stage?: string };
+type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
 type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; staysInside?: boolean; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
@@ -55,6 +58,8 @@ function slot(v: unknown, kimiOn = false): Slot {
   const key = str(o.key, 'An AI', 200), label = str(o.label, 'An AI name', 80), role = str(o.role, 'A role', 30, false) || 'AI';
   if (forbidden(key) || forbidden(label)) throw new Bad('YUGA models are never offered.');
   if (key === 'cloud:kimi' && !kimiOn) throw new Bad('Kimi is off. Switch it on for this chat to use it.');
+  // Phase 6a: a recipe's You stage (or a decision without an AI) is the owner's turn.
+  if (o.kind === 'you') { if (key !== 'you') throw new Bad('Your own turn has the key "you".'); return { role, key: 'you', label: 'You', kind: 'you' }; }
   if (o.kind !== 'cloud' && o.kind !== 'local') throw new Bad('An AI is cloud or local.');
   if (o.kind === 'local' && !/^local:[^/]+\/.+/.test(key)) throw new Bad('A local AI key is local:<provider>/<model>.');
   const model = str(o.model, 'A model', 80, false);
@@ -67,7 +72,25 @@ const slots = (v: unknown, min: number, max: number, kimiOn = false) => {
 };
 /** A slot's stable seat id (phase 5a): new chats store it; older slots use their place in the line-up. */
 const seatId = (sl: Slot, i: number) => sl.seat ?? `s${i + 1}`;
-const spot = (sl: Slot, seat: string, round: number, role = sl.role): Answer => ({ seat, role, round, key: sl.key, label: sl.label, kind: sl.kind, state: sl.kind === 'cloud' ? 'paste' : 'pending', prompt: null, text: null, by: null, ms: null, machine: null, error: null, kept: false });
+const spot = (sl: Slot, seat: string, round: number, role = sl.role): Answer => ({ seat, role, round, key: sl.key, label: sl.label, kind: sl.kind, state: sl.kind === 'local' ? 'pending' : 'paste', prompt: null, text: null, by: null, ms: null, machine: null, error: null, kept: false });
+/** Phase 6a: a recipe stage's turn (its seat is the slot carrying that stage). */
+function recipeSpot(c: Chat, stage: string, round: number, from: number | null, via: number | null): Answer {
+  const k = c.slots.findIndex((x) => x.stage === stage);
+  if (k < 0) throw new Bad('This recipe chat has no seat for that stage.', 409);
+  return { ...spot(c.slots[k], seatId(c.slots[k], k), round), stage, from, via };
+}
+/** Phase 6a: after a turn, add the recipe's next stages (or note why the run waits). True when turns were added. */
+export function extendRecipe(id: string, n: number): boolean {
+  const s = read(), c = s.chats.find((x) => x.id === id), e = c?.entries[n];
+  if (!c?.recipe || !e) return false;
+  const { spots, wait } = nextSpots(c.recipe.body, e.answers), note = spots.length ? null : wait ?? null;
+  if (!spots.length && (e.recipeWait ?? null) === note) return false;
+  for (const x of spots) e.answers.push(recipeSpot(c, x.stage, e.answers.filter((a) => a.stage === x.stage).length + 1, x.from, x.via));
+  e.recipeWait = note;
+  c.updatedAt = now();
+  save(s, c);
+  return spots.length > 0;
+}
 /** A debate's answer spots from `from` to the last round for the current line-up, then the judge. */
 // Phase 5b (EC-4): with a judge, the rounds the level scores get a judge-seat "Score" turn after their speakers.
 const debateSpots = (c: Chat, from: number): Answer[] => {
@@ -208,7 +231,25 @@ export function registerWorkspaceRoutes(app: Express) {
     // Phase 5f (ST-4 A): what the request does not choose comes from "Your defaults".
     const d = readDefaults(), pickOf = <T extends string>(v: unknown, ok: readonly T[], dflt: T): T => (ok.includes(v as T) ? (v as T) : dflt);
     const context = pickOf(b.context, CONTEXTS, d.context), review = pickOf(b.review, ['each', 'auto'] as const, d.roundReview), judging = pickOf(b.judging, ['standard', 'thorough'] as const, d.judging);
-    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: typeof b.autoSend === 'boolean' ? b.autoSend : d.cliPrompts === 'auto', ...(context !== 'full' ? { context } : {}), slots: slots(b.slots, lim[0], lim[1], kimiOn).map((x, i) => ({ ...x, seat: `s${i + 1}` })), ...(review === 'auto' ? { review } : {}), ...(judging === 'thorough' ? { judging } : {}), view: pickOf(b.view, ['sentences', 'track'] as const, d.chatView), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
+    // Phase 6a (RC-4, NC-4): a recipe chat keeps a copy of the recipe version it runs; one seat per runnable stage,
+    // from the launcher (changeable) or from the recipe itself (⚡ Run now).
+    let recipe: Chat['recipe'], seats: Slot[] | undefined;
+    if (m === 'recipe' && b.recipeId) {
+      const r = recipeForRun(String(b.recipeId), b.draft === true);
+      if (typeof r === 'string') throw new Bad(r, r === 'No such recipe.' ? 404 : 409);
+      const st = runnable(r.body), tool = r.body.stages.find((x) => x.kind === 'tool');
+      if (tool) throw new Bad(`Stage "${tool.name}" is a tool stage; tool stages can't run in chats yet.`);
+      if (!st.length || !firstStage(r.body)) throw new Bad('This recipe has no stages to run.');
+      const given = Array.isArray(b.slots) ? slots(b.slots, st.length, st.length, kimiOn) : st.map((x) => {
+        const sl = stageSlot(x);
+        if (typeof sl === 'string') throw new Bad(sl);
+        if (sl.key === 'cloud:kimi' && !kimiOn) throw new Bad(`Stage "${x.name}" uses Kimi, which is off by your rule. Use ▶ Run with checks and switch Kimi on for this chat.`);
+        return sl;
+      });
+      recipe = r;
+      seats = given.map((x, i) => ({ ...x, role: (st[i].name || x.role).slice(0, 30), seat: `s${i + 1}`, stage: st[i].id }));
+    }
+    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(recipe ? { recipe } : {}), ...(kimiOn ? { kimiOn } : {}), autoSend: typeof b.autoSend === 'boolean' ? b.autoSend : d.cliPrompts === 'auto', ...(context !== 'full' ? { context } : {}), slots: seats ?? slots(b.slots, lim[0], lim[1], kimiOn).map((x, i) => ({ ...x, seat: `s${i + 1}` })), ...(review === 'auto' ? { review } : {}), ...(judging === 'thorough' ? { judging } : {}), view: pickOf(b.view, ['sentences', 'track'] as const, d.chatView), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
       judge: m === 'debate' && b.judge ? slot(b.judge, kimiOn) : null, projectId, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
     if (localOnlyProject(proj) && cloudIn(c.slots, c.judge)) throw new Bad(`This project ${STAYS}. Pick local models only.`);
     s.chats.unshift(c);
@@ -346,7 +387,7 @@ export function registerWorkspaceRoutes(app: Express) {
   // One question: an answer spot for every AI (and every round), in the order they run.
   app.post('/api/v1/workspace/chats/:id/entries', route((req, s) => {
     const c = findChat(s, req.params.id), q = str(req.body?.q, 'A question', 4000);
-    const answers = c.mode === 'debate' ? debateSpots(c, 1) : c.slots.map((sl, i) => spot(sl, seatId(sl, i), 1));
+    const answers = c.recipe ? [recipeSpot(c, firstStage(c.recipe.body)?.id ?? '', 1, null, null)] : c.mode === 'debate' ? debateSpots(c, 1) : c.slots.map((sl, i) => spot(sl, seatId(sl, i), 1));
     c.entries.push({ q, at: now(), answers });
     c.updatedAt = now();
     save(s, c);
@@ -388,6 +429,7 @@ export function registerWorkspaceRoutes(app: Express) {
     if (a.state === 'done' && !a.text) throw new Bad('A done answer has text.');
     c.updatedAt = now();
     save(s, c);
+    if (c.recipe) kick(c.id, Number(req.params.n)); // phase 6a: a finished or fixed turn decides the next stage
     return { chat: c };
   }));
 

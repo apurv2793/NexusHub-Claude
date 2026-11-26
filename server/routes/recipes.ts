@@ -6,7 +6,8 @@ import { state } from '../state.ts';
 import { uid } from '../util.ts';
 import { deployments, isCloudProvider, modelRegistry } from '../modelRegistry.ts';
 import type { WorkflowTemplate } from '../../shared/types.ts';
-import { checkRecipe, tidy, versionLabel, type Recipe, type RecipeAi, type RecipeBody, type Stage } from '../../shared/recipes.ts';
+import { checkRecipe, tidy, versionLabel, type Link, type Recipe, type RecipeAi, type RecipeBody, type Stage } from '../../shared/recipes.ts';
+import { ownerStage } from '../../shared/recipeRun.ts';
 
 // Studio v2 › Recipe studio (spec 2026-11-18 "Recipe studio", owner 19 Nov). A recipe is a template's `recipe` part,
 // so the old debate panels keep working untouched. ✓ Check gates Publish; a ★ rating is needed too; the "⚠ needs
@@ -51,16 +52,46 @@ const fpNow = (ais: RecipeAi[], r: RecipeBody) => Object.fromEntries(r.stages.fi
 const needsRecheck = (r: Recipe, ais: RecipeAi[]) => !!r.checked && Object.entries(fpNow(ais, r)).some(([k, v]) => r.checked!.fp[k] !== v);
 const clean = (r: RecipeBody, ais: RecipeAi[]) => !checkRecipe(r, ais).some((l) => l.s === 'n');
 
+/** An arrow's own fields; a condition is "score ≥ / < N" (0–100) and "sees" is full / summary / none (phase 6a). */
+function arrow(l: any): Link {
+  const w = l?.when, n = Number(w?.n);
+  return { from: String(l?.from ?? ''), to: String(l?.to ?? ''), kind: String(l?.kind ?? ''), ...(l?.maxRounds !== undefined ? { maxRounds: Number(l.maxRounds) } : {}),
+    ...((w?.score === '>=' || w?.score === '<') && Number.isInteger(n) && n >= 0 && n <= 100 ? { when: { score: w.score, n } } : {}),
+    ...(['full', 'summary', 'none'].includes(l?.sees) ? { sees: l.sees } : {}) };
+}
 /** Only the recipe's own fields from a request body; a loop without max rounds is refused (it could run forever). */
 function body(b: any, prev: RecipeBody): RecipeBody | string {
   const r: RecipeBody = {
     title: typeof b?.title === 'string' ? b.title.slice(0, 120) : prev.title,
-    stages: Array.isArray(b?.stages) ? b.stages.slice(0, 40) : prev.stages,
-    links: Array.isArray(b?.links) ? b.links.slice(0, 120) : prev.links,
+    stages: Array.isArray(b?.stages) ? b.stages.slice(0, 40).map((s: Stage) => (typeof s?.prompt === 'string' ? { ...s, prompt: s.prompt.slice(0, 4000) } : s)) : prev.stages,
+    links: Array.isArray(b?.links) ? b.links.slice(0, 120).map(arrow) : prev.links,
     chatView: b?.chatView && typeof b.chatView === 'object' ? { turn: String(b.chatView.turn ?? ''), view: String(b.chatView.view ?? ''), result: String(b.chatView.result ?? ''), terminal: String(b.chatView.terminal ?? '') } : prev.chatView,
   };
   if (r.links.some((l) => l.kind === 'send back' && !(Number(l.maxRounds) >= 1))) return 'A loop needs max rounds before it can be saved, so a run can never loop forever.';
   return r;
+}
+
+// Phase 6a (RC-4): what a chat needs to run a recipe. The published version by default; the draft for a test run.
+const SLOT_LABEL: Record<string, string> = { 'cloud:claude': 'Claude', 'cloud:alibaba': 'Qwen', 'cloud:gemini': 'Antigravity', 'cloud:kimi': 'Kimi' };
+export function recipeForRun(id: string, draft: boolean): { id: string; title: string; label: string; body: RecipeBody } | string {
+  const t = state.templates.find((x) => x.id === id && !x.recipe?.retiredAt);
+  if (!t) return 'No such recipe.';
+  const r = recipeOf(t), now: RecipeBody = { title: r.title, stages: r.stages, links: r.links, chatView: r.chatView };
+  if (draft) return { id, title: r.title, label: `${versionLabel(r)} (test run)`, body: now };
+  if (!r.published) return 'This recipe has no published version yet: test-run the draft, rate it and publish it first.';
+  const label = `v${r.published} · published`, body = r.draft === 0 ? now : [...r.versions].reverse().find((v) => v.label === label)?.body;
+  return body ? { id, title: body.title, label, body } : 'The published version of this recipe could not be found.';
+}
+/** A stage's seat when the recipe runs straight away (⚡ Run now): its AI the way a chat names it. */
+export function stageSlot(s: Stage): { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you' } | string {
+  const role = (s.name || s.role || 'Stage').slice(0, 30);
+  if (ownerStage(s)) return { role, key: 'you', label: 'You', kind: 'you' };
+  if (SLOT_LABEL[s.ai]) return { role, key: s.ai, label: SLOT_LABEL[s.ai], kind: 'cloud' };
+  const ai = recipeAis().find((a) => a.key === s.ai);
+  if (!ai || ai.kind !== 'local') return `Stage "${s.name}" uses ${ai?.label ?? (s.ai || 'no AI')}, which a chat can't run (local models and the subscription tools only).`;
+  const prov = Object.values(deployments()).flatMap((d) => [d.primary, ...(d.fallbacks ?? []), ...(d.candidates ?? [])]).find((x) => x?.model === s.ai)?.provider;
+  if (!prov) return `Stage "${s.name}" uses ${ai.label}, which no machine serves right now.`;
+  return { role, key: `local:${prov}/${s.ai}`, label: ai.label.replace(/^[⌂☁]\s*/, ''), kind: 'local' };
 }
 
 export function registerRecipeRoutes(app: Express) {
