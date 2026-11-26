@@ -136,8 +136,8 @@ export function migrateChat(c: RunChat, project: RunProject, staysInside: boolea
 const plain = (rel: string) => {
   const m = /^seats\/(?:s\d+|judge)\/q(\d+)-r(\d+)-(.+)-[a-z]+\.(prompt|answer|meta)\.(?:md|json)$/.exec(rel);
   if (m) return `Question ${m[1]} · round ${m[2]} · ${m[3]} · ${m[4]}`;
-  const q = /^q(\d+)\/question\.md$/.exec(rel);
-  return q ? `Question ${Number(q[1])} · question` : rel;
+  const q = /^q(\d+)\/(question|verdict)\.md$/.exec(rel);
+  return q ? `Question ${Number(q[1])} · ${q[2]}` : rel;
 };
 /** Every file in a chat's run folder with a plain name (the 📁 Run folder panel, phase 5). */
 export function runFiles(chatId: string): Array<{ path: string; name: string; bytes: number }> {

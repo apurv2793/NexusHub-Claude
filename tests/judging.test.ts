@@ -73,6 +73,7 @@ test('Standard: one round score after round 2; prompts carry the sheet; speakers
   assert.match(v, /For 74 · Against 63/);
   assert.match(v, /Round 2: For 71 · Against 66/);
   assert.match(v, /Standard/);
+  assert.ok((await call(srv.base, 'GET', `${W}/chats/${id}/files`)).body.files.some((f: any) => f.name === 'Question 1 · verdict'));
 });
 
 test('Thorough scores rounds 1 and 2; switching level mid-run re-plans only the turns not yet started', async () => {
