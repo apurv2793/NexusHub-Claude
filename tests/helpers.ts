@@ -56,6 +56,7 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_CLOUD_USAGE: `${db}.cloud-usage.json`, // ...nor writes the real cloud token ledger
           NEXUSHUB_QWEN_DIR: `${db}.qwen`, // ...nor reads the owner's real ~/.qwen (Qwen Code usage)
           NEXUSHUB_DESK_DIR: `${db}.desk`, // ...nor writes hand-off desk task folders into the real data/
+          NEXUSHUB_DEFAULTS_FILE: `${db}.defaults.json`, // ...nor reads or writes the owner's real "Your defaults"
           NEXUSHUB_ADMIN_TOKEN: TOKEN,
           PERSIST_INTERVAL_MS: '300',
           KIMI_API_KEY: KIMI_KEY,

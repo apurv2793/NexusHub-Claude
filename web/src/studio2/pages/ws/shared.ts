@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { defaultsApi } from '../../api/workspace';
+import { RECOMMENDED, type Defaults } from '../../../../../shared/defaults.ts';
 import type { FleetLoad, RegisterModel, ServiceOverview } from '@/lib/api';
 import type { Answer, Chat, ChatSummary, CliTool, Listing, Mode, Project, Slot } from '../../api/workspace';
 
@@ -63,9 +66,16 @@ export { CRITERIA, readScores, SIGN_OFF, totalsLine } from '../../../../../share
 export const status = (a: Answer) => (a.state === 'done' ? '▶' : a.state === 'paste' ? '⧗' : a.state === 'error' ? '✕' : '○');
 export type { Chat, ChatSummary, Listing, Project };
 
-// Phase 5c (EC-1 Y): the view of a chat. A chat without its own setting uses the owner's last choice (this browser).
-export const VIEW_KEY = 'nx.chatView';
-export const lastView = (): 'sentences' | 'track' => { try { return localStorage.getItem(VIEW_KEY) === 'sentences' ? 'sentences' : 'track'; } catch { return 'track'; } };
-export const rememberView = (v: 'sentences' | 'track') => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked: the chat still keeps it */ } };
+// Phase 5f (ST-4 A): "Your defaults", fetched once per page load (null until it arrives; recommended if it fails).
+let defaultsOnce: Promise<Defaults> | null = null;
+export function useDefaults(): Defaults | null {
+  const [d, setD] = useState<Defaults | null>(null);
+  useEffect(() => {
+    let live = true;
+    (defaultsOnce ??= defaultsApi.get().then((r) => r.defaults).catch(() => { defaultsOnce = null; return RECOMMENDED; })).then((x) => { if (live) setD(x); });
+    return () => { live = false; };
+  }, []);
+  return d;
+}
 export { entersOwed, OWNER_DRIVEN, staysInside } from '../../../../../shared/runPlan.ts';
 export { compareRows, runRows, starsText, timeText, tokensText, type RunRow } from '../../../../../shared/history.ts';

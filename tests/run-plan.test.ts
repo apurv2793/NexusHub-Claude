@@ -33,5 +33,5 @@ test('two seats of one tool on different models keep their own seats; the view i
   assert.deepEqual(c.slots.map((s: any) => [s.seat, s.model]), [['s1', 'qwen3.8-max'], ['s2', 'qwen3.8-plus']]);
   assert.equal(c.view, 'track');
   const d = (await call(srv.base, 'POST', '/api/v1/workspace/chats', { title: 'odd view', mode: 'single', view: 'grid', slots: [q('AI', 'qwen3.8-max')] })).body.chat;
-  assert.equal(d.view, undefined);
+  assert.equal(d.view, 'sentences', 'an unknown view falls back to Your defaults (phase 5f)');
 });
