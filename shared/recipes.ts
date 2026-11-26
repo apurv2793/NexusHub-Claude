@@ -11,8 +11,8 @@ export interface Stage {
   timeLimitMin: number;
   /** decision blocks: the rule in plain words */
   rule?: string;
-  /** Phase 6a: the stage's prompt with blanks ({question} {brief} {previous} {opponent} {summary} {steer} {lessons});
-   *  empty = NexusHub builds one from the name, role, "gets" and "hands on" (the editor comes in 6b). */
+  /** Phase 6a/6b: the stage's prompt with blanks (BLANKS); empty = NexusHub builds one from the name, role, "gets" and
+   *  "hands on" (defaultPrompt). Edited in the stage editor (Stages card and Canvas side panel). */
   prompt?: string;
   x: number; y: number;
 }
@@ -35,6 +35,31 @@ export interface Recipe extends RecipeBody {
 /** An AI a stage can use. YUGA models are never in this list. */
 export interface RecipeAi { key: string; label: string; kind: 'local' | 'subscription' | 'paid' | 'off' | 'you'; status: string; paste?: boolean; fp: string }
 export type CheckLine = { s: 'y' | 'n' | 'w'; t: string; fix?: { stage?: string; field?: string; chatview?: boolean; link?: number; name?: boolean } };
+
+/** Phase 6b (RC-1): the blanks a stage prompt may use, and what NexusHub puts there in a run. */
+export const BLANKS = {
+  question: 'the question asked in the chat',
+  brief: "the project's background (goal, what done means, rules), when the chat is in a project",
+  previous: 'the work the arrow hands on, as much as the arrow lets this stage see',
+  opponent: 'the same work, for a stage that challenges it',
+  summary: 'short summaries of every earlier answer (made by a local model)',
+  steer: 'your steer for this run (empty until steering is built)',
+  lessons: 'lessons you approved (empty until the Memory page is built)',
+} as const;
+export type Blank = keyof typeof BLANKS;
+const known = (k: string): k is Blank => Object.prototype.hasOwnProperty.call(BLANKS, k);
+export const unknownBlanks = (p = '') => [...new Set([...p.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((k) => !known(k)))];
+/** Stages that send a prompt: AI, merge, decision and You (shown to you). Notes and tool steps have none. */
+export const hasPrompt = (s: Stage) => s.kind !== 'note' && s.kind !== 'tool';
+export const defaultPrompt = (st?: Stage, name = 'Stage') => [`[Recipe · ${st?.name ?? name}${st?.role && st.role !== st.name ? ` · ${st.role}` : ''}]`, 'Question: {question}', '{previous}', st?.gets ? `You get: ${st.gets}` : '', st?.handsOn ? `Hand on: ${st.handsOn}` : ''].filter(Boolean).join('\n');
+/** The stage's prompt with its blanks filled (fills run only for the blanks the prompt uses). */
+export const fillPrompt = (st: Stage | undefined, fill: Partial<Record<Blank, () => string>>, name?: string) =>
+  (st?.prompt?.trim() || defaultPrompt(st, name)).replace(/\{(\w+)\}/g, (m, k: string) => (known(k) ? fill[k]?.() ?? m : m)).replace(/\n{3,}/g, '\n\n').trim();
+/** The answer-layout lines NexusHub adds after the stage's own prompt (the owner never has to write them). */
+export function answerLayout(R: RecipeBody, st: Stage | undefined): string {
+  return (st?.kind === 'decision' ? `\nDecide by this rule: ${st.rule ?? ''}\nAnswer "yes" or "no" on the first line, then say why.` : '')
+    + (R.links.some((l) => l.from === st?.id && l.when) ? '\nEnd with one line: "Score: N" (0–100: how good the work you were given is).' : '');
+}
 
 export const CHAT_FIELDS: Array<[keyof ChatView, string]> = [['turn', 'One turn is'], ['view', 'Default view'], ['result', 'Result'], ['terminal', 'Terminal']];
 export const versionLabel = (r: Pick<Recipe, 'published' | 'draft'>) => (r.draft > 0 ? `v${r.published}.${r.draft} draft` : `v${r.published} · published`);
@@ -65,13 +90,17 @@ export function checkRecipe(r: RecipeBody, ais: RecipeAi[]): CheckLine[] {
   n = L.length;
   for (const s of st.filter(needsTools)) if (s.tools === null) L.push({ s: 'n', t: `${nm(s)} has no tools set`, fix: { stage: s.id, field: 'tools' } });
   for (const s of st.filter((x) => x.kind === 'decision')) if (!s.rule?.trim()) L.push({ s: 'n', t: `${nm(s)} has no rule in plain words`, fix: { stage: s.id, field: 'rule' } });
+  for (const s of st.filter(hasPrompt)) {
+    const u = unknownBlanks(s.prompt);
+    if (u.length) L.push({ s: 'n', t: `${nm(s)}'s prompt uses ${u.map((k) => `{${k}}`).join(' ')}, which NexusHub doesn't fill (it knows ${Object.keys(BLANKS).map((k) => `{${k}}`).join(' ')})`, fix: { stage: s.id, field: 'prompt' } });
+  }
   r.links.forEach((l, i) => {
     const a = r.stages.find((s) => s.id === l.from)?.name ?? '?', b = r.stages.find((s) => s.id === l.to)?.name ?? '?';
     if (!l.kind) L.push({ s: 'n', t: `The arrow ${a} → ${b} has no meaning`, fix: { link: i } });
     if (l.kind === 'send back' && !(Number(l.maxRounds) >= 1)) L.push({ s: 'n', t: `The loop ${a} → ${b} needs max rounds`, fix: { link: i } });
     else if (l.kind === 'send back' && !l.when) L.push({ s: 'w', t: `The loop ${a} → ${b} has no condition, so a run always goes round it ${l.maxRounds} time${Number(l.maxRounds) === 1 ? '' : 's'}`, fix: { link: i } });
   });
-  ok(n, 'Tools set, decisions have a rule, every arrow has a meaning, every loop has max rounds');
+  ok(n, 'Tools set, decisions have a rule, prompts use known blanks, every arrow has a meaning, every loop has max rounds');
   n = L.length;
   for (const s of st.filter(needsAi).filter((x) => x.ai)) {
     const a = ai(s);
@@ -89,6 +118,7 @@ export function checkRecipe(r: RecipeBody, ais: RecipeAi[]): CheckLine[] {
     if (a?.paste) L.push({ s: 'w', t: `${nm(s)} uses a paste-only AI: the run will pause for you` });
     if (a?.kind === 'off') L.push({ s: 'w', t: `${nm(s)} uses ${a.label}, which is off: a local model answers instead` });
   }
+  for (const s of st.filter(hasPrompt)) if (/\{(steer|lessons)\}/.test(s.prompt ?? '')) L.push({ s: 'w', t: `${nm(s)}'s prompt uses {steer} or {lessons}: they stay empty for now` });
   for (const [k, label] of CHAT_FIELDS) if (!r.chatView[k]?.trim()) L.push({ s: 'n', t: `Chat view: ${label.toLowerCase()} missing`, fix: { chatview: true } });
   L.push({ s: 'w', t: 'Local memory (24 GB floor) is not checked here yet' });
   return L;
