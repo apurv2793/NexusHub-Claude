@@ -6,8 +6,11 @@ import { state } from '../state.ts';
 import { uid } from '../util.ts';
 import { deployments, isCloudProvider, modelRegistry } from '../modelRegistry.ts';
 import type { WorkflowTemplate } from '../../shared/types.ts';
-import { checkRecipe, tidy, versionLabel, type Link, type Recipe, type RecipeAi, type RecipeBody, type Stage } from '../../shared/recipes.ts';
+import { answerLayout, BLANKS, checkRecipe, hasPrompt, tidy, unknownBlanks, versionLabel, type Link, type Recipe, type RecipeAi, type RecipeBody, type Stage } from '../../shared/recipes.ts';
 import { ownerStage } from '../../shared/recipeRun.ts';
+import { localBrain, localComplete } from '../services/brain.ts';
+import { enqueue } from '../services/machineQueue.ts';
+import { quietUntil } from './machines.ts';
 
 // Studio v2 › Recipe studio (spec 2026-11-18 "Recipe studio", owner 19 Nov). A recipe is a template's `recipe` part,
 // so the old debate panels keep working untouched. ✓ Check gates Publish; a ★ rating is needed too; the "⚠ needs
@@ -94,7 +97,40 @@ export function stageSlot(s: Stage): { role: string; key: string; label: string;
   return { role, key: `local:${prov}/${s.ai}`, label: ai.label.replace(/^[⌂☁]\s*/, ''), kind: 'local' };
 }
 
+/** Phase 6b (RC-1): what the local model is asked when you press "Draft it for me". Only the stage, never product data. */
+function draftAsk(r: RecipeBody, s: Stage): string {
+  const layout = answerLayout(r, s).trim();
+  return [`You write the prompt for one stage of a recipe (a chain of AI steps) in NexusHub.`,
+    `Recipe: ${r.title}. Stages in order: ${r.stages.filter(hasPrompt).map((x) => x.name || x.kind).join(' → ')}.`,
+    `This stage: "${s.name}". Role: ${s.role || '—'}. It gets: ${s.gets || '—'}. It hands on: ${s.handsOn || '—'}.${s.rule ? ` Its rule: ${s.rule}.` : ''}`,
+    `Write the prompt this stage's AI will receive. Where NexusHub should put text, use these blanks and no others:`,
+    ...Object.entries(BLANKS).map(([k, v]) => `{${k}}: ${v}`),
+    layout ? `NexusHub adds these lines itself, so leave them out: ${layout.replace(/\n/g, ' ')}` : 'NexusHub adds any answer layout itself, so leave it out.',
+    'Keep it under 150 words, plain and direct. Reply with the prompt only.'].join('\n');
+}
+
 export function registerRecipeRoutes(app: Express) {
+  // "Draft it for me": the local model drafts one stage's prompt from what is on screen. Nothing is saved; you read it
+  // in the editor and keep, change or undo it. It waits its turn in the machine's line like any local turn.
+  app.post('/api/v1/recipes/draft-prompt', async (req: Request, res: Response) => {
+    const r = body(req.body?.recipe, { title: '', stages: [], links: [], chatView: { turn: '', view: '', result: '', terminal: '' } });
+    if (typeof r === 'string') return void res.status(400).json({ error: r });
+    const s = r.stages.find((x) => x.id === req.body?.stage);
+    if (!s || !hasPrompt(s)) return void res.status(400).json({ error: 'Pick a stage that sends a prompt (not a note or a tool step).' });
+    let brain: ReturnType<typeof localBrain>;
+    try { brain = localBrain(); } catch (e) { return void res.status(503).json({ error: `No local model to draft with: ${e instanceof Error ? e.message : e}` }); }
+    const quiet = quietUntil(brain.provider.id);
+    if (quiet) return void res.status(409).json({ error: `${brain.provider.name ?? brain.provider.id} is in quiet hours until ${new Date(quiet).toLocaleTimeString('en-GB', { timeZone: 'Asia/Dubai', hour: '2-digit', minute: '2-digit' })} UAE: write it yourself or try then.` });
+    let text = '', err = '';
+    await enqueue({ chatId: 'recipe-draft', n: 0, i: 0, label: `${r.title} · draft the ${s.name} prompt`, provider: brain.provider, model: brain.model, run: async () => {
+      try { text = await localComplete(brain.provider, brain.model, '', draftAsk(r, s), { timeoutMs: 120_000, maxTokens: 500 }); } catch (e) { err = e instanceof Error ? e.message : String(e); }
+    } });
+    const prompt = text.trim().replace(/^```\w*\n?|\n?```$/g, '').trim().slice(0, 4000);
+    if (!prompt) return void res.status(502).json({ error: `The local model gave no draft${err ? `: ${err}` : ''}.` });
+    res.json({ prompt, by: brain.model, unknown: unknownBlanks(prompt) });
+  });
+
+
   app.get('/api/v1/recipes', (_req: Request, res: Response) => {
     const ais = recipeAis();
     const recipes = state.templates.filter((t) => !t.recipe?.retiredAt).map((t) => { const r = recipeOf(t); return { id: t.id, title: r.title, label: versionLabel(r), status: r.status, builtIn: !!t.isBuiltIn, needsRecheck: needsRecheck(r, ais) }; });

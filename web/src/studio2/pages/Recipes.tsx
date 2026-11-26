@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ARROWS, CHAT_FIELDS, checkRecipe, tidy, versionLabel, type BlockKind, type CheckLine, type Link, type RecipeAi, type RecipeBody, type Stage } from '../../../../shared/recipes.ts';
+import { answerLayout, ARROWS, BLANKS, CHAT_FIELDS, checkRecipe, defaultPrompt, fillPrompt, hasPrompt, tidy, unknownBlanks, versionLabel, type BlockKind, type CheckLine, type Link, type RecipeAi, type RecipeBody, type Stage } from '../../../../shared/recipes.ts';
 import { useNavigate } from 'react-router';
 import { NotBuilt, Top } from '../frame';
 import { ws } from '../api/workspace';
@@ -55,6 +55,10 @@ export function Recipes() {
   const [linking, setLinking] = useState('');
   const [zoom, setZoom] = useState(1);
   const [prev, setPrev] = useState(false);
+  // stage prompt editor (phase 6b): one editor is open at a time (a grown Stages card or the Canvas side panel)
+  const pr = useRef<HTMLTextAreaElement>(null);
+  const [drafting, setDrafting] = useState('');
+  const [draftBy, setDraftBy] = useState<Record<string, string>>({});
   const first = useRef(true);
   const drag = useRef<{ id: string; x0: number; y0: number; sx: number; sy: number; moved: boolean } | null>(null);
   const cv = useRef<HTMLDivElement>(null);
@@ -220,8 +224,43 @@ export function Recipes() {
       <input className="inp" style={hs(s, 'tools')} value={s.tools?.join(',') ?? ''} placeholder={s.tools ? 'none needed' : 'not set: name them, comma between'} onChange={(e) => setStage(s.id, { tools: e.target.value ? e.target.value.split(',') : null })} />
       {s.tools === null && <span className="tbtn" style={{ fontSize: 11, display: 'inline-block', marginTop: 4 }} onClick={() => setStage(s.id, { tools: [] })}>No tools needed</span>}</>)}
     {s.kind === 'decision' && row('Rule', <><input className="inp" style={hs(s, 'rule')} value={s.rule ?? ''} placeholder="If … then yes" onChange={(e) => setStage(s.id, { rule: e.target.value })} /><span style={{ opacity: 0.5 }}>✦ Claude checks it is clear</span><NotBuilt what="Claude's check of the rule" /></>)}
+    {hasPrompt(s) && promptBox(s)}
     {s.kind !== 'note' && row('Time limit', <><input type="number" min={1} className="inp" style={{ ...IN, width: 70 }} value={s.timeLimitMin} onChange={(e) => setStage(s.id, { timeLimitMin: Number(e.target.value) || 1 })} /> min</>)}
   </>;
+  /** Phase 6b (RC-1): the prompt box, blank chips, "Draft it for me" (local) and what the model sees. */
+  const putBlank = (s: Stage, k: string) => {
+    const t = pr.current, v = s.prompt ?? '', a = t?.selectionStart ?? v.length, b = t?.selectionEnd ?? v.length;
+    setStage(s.id, { prompt: `${v.slice(0, a)}{${k}}${v.slice(b)}` });
+    requestAnimationFrame(() => { if (t) { t.focus(); t.selectionStart = t.selectionEnd = a + k.length + 2; } });
+  };
+  const draftIt = async (s: Stage) => {
+    setDrafting(s.id);
+    try {
+      const r = await recipesApi.draftPrompt(draft, s.id);
+      setStage(s.id, { prompt: r.prompt }); setDraftBy((m) => ({ ...m, [s.id]: r.by }));
+      flash(`✦ Drafted by ${r.by} (local). Read it before you save; ↶ undoes it.${r.unknown.length ? ` It used ${r.unknown.map((k) => `{${k}}`).join(' ')}, which NexusHub doesn't fill: fix that first.` : ''}`);
+    } catch (e) { flash(`No draft: ${msg(e)}`); } finally { setDrafting(''); }
+  };
+  const seen = (s: Stage) => {
+    const into = draft.links.find((l) => l.to === s.id && l.kind !== 'send back'), from = draft.stages.find((x) => x.id === into?.from);
+    const prevText = () => (!from || into?.sees === 'none' ? '' : `The ${from.name} stage wrote${into?.sees === 'summary' ? ' (as a short summary)' : ''}:\n‹its answer›`);
+    return fillPrompt(s, { question: () => sample.trim() || '‹your question›', brief: () => '‹the project background, when the chat is in a project›', previous: prevText, opponent: prevText, summary: () => '‹short summaries of the earlier answers›', steer: () => '', lessons: () => '' });
+  };
+  const promptBox = (s: Stage) => { const bad = unknownBlanks(s.prompt), layout = answerLayout(draft, s).trim(); return <div style={{ padding: '5px 0' }} data-guide="stage-prompt">
+    <b>Prompt</b> <span className="dim" style={{ fontSize: 11 }}>{s.prompt?.trim() ? 'your own' : 'empty: NexusHub builds one from the name, role, gets and hands on'}</span>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, margin: '4px 0' }}>{Object.entries(BLANKS).map(([k, t]) =>
+      <span key={k} className="tbtn" style={{ fontSize: 11, padding: '0 6px' }} title={t} onMouseDown={(e) => e.preventDefault()} onClick={() => putBlank(s, k)}>{`{${k}}`}</span>)}</div>
+    <textarea ref={pr} className="inp" rows={5} aria-label="Stage prompt" style={{ ...hs(s, 'prompt'), resize: 'vertical', fontFamily: 'inherit' }} value={s.prompt ?? ''} placeholder={defaultPrompt(s)} onChange={(e) => setStage(s.id, { prompt: e.target.value.slice(0, 4000) })} />
+    {bad.length > 0 && <div className="n" style={{ fontSize: 11 }}>✗ NexusHub doesn't fill {bad.map((k) => `{${k}}`).join(' ')}: use a blank from the chips.</div>}
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4, alignItems: 'center' }}>
+      <span className="tbtn" data-guide="draft-prompt" onClick={drafting ? undefined : () => draftIt(s)}>{drafting === s.id ? 'Drafting… (waits its turn on the machine)' : '✦ Draft it for me'}</span>
+      {!s.prompt?.trim() && <span className="tbtn" onClick={() => setStage(s.id, { prompt: defaultPrompt(s) })}>✎ Start from the default</span>}
+      {s.prompt?.trim() && <span className="tbtn" onClick={() => setStage(s.id, { prompt: '' })}>Use the default</span>}
+      <span className="dim" style={{ fontSize: 11 }}>{draftBy[s.id] ? `drafted by ${draftBy[s.id]} (local)` : 'drafts with a local model'}</span></div>
+    <div style={{ color: 'var(--cy)', fontSize: 10, letterSpacing: '.12em', margin: '8px 0 3px' }}>WHAT THE MODEL SEES{sample.trim() ? '' : ' · blanks shown as ‹…›'}</div>
+    <pre data-guide="prompt-preview" style={{ whiteSpace: 'pre-wrap', margin: 0, padding: '6px 8px', background: '#03050a', border: '1px solid var(--ln)', fontSize: 11, maxHeight: 200, overflow: 'auto' }}>{seen(s)}
+      {layout && <span className="dim">{'\n'}{layout}{'\n'}↑ added by NexusHub</span>}</pre>
+  </div>; };
   const loops = (s: Stage) => draft.links.filter((l) => l.from === s.id && l.kind === 'send back').map((l) => <div key={l.to} style={{ color: '#ff9cf7' }}>↺ back to {draft.stages.findIndex((x) => x.id === l.to) + 1}, max {l.maxRounds ?? '?'}</div>);
 
   const startv = <div style={{ alignSelf: 'start' }}>
