@@ -53,7 +53,8 @@ function withTimeout(timeoutMs: number, outer?: AbortSignal): AbortSignal {
 
 /** Reasoning models (qwen3, etc.) may wrap their working in <think> tags. */
 export function stripThinking(text: string): string {
-  return text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  // A block the word limit cut off (no closing tag) is thinking too, never the answer (phase 6b SIT, 26 Nov).
+  return text.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<think>[\s\S]*$/i, '').trim();
 }
 
 /** Caller text can never open or close a turn: literal chat-template markers become plain text (study 2, 15 Nov). */
