@@ -1,3 +1,4 @@
+import { trackRuns } from '../../shared/trackRecord.ts';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -174,6 +175,9 @@ export function sentAnswers(): Array<{ chatId: string; n: number; i: number }> {
 }
 
 export function registerWorkspaceRoutes(app: Express) {
+  // Phase 6c (RC-3): one recipe's runs, read from the chats that ran it (the Recipes page builds the stats from them).
+  app.get('/api/v1/workspace/recipes/:id/track', (req: Request, res: Response) => { res.json({ runs: trackRuns(read().chats, req.params.id) }); });
+
   // Phase 1: older chats get their run folder once; answers without a seat get one (by slot order).
   try {
     const s0 = read();

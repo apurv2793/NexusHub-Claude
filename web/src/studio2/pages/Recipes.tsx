@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { answerLayout, ARROWS, BLANKS, CHAT_FIELDS, checkRecipe, defaultPrompt, fillPrompt, hasPrompt, tidy, unknownBlanks, versionLabel, type BlockKind, type CheckLine, type Link, type RecipeAi, type RecipeBody, type Stage } from '../../../../shared/recipes.ts';
 import { useNavigate } from 'react-router';
+import { compareVersions, flagsText, scoreAvg, starsAvg, tokensPerRun, versionsOf, versionStats, type TrackRun } from '../../../../shared/trackRecord.ts';
+import { starsText, timeText } from '../../../../shared/history.ts';
 import { NotBuilt, Top } from '../frame';
 import { ws } from '../api/workspace';
 import { recipesApi, type FullRecipe, type RecipeRow, type Run } from '../api/recipes';
@@ -22,7 +24,7 @@ const bodyOf = (r: RecipeBody): RecipeBody => ({ title: r.title, stages: r.stage
 const lbl = (t: string) => <div style={{ color: 'var(--cy)', fontSize: 10, letterSpacing: '.12em', margin: '12px 0 3px' }}>{t}</div>;
 const pop: CSSProperties = { position: 'absolute', right: 12, top: 12, width: 290, background: '#06141c', border: '1px solid var(--cy)', boxShadow: '0 8px 30px #000', padding: '10px 12px', fontSize: 12, lineHeight: 1.5, zIndex: 3 };
 const opt: CSSProperties = { cursor: 'pointer', padding: '1px 0' };
-type Mode = 'start' | 'describe' | 'stages' | 'canvas' | 'test';
+type Mode = 'start' | 'describe' | 'stages' | 'canvas' | 'test' | 'track';
 
 export function Recipes() {
   const nav = useNavigate();
@@ -59,6 +61,11 @@ export function Recipes() {
   const pr = useRef<HTMLTextAreaElement>(null);
   const [drafting, setDrafting] = useState('');
   const [draftBy, setDraftBy] = useState<Record<string, string>>({});
+  // track record (phase 6c, RC-3): the chats that ran this recipe; chips pick a version, ⇄ compares two
+  const [track, setTrack] = useState<{ id: string; runs: TrackRun[]; err: string } | null>(null);
+  const [ver, setVer] = useState(''); // '' = all versions
+  const [cmp, setCmp] = useState<string[] | null>(null); // null = not comparing
+  const [showRuns, setShowRuns] = useState(false);
   const first = useRef(true);
   const drag = useRef<{ id: string; x0: number; y0: number; sx: number; sy: number; moved: boolean } | null>(null);
   const cv = useRef<HTMLDivElement>(null);
@@ -81,6 +88,12 @@ export function Recipes() {
   }, [openId]);
   useEffect(() => { const t = setTimeout(load, 0); return () => clearTimeout(t); }, [load]);
 
+  useEffect(() => {
+    if (mode !== 'track' || !selId) return;
+    let live = true;
+    recipesApi.track(selId).then((r) => { if (live) setTrack({ id: selId, runs: r.runs, err: '' }); }, (e) => { if (live) setTrack({ id: selId, runs: [], err: msg(e) }); });
+    return () => { live = false; };
+  }, [mode, selId]);
   const { ais } = d;
   const lines = useMemo(() => checkRecipe(draft, ais), [draft, ais]);
   const shown = chk ?? lines, nFix = shown.filter((l) => l.s === 'n').length;
@@ -321,6 +334,38 @@ export function Recipes() {
     {judge < 0 && <div className="cell2" style={{ borderLeftColor: '#ff9cf7' }}><b>DECIDE</b> · <span style={{ color: '#ff9cf7' }}>You (judge)</span>{rating}</div>}
   </div>;
 
+  // ---------- track record (phase 6c)
+  const runsOld = runs; // runs from the old engine, before recipes ran in chats (⋯ → Run history)
+  const trackv = () => {
+    const runs = track?.id === selId ? track.runs : null;
+    if (!runs) return <div className="dim" style={{ padding: 20 }}>{track?.err ? `The track record could not be read: ${track.err}` : 'Reading the runs…'}</div>;
+    const vs = versionsOf(runs), of = (v: string) => runs.filter((r) => !v || r.version === v), on = vs.includes(ver) ? ver : '';
+    const pickChip = (v: string) => { if (!cmp) return setVer(v); if (!v) return; setCmp(cmp.includes(v) ? cmp.filter((x) => x !== v) : [...cmp, v].slice(-2)); };
+    const chipOn = (v: string) => (cmp ? cmp.includes(v) : on === v);
+    const st2 = versionStats(of(on)), rows = of(on);
+    const card: Array<[string, string]> = [['Runs', `${st2.runs}${rows.some((r) => r.test) ? ` (${rows.filter((r) => r.test).length} test runs)` : ''}`], ['Your rating', starsAvg(st2)], ['AI score', scoreAvg(st2)], ['Tokens per run', tokensPerRun(st2)], ['Time per run', timeText(st2.ms)], ['Flags', flagsText(st2)]];
+    return <div style={{ padding: '14px 18px', overflow: 'auto', minHeight: 0 }} data-guide="track">
+      {!runs.length ? <div className="cardx">No runs of this recipe yet. Start one with ▶ Run with checks or ⚡ Run now (published), or test-run the draft from ▶ Test run. Each run shows here with the version it ran.</div> : <>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }} data-guide="track-chips">
+          {!cmp && <span className={`tbtn mch ${on === '' ? 'on' : ''}`} onClick={() => setVer('')}>All versions</span>}
+          {vs.map((v) => <span key={v} className={`tbtn mch ${chipOn(v) ? 'on' : ''}`} onClick={() => pickChip(v)}>{v}{runs.some((r) => r.version === v && r.test) ? ' · test' : ''} <span className="dim">({of(v).length})</span></span>)}
+          {vs.length > 1 && <span className="tbtn" data-guide="track-compare" style={{ marginLeft: 'auto' }} onClick={() => setCmp(cmp ? null : [])}>{cmp ? '✕ Stop comparing' : '⇄ Compare versions'}</span>}
+        </div>
+        {cmp ? (cmp.length < 2 ? <div className="dim" style={{ marginTop: 10 }}>Pick two version chips to see them side by side.</div> : <table style={{ marginTop: 10, borderCollapse: 'collapse', fontSize: 12, width: '100%' }} data-guide="track-table">
+          <thead><tr><th /><th style={{ textAlign: 'left', color: 'var(--cy)' }}>{cmp[0]}</th><th style={{ textAlign: 'left', color: 'var(--cy)' }}>{cmp[1]}</th></tr></thead>
+          <tbody>{compareVersions(versionStats(of(cmp[0])), versionStats(of(cmp[1]))).map((r) => <tr key={r.label} style={{ borderTop: '1px solid var(--ln)' }}><td style={{ padding: '4px 8px' }}><b>{r.label}</b></td>
+            {(['a', 'b'] as const).map((k) => <td key={k} style={{ padding: '4px 8px', background: r.better === k ? 'rgba(90,255,192,.12)' : undefined }}>{r[k]}</td>)}</tr>)}</tbody></table>)
+        : <div className="cardx" style={{ marginTop: 10 }} data-guide="track-card"><b style={{ color: 'var(--cy)' }}>{on || 'ALL VERSIONS'}</b>
+          {card.map(([a, b]) => <div className="fr" key={a} style={{ gridTemplateColumns: '120px 1fr', padding: '3px 0' }}><b>{a}</b><div>{b}</div></div>)}
+          <div className="dim" style={{ fontSize: 11 }}>Your rating is the ★ you give each question in the chat. AI score is the last "Score: N" a stage wrote (or the judge's). Tokens count only runs where every turn was measured.</div></div>}
+        <div style={{ marginTop: 10 }}><span className="tbtn" data-guide="track-runs" onClick={() => setShowRuns(!showRuns)}>{showRuns ? '▾' : '▸'} Runs ({(cmp && cmp.length === 2 ? runs.filter((r) => cmp.includes(r.version)) : rows).length})</span></div>
+        {showRuns && (cmp && cmp.length === 2 ? runs.filter((r) => cmp.includes(r.version)) : rows).map((r) => <div className="gt" key={`${r.chatId}:${r.n}`} style={{ cursor: 'pointer' }} title="Open the chat" onClick={() => nav(`/chats/c/${r.chatId}`)}>
+          <span>{r.test ? '🧪' : '▶'}</span><span>{new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {r.version} · {r.q.slice(0, 80)} · {starsText(r.rating)} · score {r.score ?? '—'} · {r.tokens === null ? 'tokens —' : `${(r.tokens / 1000).toFixed(1)}k tokens${r.measured < r.turns ? ' (part measured)' : ''}`}{r.flags.length ? ` · ${r.flags.join(', ')}` : ''}</span></div>)}
+      </>}
+      {selId && <div className="dim" style={{ fontSize: 11, marginTop: 12 }}>{runsOld.length ? `${runsOld.length} older runs from before recipes ran in chats are under ⋯ → Run history.` : ''}</div>}
+    </div>;
+  };
+
   // ---------- canvas
   const S = draft.stages.find((s) => s.id === sel);
   const A = arrow !== null ? draft.links[arrow] : undefined;
@@ -459,7 +504,7 @@ export function Recipes() {
 
   const chip = (m: Mode, t: string) => <span className={`tbtn mch ${mode === m ? 'on' : ''}`} data-guide={`m-${m}`} aria-current={mode === m ? 'page' : undefined} onClick={() => { setMode(m); setOv(''); }}>{t}</span>;
   const badgeId = d.rows.find((r) => r.needsRecheck)?.id ?? selId;
-  const views: Record<Mode, () => ReactNode> = { start: () => startv, describe: () => describev, stages: () => stagesv, canvas: canvasv, test: () => testv };
+  const views: Record<Mode, () => ReactNode> = { start: () => startv, describe: () => describev, stages: () => stagesv, canvas: canvasv, test: () => testv, track: trackv };
 
   return (
     <div style={{ gridRow: 'span 2', display: 'grid', gridTemplateColumns: `230px minmax(0,1fr)${side && mode !== 'canvas' ? ' 360px' : ''}`, minHeight: 0, position: 'relative' }}>
@@ -471,7 +516,8 @@ export function Recipes() {
             {on && <span className="tbtn" data-guide="rmore" style={{ float: 'right', padding: '0 7px' }} onClick={() => setOv(ov === 'menu' ? '' : 'menu')}>⋯</span>}
             <b>{r.title}</b><br /><span className={r.needsRecheck ? 'w' : 'dim'} data-guide={r.id === badgeId ? 'badge' : undefined} style={{ fontSize: 11 }}>{r.needsRecheck ? '⚠ needs re-check: a model it uses changed' : on ? label : r.label}</span>
             {on && ov === 'menu' && <div className="menu" style={{ left: 0, top: '100%', width: 214, cursor: 'default' }}>
-              <div style={{ cursor: 'pointer' }} onClick={() => setOv('runs')}>🕘 Run history (time, rating, cost "—")</div>
+              <div style={{ cursor: 'pointer' }} onClick={() => { setMode('track'); setOv(''); }}>📈 Track record (runs, ratings, versions)</div>
+              {runs.length > 0 && <div style={{ cursor: 'pointer' }} onClick={() => setOv('runs')}>🕘 Older runs (before recipes ran in chats)</div>}
               <div style={{ cursor: 'pointer' }} onClick={copy}>⧉ Copy as a new recipe</div>
               {r.builtIn ? <div className="dim">🗑 Retire: built-in recipes stay</div> : <div style={{ cursor: 'pointer' }} onClick={() => setOv('retire')}>🗑 Retire (goes to Trash)</div>}
             </div>}
@@ -481,7 +527,7 @@ export function Recipes() {
       </div>
       <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr) 36px' }}>
         <Top><b style={{ maxWidth: 260, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={draft.title}>Recipes · {mode === 'start' ? 'New recipe' : draft.title || 'New recipe'}</b>
-          {chip('describe', '✦ Describe')}{chip('stages', '▤ Stages')}{chip('canvas', '◇ Canvas')}
+          {chip('describe', '✦ Describe')}{chip('stages', '▤ Stages')}{chip('canvas', '◇ Canvas')}{selId && chip('track', '📈 Track record')}
           <span style={{ flex: 1, display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
             {selId && cur && cur.published > 0 && <>
               <span className="tbtn" data-guide="rc-run-checks" title="Opens New chat with this recipe's seats; check them, then Start" onClick={() => nav(`/chats/new?recipe=${selId}`)}>▶ Run with checks</span>
