@@ -1,3 +1,5 @@
+import { memoryApi, type LessonView } from '../../api/memory';
+import { modelOf as lessonModel } from '../../../../../shared/memory.ts';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { recipesApi, type RecipeRow } from '../../api/recipes';
 import type { Stage } from '../../../../../shared/recipes.ts';
@@ -52,6 +54,9 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
   const defaults = useDefaults();
   // Phase 6a (NC-4): Recipe lists the published recipes; picking one fills the seats from its stages (AIs changeable).
   const [rcp, setRcp] = useState<RecipePick | null>(null);
+  // Phase 7a (PJ-5): the lessons kept for these AIs (and this recipe) are always on the card.
+  const [kept, setKept] = useState<LessonView[]>([]);
+  useEffect(() => { let live = true; memoryApi.list().then((r) => { if (live) setKept(r.lessons); }, () => undefined); return () => { live = false; }; }, []);
   const [rows, setRows] = useState<RecipeRow[] | null>(null);
   const loadRows = () => recipesApi.list().then((r) => setRows(r.recipes.filter((x) => x.status === 'published')), (e) => { setRows([]); setErr(`Recipes could not be loaded: ${e instanceof Error ? e.message : String(e)}`); });
   const keyFor = (s: Stage) => (ownerStage(s) ? 'you' : s.ai.startsWith('cloud:') ? s.ai : all.find((a) => a.k === 'local' && !a.dis && (a.model === s.ai || a.key.endsWith(`/${s.ai}`)))?.key ?? '');
@@ -250,6 +255,8 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
       <div className={owed.total ? 'warn' : undefined}>{owed.total ? `⏎ You will press Enter ${owed.total} time${owed.total === 1 ? '' : 's'} (${owed.parts.map((p) => `${p.who} ${p.n}`).join(', ')}${owed.parts.some((p) => p.who === 'Kimi') ? '; Kimi\'s first turn takes two' : ''})` : `⏎ No Enters needed: ${cloud.length ? 'NexusHub sends these itself' : 'local models answer by themselves'}`}</div>
       {rcp && <div>⛓ Recipe "{rcp.title}" ({rcp.label}): {rcp.stages.map((x) => x.name).join(' → ')}{rcp.stages.length ? ' · loops and branches may add turns' : ''}</div>}
       <div>Tokens: NexusHub's share only · {toks.join(' · ')}</div>
+      {(() => { const mine = kept.filter((l) => (l.about.kind === 'model' ? picked.some((k) => lessonModel(k) === l.about.key) : l.about.key === rcp?.id)); const inP = mine.filter((l) => l.state.use);
+        return mine.length > 0 && <div data-guide="lc-lessons" title={mine.map((l) => `${l.about.label}: ${l.text}${l.state.use ? ' (in prompts)' : ''}`).join('\n')}>🧠 {mine.length} lesson{mine.length === 1 ? '' : 's'} for these AIs{rcp ? ' and this recipe' : ''}: {inP.length ? `${inP.length} go into prompts` : 'none in prompts'} · {mine.slice(0, 2).map((l) => `"${l.text}"`).join(' · ')}{mine.length > 2 ? ' …' : ''}</div>; })()}
       {kimiIn && <div className={kimiOn ? 'dim' : 'warn'}>ⓘ {kimiOn ? 'Kimi is on for this chat only' : 'Kimi is off by your rule: switch it on in step 2, or take Kimi out'}</div>}
       {waits.map(({ p, f, name }) => <div key={p} className="warn">⌂ Local turns may wait in the machine's line: {name} {f?.online ? `is booked (${f.windowNow?.name})` : 'is not answering'}</div>)}
       <div style={{ marginTop: 6 }}>

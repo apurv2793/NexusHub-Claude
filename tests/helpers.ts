@@ -56,6 +56,7 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_CLOUD_USAGE: `${db}.cloud-usage.json`, // ...nor writes the real cloud token ledger
           NEXUSHUB_QWEN_DIR: `${db}.qwen`, // ...nor reads the owner's real ~/.qwen (Qwen Code usage)
           NEXUSHUB_DESK_DIR: `${db}.desk`, // ...nor writes hand-off desk task folders into the real data/
+          NEXUSHUB_MEMORY_DIR: `${db}.memory`, // ...nor the owner's real lessons
           NEXUSHUB_DEFAULTS_FILE: `${db}.defaults.json`, // ...nor reads or writes the owner's real "Your defaults"
           NEXUSHUB_ADMIN_TOKEN: TOKEN,
           PERSIST_INTERVAL_MS: '300',
@@ -195,7 +196,7 @@ export interface Stub {
 }
 
 /** Minimal OpenAI-compatible stub: records what it was sent. */
-export async function openAiStub(opts: { delayMs?: number; reply?: string | ((body: string) => string); ps?: Array<{ name: string; size_vram?: number }> } = {}): Promise<Stub> {
+export async function openAiStub(opts: { delayMs?: number; reply?: string | ((body: string) => string); ps?: Array<{ name: string; size_vram?: number }>; digest?: () => string } = {}): Promise<Stub> {
   const bodies: string[] = [];
   const auth: string[] = [];
   let chatCalls = 0, active = 0, maxActive = 0;
@@ -210,7 +211,7 @@ export async function openAiStub(opts: { delayMs?: number; reply?: string | ((bo
         return;
       }
       if (req.url === '/api/tags') {
-        res.end(JSON.stringify({ models: [{ name: 'stub-model' }] }));
+        res.end(JSON.stringify({ models: [{ name: 'stub-model', ...(opts.digest ? { digest: opts.digest() } : {}) }] }));
         return;
       }
       if (req.url === '/api/ps' || req.url === '/api/version') {
