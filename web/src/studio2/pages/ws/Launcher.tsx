@@ -197,8 +197,8 @@ export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais:
       {opts.map(([v, l]) => <button key={v} className={`mix${val === v ? ' on' : ''}`} aria-pressed={val === v} onClick={() => set(v)}>{l}</button>)}</div>
   );
   const card = (
-    <div data-guide="lc-before" style={{ border: '1px solid var(--mg, #ff3df2)', padding: '10px 12px', margin: '12px 0', maxWidth: 820, fontSize: 13 }}>
-      <b className="pk">Before you start</b>
+    <div data-guide="lc-before" style={{ border: '1px solid var(--mg, #ff3df2)', padding: '10px 12px', margin: '12px 0', maxWidth: 820, width: '100%', boxSizing: 'border-box', fontSize: 13 }}>
+      <div><b className="pk" style={{ whiteSpace: 'nowrap' }}>Before you start</b> <span className="dim" style={{ fontSize: 11.5 }}>· changes here apply to this chat only</span></div>
       <div style={{ marginTop: 4 }} className={stays || cloud.length ? 'ok' : undefined}>{stays ? `🔒 Stays inside NexusHub: only local models (${project?.product} project)` : cloud.length ? '✓ Cloud allowed: this chat does not have to stay inside NexusHub' : '⌂ Local models only in this chat'}</div>
       <div className={owed.total ? 'warn' : undefined}>{owed.total ? `⏎ You will press Enter ${owed.total} time${owed.total === 1 ? '' : 's'} (${owed.parts.map((p) => `${p.who} ${p.n}`).join(', ')}${owed.parts.some((p) => p.who === 'Kimi') ? '; Kimi\'s first turn takes two' : ''})` : `⏎ No Enters needed: ${cloud.length ? 'NexusHub sends these itself' : 'local models answer by themselves'}`}</div>
       <div>Tokens: NexusHub's share only · {toks.join(' · ')}</div>
@@ -220,7 +220,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais:
       <span style={{ marginLeft: 'auto', color: 'var(--dim)', fontSize: 11 }}>machines: measured now · tokens: not measured</span></>
   );
 
-  const staysLine = stays && <div data-guide="lc-stays" style={{ border: '1px solid #5affc0', padding: '6px 10px', marginBottom: 8, maxWidth: 820 }}>🔒 Stays inside NexusHub: this project keeps its work on your machines, so cloud AIs are not used ({project?.product} project).</div>;
+  const staysLine = stays && <div data-guide="lc-stays" style={{ border: '1px solid #5affc0', padding: '6px 10px', marginBottom: 8, maxWidth: 820, width: '100%', boxSizing: 'border-box' }}>🔒 Stays inside NexusHub: this project keeps its work on your machines, so cloud AIs are not used ({project?.product} project).</div>;
   const body = step === 1 ? <>{staysLine}{mondrian(820)}{typeChips}{mixRow}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{roles}{extras}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}{card}</>;
   return (
     <div className="m-newchat" style={{ display: 'contents' }}>
