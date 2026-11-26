@@ -68,3 +68,4 @@ export const VIEW_KEY = 'nx.chatView';
 export const lastView = (): 'sentences' | 'track' => { try { return localStorage.getItem(VIEW_KEY) === 'sentences' ? 'sentences' : 'track'; } catch { return 'track'; } };
 export const rememberView = (v: 'sentences' | 'track') => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked: the chat still keeps it */ } };
 export { entersOwed, OWNER_DRIVEN, staysInside } from '../../../../../shared/runPlan.ts';
+export { compareRows, runRows, starsText, timeText, tokensText, type RunRow } from '../../../../../shared/history.ts';

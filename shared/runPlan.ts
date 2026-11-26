@@ -3,7 +3,8 @@ import { scoredRounds, type Judging } from './judging.ts';
 
 /** Products whose work stays on the owner's machines: cloud AIs are never used there (owner rule). */
 export const LOCAL_ONLY_PRODUCTS = ['Manifold'];
-export const staysInside = (p: { product?: string | null } | null | undefined) => !!p?.product && LOCAL_ONLY_PRODUCTS.includes(p.product);
+/** PJ-1 A (owner 25 Nov): set in Space & rules; locked on for a product on the list. */
+export const staysInside = (p: { product?: string | null; staysInside?: boolean } | null | undefined) => !!p && (p.staysInside === true || (!!p.product && LOCAL_ONLY_PRODUCTS.includes(p.product)));
 
 /** Owner-driven tools: NexusHub types, the owner presses Enter. */
 export const OWNER_DRIVEN: Record<string, string> = { 'cloud:alibaba': 'Qwen', 'cloud:gemini': 'Antigravity', 'cloud:kimi': 'Kimi' };

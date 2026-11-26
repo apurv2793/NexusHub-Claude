@@ -6,7 +6,7 @@ import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
 import { uid } from '../util.ts';
 import { TASKS_DIR } from '../services/cliTools.ts';
-import { migrateChat, RunError, runFiles, writeRun } from '../services/runs.ts';
+import { migrateChat, readRunFile, RunError, runFiles, writeRun } from '../services/runs.ts';
 import { kick, startPickup, stopTurn } from '../services/runner.ts';
 import { judgingOf, scoredRounds, type Judging } from '../../shared/judging.ts';
 import { LOCAL_ONLY_PRODUCTS, staysInside } from '../../shared/runPlan.ts';
@@ -25,7 +25,7 @@ type Answer = { seat?: string; role: string; round: number; key: string; label: 
 type Entry = { q: string; at: string; answers: Answer[]; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
 type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string; seat?: string };
 type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
-type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; movedAt: string | null; createdAt: string; updatedAt: string };
+type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; staysInside?: boolean; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
 
@@ -104,8 +104,9 @@ function newProject(s: Store, b: Record<string, unknown>, from?: Chat): Project 
     team: from ? from.slots : slots(b.team ?? [], 0, 8), runType: from ? from.mode : b.runType === undefined ? 'single' : mode(b.runType),
     machines: Array.isArray(b.machines) ? b.machines.filter((m): m is string => m === 'Mac' || m === '419c') : [], toolbelt: b.toolbelt === 'pick' ? 'pick' : 'all',
     folder: str(b.folder, 'A folder', 300, !from), rules: Array.isArray(b.rules) ? b.rules.slice(0, 20).map((r) => str(r, 'A rule', 300)).filter(Boolean) : [],
-    product: b.product ? product(b.product) : null, movedAt: null, createdAt: now(), updatedAt: now(),
+    product: b.product ? product(b.product) : null, ...(b.staysInside === true && !from ? { staysInside: true } : {}), movedAt: null, createdAt: now(), updatedAt: now(),
   };
+  if (localOnlyProject(p) && cloudIn(p.team)) throw new Bad(`This project ${STAYS}. Pick local AIs for its team.`);
   s.projects.unshift(p);
   return p;
 }
@@ -121,7 +122,7 @@ const mirror = (s: Store, c: Chat) => {
   try { const p = s.projects.find((x) => x.id === c.projectId) ?? null; writeRun(c, p, localOnlyProject(p)); } catch (e) { console.error('[runs]', e); }
 };
 const cloudIn = (slots: Slot[], judge?: Slot | null) => [...slots, ...(judge ? [judge] : [])].some((x) => x.kind === 'cloud');
-const STAYS = 'stays on your machines (Manifold), so cloud AIs are never used here';
+const STAYS = 'stays on your machines (it stays inside NexusHub), so cloud AIs are never used here';
 /** True when this chat must never reach a cloud AI. */
 export function chatLocalOnly(id: string): boolean {
   const s = read(), c = s.chats.find((x) => x.id === id);
@@ -304,6 +305,12 @@ export function registerWorkspaceRoutes(app: Express) {
     try { return { files: runFiles(c.id) }; } catch (e) { if (e instanceof RunError) throw new Bad(e.message, e.status); throw e; }
   }));
 
+  // Phase 5e (PJ-2 A): "Open files" shows one file of the run folder.
+  app.get('/api/v1/workspace/chats/:id/files/read', route((req, s) => {
+    const c = findChat(s, req.params.id);
+    try { return { text: readRunFile(c.id, typeof req.query.path === 'string' ? req.query.path : '') }; } catch (e) { if (e instanceof RunError) throw new Bad(e.message, e.status); throw e; }
+  }));
+
   app.patch('/api/v1/workspace/chats/:id', route((req, s) => {
     const c = findChat(s, req.params.id), b = (req.body ?? {}) as Record<string, unknown>;
     // Owner, 23 Nov: CLI prompts can be reviewed and edited before they go ("not always instant answering").
@@ -385,6 +392,19 @@ export function registerWorkspaceRoutes(app: Express) {
     save(s);
     return { project: p };
   }, 201));
+
+  // Phase 5e (PJ-1 A): "Stays inside NexusHub" in Space & rules: locked on in Manifold, a switch elsewhere.
+  app.patch('/api/v1/workspace/projects/:id', route((req, s) => {
+    const p = findProject(s, req.params.id), b = (req.body ?? {}) as Record<string, unknown>;
+    if (b.staysInside !== true && b.staysInside !== false) throw new Bad('Say whether the project stays inside NexusHub.');
+    if (!b.staysInside && p.product && LOCAL_ONLY_PRODUCTS.includes(p.product)) throw new Bad(`${p.product} projects always stay inside NexusHub.`);
+    const threads = s.chats.filter((c) => c.projectId === p.id);
+    if (b.staysInside && (cloudIn(p.team) || threads.some((c) => cloudIn(c.slots, c.judge)))) throw new Bad("This project uses cloud AIs in its team or threads, so it can't be switched to stay inside NexusHub. Take them out first, or start a new local-only project.", 409);
+    p.staysInside = b.staysInside;
+    p.updatedAt = now();
+    save(s, ...threads); // their run folders record the new tier
+    return { project: p };
+  }));
 
   // Move (spec M1/M2): a chat to a new or existing project or into a product; a project into a product.
   app.post('/api/v1/workspace/move', route((req, s) => {

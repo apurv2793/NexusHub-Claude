@@ -285,7 +285,7 @@ export function Workspace() {
   const screen = kind === 'c' && id ? (chat && chat.id === id
     ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} lanes={lanes} started={!!chat.started} sendCli={sendCli} startAuto={startAuto} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
     : <Msg text={list.chats.some((c) => c.id === id) || !now ? 'Opening the chat…' : 'This chat is not here (it may have been moved or the address is wrong).'} />)
-    : kind === 'p' ? (project ? <ProjectHome project={project} list={list} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
+    : kind === 'p' ? (project ? <ProjectHome project={project} list={list} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} onChanged={load} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
       : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p) => { await load(); nav(`/chats/new?project=${p.id}`); }} />
         : <Launcher key={(preProject?.id ?? 'new') + String(ais.some((a) => a.k === 'local')) + (spin ?? '')} ais={ais} fleet={fleet} project={preProject} initialQ={spin ?? undefined} onStart={(c) => { load(); nav(`/chats/c/${c.id}`); run(c.id, 0); }} />;
 
