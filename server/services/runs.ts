@@ -11,7 +11,7 @@ export const RUNS_DIR = () => process.env.NEXUSHUB_RUNS_DIR || path.join(ROOT_DI
 export const RUN_SCHEMA = 1;
 const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 80);
 
-export type RunSlot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string };
+export type RunSlot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string; seat?: string };
 export type RunAnswer = { seat?: string; role: string; round: number; key: string; label: string; state: string; prompt: string | null; text: string | null; by: string | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: string | null; summary?: { text: string; by: string } | null };
 export type RunChat = { id: string; title: string; mode: string; kimiOn?: boolean; slots: RunSlot[]; rounds: number; judge: RunSlot | null; createdAt: string; updatedAt: string; entries: Array<{ q: string; answers: RunAnswer[] }> };
 export type RunProject = { name: string; goal: string; done: string; rules: string[] } | null;
@@ -22,13 +22,13 @@ export class RunError extends Error { constructor(msg: string, public status: nu
 const SEAT = /^(s\d{1,2}|judge)$/;
 export const isSeat = (v: unknown): v is string => typeof v === 'string' && SEAT.test(v);
 /** Seat ids: s1…sN for the chat's slots, "judge" for a debate judge. */
-export const seatsOf = (c: RunChat) => [...c.slots.map((s, i) => ({ id: `s${i + 1}`, s })), ...(c.judge ? [{ id: 'judge', s: c.judge }] : [])];
+export const seatsOf = (c: RunChat) => [...c.slots.map((s, i) => ({ id: s.seat ?? `s${i + 1}`, s })), ...(c.judge ? [{ id: 'judge', s: c.judge }] : [])];
 /** The seat an answer belongs to: its own `seat`, else (older chats) the slot with the same key and role. */
 export function seatOf(c: RunChat, a: Pick<RunAnswer, 'seat' | 'key' | 'role'>): string {
   if (a.seat) return a.seat;
   if (c.judge && a.role === 'Judge' && c.judge.key === a.key) return 'judge';
   const i = c.slots.findIndex((s) => s.key === a.key && s.role === a.role), j = i >= 0 ? i : c.slots.findIndex((s) => s.key === a.key);
-  return j >= 0 ? `s${j + 1}` : 'judge';
+  return j >= 0 ? c.slots[j].seat ?? `s${j + 1}` : 'judge';
 }
 const TAG: Record<string, string> = { 'cloud:claude': 'claude', 'cloud:alibaba': 'qwen', 'cloud:gemini': 'agy', 'cloud:kimi': 'kimi' };
 /** The tool part of a file name (same as the CLI and terminal files): claude, qwen, agy, kimi or local. */

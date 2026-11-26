@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type LineupLane, type Answer, type Chat, type TermToolName } from '../../api/workspace';
 import { Term } from './Term';
 import { NotBuilt, Top } from '../../frame';
-import { icn, MODES, promptFor, ready, status, type AI, type Project } from './shared';
+import { icn, MODES, promptFor, ready, slotOf, status, type AI, type Project } from './shared';
 
 // Existing chat (spec: Existing chat FINAL; mockup existing-chat-final.html): the view follows the run type (Single →
 // Notebook, Duel → Lanes, Debate / Ask all → Mondrian, Recipe → stages) with the E4 slim run strip on the right.
@@ -29,6 +29,9 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   const [terms, setTerms] = useState<Record<string, { id: string; tool: TermToolName }>>({}); // this chat's terminals, one per seat
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [look, setLook] = useState('');
+  // Phase 5a: the round-review card's draft per "entry:round", and which edited answers show their original.
+  const [rv, setRv] = useState<Record<string, { steer: string; swap: Record<string, string>; drop: string[]; add: string[] }>>({});
+  const [orig, setOrig] = useState<Record<string, boolean>>({});
   const color = (k: string) => ais.find((a) => a.key === k)?.c ?? (k.startsWith('cloud:') ? '#ffd15a' : '#5affc0');
   const save = async (n: number, i: number, b: Partial<Answer>) => { try { setErr(''); onChat((await ws.answer(chat.id, n, i, b)).chat); return true; } catch (e) { setErr(e instanceof Error ? e.message : String(e)); return false; } };
   const draft = (k: string, v: string | undefined) => setEdit((o) => { const x = { ...o }; if (v === undefined) delete x[k]; else x[k] = v; return x; });
@@ -61,7 +64,8 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
         <div className="acts"><span className="btn pri" onClick={async () => { if (edit[ek].trim() && await save(n, i, { text: edit[ek] })) draft(ek, undefined); }}>✓ Save fix</span><span className="btn gh" onClick={() => draft(ek, undefined)}>Cancel</span></div></>;
       return <>
         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{a.text}{a.by === 'pasted' && <span className="ok"> ⇣ captured</span>}</div>
-        <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{a.by === 'pasted' ? 'pasted by you' : `${a.machine ?? '—'} · ${a.ms === null ? 'time not measured' : `${(a.ms / 1000).toFixed(1)} s (measured)`} · tokens ${tokensText(a)}`}</div>
+        <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{a.by === 'pasted' ? 'pasted by you' : `${a.machine ?? '—'} · ${a.ms === null ? 'time not measured' : `${(a.ms / 1000).toFixed(1)} s (measured)`} · tokens ${tokensText(a)}`}{a.original ? <> · <span className="pk">edited by you</span> · <span className="src" onClick={() => setOrig((o) => ({ ...o, [key]: !o[key] }))}>{orig[key] ? 'Hide original' : 'Show original'}</span></> : null}</div>
+        {a.original && orig[key] && <div className="pv" style={{ marginTop: 4, opacity: 0.75 }}>Original: {a.original}</div>}
         {a.summary && <div className="dim" style={{ fontSize: 11, marginTop: 2 }} title={a.summary.text}>Summary for later turns (by {a.summary.by}): {a.summary.text.length > 160 ? `${a.summary.text.slice(0, 160)}…` : a.summary.text}</div>}
         <div className="acts" style={{ marginTop: 6 }}>
           <span className="btn gh" data-guide={n === 0 && i === 0 ? 'ch-keep' : undefined} aria-pressed={a.kept} onClick={() => save(n, i, { kept: !a.kept })}>{a.kept ? '★ kept' : '☆ Keep'}</span>
@@ -116,6 +120,34 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     const a = chat.entries[n].answers[i], c = color(a.key);
     return <div key={`${n}:${i}`} className={`u${a.state === 'paste' && a.prompt ? ' act' : ''}`} style={{ borderTopColor: c }}><div className="uh" style={{ color: c }}>{icn(a.kind)} {a.label}{lab && <> · <span className="dim">{lab}</span></>}</div>{spot(n, i)}</div>;
   };
+  // Phase 5a (EC-3 B, EC-7 B): after a debate round, the owner reviews it before the next one (unless "automatic").
+  const reviewCard = (n: number, r: number): ReactNode => {
+    const e = chat.entries[n];
+    if (chat.mode !== 'debate' || chat.review === 'auto' || e.reviews?.[r]) return null;
+    const mine = e.answers.filter((a) => a.role !== 'Judge' && a.round === r), later = e.answers.filter((a) => a.round > r || a.role === 'Judge');
+    if (!mine.length || !mine.every((a) => a.state === 'done' || a.state === 'error') || !later.length || later.some((a) => a.state !== 'pending' && a.state !== 'paste')) return null;
+    const k = `${n}:${r}`, f = rv[k] ?? { steer: '', swap: {}, drop: [], add: [] };
+    const set = (x: Partial<typeof f>) => setRv((o) => ({ ...o, [k]: { ...f, ...x } }));
+    const seatsNow = chat.slots.map((s, i) => ({ s, id: s.seat ?? `s${i + 1}` }));
+    const pick = (key: string, role: string) => { const ai = ais.find((x) => x.key === key); return ai ? slotOf(ai, role, ai.models?.[0]) : null; };
+    const go = async () => {
+      const swap = seatsNow.filter(({ s, id }) => f.swap[id] && f.swap[id] !== s.key).map(({ s, id }) => ({ seat: id, slot: pick(f.swap[id], s.role) })).filter((x): x is { seat: string; slot: NonNullable<ReturnType<typeof pick>> } => !!x.slot);
+      const add = f.add.map((key, j) => pick(key, j % 2 ? 'Against' : 'For')).filter((x): x is NonNullable<ReturnType<typeof pick>> => !!x);
+      try { onChat((await ws.review(chat.id, n, { round: r, steer: f.steer, ...(swap.length ? { swap } : {}), ...(f.drop.length ? { drop: f.drop } : {}), ...(add.length ? { add } : {}) })).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
+    };
+    const sel = { background: 'transparent', color: 'inherit', border: '1px solid var(--ln)', font: 'inherit' } as const;
+    return <div className="card" data-guide="ch-review" style={{ borderColor: 'var(--mg)', margin: '8px 0' }}>
+      <b className="pk">Round {r} review</b> <span className="dim">· {r < chat.rounds ? `round ${r + 1}` : 'the verdict'} waits for you · edit any answer above with ✎ Fix capture (the original is kept)</span>
+      <textarea className="pv" rows={2} style={{ marginTop: 6 }} placeholder={`Note for ${r < chat.rounds ? `round ${r + 1}` : 'the judge'} (goes into every prompt), optional`} value={f.steer} onChange={(ev) => set({ steer: ev.target.value })} aria-label="Note for the next round" />
+      {r < chat.rounds && <div style={{ fontSize: 12, marginTop: 6 }}>Line-up for the rounds still to come:{' '}
+        {seatsNow.map(({ s, id }) => <span key={id} style={{ marginRight: 10 }}>{s.role}: <select style={sel} aria-label={`AI for ${id}`} value={f.swap[id] ?? s.key} onChange={(ev) => set({ swap: { ...f.swap, [id]: ev.target.value } })}>{!ais.some((a) => a.key === s.key) && <option value={s.key}>{s.label}</option>}{ais.map((a) => <option key={a.key} value={a.key}>{a.n}</option>)}</select>{' '}
+          <label><input type="checkbox" checked={f.drop.includes(id)} onChange={(ev) => set({ drop: ev.target.checked ? [...f.drop, id] : f.drop.filter((x) => x !== id) })} /> drop</label></span>)}
+        <select style={sel} aria-label="Add a seat" value="" onChange={(ev) => { if (ev.target.value) set({ add: [...f.add, ev.target.value] }); }}><option value="">＋ Add a seat…</option>{ais.map((a) => <option key={a.key} value={a.key}>{a.n}</option>)}</select>
+        {f.add.length > 0 && <span className="dim"> · adding {f.add.length} <span className="src" onClick={() => set({ add: [] })}>undo</span></span>}
+        <div className="dim" style={{ fontSize: 11 }}>A changed line-up marks this chat "mixed line-up" (left out of model comparisons).</div></div>}
+      <div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={go}>{r < chat.rounds ? `Continue to round ${r + 1} ▶` : 'Continue to the verdict ▶'}</span></div>
+    </div>;
+  };
   const view = chat.entries.map((e, n) => {
     const idx = e.answers.map((_, i) => i);
     if (chat.mode === 'single') return (
@@ -129,7 +161,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
       const now = rounds.find((r) => e.answers.some((a) => a.round === r && a.role !== 'Judge' && a.state !== 'done'));
       return (
         <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}</div>
-          {rounds.map((r) => <div key={r}><div className="rl">ROUND {r}{r === now ? ' · now' : ''}</div><div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.filter((i) => e.answers[i].round === r && e.answers[i].role !== 'Judge').map((i) => U(n, i, e.answers[i].role))}</div></div>)}
+          {rounds.map((r) => <div key={r}><div className="rl">ROUND {r}{r === now ? ' · now' : ''}</div><div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.filter((i) => e.answers[i].round === r && e.answers[i].role !== 'Judge').map((i) => U(n, i, e.answers[i].role))}</div>{reviewCard(n, r)}</div>)}
           <div className="rl">VERDICT</div><div className="mon">{judge !== undefined ? U(n, judge, 'Judge') : <div className="u" style={{ borderTopColor: '#e8fffd' }}><div className="uh" style={{ color: '#e8fffd' }}>Judge · <span className="dim">you</span></div><span className="dim">{now ? `⧗ after round ${rounds.at(-1)} · judge: you` : 'Your call: ★ keep the side you agree with.'}</span></div>}</div></div>);
     }
     if (chat.mode === 'recipe') return (
@@ -211,6 +243,11 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
             <span className="chip" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 300 }}>{chat.slots.map((s) => `${icn(s.kind)} ${s.label}`).join(' · ')}</span>
             <span style={{ flex: 1 }} />
             {seats.some((s) => !isTerm(cliOf(s.key))) && <button className="chip" data-guide="ch-auto" aria-pressed={!!chat.autoSend} title="Owner, 23 Nov: CLI prompts can be reviewed before they go" onClick={async () => { try { onChat((await ws.setAutoSend(chat.id, !chat.autoSend)).chat); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } }}>{chat.autoSend ? '⚡ sends automatically' : '✎ you review each prompt'}</button>}
+            {chat.mode === 'debate' && <label className="chip" data-guide="ch-review-mode" title="Phase 5a: pause after each round so you can review it">Round review:{' '}
+              <select aria-label="Round review" value={chat.review ?? 'each'} style={{ background: 'transparent', color: 'inherit', border: 'none', font: 'inherit' }}
+                onChange={async (e) => { try { onChat((await ws.setReview(chat.id, e.target.value as 'each' | 'auto')).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
+                <option value="each">each round</option><option value="auto">automatic</option>
+              </select></label>}
             <label className="chip" data-guide="ch-context" title="Phase 4: how much of the earlier answers each later turn is sent (summaries are written by a local model)">Earlier work:{' '}
               <select aria-label="Earlier work each turn sees" value={chat.context ?? 'full'} style={{ background: 'transparent', color: 'inherit', border: 'none', font: 'inherit' }}
                 onChange={async (e) => { try { onChat((await ws.setContext(chat.id, e.target.value as 'full' | 'summary' | 'none')).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
