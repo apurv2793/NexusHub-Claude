@@ -60,6 +60,10 @@ test('Draft it for me: the local model writes the prompt; fences go, unknown bla
   draftReply = 'Look at {draft_text} for {question}';
   assert.deepEqual((await call(srv.base, 'POST', '/api/v1/recipes/draft-prompt', { recipe: body(), stage: 'r' })).body.unknown, ['draft_text']);
   assert.equal((await call(srv.base, 'POST', '/api/v1/recipes/draft-prompt', { recipe: body(), stage: 'zz' })).status, 400);
+  draftReply = '<think>\nThe user wants a prompt.\n</think>\nReview {previous}.';
+  assert.equal((await call(srv.base, 'POST', '/api/v1/recipes/draft-prompt', { recipe: body(), stage: 'r' })).body.prompt, 'Review {previous}.', 'thinking never lands in the prompt');
+  draftReply = '<think>\nLet me plan the prompt and run out of words';
+  assert.equal((await call(srv.base, 'POST', '/api/v1/recipes/draft-prompt', { recipe: body(), stage: 'r' })).status, 502, 'a reply cut off while thinking is no draft');
   assert.equal((await call(srv.base, 'GET', '/api/v1/recipes')).body.recipes.filter((x: any) => x.title === 'Code review').length, 0, 'nothing saved');
 });
 

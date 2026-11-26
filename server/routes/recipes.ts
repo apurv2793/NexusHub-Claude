@@ -8,7 +8,7 @@ import { deployments, isCloudProvider, modelRegistry } from '../modelRegistry.ts
 import type { WorkflowTemplate } from '../../shared/types.ts';
 import { answerLayout, BLANKS, checkRecipe, hasPrompt, tidy, unknownBlanks, versionLabel, type Link, type Recipe, type RecipeAi, type RecipeBody, type Stage } from '../../shared/recipes.ts';
 import { ownerStage } from '../../shared/recipeRun.ts';
-import { localBrain, localComplete } from '../services/brain.ts';
+import { localBrain, localComplete, stripThinking } from '../services/brain.ts';
 import { enqueue } from '../services/machineQueue.ts';
 import { quietUntil } from './machines.ts';
 
@@ -123,9 +123,10 @@ export function registerRecipeRoutes(app: Express) {
     if (quiet) return void res.status(409).json({ error: `${brain.provider.name ?? brain.provider.id} is in quiet hours until ${new Date(quiet).toLocaleTimeString('en-GB', { timeZone: 'Asia/Dubai', hour: '2-digit', minute: '2-digit' })} UAE: write it yourself or try then.` });
     let text = '', err = '';
     await enqueue({ chatId: 'recipe-draft', n: 0, i: 0, label: `${r.title} · draft the ${s.name} prompt`, provider: brain.provider, model: brain.model, run: async () => {
-      try { text = await localComplete(brain.provider, brain.model, '', draftAsk(r, s), { timeoutMs: 120_000, maxTokens: 500 }); } catch (e) { err = e instanceof Error ? e.message : String(e); }
+      try { text = await localComplete(brain.provider, brain.model, '', draftAsk(r, s), { timeoutMs: 120_000, maxTokens: 500, think: false }); } catch (e) { err = e instanceof Error ? e.message : String(e); }
     } });
-    const prompt = text.trim().replace(/^```\w*\n?|\n?```$/g, '').trim().slice(0, 4000);
+    // Reasoning models may still think aloud: a closed <think> block goes, and so does one the word limit cut off.
+    const prompt = stripThinking(text).replace(/<think>[\s\S]*$/i, '').trim().replace(/^```\w*\n?|\n?```$/g, '').trim().slice(0, 4000);
     if (!prompt) return void res.status(502).json({ error: `The local model gave no draft${err ? `: ${err}` : ''}.` });
     res.json({ prompt, by: brain.model, unknown: unknownBlanks(prompt) });
   });
