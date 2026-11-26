@@ -1,4 +1,5 @@
 import { req } from '@/lib/api';
+import type { TrackRun } from '../../../../shared/trackRecord.ts';
 import type { CheckLine, Recipe, RecipeAi, RecipeBody } from '../../../../shared/recipes.ts';
 
 // Recipe studio calls (server/routes/recipes.ts). Describe uses the templates' generate-from-prompt.
@@ -17,5 +18,6 @@ export const recipesApi = {
   publish: (id: string) => req<{ recipe: FullRecipe }>(`/api/v1/recipes/${id}/publish`, post()),
   retire: (id: string) => req<{ ok: boolean }>(`/api/v1/recipes/${id}/retire`, post()),
   draftPrompt: (recipe: RecipeBody, stage: string) => req<{ prompt: string; by: string; unknown: string[] }>('/api/v1/recipes/draft-prompt', post({ recipe, stage })),
+  track: (id: string) => req<{ runs: TrackRun[] }>(`/api/v1/workspace/recipes/${id}/track`),
   draftFrom: (prompt: string) => req<{ template: { id: string } }>('/api/v1/templates/generate-from-prompt', post({ prompt })),
 };

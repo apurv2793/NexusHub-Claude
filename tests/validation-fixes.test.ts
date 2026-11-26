@@ -16,6 +16,8 @@ const post = (p: string, body: unknown) => fetch(srv.base + p, { method: 'POST',
 test('N1: reasoning blocks never reach a debate transcript', () => {
   assert.equal(stripThinking('<think>secret plan</think>\nARGUMENT: ship it'), 'ARGUMENT: ship it');
   assert.equal(stripThinking('<THINK>a</THINK>x<think>b</think>y'), 'xy');
+  assert.equal(stripThinking('<think>\nThe user wants a prompt. Let me'), '', 'thinking cut off by the word limit is not an answer');
+  assert.equal(stripThinking('Answer <think>half'), 'Answer');
 });
 
 test('N4: a published API limit of 0 (or junk) is refused; 1..10000 accepted', async () => {

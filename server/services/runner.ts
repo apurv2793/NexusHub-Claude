@@ -149,7 +149,7 @@ async function summarise(chatId: string, en: number, ei: number) {
   const text = a.text, ask = `Summarise this answer in 3 to 5 short bullet points. Keep its claims and numbers; add nothing of your own.\n${QUOTE_NOTE}\n<<<${text.slice(0, 6000).replace(/<<<|>>>/g, '')}>>>`;
   await enqueue({ chatId, n: en, i: ei, label: `${got.chat.title} · summary`, provider: brain.provider, model: brain.model, run: async () => {
     try {
-      const s = (await localComplete(brain.provider, brain.model, '', ask, { timeoutMs: 120_000, maxTokens: 220 })).trim();
+      const s = (await localComplete(brain.provider, brain.model, '', ask, { timeoutMs: 120_000, maxTokens: 220, think: false })).trim(); // non-thinking: the words go to the summary
       if (s) patchAnswer(chatId, en, ei, { summary: { text: s, by: brain.model, at: new Date().toISOString() } }, (x) => x.state === 'done' && x.text === text);
     } catch (e) { console.error('[runner] summary failed:', msg(e)); }
   } });

@@ -15,7 +15,7 @@ const local = (role: string) => ({ role, key: 'local:ollama-macbook/stub-model',
 
 before(async () => {
   // Debaters and the summariser (the local brain) are the same stub machine.
-  stub = await openAiStub({ ps: [{ name: 'stub-model', size_vram: 1e9 }], reply: (b) => (b.includes('Summarise this answer') ? 'SUMMARY: short' : b.includes('[Debate · Against') ? 'AGAINST-FULL-TEXT long reasoning' : 'FOR-FULL-TEXT long reasoning') });
+  stub = await openAiStub({ ps: [{ name: 'stub-model', size_vram: 1e9 }], reply: (b) => (b.includes('Summarise this answer') ? '<think>\nLet me plan the bullets.\n</think>\nSUMMARY: short' : b.includes('[Debate · Against') ? 'AGAINST-FULL-TEXT long reasoning' : 'FOR-FULL-TEXT long reasoning') });
   await srv.start({ NEXUSHUB_RUNS_DIR: runs, NEXUSHUB_WORKSPACE_FILE: path.join(dir, 'workspace.json'), LOCAL_BRAIN_PROVIDER: 'ollama-macbook', LOCAL_BRAIN_MODEL: 'stub-model' });
   assert.equal((await call(srv.base, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: stub.origin })).status, 200);
 });
@@ -44,6 +44,8 @@ test('summary: round 2 quotes a labelled local summary of round 1, not the whole
   assert.doesNotMatch(r2, /AGAINST-FULL-TEXT/);
   const against = chat.entries[0].answers[1];
   assert.equal(against.summary.by, 'stub-model');
+  assert.equal(against.summary.text, 'SUMMARY: short', 'the summariser\'s thinking is never kept');
+  assert.doesNotMatch(r2, /Let me plan/);
   assert.ok(fs.readdirSync(path.join(runs, chat.id, 'seats', 's2')).some((f) => f.endsWith('.summary.md')), 'summary file in the run folder');
 });
 
