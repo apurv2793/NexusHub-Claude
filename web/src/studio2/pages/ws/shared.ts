@@ -62,3 +62,9 @@ export { briefOf, chained, isJudgeTurn, promptFor, ready } from '../../../../../
 export { CRITERIA, readScores, SIGN_OFF, totalsLine } from '../../../../../shared/judging.ts';
 export const status = (a: Answer) => (a.state === 'done' ? '▶' : a.state === 'paste' ? '⧗' : a.state === 'error' ? '✕' : '○');
 export type { Chat, ChatSummary, Listing, Project };
+
+// Phase 5c (EC-1 Y): the view of a chat. A chat without its own setting uses the owner's last choice (this browser).
+export const VIEW_KEY = 'nx.chatView';
+export const lastView = (): 'sentences' | 'track' => { try { return localStorage.getItem(VIEW_KEY) === 'sentences' ? 'sentences' : 'track'; } catch { return 'track'; } };
+export const rememberView = (v: 'sentences' | 'track') => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked: the chat still keeps it */ } };
+export { entersOwed, OWNER_DRIVEN, staysInside } from '../../../../../shared/runPlan.ts';

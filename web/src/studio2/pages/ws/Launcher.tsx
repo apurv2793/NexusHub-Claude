@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import type { FleetLoad } from '@/lib/api';
 import { ws, type Chat, type Mode, type Slot } from '../../api/workspace';
 import { NotBuilt, Top } from '../../frame';
-import { icn, MODES, ROLES, slotOf, type AI, type Project } from './shared';
+import { entersOwed, icn, lastView, MODES, rememberView, ROLES, slotOf, staysInside, type AI, type Project } from './shared';
 
 // New chat (spec: New chat FINAL; mockup new-chat-final.html, R2a): the L3 Mondrian launcher, the step rail whose
 // current tile grows, and the "You'll run" line. Cloud on top, local below; unavailable AIs are greyed with the reason.
@@ -15,14 +15,22 @@ const box = (x: number, y: number, w: number, h: number): CSSProperties => ({ po
 const CLOUD_R: Record<string, number[]> = { 'cloud:claude': [60, 10, 190, 110], 'cloud:alibaba': [250, 10, 170, 70], 'cloud:gemini': [420, 10, 120, 70], 'cloud:kimi': [540, 10, 120, 110] };
 const FILL = [[250, 80, 170, 40, '#0a1b26'], [420, 80, 120, 40, '#0d2230'], [60, 120, 190, 80, '#071520'], [470, 120, 190, 80, '#0b1e2a']] as const;
 
-export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]; fleet: FleetLoad | null; project?: Project; initialQ?: string; onStart: (c: Chat) => void }) {
+/** Phase 5d (NC-2): one seat per row: a tool, its model and its role; the same tool can sit more than once. */
+type Seat = { key: string; model?: string; role?: string };
+const STAYS_TAG = 'stays inside';
+
+export function Launcher({ ais: all, fleet, project, initialQ, onStart }: { ais: AI[]; fleet: FleetLoad | null; project?: Project; initialQ?: string; onStart: (c: Chat) => void }) {
   const nav = useNavigate();
+  // NC-3: in a project that stays inside NexusHub, cloud blocks stay visible but greyed, with the reason.
+  const stays = staysInside(project);
+  const ais = stays ? all.map((a) => (a.k === 'cloud' ? { ...a, dis: STAYS_TAG } : a)) : all;
   const ok0 = ais.filter((a) => !a.dis);
   const first = ok0.find((a) => a.k === 'local') ?? ok0[0];
   const fromProject = project?.team.map((t) => t.key).filter((k) => ok0.some((a) => a.key === k)) ?? [];
   const init = fromProject.length ? fromProject : first ? [first.key] : [];
   const fit = (m: Mode, n: number) => n >= MODES[m].min && n <= MODES[m].max;
-  const [picked, setPicked] = useState<string[]>(init);
+  const [seats, setSeats] = useState<Seat[]>(init.map((key) => ({ key })));
+  const picked = seats.map((s) => s.key);
   const [mode, setModeS] = useState<Mode>(project && fit(project.runType, init.length) ? project.runType : init.length === 1 ? 'single' : init.length === 2 ? 'duel' : 'all');
   const [judge, setJudge] = useState('you');
   const [rounds, setRounds] = useState(3);
@@ -36,32 +44,39 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
   const [models, setModels] = useState<Record<string, string>>({});
   const [kimiOn, setKimiOn] = useState(false);
   const [autoSend, setAutoSend] = useState(false);
+  // NC-1 v3: this chat's choices on the Before-you-start card (defaults: today's, and your last view).
+  const [view, setView] = useState(lastView());
+  const [judging, setJudging] = useState<'standard' | 'thorough'>('standard');
+  const [review, setReview] = useState<'each' | 'auto'>('each');
 
   const by = (k: string) => (k === 'you' ? YOU : ais.find((a) => a.key === k) ?? { ...YOU, key: k, n: k });
   const n = picked.length;
   const okModes = (len = n) => Object.fromEntries((Object.keys(MODES) as Mode[]).map((k) => [k, fit(k, len)])) as Record<Mode, boolean>;
   const suggest = (len: number): Mode => (len === 1 ? 'single' : len === 2 ? 'duel' : 'all');
-  const setPick = (p: string[], m?: Mode) => { if (!p.length) return; setPicked(p); setModeS(m && fit(m, p.length) ? m : fit(mode, p.length) ? mode : suggest(p.length)); };
-  const toggle = (k: string) => {
-    if (picked.length === 1 && picked[0] === k) return setErr('Keep at least one AI: pick another one first.');
+  const setSeatsM = (next: Seat[], m?: Mode) => {
+    if (!next.length) return setErr('Keep at least one AI: pick another one first.');
     setErr('');
-    setPick(picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k]);
+    setSeats(next);
+    setModeS(m && fit(m, next.length) ? m : fit(mode, next.length) ? mode : suggest(next.length));
   };
-  const setMode = (k: Mode) => { if (okModes()[k]) { setModeS(k); setTypeOpen(false); } };
+  const setPick = (p: string[], m?: Mode) => setSeatsM(p.map((key) => ({ key })), m);
+  // A block adds a seat of its tool, or takes all of that tool's seats out.
+  const toggle = (k: string) => setSeatsM(picked.includes(k) ? seats.filter((s) => s.key !== k) : [...seats, { key: k }]);
+  const setMode = (k: Mode) => { if (okModes()[k]) { setModeS(k); setSeats((xs) => xs.map(({ key, model }) => ({ key, model }))); setTypeOpen(false); } };
+  const roleAt = (i: number) => seats[i]?.role ?? (mode === 'all' ? String(i + 1) : mode === 'debate' ? (i % 2 ? 'Against' : 'For') : (ROLES[mode] ?? ['AI'])[i] ?? `Seat ${i + 1}`);
   const slots = (): Array<[string, string]> => {
-    if (mode === 'all') return picked.map((k, i) => [String(i + 1), k]);
-    if (mode === 'debate') return [...picked.map((k, i): [string, string] => [i % 2 ? 'Against' : 'For', k]), ['Judge', judge]];
-    const r = ROLES[mode] ?? ['AI'];
-    return picked.slice(0, r.length).map((k, i) => [r[i], k]);
+    const base = seats.map((s, i): [string, string] => [roleAt(i), s.key]);
+    return mode === 'debate' ? [...base, ['Judge', judge]] : base;
   };
-  const swap = (i: number) => { const p = [...picked]; [p[i - 1], p[i]] = [p[i], p[i - 1]]; setPicked(p); };
+  const setSeat = (i: number, x: Partial<Seat>) => setSeats((xs) => xs.map((s, j) => (j === i ? { ...s, ...x } : s)));
+  const swap = (i: number) => { const p = [...seats]; [p[i - 1], p[i]] = [p[i], p[i - 1]]; setSeats(p); };
 
   // ---------- the Mondrian (L3)
   const locals = ais.filter((a) => a.k === 'local');
   const W = [160, 180, 160, 100, 140, 120].slice(0, locals.length), sum = W.reduce((s, x) => s + x, 0);
   const LOCAL_R: Record<string, number[]> = locals.length === 4 ? { [locals[0].key]: [60, 200, 160, 110], [locals[1].key]: [220, 200, 180, 110], [locals[2].key]: [400, 250, 160, 60], [locals[3].key]: [560, 200, 100, 110] }
     : Object.fromEntries(locals.map((a, i) => { const x = 60 + (W.slice(0, i).reduce((s, v) => s + v, 0) / sum) * 600; return [a.key, [x, 200, (W[i] / sum) * 600, 110]]; }));
-  const roleOf = (k: string) => (picked.includes(k) ? slots().find((s) => s[1] === k)?.[0] ?? '' : '');
+  const roleOf = (k: string) => { const rs = slots().filter((s) => s[1] === k && s[0] !== 'Judge').map((s) => s[0]); return rs.length ? rs.join(' + ') : ''; };
   const block = (a: AI, [x, y, w, h]: number[], guide?: string) => {
     const on = picked.includes(a.key), role = roleOf(a.key);
     return (
@@ -108,29 +123,36 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
       <span style={{ color: 'var(--dim)', marginLeft: 8 }}>Templates:</span>{TPL.map(([l, m, xs]) => <button key={l} className="mix" onClick={() => setPick(xs, m)}>{MODES[m].ic} {l}</button>)}</div>
   );
   const judges = [YOU, ...okA.filter((a) => !picked.includes(a.key))];
-  const modelOf = (k: string) => models[k] ?? by(k).models?.[0] ?? '';
+  const modelOf = (k: string) => models[k] ?? by(k).models?.[0] ?? ''; // the judge's model
+  const seatModel = (i: number) => seats[i].model ?? by(seats[i].key).models?.[0] ?? '';
   const inRun = [...new Set(slots().map(([, k]) => k))].map(by).filter((a) => a.key !== 'you');
-  const cloudIn = inRun.filter((a) => a.k === 'cloud' && a.models?.length), cliIn = inRun.filter((a) => ['cloud:claude', 'cloud:kimi'].includes(a.key));
+  const cliIn = inRun.filter((a) => a.key === 'cloud:claude'); // the CLI NexusHub sends itself (Kimi is owner-driven, D-7)
   const kimiIn = inRun.some((a) => a.key === 'cloud:kimi');
-  const cliRows = (cloudIn.length > 0 || kimiIn) && (
+  const judgeAi = mode === 'debate' && judge !== 'you' ? by(judge) : null;
+  // Step 2 extras: the judge's model, and the Kimi switch (Kimi only when switched on for this chat).
+  const extras = (kimiIn || (judgeAi?.k === 'cloud' && judgeAi.models?.length)) && (
     <div className="who-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-      {cloudIn.length > 0 && <span style={{ color: 'var(--dim)' }}>Models:</span>}
-      {cloudIn.map((a) => <span key={a.key} style={{ color: a.c }}>☁ {a.n} <select className="sel" data-guide={a.key === cloudIn[0].key ? 'lc-model' : undefined} aria-label={`${a.n} model`} value={modelOf(a.key)} onChange={(e) => setModels((m) => ({ ...m, [a.key]: e.target.value }))}>{a.models!.map((m) => <option key={m} value={m}>{m.replace(/^token-plan\//, '')}</option>)}</select></span>)}
+      {judgeAi?.k === 'cloud' && judgeAi.models?.length ? <span style={{ color: judgeAi.c }}>Judge model: <select className="sel" aria-label="Judge model" value={modelOf(judgeAi.key)} onChange={(e) => setModels((m) => ({ ...m, [judgeAi.key]: e.target.value }))}>{judgeAi.models.map((m) => <option key={m} value={m}>{m.replace(/^token-plan\//, '')}</option>)}</select></span> : null}
       {kimiIn && <label data-guide="lc-kimi" style={{ color: kimiOn ? '#3fe0d0' : '#ffd15a' }}><input type="checkbox" checked={kimiOn} onChange={(e) => setKimiOn(e.target.checked)} /> {kimiOn ? 'Kimi is on for this chat only' : 'Kimi is off by your rule: switch it on for this chat'}</label>}
-      {cliIn.length > 0 && <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><span style={{ color: 'var(--dim)' }}>CLI prompts:</span>
-        <button className={`mix${!autoSend ? ' on' : ''}`} data-guide="lc-review" aria-pressed={!autoSend} onClick={() => setAutoSend(false)}>✎ I review each one first</button>
-        <button className={`mix${autoSend ? ' on' : ''}`} aria-pressed={autoSend} onClick={() => setAutoSend(true)}>⚡ Send automatically (after a Ready check)</button></span>}
     </div>
   );
+  // NC-2: the seat list. "＋ Add a seat" can repeat any tool (each seat gets its own folder and terminal).
+  const roleChoices = mode === 'debate' ? ['For', 'Against'] : mode === 'recipe' ? (ROLES.recipe ?? []) : null;
   const roles = (
-    <div className="rolem">
-      {slots().map(([r, k], i) => { const m = by(k); return [
-        <div key={`${i}k`} className="rk">{r.toUpperCase()}</div>,
-        <div key={`${i}v`}><span className="sw" style={{ background: m.c }} /><span style={{ color: m.c }}>{k === 'you' ? '●' : icn(m.k)} {m.n}</span>
-          {r === 'Judge' ? <select className="sel" style={{ marginLeft: 'auto' }} aria-label="Judge" value={judge} onChange={(e) => setJudge(e.target.value)}>{judges.map((j) => <option key={j.key} value={j.key}>{j.key === 'you' ? 'You decide' : `${icn(j.k)} ${j.n}`}</option>)}</select>
-            : i > 0 && mode !== 'all' && r !== 'Judge' ? <button className="mix" style={{ marginLeft: 'auto' }} onClick={() => swap(i)}>⇅ swap with {slots()[i - 1][0]}</button> : null}</div>,
+    <div className="rolem" data-guide="lc-seats">
+      {seats.map((s, i) => { const m = by(s.key); return [
+        <div key={`${i}k`} className="rk">SEAT {i + 1}</div>,
+        <div key={`${i}v`} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><span className="sw" style={{ background: m.c }} /><span style={{ color: m.c }}>{icn(m.k)} {m.n}</span>
+          {m.k === 'cloud' && m.models?.length ? <select className="sel" data-guide={i === 0 ? 'lc-model' : undefined} aria-label={`Seat ${i + 1} model`} value={seatModel(i)} onChange={(e) => setSeat(i, { model: e.target.value })}>{m.models.map((x) => <option key={x} value={x}>{x.replace(/^token-plan\//, '')}</option>)}</select> : null}
+          {roleChoices ? <select className="sel" aria-label={`Seat ${i + 1} role`} value={roleAt(i)} onChange={(e) => setSeat(i, { role: e.target.value })}>{roleChoices.map((r) => <option key={r} value={r}>{r}</option>)}</select> : <span className="dim">{roleAt(i)}</span>}
+          <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 4 }}>
+            {i > 0 && <button className="mix" aria-label={`Move seat ${i + 1} up`} onClick={() => swap(i)}>⇅</button>}
+            {seats.length > 1 && <button className="mix" aria-label={`Remove seat ${i + 1}`} onClick={() => setSeatsM(seats.filter((_, j) => j !== i))}>✕</button>}</span></div>,
       ]; })}
-      {mode === 'debate' && <><div className="rk">ROUNDS</div><div><select className="sel" aria-label="Rounds" value={rounds} onChange={(e) => setRounds(+e.target.value)}>{[2, 3, 4, 5].map((r) => <option key={r} value={r}>{r}</option>)}</select></div></>}
+      <div className="rk">＋</div><div><select className="sel" data-guide="lc-add-seat" aria-label="Add a seat" value="" onChange={(e) => { if (e.target.value) setSeatsM([...seats, { key: e.target.value }]); }}>
+        <option value="">＋ Add a seat (any tool, again if you like)…</option>{okA.map((a) => <option key={a.key} value={a.key}>{icn(a.k)} {a.n}</option>)}</select></div>
+      {mode === 'debate' && <><div className="rk">JUDGE</div><div><select className="sel" aria-label="Judge" value={judge} onChange={(e) => setJudge(e.target.value)}>{judges.map((j) => <option key={j.key} value={j.key}>{j.key === 'you' ? 'You decide' : `${icn(j.k)} ${j.n}`}</option>)}</select></div>
+        <div className="rk">ROUNDS</div><div><select className="sel" aria-label="Rounds" value={rounds} onChange={(e) => setRounds(+e.target.value)}>{[2, 3, 4, 5].map((r) => <option key={r} value={r}>{r}</option>)}</select></div></>}
       <div className="rk">TOOLS</div><div style={{ color: '#cfeaf0' }}>read files · search <span style={{ color: 'var(--dim)' }}>(fixed for chats)</span><NotBuilt what="chat tools" /></div>
       <div className="rk">SAVE</div><div><label style={{ opacity: 0.5 }}><input type="checkbox" disabled /> save as a template</label><NotBuilt what="saved templates" /></div>
     </div>
@@ -148,10 +170,11 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
     try {
       if (kimiIn && !kimiOn) { setErr('Kimi is off by your rule. Tick "switch it on for this chat", or take Kimi out.'); setStarting(false); return; }
       const mo = (k: string) => (by(k).k === 'cloud' && by(k).models?.length ? modelOf(k) : undefined);
-      const sl = slots(), real = sl.filter(([r]) => r !== 'Judge').map(([r, k]): Slot => slotOf(by(k), r, mo(k)));
+      const sl = slots(), real = seats.map((s, i): Slot => slotOf(by(s.key), roleAt(i), by(s.key).k === 'cloud' && by(s.key).models?.length ? seatModel(i) : undefined));
       const jk = mode === 'debate' ? sl.find(([r]) => r === 'Judge')?.[1] : undefined;
       const title = q.trim().replace(/\s+/g, ' ').slice(0, 80) || `New ${MODES[mode].l.toLowerCase()}`;
-      const c = (await ws.createChat({ title, mode, slots: real, rounds, judge: jk && jk !== 'you' ? slotOf(by(jk), 'Judge', mo(jk)) : null, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend })).chat;
+      const c = (await ws.createChat({ title, mode, slots: real, rounds, judge: jk && jk !== 'you' ? slotOf(by(jk), 'Judge', mo(jk)) : null, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend, view, ...(mode === 'debate' ? { review, ...(jk && jk !== 'you' ? { judging } : {}) } : {}) })).chat;
+      rememberView(view);
       onStart((await ws.ask(c.id, q.trim() || title)).chat);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setStarting(false); }
   };
@@ -164,6 +187,32 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
     const f = fleet?.machines.find((x) => x.providerId === p), name = local.find((m) => m.provider === p)?.machine ?? p;
     return <span key={p}> · ⌂ {name}: {f ? (f.online ? <span className="ok">✓ answering{f.loadedGb !== null ? ` · ${f.loadedGb} of ${f.memoryGb} GB loaded` : ''}</span> : <span className="warn">○ not answering</span>) : '—'}{f?.windowNow ? <span className="warn"> · booked: {f.windowNow.name}</span> : null}</span>;
   });
+  // NC-1 v3: what this run will ask of you, before it starts. Changes here apply to this chat only.
+  const owed = entersOwed({ mode, rounds, judging, seats, judge: judgeAi ? { key: judgeAi.key } : null });
+  const TOK: Record<string, string> = { 'cloud:claude': 'Claude measured', 'cloud:alibaba': 'Qwen attributed by time', 'cloud:gemini': 'Antigravity "—"', 'cloud:kimi': 'Kimi "—"' };
+  const toks = [...new Set(ms.map((m) => (m.k === 'local' ? 'local models measured' : TOK[m.key] ?? `${m.n} "—"`)))];
+  const waits = local.length ? [...new Set(local.map((m) => m.provider ?? ''))].map((p) => ({ p, f: fleet?.machines.find((x) => x.providerId === p), name: local.find((m) => m.provider === p)?.machine ?? p })).filter(({ f }) => f && (!f.online || f.windowNow)) : [];
+  const pick = <T extends string>(label: string, val: T, set: (v: T) => void, opts: Array<[T, string]>, guide?: string) => (
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }} data-guide={guide}><span className="dim" style={{ minWidth: 130 }}>{label}</span>
+      {opts.map(([v, l]) => <button key={v} className={`mix${val === v ? ' on' : ''}`} aria-pressed={val === v} onClick={() => set(v)}>{l}</button>)}</div>
+  );
+  const card = (
+    <div data-guide="lc-before" style={{ border: '1px solid var(--mg, #ff3df2)', padding: '10px 12px', margin: '12px 0', maxWidth: 820, width: '100%', boxSizing: 'border-box', fontSize: 13 }}>
+      <div><b className="pk" style={{ whiteSpace: 'nowrap' }}>Before you start</b> <span className="dim" style={{ fontSize: 11.5 }}>· changes here apply to this chat only</span></div>
+      <div style={{ marginTop: 4 }} className={stays || cloud.length ? 'ok' : undefined}>{stays ? `🔒 Stays inside NexusHub: only local models (${project?.product} project)` : cloud.length ? '✓ Cloud allowed: this chat does not have to stay inside NexusHub' : '⌂ Local models only in this chat'}</div>
+      <div className={owed.total ? 'warn' : undefined}>{owed.total ? `⏎ You will press Enter ${owed.total} time${owed.total === 1 ? '' : 's'} (${owed.parts.map((p) => `${p.who} ${p.n}`).join(', ')}${owed.parts.some((p) => p.who === 'Kimi') ? '; Kimi\'s first turn takes two' : ''})` : `⏎ No Enters needed: ${cloud.length ? 'NexusHub sends these itself' : 'local models answer by themselves'}`}</div>
+      <div>Tokens: NexusHub's share only · {toks.join(' · ')}</div>
+      {kimiIn && <div className={kimiOn ? 'dim' : 'warn'}>ⓘ {kimiOn ? 'Kimi is on for this chat only' : 'Kimi is off by your rule: switch it on in step 2, or take Kimi out'}</div>}
+      {waits.map(({ p, f, name }) => <div key={p} className="warn">⌂ Local turns may wait in the machine's line: {name} {f?.online ? `is booked (${f.windowNow?.name})` : 'is not answering'}</div>)}
+      <div style={{ marginTop: 6 }}>
+        {pick('View', view, setView, [['track', 'Track + sentences'], ['sentences', 'Sentences']], 'lc-view')}
+        {mode === 'debate' && judgeAi && pick('Judging', judging, setJudging, [['standard', 'Standard'], ['thorough', 'Thorough']], 'lc-judging')}
+        {mode === 'debate' && judgeAi && <div className="dim" style={{ fontSize: 11.5, marginLeft: 136 }}>Feedback: {judging === 'standard' ? 'verdict card' : 'verdict card + scoreboard'} · written report always</div>}
+        {mode === 'debate' && pick('Round review', review, setReview, [['each', 'Review each round'], ['auto', 'Automatic']], 'lc-review-mode')}
+        {cliIn.length > 0 && pick('Claude prompts', autoSend ? 'auto' : 'review', (v) => setAutoSend(v === 'auto'), [['review', '✎ Review each one first'], ['auto', '⚡ Automatic after a Ready check']], 'lc-review')}
+      </div>
+    </div>
+  );
   const runline: ReactNode = (
     <><b className="k">YOU'LL RUN</b><span>{MODES[mode].ic} {MODES[mode].l}</span> · {sl.map(([r, k], i) => { const m = by(k); return <span key={i}>{i ? ' · ' : ''}<span style={{ color: 'var(--dim)' }}>{r}:</span> <span style={{ color: m.c }}>{k === 'you' ? '●' : icn(m.k)} {m.n}</span></span>; })}
       {mode === 'debate' && ` · ${rounds} rounds`}{cloud.length > 0 && <> · ☁ tokens — {asks > 0 && `· Alibaba asks: ${asks}`} · <span className="warn">{cliIn.length ? (autoSend ? '☁ CLIs answer after your Ready check' : '☁ you review each CLI prompt, then ▶ Send') : ''}{ms.some((m) => m.key === 'cloud:alibaba' || m.key === 'cloud:gemini') ? `${cliIn.length ? ' · ' : ''}${ms.filter((m) => m.key === 'cloud:alibaba' || m.key === 'cloud:gemini').map((m) => m.n.split(' ')[0]).join(' and ')}: you press Enter` : ''}</span></>}{machines}
@@ -171,7 +220,8 @@ export function Launcher({ ais, fleet, project, initialQ, onStart }: { ais: AI[]
       <span style={{ marginLeft: 'auto', color: 'var(--dim)', fontSize: 11 }}>machines: measured now · tokens: not measured</span></>
   );
 
-  const body = step === 1 ? <>{mondrian(820)}{typeChips}{mixRow}{cliRows}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{roles}{cliRows}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}{cliRows}</>;
+  const staysLine = stays && <div data-guide="lc-stays" style={{ border: '1px solid #5affc0', padding: '6px 10px', marginBottom: 8, maxWidth: 820, width: '100%', boxSizing: 'border-box' }}>🔒 Stays inside NexusHub: this project keeps its work on your machines, so cloud AIs are not used ({project?.product} project).</div>;
+  const body = step === 1 ? <>{staysLine}{mondrian(820)}{typeChips}{mixRow}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{roles}{extras}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}{card}</>;
   return (
     <div className="m-newchat" style={{ display: 'contents' }}>
       <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr)' }}>
