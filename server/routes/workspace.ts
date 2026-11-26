@@ -8,6 +8,7 @@ import { uid } from '../util.ts';
 import { TASKS_DIR } from '../services/cliTools.ts';
 import { migrateChat, RunError, runFiles, writeRun } from '../services/runs.ts';
 import { kick, startPickup, stopTurn } from '../services/runner.ts';
+import { judgingOf, scoredRounds, type Judging } from '../../shared/judging.ts';
 
 // Studio v2 › Workspace (spec: Workspace structure, Side rail, New chat, Moving, Existing chat/project; 19 Nov).
 // Stores chats, projects and their answers in one JSON file. It never calls a model: the screen asks local models
@@ -20,9 +21,9 @@ const CONTEXTS = ['full', 'summary', 'none'] as const;
 type ContextMode = (typeof CONTEXTS)[number];
 type Mode = (typeof MODES)[number];
 type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local'; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null };
-type Entry = { q: string; at: string; answers: Answer[]; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
+type Entry = { q: string; at: string; answers: Answer[]; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
 type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local'; model?: string; seat?: string };
-type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
+type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
 type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
@@ -66,8 +67,29 @@ const slots = (v: unknown, min: number, max: number, kimiOn = false) => {
 const seatId = (sl: Slot, i: number) => sl.seat ?? `s${i + 1}`;
 const spot = (sl: Slot, seat: string, round: number, role = sl.role): Answer => ({ seat, role, round, key: sl.key, label: sl.label, kind: sl.kind, state: sl.kind === 'cloud' ? 'paste' : 'pending', prompt: null, text: null, by: null, ms: null, machine: null, error: null, kept: false });
 /** A debate's answer spots from `from` to the last round for the current line-up, then the judge. */
-const debateSpots = (c: Chat, from: number): Answer[] =>
-  Array.from({ length: c.rounds - from + 1 }, (_, r) => c.slots.map((sl, i) => spot(sl, seatId(sl, i), from + r))).flat().concat(c.judge ? [spot(c.judge, 'judge', c.rounds, 'Judge')] : []);
+// Phase 5b (EC-4): with a judge, the rounds the level scores get a judge-seat "Score" turn after their speakers.
+const debateSpots = (c: Chat, from: number): Answer[] => {
+  const scored = new Set(c.judge ? scoredRounds(judgingOf(c), c.rounds) : []);
+  return Array.from({ length: c.rounds - from + 1 }, (_, k) => from + k)
+    .flatMap((r) => [...c.slots.map((sl, i) => spot(sl, seatId(sl, i), r)), ...(c.judge && scored.has(r) ? [spot(c.judge, 'judge', r, 'Score')] : [])])
+    .concat(c.judge ? [spot(c.judge, 'judge', c.rounds, 'Judge')] : []);
+};
+/** Not started yet: no prompt sent, nothing typed, nothing back. */
+const fresh = (a: Answer) => (a.state === 'pending' || a.state === 'paste') && !a.text && !a.sentAt && !a.approved;
+/** A changed judging level: add or drop the round-score turns that have not started (started ones stay). A score is
+ *  added only while everything after its place is still fresh, so a running turn's place never shifts. */
+function replanScores(c: Chat) {
+  if (c.mode !== 'debate' || !c.judge) return;
+  const want = new Set(scoredRounds(judgingOf(c), c.rounds));
+  for (const e of c.entries) {
+    e.answers = e.answers.filter((a) => a.role !== 'Score' || want.has(a.round) || !fresh(a));
+    for (const r of want) {
+      if (e.answers.some((a) => a.role === 'Score' && a.round === r)) continue;
+      const at = e.answers.reduce((k, a, i) => (a.role !== 'Score' && a.role !== 'Judge' && a.round === r ? i + 1 : k), 0);
+      if (at > 0 && e.answers.slice(at).every(fresh)) e.answers.splice(at, 0, spot(c.judge, 'judge', r, 'Score'));
+    }
+  }
+}
 const mode = (v: unknown): Mode => { if (!MODES.includes(v as Mode)) throw new Bad(`The run type is one of ${MODES.join(', ')}.`); return v as Mode; };
 const product = (v: unknown) => { const p = str(v, 'A product', 40); if (forbidden(p)) throw new Bad('YUGA is never shown or used.'); return p; };
 function findChat(s: Store, id: string) { const c = s.chats.find((x) => x.id === id); if (!c) throw new Bad('No such chat.', 404); return c; }
@@ -177,7 +199,7 @@ export function registerWorkspaceRoutes(app: Express) {
     // Debate: up to 4 speakers (owner, 23 Nov; the spec said 2–3).
     const lim = { single: [1, 1], duel: [2, 2], debate: [2, 4], all: [3, Infinity] /* owner, 26 Nov (D-8): any number of AIs */, recipe: [2, 4] }[m], kimiOn = b.kimiOn === true;
     const proj = b.projectId ? findProject(s, String(b.projectId)) : null, projectId = proj?.id ?? null;
-    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: b.autoSend === true, ...(CONTEXTS.includes(b.context as ContextMode) && b.context !== 'full' ? { context: b.context as ContextMode } : {}), slots: slots(b.slots, lim[0], lim[1], kimiOn).map((x, i) => ({ ...x, seat: `s${i + 1}` })), ...(b.review === 'auto' ? { review: 'auto' as const } : {}), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
+    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: b.autoSend === true, ...(CONTEXTS.includes(b.context as ContextMode) && b.context !== 'full' ? { context: b.context as ContextMode } : {}), slots: slots(b.slots, lim[0], lim[1], kimiOn).map((x, i) => ({ ...x, seat: `s${i + 1}` })), ...(b.review === 'auto' ? { review: 'auto' as const } : {}), ...(b.judging === 'thorough' ? { judging: 'thorough' as const } : {}), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
       judge: m === 'debate' && b.judge ? slot(b.judge, kimiOn) : null, projectId, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
     if (localOnlyProject(proj) && cloudIn(c.slots, c.judge)) throw new Bad(`This project ${STAYS}. Pick local models only.`);
     s.chats.unshift(c);
@@ -285,7 +307,20 @@ export function registerWorkspaceRoutes(app: Express) {
     // Phase 4 (RC-2 A): how much earlier work each turn sees.
     if (b.review !== undefined) { if (b.review !== 'each' && b.review !== 'auto') throw new Bad('Round review is each or auto.'); c.review = b.review; }
     if (b.context !== undefined) { if (!CONTEXTS.includes(b.context as ContextMode)) throw new Bad('Earlier work is full, summary or none.'); c.context = b.context as ContextMode; }
-    if (b.title !== undefined || (b.autoSend === undefined && b.context === undefined && b.review === undefined)) c.title = str(b.title, 'A title', 120);
+    // Phase 5b (EC-4): Standard or Thorough, changeable between rounds.
+    if (b.judging !== undefined) { if (b.judging !== 'standard' && b.judging !== 'thorough') throw new Bad('Judging is standard or thorough.'); c.judging = b.judging; replanScores(c); }
+    if (b.title !== undefined || (b.autoSend === undefined && b.context === undefined && b.review === undefined && b.judging === undefined)) c.title = str(b.title, 'A title', 120);
+    c.updatedAt = now();
+    save(s, c);
+    return { chat: c };
+  }));
+
+  // Phase 5b (EC-4): the owner's 1–5 ★ rating closes a question (null clears it).
+  app.put('/api/v1/workspace/chats/:id/entries/:n/rating', route((req, s) => {
+    const c = findChat(s, req.params.id), e = c.entries[Number(req.params.n)], v = req.body?.rating;
+    if (!e) throw new Bad('No such question.', 404);
+    if (v !== null && !(Number.isInteger(v) && v >= 1 && v <= 5)) throw new Bad('A rating is 1 to 5 stars.');
+    e.rating = v;
     c.updatedAt = now();
     save(s, c);
     return { chat: c };
