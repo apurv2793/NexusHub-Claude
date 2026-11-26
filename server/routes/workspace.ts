@@ -9,6 +9,7 @@ import { TASKS_DIR } from '../services/cliTools.ts';
 import { migrateChat, RunError, runFiles, writeRun } from '../services/runs.ts';
 import { kick, startPickup, stopTurn } from '../services/runner.ts';
 import { judgingOf, scoredRounds, type Judging } from '../../shared/judging.ts';
+import { LOCAL_ONLY_PRODUCTS, staysInside } from '../../shared/runPlan.ts';
 
 // Studio v2 › Workspace (spec: Workspace structure, Side rail, New chat, Moving, Existing chat/project; 19 Nov).
 // Stores chats, projects and their answers in one JSON file. It never calls a model: the screen asks local models
@@ -114,8 +115,8 @@ export const workspaceChat = (id: string): Chat | undefined => read().chats.find
 
 // Privacy tier (owner rule: Manifold data never leaves the owner's machines; step 0, 24 Nov). A chat is "stays on
 // your machines" when its project sits in a product on this list. No override: the rule is the owner's.
-export const LOCAL_ONLY_PRODUCTS = ['Manifold'];
-const localOnlyProject = (p: Project | undefined | null) => !!p?.product && LOCAL_ONLY_PRODUCTS.includes(p.product);
+export { LOCAL_ONLY_PRODUCTS } from '../../shared/runPlan.ts';
+const localOnlyProject = (p: Project | undefined | null) => staysInside(p);
 const mirror = (s: Store, c: Chat) => {
   try { const p = s.projects.find((x) => x.id === c.projectId) ?? null; writeRun(c, p, localOnlyProject(p)); } catch (e) { console.error('[runs]', e); }
 };
@@ -202,7 +203,7 @@ export function registerWorkspaceRoutes(app: Express) {
     // Debate: up to 4 speakers (owner, 23 Nov; the spec said 2–3).
     const lim = { single: [1, 1], duel: [2, 2], debate: [2, 4], all: [3, Infinity] /* owner, 26 Nov (D-8): any number of AIs */, recipe: [2, 4] }[m], kimiOn = b.kimiOn === true;
     const proj = b.projectId ? findProject(s, String(b.projectId)) : null, projectId = proj?.id ?? null;
-    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: b.autoSend === true, ...(CONTEXTS.includes(b.context as ContextMode) && b.context !== 'full' ? { context: b.context as ContextMode } : {}), slots: slots(b.slots, lim[0], lim[1], kimiOn).map((x, i) => ({ ...x, seat: `s${i + 1}` })), ...(b.review === 'auto' ? { review: 'auto' as const } : {}), ...(b.judging === 'thorough' ? { judging: 'thorough' as const } : {}), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
+    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(kimiOn ? { kimiOn } : {}), autoSend: b.autoSend === true, ...(CONTEXTS.includes(b.context as ContextMode) && b.context !== 'full' ? { context: b.context as ContextMode } : {}), slots: slots(b.slots, lim[0], lim[1], kimiOn).map((x, i) => ({ ...x, seat: `s${i + 1}` })), ...(b.review === 'auto' ? { review: 'auto' as const } : {}), ...(b.judging === 'thorough' ? { judging: 'thorough' as const } : {}), ...(b.view === 'sentences' || b.view === 'track' ? { view: b.view } : {}), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
       judge: m === 'debate' && b.judge ? slot(b.judge, kimiOn) : null, projectId, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
     if (localOnlyProject(proj) && cloudIn(c.slots, c.judge)) throw new Bad(`This project ${STAYS}. Pick local models only.`);
     s.chats.unshift(c);

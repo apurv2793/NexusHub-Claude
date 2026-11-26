@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type LineupLane, type Answer, type Chat, type TermToolName } from '../../api/workspace';
 import { Term } from './Term';
 import { NotBuilt, Top } from '../../frame';
-import { chained, CRITERIA, icn, isJudgeTurn, MODES, promptFor, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
+import { chained, CRITERIA, icn, lastView, VIEW_KEY, isJudgeTurn, MODES, promptFor, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
 
 // Existing chat (spec: Existing chat FINAL; mockup existing-chat-final.html): the view follows the run type (Single →
 // Notebook, Duel → Lanes, Debate / Ask all → Mondrian, Recipe → stages) with the E4 slim run strip on the right.
@@ -13,9 +13,6 @@ import { chained, CRITERIA, icn, isJudgeTurn, MODES, promptFor, readScores, read
 // types the start command and the prompt, you press Enter, and the answer file in the task folder is picked up.
 const TOOL: Record<string, string> = { 'cloud:alibaba': 'Qwen Code', 'cloud:claude': 'Claude Code', 'cloud:gemini': 'Antigravity', 'cloud:kimi': 'Kimi Code' };
 const nb = { opacity: 0.5, cursor: 'not-allowed' } as const;
-// Phase 5c (EC-1 Y): the view of a chat. A chat without its own setting uses the owner's last choice (this browser).
-const VIEW_KEY = 'nx.chatView';
-const lastView = (): 'sentences' | 'track' => { try { return localStorage.getItem(VIEW_KEY) === 'sentences' ? 'sentences' : 'track'; } catch { return 'track'; } };
 type Tone = 'done' | 'you' | 'wait' | 'err';
 const TONE: Record<Tone, string> = { done: '#5affc0', you: '#ffd15a', wait: '#7fa9b2', err: '#ff9cf7' };
 /** Tokens as recorded: "412 out · 1230 in (measured)", "(attributed by time)", or "—" when nothing was recorded. */
