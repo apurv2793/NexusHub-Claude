@@ -90,13 +90,14 @@ function recipeTurn(R: RecipeBody, e: PromptChat['entries'][number], a: PromptAn
   const st = R.stages.find((s) => s.id === a.stage), link = typeof a.via === 'number' ? R.links[a.via] : undefined;
   const src = typeof a.from === 'number' ? e.answers[a.from] : undefined, srcStage = R.stages.find((s) => s.id === src?.stage);
   const sees = link?.sees ?? ctx;
-  const prev = src?.state === 'done' && src.text && sees !== 'none'
+  const prevOf = () => src?.state === 'done' && src.text && sees !== 'none'
     ? `${link?.kind === 'send back' ? `The ${srcStage?.name ?? 'next'} stage sent this back to you` : `The ${srcStage?.name ?? 'previous'} stage (${src.label}) wrote`}:\n${show(src, Math.min(1500, q(0.6)), sees === 'summary')}` : '';
   const earlier = e.answers.filter((x) => x !== a && x.state === 'done' && x.text);
-  const fill: Record<string, string> = { question: e.q, brief: brief.trim(), previous: prev, opponent: prev, summary: earlier.map((x) => `${x.role}: ${show(x, Math.min(400, Math.floor(q(0.3) / Math.max(1, earlier.length))), true)}`).join('\n'), steer: '', lessons: '' };
+  // Filled only when the template uses them, so a summary is made only for a prompt that quotes one.
+  const fill: Record<string, () => string> = { question: () => e.q, brief: () => brief.trim(), previous: prevOf, opponent: prevOf, summary: () => earlier.map((x) => `${x.role}: ${show(x, Math.min(400, Math.floor(q(0.3) / Math.max(1, earlier.length))), true)}`).join('\n'), steer: () => '', lessons: () => '' };
   const tpl = st?.prompt?.trim() || [`[Recipe · ${st?.name ?? a.role}${st?.role && st.role !== st.name ? ` · ${st.role}` : ''}]`, 'Question: {question}', '{previous}', st?.gets ? `You get: ${st.gets}` : '', st?.handsOn ? `Hand on: ${st.handsOn}` : ''].filter(Boolean).join('\n');
   const outs = R.links.filter((l) => l.from === st?.id);
-  return tpl.replace(/\{(\w+)\}/g, (m, k: string) => (k in fill ? fill[k] : m)).replace(/\n{3,}/g, '\n\n').trim()
+  return tpl.replace(/\{(\w+)\}/g, (m, k: string) => (k in fill ? fill[k]() : m)).replace(/\n{3,}/g, '\n\n').trim()
     + (st?.kind === 'decision' ? `\nDecide by this rule: ${st.rule ?? ''}\nAnswer "yes" or "no" on the first line, then say why.` : '')
     + (outs.some((l) => l.when) ? '\nEnd with one line: "Score: N" (0–100: how good the work you were given is).' : '');
 }

@@ -52,7 +52,7 @@ const W = '/api/v1/workspace';
 let stub: Stub, reviews = 0;
 before(async () => {
   stub = await openAiStub({ ps: [{ name: 'stub-model', size_vram: 1e9 }], reply: (b) => (b.includes('[Recipe · Review') ? (++reviews === 1 ? 'Weak: no rollback plan.\nScore: 70' : 'Good now.\nScore: 88') : 'DRAFT text') });
-  await srv.start({ NEXUSHUB_RUNS_DIR: runs, NEXUSHUB_WORKSPACE_FILE: path.join(dir, 'workspace.json') });
+  await srv.start({ NEXUSHUB_RUNS_DIR: runs, NEXUSHUB_WORKSPACE_FILE: path.join(dir, 'workspace.json'), LOCAL_BRAIN_PROVIDER: 'ollama-macbook', LOCAL_BRAIN_MODEL: 'stub-model' });
   assert.equal((await call(srv.base, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: stub.origin })).status, 200);
 });
 after(async () => { await srv.stop(); stub.close(); });
@@ -76,6 +76,7 @@ test('a recipe test-runs in a chat: Draft → Review (70) → back to Draft → 
   assert.ok(sent.filter((b) => b.includes('[Recipe · Review')).every((b) => b.includes('Score: N')), 'review is asked for a score');
   const manifest = JSON.parse(fs.readFileSync(path.join(runs, c.id, 'run.json'), 'utf8'));
   assert.match(manifest.recipe.label, /test run/);
+  assert.ok(!sent.some((b) => b.includes('Summarise this answer')), 'no summaries when no prompt quotes one');
   const done = (await call(srv.base, 'PUT', `${W}/chats/${c.id}/entries/0/answers/4`, { state: 'done', text: 'Ship weekly.', by: 'pasted' })).body.chat;
   await sleep(400);
   assert.equal((await call(srv.base, 'GET', `${W}/chats/${c.id}`)).body.chat.entries[0].answers.length, done.entries[0].answers.length, 'the recipe ends after Decide');

@@ -273,6 +273,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
     <div className="who-row" data-guide="lc-recipe" style={{ flexWrap: 'wrap', gap: 8 }}><span style={{ color: 'var(--dim)' }}>⛓ Recipe:</span>
       <select className="sel" aria-label="Recipe to run" value={rcp?.id ?? ''} onChange={(e) => { if (e.target.value) void pickRecipe(e.target.value); }}>
         <option value="">{rows === null ? 'Loading recipes…' : rows.length ? 'Pick a published recipe…' : 'No published recipes yet'}</option>
+        {rcp && !(rows ?? []).some((r) => r.id === rcp.id) && <option value={rcp.id}>{rcp.title} · {rcp.label}</option>}
         {(rows ?? []).map((r) => <option key={r.id} value={r.id}>{r.title} · {r.label}</option>)}</select>
       {rcp ? <span className="dim">{rcp.stages.map((x) => x.name).join(' → ')}</span> : <span className="dim">or keep your own Draft → Review chain</span>}</div>
   );
