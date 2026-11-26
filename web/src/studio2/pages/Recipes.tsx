@@ -343,7 +343,7 @@ export function Recipes() {
     const pickChip = (v: string) => { if (!cmp) return setVer(v); if (!v) return; setCmp(cmp.includes(v) ? cmp.filter((x) => x !== v) : [...cmp, v].slice(-2)); };
     const chipOn = (v: string) => (cmp ? cmp.includes(v) : on === v);
     const st2 = versionStats(of(on)), rows = of(on);
-    const card: Array<[string, string]> = [['Runs', `${st2.runs}${rows.some((r) => r.test) ? ` (${rows.filter((r) => r.test).length} test runs)` : ''}`], ['Your rating', starsAvg(st2)], ['AI score', scoreAvg(st2)], ['Tokens per run', tokensPerRun(st2)], ['Time per run', timeText(st2.ms)], ['Flags', flagsText(st2)]];
+    const card: Array<[string, string]> = [['Runs', `${st2.runs}${rows.some((r) => r.test) ? ` (${rows.filter((r) => r.test).length} test run${rows.filter((r) => r.test).length === 1 ? '' : 's'})` : ''}`], ['Your rating', starsAvg(st2)], ['AI score', scoreAvg(st2)], ['Tokens per run', tokensPerRun(st2)], ['Time per run', timeText(st2.ms)], ['Flags', flagsText(st2)]];
     return <div style={{ padding: '14px 18px', overflow: 'auto', minHeight: 0 }} data-guide="track">
       {!runs.length ? <div className="cardx">No runs of this recipe yet. Start one with ▶ Run with checks or ⚡ Run now (published), or test-run the draft from ▶ Test run. Each run shows here with the version it ran.</div> : <>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }} data-guide="track-chips">
