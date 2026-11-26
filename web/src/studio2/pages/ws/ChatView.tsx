@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type LineupLane, type Answer, type Chat, type TermToolName } from '../../api/workspace';
 import { Term } from './Term';
 import { NotBuilt, Top } from '../../frame';
-import { icn, MODES, promptFor, ready, slotOf, status, type AI, type Project } from './shared';
+import { CRITERIA, icn, isJudgeTurn, MODES, promptFor, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
 
 // Existing chat (spec: Existing chat FINAL; mockup existing-chat-final.html): the view follows the run type (Single →
 // Notebook, Duel → Lanes, Debate / Ask all → Mondrian, Recipe → stages) with the E4 slim run strip on the right.
@@ -118,7 +118,45 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   };
   const U = (n: number, i: number, lab: string) => {
     const a = chat.entries[n].answers[i], c = color(a.key);
-    return <div key={`${n}:${i}`} className={`u${a.state === 'paste' && a.prompt ? ' act' : ''}`} style={{ borderTopColor: c }}><div className="uh" style={{ color: c }}>{icn(a.kind)} {a.label}{lab && <> · <span className="dim">{lab}</span></>}</div>{spot(n, i)}</div>;
+    return <div key={`${n}:${i}`} className={`u${a.state === 'paste' && a.prompt ? ' act' : ''}`} style={{ borderTopColor: c }}><div className="uh" style={{ color: c }}>{icn(a.kind)} {a.label}{lab && <> · <span className="dim">{lab}</span></>}</div>{sheet(n, i)}{spot(n, i)}</div>;
+  };
+  // Phase 5b (EC-4): the judge's sheet as read from its reply. Off the sheet → flagged and shown as text, never scored.
+  const rolesOf = (n: number) => [...new Set(chat.entries[n].answers.filter((a) => !isJudgeTurn(a)).map((a) => a.role))];
+  const scoresOf = (n: number, a: Answer) => (a.state === 'done' ? readScores(a.text, rolesOf(n), a.role === 'Judge') : null);
+  const sheet = (n: number, i: number): ReactNode => {
+    const a = chat.entries[n].answers[i];
+    if (!isJudgeTurn(a) || a.state !== 'done') return null;
+    const v = scoresOf(n, a), roles = rolesOf(n);
+    if (!v) return <div className="warn" style={{ fontSize: 11.5, marginBottom: 4 }}>⚑ This reply didn't fit the scoring sheet, so it isn't scored. Shown as written below; ✎ Fix capture to correct it.</div>;
+    const win = v.winner && v.winner !== 'Draw' ? v.sides[v.winner] : null;
+    return <div style={{ fontSize: 12, marginBottom: 4 }}>
+      {a.role === 'Judge' ? <><b className="ok">Winner: {v.winner}</b> · {totalsLine(v)}{win && <span className={win.total >= SIGN_OFF ? 'ok' : 'warn'}> · sign-off {SIGN_OFF}: {win.total >= SIGN_OFF ? 'met' : 'not met'}</span>}</> : <b>Round {a.round} · {totalsLine(v)}</b>}
+      {roles.every((r) => v.sides[r].parts) && <table style={{ borderCollapse: 'collapse', margin: '4px 0', fontSize: 11 }}><tbody>
+        <tr><td className="dim">out of 25</td>{roles.map((r) => <td key={r} style={{ padding: '0 8px' }}>{r}</td>)}</tr>
+        {CRITERIA.map((k, j) => <tr key={k}><td className="dim">{k}</td>{roles.map((r) => <td key={r} style={{ padding: '0 8px' }}>{v.sides[r].parts?.[j]}</td>)}</tr>)}</tbody></table>}
+      {v.why && <div className="dim">{v.why}</div>}
+    </div>;
+  };
+  // D2 (Thorough): every round's totals in one board, the verdict last.
+  const board = (n: number): ReactNode => {
+    const e = chat.entries[n], roles = rolesOf(n);
+    const rows = e.answers.filter((a) => isJudgeTurn(a) && a.state === 'done').map((a) => ({ a, v: scoresOf(n, a) }));
+    if (chat.judging !== 'thorough' || !rows.length) return null;
+    return <details style={{ margin: '6px 0', fontSize: 12 }}><summary className="src">▦ Scoreboard</summary>
+      <table style={{ borderCollapse: 'collapse', marginTop: 4 }}><tbody>
+        <tr><td /> {roles.map((r) => <td key={r} style={{ padding: '0 10px' }}><b>{r}</b></td>)}</tr>
+        {rows.map(({ a, v }) => <tr key={`${a.role}${a.round}`}><td className="dim">{a.role === 'Judge' ? 'Verdict' : `Round ${a.round}`}</td>{roles.map((r) => <td key={r} style={{ padding: '0 10px' }} title={v?.sides[r]?.parts ? CRITERIA.map((k, j) => `${k} ${v.sides[r].parts?.[j]}`).join(' · ') : undefined}>{v ? v.sides[r]?.total : '⚑'}</td>)}</tr>)}
+      </tbody></table></details>;
+  };
+  // The owner's 1–5 ★ rating closes a question.
+  const rateRow = (n: number): ReactNode => {
+    const e = chat.entries[n];
+    if (!e.answers.length || !e.answers.every((a) => a.state === 'done' || a.state === 'error')) return null;
+    const rate = async (v: number | null) => { try { onChat((await ws.rate(chat.id, n, v)).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } };
+    return <div data-guide="ch-rating" style={{ fontSize: 13, margin: '-6px 0 14px' }}>
+      <span className="dim">Rate this run: </span>
+      {[1, 2, 3, 4, 5].map((k) => <span key={k} role="button" aria-label={`${k} star${k > 1 ? 's' : ''}`} style={{ cursor: 'pointer', color: '#ffd15a' }} onClick={() => rate(e.rating === k ? null : k)}>{(e.rating ?? 0) >= k ? '★' : '☆'}</span>)}
+    </div>;
   };
   // Phase 5a (EC-3 B, EC-7 B): after a debate round, the owner reviews it before the next one (unless "automatic").
   const reviewCard = (n: number, r: number): ReactNode => {
@@ -138,6 +176,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     const sel = { background: 'transparent', color: 'inherit', border: '1px solid var(--ln)', font: 'inherit' } as const;
     return <div className="card" data-guide="ch-review" style={{ borderColor: 'var(--mg)', margin: '8px 0' }}>
       <b className="pk">Round {r} review</b> <span className="dim">· {r < chat.rounds ? `round ${r + 1}` : 'the verdict'} waits for you · edit any answer above with ✎ Fix capture (the original is kept)</span>
+      {(() => { const sc = mine.find((a) => a.role === 'Score'), v = sc && scoresOf(n, sc); return sc ? <div style={{ fontSize: 12, marginTop: 4 }}>{v ? <>Round {r} · {totalsLine(v)}{v.why && <span className="dim"> · {v.why}</span>}</> : <span className="warn">⚑ the round score didn't fit the scoring sheet</span>}</div> : null; })()}
       <textarea className="pv" rows={2} style={{ marginTop: 6 }} placeholder={`Note for ${r < chat.rounds ? `round ${r + 1}` : 'the judge'} (goes into every prompt), optional`} value={f.steer} onChange={(ev) => set({ steer: ev.target.value })} aria-label="Note for the next round" />
       {r < chat.rounds && <div style={{ fontSize: 12, marginTop: 6 }}>Line-up for the rounds still to come:{' '}
         {seatsNow.map(({ s, id }) => <span key={id} style={{ marginRight: 10 }}>{s.role}: <select style={sel} aria-label={`AI for ${id}`} value={f.swap[id] ?? s.key} onChange={(ev) => set({ swap: { ...f.swap, [id]: ev.target.value } })}>{!ais.some((a) => a.key === s.key) && <option value={s.key}>{s.label}</option>}{ais.map((a) => <option key={a.key} value={a.key}>{a.n}</option>)}</select>{' '}
@@ -148,7 +187,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
       <div className="acts" style={{ marginTop: 6 }}><span className="btn pri" onClick={go}>{r < chat.rounds ? `Continue to round ${r + 1} ▶` : 'Continue to the verdict ▶'}</span></div>
     </div>;
   };
-  const view = chat.entries.map((e, n) => {
+  const entryView = (e: Chat['entries'][number], n: number): ReactNode => {
     const idx = e.answers.map((_, i) => i);
     if (chat.mode === 'single') return (
       <div className="nb" key={n}><div className="cell"><h5>You · Q{n + 1}</h5>{e.q}</div>
@@ -158,11 +197,12 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
         <div className="lanes" style={{ height: 'auto' }}>{idx.map((i) => { const a = e.answers[i]; return <div className="lane" key={i}><div className="lh" style={{ color: color(a.key) }}>{a.role} · {icn(a.kind)} {a.label}</div>{U(n, i, `turn ${n + 1}`)}</div>; })}</div></div>);
     if (chat.mode === 'debate') {
       const rounds = [...new Set(e.answers.filter((a) => a.role !== 'Judge').map((a) => a.round))], judge = idx.find((i) => e.answers[i].role === 'Judge');
+      const score = (r: number) => idx.find((i) => e.answers[i].role === 'Score' && e.answers[i].round === r);
       const now = rounds.find((r) => e.answers.some((a) => a.round === r && a.role !== 'Judge' && a.state !== 'done'));
       return (
         <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}</div>
-          {rounds.map((r) => <div key={r}><div className="rl">ROUND {r}{r === now ? ' · now' : ''}</div><div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.filter((i) => e.answers[i].round === r && e.answers[i].role !== 'Judge').map((i) => U(n, i, e.answers[i].role))}</div>{reviewCard(n, r)}</div>)}
-          <div className="rl">VERDICT</div><div className="mon">{judge !== undefined ? U(n, judge, 'Judge') : <div className="u" style={{ borderTopColor: '#e8fffd' }}><div className="uh" style={{ color: '#e8fffd' }}>Judge · <span className="dim">you</span></div><span className="dim">{now ? `⧗ after round ${rounds.at(-1)} · judge: you` : 'Your call: ★ keep the side you agree with.'}</span></div>}</div></div>);
+          {rounds.map((r) => <div key={r}><div className="rl">ROUND {r}{r === now ? ' · now' : ''}</div><div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.filter((i) => e.answers[i].round === r && !isJudgeTurn(e.answers[i])).map((i) => U(n, i, e.answers[i].role))}</div>{score(r) !== undefined && <div className="mon">{U(n, score(r) as number, `round ${r} score`)}</div>}{reviewCard(n, r)}</div>)}
+          <div className="rl">VERDICT</div><div className="mon">{judge !== undefined ? U(n, judge, 'Judge') : <div className="u" style={{ borderTopColor: '#e8fffd' }}><div className="uh" style={{ color: '#e8fffd' }}>Judge · <span className="dim">you</span></div><span className="dim">{now ? `⧗ after round ${rounds.at(-1)} · judge: you` : 'Your call: ★ keep the side you agree with.'}</span></div>}</div>{board(n)}</div>);
     }
     if (chat.mode === 'recipe') return (
       <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}</div>
@@ -170,7 +210,8 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     return (
       <div key={n} style={{ marginBottom: 14 }}><div className="q">You · Q{n + 1} · {e.q}</div>
         <div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.map((i) => U(n, i, ''))}</div></div>);
-  });
+  };
+  const view = chat.entries.map((e, n) => <Fragment key={n}>{entryView(e, n)}{rateRow(n)}</Fragment>);
 
   // Ready check (owner, 23 Nov): with "send automatically", the CLIs wait until you have checked each one.
   const seats = [...chat.slots, ...(chat.judge ? [chat.judge] : [])].filter((s) => cliOf(s.key));
@@ -247,6 +288,11 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
               <select aria-label="Round review" value={chat.review ?? 'each'} style={{ background: 'transparent', color: 'inherit', border: 'none', font: 'inherit' }}
                 onChange={async (e) => { try { onChat((await ws.setReview(chat.id, e.target.value as 'each' | 'auto')).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
                 <option value="each">each round</option><option value="auto">automatic</option>
+              </select></label>}
+            {chat.mode === 'debate' && chat.judge && <label className="chip" data-guide="ch-judging" title="Phase 5b: Standard scores each side after every round from round 2; Thorough scores every criterion after every round (more judge turns)">Judging:{' '}
+              <select aria-label="Judging level" value={chat.judging ?? 'standard'} style={{ background: 'transparent', color: 'inherit', border: 'none', font: 'inherit' }}
+                onChange={async (e) => { try { onChat((await ws.setJudging(chat.id, e.target.value as 'standard' | 'thorough')).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
+                <option value="standard">Standard</option><option value="thorough">Thorough</option>
               </select></label>}
             <label className="chip" data-guide="ch-context" title="Phase 4: how much of the earlier answers each later turn is sent (summaries are written by a local model)">Earlier work:{' '}
               <select aria-label="Earlier work each turn sees" value={chat.context ?? 'full'} style={{ background: 'transparent', color: 'inherit', border: 'none', font: 'inherit' }}

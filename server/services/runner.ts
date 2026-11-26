@@ -58,7 +58,8 @@ async function steps(chatId: string, n: number, side: Array<Promise<void>>) {
     if (!ready(c, n, i)) return;
     // Phase 5a (EC-3 B): in "review each round" debates the owner reviews round r before round r+1 (and the last round
     // before the verdict).
-    if (c.mode === 'debate' && c.review !== 'auto') {
+    // Round scores (phase 5b) come before their round's review, so they never wait for one.
+    if (c.mode === 'debate' && c.review !== 'auto' && a.role !== 'Score') {
       const need = a.role === 'Judge' ? c.rounds : a.round - 1;
       if (need >= 1 && !e.reviews?.[need]) return;
     }
