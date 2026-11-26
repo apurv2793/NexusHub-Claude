@@ -139,6 +139,18 @@ const plain = (rel: string) => {
   const q = /^q(\d+)\/(question|verdict)\.md$/.exec(rel);
   return q ? `Question ${Number(q[1])} · ${q[2]}` : rel;
 };
+/** One file of a chat's run folder as text (phase 5e "Open files"). The path must stay inside the folder; links and
+ *  folders are refused; 200 KB at most. */
+export function readRunFile(chatId: string, rel: string): string {
+  readRun(chatId);
+  const dir = runFolder(chatId), p = path.resolve(dir, rel);
+  if (!rel || path.isAbsolute(rel) || !p.startsWith(dir + path.sep)) throw new RunError('That file is not in this run folder.', 400);
+  let st: fs.Stats;
+  try { st = fs.lstatSync(p); } catch { throw new RunError('No such file.', 404); }
+  if (!st.isFile()) throw new RunError('No such file.', 404);
+  if (st.size > 200_000) throw new RunError('That file is too big to show here (over 200 KB); open the folder instead.', 413);
+  return fs.readFileSync(p, 'utf8');
+}
 /** Every file in a chat's run folder with a plain name (the 📁 Run folder panel, phase 5). */
 export function runFiles(chatId: string): Array<{ path: string; name: string; bytes: number }> {
   readRun(chatId);
