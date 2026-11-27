@@ -16,7 +16,7 @@ export function ArchiveOffer({ always, onChanged }: { always?: boolean; onChange
   const load = useCallback(() => archiveApi.offer().then(setO, (e) => setNote(`The archive offer could not be read: ${msg(e)}`)), []);
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
   if (!o) return note ? <div className="warn">{note}</div> : null;
-  if (!o.ready.length || (!always && !o.due)) return always ? <div className="dim" style={{ marginBottom: 8 }}>{note || `No runs to archive: none untouched for ${o.days} days (Your defaults).`}{skippedText(o)}</div> : null;
+  if (!o.ready.length || (!always && !o.due)) return always ? <div className="dim" style={{ marginBottom: 8 }}>{note || `No runs to archive: none untouched for ${o.days} days (Your defaults).`}{skippedText(o)}</div> : note ? <div className="dim" style={{ marginBottom: 8 }}>{note}</div> : null;
   const n = o.ready.length, runs = `${n} run${n === 1 ? '' : 's'}`;
   const pack = async () => {
     try {
