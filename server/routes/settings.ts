@@ -13,6 +13,8 @@ type Store = { values: Record<string, string>; log: Change[] };
 const FILE = () => process.env.NEXUSHUB_SETTINGS_FILE || path.join(ROOT_DIR, 'data', 'studio-prefs.json');
 const KEYS_DIR = () => process.env.NEXUSHUB_PROVIDER_KEYS_DIR || path.join(ROOT_DIR, 'data', 'provider-keys');
 const read = (): Store => { try { return JSON.parse(fs.readFileSync(FILE(), 'utf8')) as Store; } catch { return { values: {}, log: [] }; } };
+/** Phase 10: one setting's value now (the owner's, else its default). */
+export const settingValue = (key: string) => values(read())[key];
 const values = (s: Store) => Object.fromEntries(SETTINGS.map((d) => [d.key, s.values[d.key] ?? d.default]));
 const days = (ms: number) => Math.floor((Date.now() - ms) / 86_400_000);
 /** name, size and date of each file in a folder; never its contents. */

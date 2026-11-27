@@ -46,7 +46,9 @@ import { liveMetrics, prometheusText } from './services/liveMetrics.ts';
 import { startContentWorker } from './services/content.ts';
 import { registerExamRoutes } from './routes/exams.ts';
 import { registerTrainingRoutes } from './routes/training.ts';
-import { registerTodayRoutes } from './routes/today.ts';
+import { currentNeeds, registerTodayRoutes } from './routes/today.ts';
+import { settingValue } from './routes/settings.ts';
+import { startNeedsAlerts } from './services/needsAlert.ts';
 import { studioRedirect } from '../shared/paths.ts';
 import { registerDeskRoutes } from './routes/desk.ts';
 
@@ -168,6 +170,7 @@ app.post('/api/v1/system/drain', (req: Request, res: Response) => {
 registerExamRoutes(app);
 registerTrainingRoutes(app);
 registerTodayRoutes(app); // Today page (W7)
+startNeedsAlerts(currentNeeds, () => settingValue('notifications.stopping') === 'on'); // phase 10: a stopped run may reach the phone
 registerDeskRoutes(app);
 // Live dashboard (owner 25 Oct): Studio "Live" screen + Prometheus text for any monitoring tool. Admin (loopback ok).
 const busyNow = () => ({ serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), chatTurns: runningTurns(), ownerTurns: ownerTurns(), draining: draining() });

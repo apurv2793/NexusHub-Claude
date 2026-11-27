@@ -9,6 +9,11 @@ import { redactProvider } from '../services/providerService.ts';
 import { needsYou, recentResults, workNow, type TodayInput } from '../services/today.ts';
 import { machineState } from '../../shared/machines.ts';
 import { loadedOn } from './modelPlatform.ts';
+import { offer as archiveOffer } from './archive.ts';
+import { workspaceChats, workspaceProjects } from './workspace.ts';
+import { allLessons, readDrafts, stateOf } from '../services/memory.ts';
+import { offerDue } from '../../shared/archive.ts';
+import { chatNeeds, sortNeeds, type Area, type Need } from '../../shared/needs.ts';
 
 // Today page (docs/UI-AUDIT-2026-11.md, redesign item 2). Admin, read-only apart from "seen":
 //   GET  /api/v1/today            machines now (loaded models + running work), needs you, recent results
@@ -38,7 +43,34 @@ function input(now: number): TodayInput {
   };
 }
 
+// Phase 10 (HM-3, FG-1): the one feed. The older items keep their own shape (Home's actions use it) and gain whether
+// they stop a run and their area; the workspace, lessons and archive add plain items. Stopping first, oldest first.
+const OLD: Record<string, [boolean, Area]> = { debate_question: [true, 'chats'], failed_debate: [false, 'chats'], exam_stopped: [false, 'models'], candidate_ready: [false, 'models'], provider_off: [false, 'models'], missing_key: [false, 'models'] };
+function otherNeeds(): Need[] {
+  const out: Need[] = [];
+  const drafts = readDrafts().filter((d) => d.state === 'waiting');
+  if (drafts.length) out.push({ key: 'lesson_drafts', stops: false, area: 'settings', at: drafts.map((d) => d.at).sort()[0], title: `${drafts.length} lesson draft${drafts.length === 1 ? '' : 's'} wait for Keep or Bin`, why: 'Settings → Memory → Drafts', link: '/settings' });
+  const check = allLessons().filter((l) => stateOf(l).check);
+  if (check.length) out.push({ key: 'lesson_check', stops: false, area: 'models', at: null, title: `${check.length} lesson${check.length === 1 ? '' : 's'} to check again`, why: 'its model changed (or 60 days passed for a cloud one): out of prompts until you re-approve', link: '/settings' });
+  const o = archiveOffer();
+  if (o.ready.length && offerDue(o.lastAskedAt)) out.push({ key: 'archive_offer', stops: false, area: 'projects', at: null, title: `${o.ready.length} old run${o.ready.length === 1 ? '' : 's'} can be archived`, why: `not used for ${o.days} days · Settings → Trash & backups`, link: '/settings' });
+  return out;
+}
+/** The feed as of now (the phone-alert loop reads it too). */
+export const currentNeeds = () => allNeeds(input(Date.now()));
+export function allNeeds(inp: TodayInput) {
+  const old = needsYou(inp).map((n) => ({ ...n, stops: OLD[n.kind][0], area: OLD[n.kind][1], link: '/' }));
+  const feed = [...chatNeeds(workspaceChats(), workspaceProjects()), ...otherNeeds()].map((n) => ({ ...n, kind: 'feed' as const }));
+  return sortNeeds([...old, ...feed]);
+}
+
 export function registerTodayRoutes(app: Express) {
+  // FG-1: the frame's badge and counter (the same items Home lists; the count is Home's "Stopping a run").
+  app.get('/api/v1/needs', (_req: Request, res: Response) => {
+    const items = allNeeds(input(Date.now()));
+    res.json({ items, stopping: items.filter((x) => x.stops).length });
+  });
+
   app.get('/api/v1/today', async (_req: Request, res: Response) => {
     const now = Date.now();
     const inp = input(now);
@@ -58,7 +90,7 @@ export function registerTodayRoutes(app: Express) {
         };
       }),
     );
-    res.json({ generatedAt: new Date(now).toISOString(), localOnly: config.localOnly, machines, elsewhere: work.elsewhere, needsYou: needsYou(inp), recent: recentResults(inp) });
+    res.json({ generatedAt: new Date(now).toISOString(), localOnly: config.localOnly, machines, elsewhere: work.elsewhere, needsYou: allNeeds(inp), recent: recentResults(inp) });
   });
 
   app.post('/api/v1/today/reviewed', (req: Request, res: Response) => {

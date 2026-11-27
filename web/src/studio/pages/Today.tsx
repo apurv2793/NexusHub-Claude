@@ -220,6 +220,8 @@ interface NeedView { icon: typeof Bot; tone: Tone; title: ReactNode; todo: React
 
 function describeNeed(n: TodayNeed): NeedView {
   switch (n.kind) {
+    case 'feed': // phase 10: workspace, lessons and archive items (Studio v2 lists them in full)
+      return { icon: Hand, tone: 'attention', title: n.title, todo: n.why };
     case 'debate_question':
       return { icon: Hand, tone: 'attention', title: n.title, todo: `The agents asked ${plural(n.questions, 'question')} and are waiting for your answer.`, link: { to: `/runs/${n.workflowId}`, label: 'Answer' } };
     case 'exam_stopped':

@@ -75,7 +75,9 @@ export function Settings() {
         { t: 'Booked windows', v: <>{d.upcoming} upcoming{ch('sc-m', 'Open in Machines ▸', () => nav('/machines'))}</> },
       ];
       case 4: return [
-        { t: 'To the Inbox', v: <>— <NotBuilt what="Inbox" /></> },
+        { t: 'To the Inbox', v: 'everything that waits for you: Home → Needs you, and "⛔ N waiting for you" on every page' },
+        { t: 'Stopping a run → your phone', v: <>{val('notifications.stopping') === 'on' ? 'on · once per item, while fresh, also in quiet hours' : 'off'}{ch('nt-stop', val('notifications.stopping') === 'on' ? 'Turn off' : 'Turn on', () => set('notifications.stopping', val('notifications.stopping') === 'on' ? 'off' : 'on'))}</>, find: 'stopping a run phone' },
+        { t: 'When you have time', v: 'stays in the app: never sent to your phone' },
         { t: 'To your phone', v: 'a machine down 15 min, and again when it is back' },
         { t: 'Phone channel', v: d.health ? ((d.health as Health & { phoneAlert?: { configured: boolean } }).phoneAlert?.configured ? 'set ✓ · address hidden, like a key' : 'not set (no alerts file in this copy)') : '—' },
         { t: 'Alert quiet hours', v: <>set in the alerts file{ch('nt-qh', 'Change…', () => flash('Changing alert quiet hours from here is not built yet.'))}</>, find: 'alert quiet hours' },

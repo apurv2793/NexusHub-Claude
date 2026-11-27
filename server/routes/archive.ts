@@ -9,7 +9,7 @@ import { archiveSkip, offerDue, SKIP_WORDS } from '../../shared/archive.ts';
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const lessonChats = () => new Set(allLessons().map((l) => l.src.split('/')[0]));
 
-function offer() {
+export function offer() {
   const days = readDefaults().archiveAfterDays, lc = lessonChats(), projects = workspaceProjects();
   const skipped = { star: 0, lesson: 0, busy: 0 }, ready: Array<{ chatId: string; title: string; project: string; updatedAt: string }> = [];
   for (const c of workspaceChats()) {

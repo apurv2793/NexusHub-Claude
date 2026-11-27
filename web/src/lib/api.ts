@@ -469,13 +469,16 @@ export interface TodayMachine {
   windowNow: { name: string; from: string; to: string; tz: string } | null;
   work: TodayWork[];
 }
-export type TodayNeed =
+/** Phase 10: every item says whether it stops a run and its area (Home's chips); "feed" items come from the workspace,
+ *  lessons and the archive. */
+export type TodayNeed = { stops: boolean; area: 'chats' | 'projects' | 'models' | 'settings'; link: string } & (
+  | { kind: 'feed'; key: string; at: string | null; title: string; why: string; chatId?: string; tool?: string }
   | { kind: 'debate_question'; key: string; at: string; workflowId: string; title: string; questions: number }
   | { kind: 'exam_stopped'; key: string; at: string | null; runId: string; useCase: string; examTitle: string; target: ExamTarget; modelLabel: string | null; status: string; done: number; total: number; error: string | null }
   | { kind: 'candidate_ready'; key: string; at: string | null; model: string; modelLabel: string; exams: number }
   | { kind: 'failed_debate'; key: string; at: string; workflowId: string; title: string; error: string | null; viaService: boolean }
   | { kind: 'provider_off'; key: string; at: null; providerId: string; name: string; hasKey: boolean; keyFile: string | null }
-  | { kind: 'missing_key'; key: string; at: null; serviceId: string; label: string };
+  | { kind: 'missing_key'; key: string; at: null; serviceId: string; label: string });
 export type TodayRecent =
   | { kind: 'exam'; key: string; at: string; runId: string; useCase: string; examTitle: string; model: string | null; modelLabel: string | null; targetLabel: string; metric: string; value: number | null; cases: number; errors: number }
   | { kind: 'debate'; key: string; at: string; workflowId: string; title: string; status: string; verdict: string | null; score: number | null; scoringSource: string | null; viaService: boolean; dryRun: boolean }
