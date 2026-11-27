@@ -4,7 +4,8 @@
 // answers shrink when a prompt is too long, oldest first.
 import { judgingOf, sheetFor } from './judging.ts';
 import { answerLayout, fillPrompt, type RecipeBody } from './recipes.ts';
-export interface PromptAnswer { role: string; round: number; label: string; state: string; text: string | null; stage?: string; from?: number | null; via?: number | null; kept?: boolean; summary?: { text: string; by: string } | null }
+import { lessonsBlock } from './memory.ts';
+export interface PromptAnswer { lessons?: Array<{ text: string }>; role: string; round: number; label: string; state: string; text: string | null; stage?: string; from?: number | null; via?: number | null; kept?: boolean; summary?: { text: string; by: string } | null }
 /** Phase 4 (RC-2 A): how much earlier work a turn sees: whole answers, local summaries of them, or none. */
 export type ContextMode = 'full' | 'summary' | 'none';
 export interface PromptChat { mode: string; rounds: number; context?: string; judging?: string; recipe?: { body: RecipeBody }; entries: Array<{ q: string; answers: PromptAnswer[]; reviews?: Record<string, { steer: string }> }> }
@@ -80,7 +81,9 @@ function build(chat: PromptChat, n: number, i: number, project: PromptProject | 
     earlier.unshift(s);
     left -= s.length;
   }
-  const out = brief + earlier.join('') + body;
+  // Phase 7a (PJ-5 C): the turn's approved lessons, in the {lessons} blank when its recipe stage has one, else at the end.
+  const ls = lessonsBlock(a.lessons);
+  const out = brief + earlier.join('') + body + (ls && !body.includes(ls) ? `\n${ls}` : '');
   return out.includes('<<<') ? `${out}\n${QUOTE_NOTE}` : out;
 }
 /** Phase 6a (RC-1, RC-2): one recipe stage's prompt: its template (or one built from its name, role, "gets" and "hands
@@ -95,7 +98,7 @@ function recipeTurn(R: RecipeBody, e: PromptChat['entries'][number], a: PromptAn
     ? `${link?.kind === 'send back' ? `The ${srcStage?.name ?? 'next'} stage sent this back to you` : `The ${srcStage?.name ?? 'previous'} stage (${src.label}) wrote`}:\n${show(src, Math.min(1500, q(0.6)), sees === 'summary')}` : '';
   const earlier = e.answers.filter((x) => x !== a && x.state === 'done' && x.text);
   // Filled only when the template uses them, so a summary is made only for a prompt that quotes one.
-  return fillPrompt(st, { question: () => e.q, brief: () => brief.trim(), previous: prevOf, opponent: prevOf, summary: () => earlier.map((x) => `${x.role}: ${show(x, Math.min(400, Math.floor(q(0.3) / Math.max(1, earlier.length))), true)}`).join('\n'), steer: () => '', lessons: () => '' }, a.role)
+  return fillPrompt(st, { question: () => e.q, brief: () => brief.trim(), previous: prevOf, opponent: prevOf, summary: () => earlier.map((x) => `${x.role}: ${show(x, Math.min(400, Math.floor(q(0.3) / Math.max(1, earlier.length))), true)}`).join('\n'), steer: () => '', lessons: () => lessonsBlock(a.lessons) }, a.role)
     + answerLayout(R, st);
 }
 

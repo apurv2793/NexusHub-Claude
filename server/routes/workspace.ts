@@ -1,3 +1,4 @@
+import { lessonsFor } from '../services/memory.ts';
 import { trackRuns } from '../../shared/trackRecord.ts';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
@@ -26,7 +27,7 @@ const STATES = ['pending', 'paste', 'running', 'done', 'error'] as const;
 const CONTEXTS = ['full', 'summary', 'none'] as const;
 type ContextMode = (typeof CONTEXTS)[number];
 type Mode = (typeof MODES)[number];
-type Answer = { seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local' | 'you'; stage?: string; from?: number | null; via?: number | null; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null; restartAt?: string | null; skipped?: boolean };
+type Answer = { lessons?: Array<{ id: string; text: string }>; seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local' | 'you'; stage?: string; from?: number | null; via?: number | null; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null; restartAt?: string | null; skipped?: boolean };
 type Entry = { q: string; at: string; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
 type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string; stage?: string };
 type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
@@ -73,12 +74,14 @@ const slots = (v: unknown, min: number, max: number, kimiOn = false) => {
 };
 /** A slot's stable seat id (phase 5a): new chats store it; older slots use their place in the line-up. */
 const seatId = (sl: Slot, i: number) => sl.seat ?? `s${i + 1}`;
-const spot = (sl: Slot, seat: string, round: number, role = sl.role): Answer => ({ seat, role, round, key: sl.key, label: sl.label, kind: sl.kind, state: sl.kind === 'local' ? 'pending' : 'paste', prompt: null, text: null, by: null, ms: null, machine: null, error: null, kept: false });
+// Phase 7a (PJ-5 C): a new turn carries the lessons kept for its model with "add to prompts" on (and still current).
+const withLessons = (a: Answer, ls: Array<{ id: string; text: string }>): Answer => (ls.length ? { ...a, lessons: [...(a.lessons ?? []), ...ls] } : a);
+const spot = (sl: Slot, seat: string, round: number, role = sl.role): Answer => withLessons({ seat, role, round, key: sl.key, label: sl.label, kind: sl.kind, state: sl.kind === 'local' ? 'pending' : 'paste', prompt: null, text: null, by: null, ms: null, machine: null, error: null, kept: false }, lessonsFor(sl.key));
 /** Phase 6a: a recipe stage's turn (its seat is the slot carrying that stage). */
 function recipeSpot(c: Chat, stage: string, round: number, from: number | null, via: number | null): Answer {
   const k = c.slots.findIndex((x) => x.stage === stage);
   if (k < 0) throw new Bad('This recipe chat has no seat for that stage.', 409);
-  return { ...spot(c.slots[k], seatId(c.slots[k], k), round), stage, from, via };
+  return withLessons({ ...spot(c.slots[k], seatId(c.slots[k], k), round), stage, from, via }, c.recipe ? lessonsFor(`recipe:${c.recipe.id}`) : []);
 }
 /** Phase 6a: after a turn, add the recipe's next stages (or note why the run waits). True when turns were added. */
 export function extendRecipe(id: string, n: number): boolean {
@@ -136,6 +139,8 @@ function newProject(s: Store, b: Record<string, unknown>, from?: Chat): Project 
   return p;
 }
 
+/** Every chat as stored (the memory service counts runs with and without a lesson). */
+export const workspaceChats = (): Chat[] => read().chats;
 /** One chat as stored (the CLI routes check its Kimi switch). */
 export const workspaceChat = (id: string): Chat | undefined => read().chats.find((c) => c.id === id);
 

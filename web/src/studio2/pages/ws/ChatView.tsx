@@ -1,3 +1,4 @@
+import { memoryApi } from '../../api/memory';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type LineupLane, type Answer, type Chat, type TermToolName } from '../../api/workspace';
@@ -25,6 +26,8 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   const defaults = useDefaults();
   const [panel, setPanel] = useState<'slim' | 'cards' | 'ws'>('slim');
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [drafting, setDrafting] = useState<number | null>(null);
+  const [lessonNote, setLessonNote] = useState('');
   const [follow, setFollow] = useState('');
   const [edit, setEdit] = useState<Record<string, string>>({}); // "n:i:prompt" / "n:i:text" → draft
   const [paste, setPaste] = useState<Record<string, string>>({});
@@ -194,6 +197,13 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     return <div data-guide="ch-rating" style={{ fontSize: 13, margin: '-6px 0 14px' }}>
       <span className="dim">Rate this run: </span>
       {[1, 2, 3, 4, 5].map((k) => <span key={k} role="button" aria-label={`${k} star${k > 1 ? 's' : ''}`} style={{ cursor: 'pointer', color: '#ffd15a' }} onClick={() => rate(e.rating === k ? null : k)}>{(e.rating ?? 0) >= k ? '★' : '☆'}</span>)}
+      {/* Phase 7a (PJ-5): a local model proposes 0–3 lessons from this question; they wait in Settings → Memory. */}
+      {e.answers.some((a) => a.state === 'done' && a.kind !== 'you') && <span className="tbtn" data-guide="ch-lessons" style={{ marginLeft: 10, fontSize: 11 }} onClick={drafting === n ? undefined : async () => {
+        setDrafting(n);
+        try { const r = await memoryApi.draft(chat.id, n); setLessonNote(r.drafts.length ? `✦ ${r.drafts.length} lesson draft${r.drafts.length === 1 ? '' : 's'} waiting in Settings → Memory: keep, edit or bin them there.` : '✦ The local model found nothing worth a lesson in this question.'); }
+        catch (x) { setErr(x instanceof Error ? x.message : String(x)); } finally { setDrafting(null); }
+      }}>{drafting === n ? 'Drafting… (waits its turn on the machine)' : '✦ Draft lessons (local)'}</span>}
+      {lessonNote && <div className="dim" style={{ fontSize: 11.5 }}>{lessonNote}</div>}
     </div>;
   };
   // Phase 5a (EC-3 B, EC-7 B): after a debate round, the owner reviews it before the next one (unless "automatic").
