@@ -8,6 +8,7 @@ import { guideFor } from './guide/registry';
 import { GuideCtx, type Stopping } from './frameCtx';
 import './studio2.css';
 import './studio2-app.css';
+import { startTheme } from './theme';
 
 const Models = lazy(() => import('./pages/Models').then((m) => ({ default: m.Models })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
@@ -27,6 +28,7 @@ export default function StudioV2App() {
     const h = document.documentElement;
     h.classList.remove('studio', 'dark');
     h.classList.add('studio2');
+    startTheme(); // phase 11: the saved theme
   }, []);
   const [health, setHealth] = useState<Health | null>(null);
   useEffect(() => { req<Health>('/api/v1/system/health').then(setHealth).catch(() => setHealth(null)); }, []);

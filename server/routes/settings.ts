@@ -5,6 +5,7 @@ import type { Express, Request, Response } from '../http.ts';
 import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
 import { SETTINGS } from '../../shared/settings.ts';
+import { cleanTheme, readability, THEMES, type ThemeSpec } from '../../shared/theme.ts';
 
 // Studio v2 › Settings (spec: Settings FINAL features, owner 19 Nov). Every change is logged and can be undone;
 // undo adds a new log entry, nothing is erased. Key files and the Trash are shown by name, size and date only.
@@ -30,6 +31,35 @@ function listing(dir: string) {
 }
 
 export function registerSettingsRoutes(app: Express) {
+  // Phase 11 (ST-1 A): Terms, one dated card per tool, read from docs/TERMS-NOTES.md (an open item is one still "to confirm").
+  app.get('/api/v1/settings/terms', (_req: Request, res: Response) => {
+    let md = '';
+    try { md = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'TERMS-NOTES.md'), 'utf8'); } catch { return void res.json({ cards: [], source: null }); }
+    const plain = (x: string) => x.replace(/\*\*/g, '').replace(/`/g, '').trim();
+    const cards = md.split('\n').filter((l) => l.startsWith('| ') && !/^\|\s*Tool\s*\|/.test(l)).map((l) => l.split('|').slice(1, -1).map(plain))
+      .filter((c) => c.length >= 4).map(([tool, what, basis, checked]) => ({ tool, what, basis, checked, open: /to confirm|not checked|open item/i.test(`${what} ${basis} ${checked}`) }));
+    res.json({ cards, source: 'docs/TERMS-NOTES.md' });
+  });
+
+  // Phase 11 (ST-3 C, VS-1): the theme file. A made theme or a custom one (saved alongside); hard-to-read ones are refused.
+  const THEME_FILE = () => process.env.NEXUSHUB_THEME_FILE || path.join(ROOT_DIR, 'data', 'theme.json');
+  const readTheme = (): { theme: ThemeSpec; custom: ThemeSpec[] } => { try { return JSON.parse(fs.readFileSync(THEME_FILE(), 'utf8')); } catch { return { theme: { base: 'holo' }, custom: [] }; } };
+  app.get('/api/v1/theme', (_req: Request, res: Response) => { res.json({ ...readTheme(), made: THEMES }); });
+  app.put('/api/v1/theme', (req: Request, res: Response) => {
+    const t = cleanTheme(req.body?.theme);
+    if (!t) return void res.status(400).json({ error: `A theme starts from one of: ${Object.keys(THEMES).join(', ')} (hue -180…180, contrast 0.2…1.6).` });
+    const r = readability(t);
+    if (!r.ok) return void res.status(400).json({ error: `That theme is hard to read: text ${r.ratio.toFixed(1)} : 1 (needs 4.5), dim text ${r.dim.toFixed(1)} : 1 (needs 3). Raise the contrast.` });
+    const cur = readTheme();
+    if (req.body?.save === true) {
+      if (!t.name) return void res.status(400).json({ error: 'Give the custom theme a name.' });
+      cur.custom = [...cur.custom.filter((x) => x.name !== t.name), t].slice(-20);
+    }
+    cur.theme = t;
+    writeJsonAtomic(THEME_FILE(), cur);
+    res.json({ ...cur, made: THEMES });
+  });
+
   app.get('/api/v1/settings', (_req: Request, res: Response) => { const s = read(); res.json({ values: values(s), log: s.log.slice(-50).map((c, i, a) => ({ ...c, index: s.log.length - a.length + i })).reverse() }); });
 
   app.put('/api/v1/settings/:key', (req: Request, res: Response) => {
