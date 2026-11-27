@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router';
 import type { FleetLoad } from '@/lib/api';
 import { ws, type Chat, type Mode } from '../../api/workspace';
 import { NotBuilt, Top } from '../../frame';
+import { archiveApi, useOpenArchived, type ArchiveItem } from '../../api/archive';
+import { ArchiveOffer } from '../Archive';
 import { ago, compareRows, HOUSE_RULES, icn, MODES, runRows, slotOf, starsText, staysInside, threadsOf, tokensText, type AI, type Listing, type Project, type RunRow } from './shared';
 import { LOCAL_ONLY_PRODUCTS } from '../../../../../shared/runPlan.ts';
 
@@ -141,6 +143,11 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
   const [only, setOnly] = useState(false);
   const [files, setFiles] = useState<{ chat: string; list: Array<{ path: string; name: string; bytes: number }>; open?: { path: string; text: string } } | null>(null);
   const [perr, setPerr] = useState('');
+  // Phase 7b (PJ-4): archived runs of this project, from their summary lines (no unpacking until Open).
+  const [showArch, setShowArch] = useState(false);
+  const [arch, setArch] = useState<ArchiveItem[]>([]);
+  useEffect(() => { if (showArch) void archiveApi.list().then((r) => setArch(r.items.filter((x) => x.projectId === project.id)), (e) => setPerr(e instanceof Error ? e.message : String(e))); }, [showArch, project.id]);
+  const openArch = useOpenArchived(setPerr);
   const threads = threadsOf(list, project);
   const [full, setFull] = useState<Chat[]>([]);
   const ids = threads.map((t) => `${t.id}:${t.updatedAt}`).join(',');
@@ -148,8 +155,9 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
   useEffect(() => { const t = setTimeout(loadFull, 0); return () => clearTimeout(t); }, [loadFull]);
   const waiting = threads.reduce((s, t) => s + t.waiting, 0), kept = threads.reduce((s, t) => s + t.kept, 0);
   const runs = runRows(full), rk = (r: RunRow) => `${r.chatId}:${r.n}`;
-  const shownRuns = runs.filter((r) => (hf.type === 'all' || r.mode === hf.type) && (hf.th === 'all' || r.thread === hf.th)
-    && (hf.rate === 'all' || (hf.rate === '4' ? (r.rating ?? 0) >= 4 : hf.rate === '2' ? r.rating !== null && r.rating <= 2 : r.rating === null)));
+  const match = (r: RunRow) => (hf.type === 'all' || r.mode === hf.type) && (hf.th === 'all' || r.thread === hf.th)
+    && (hf.rate === 'all' || (hf.rate === '4' ? (r.rating ?? 0) >= 4 : hf.rate === '2' ? r.rating !== null && r.rating <= 2 : r.rating === null));
+  const shownRuns = runs.filter(match), shownArch = showArch ? arch.flatMap((x) => x.rows).filter(match).sort((a, b) => b.at.localeCompare(a.at)) : [];
   const picked2 = tick.map((k) => runs.find((r) => rk(r) === k)).filter((r): r is RunRow => !!r);
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
   const openFiles = async (chat: string) => { setPerr(''); if (files?.chat === chat) return setFiles(null); try { setFiles({ chat, list: (await ws.files(chat)).files }); } catch (x) { setPerr(x instanceof Error ? x.message : String(x)); } };
@@ -194,7 +202,9 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
         {sel('Type', 'type', [['all', 'All types'], ...[...new Set(runs.map((r) => r.mode))].map((m): [string, string] => [m, `${MODES[m as Mode].ic} ${MODES[m as Mode].l}`])])}
         {sel('Rating', 'rate', [['all', 'Any ★'], ['4', '★4 and up'], ['2', '★2 and below'], ['none', 'Not rated']])}
         {sel('Thread', 'th', [['all', 'All'], ...[...new Set(runs.map((r) => r.thread))].map((t): [string, string] => [t, t])])}
+        <label style={{ marginRight: 8 }} onClick={stop}><input type="checkbox" checked={showArch} onChange={(e) => setShowArch(e.target.checked)} /> Show archived</label>
         <span className="dim" style={{ border: 0 }}>Newest first · tick two runs → Compare</span></div>
+      <ArchiveOffer onChanged={onChanged} />
       {perr && <div className="warn" role="alert">⚠ {perr}</div>}
       {compare}{filePanel}
       <div className="hs">{shownRuns.map((r) => { const k = rk(r), on = tick.includes(k); return <div key={k} className="he" style={{ alignItems: 'center' }}>
@@ -205,7 +215,13 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
         <span style={{ color: '#ffd15a', whiteSpace: 'nowrap' }} title={r.rating ? `${r.rating} of 5` : 'not rated'}>{r.rating ? starsText(r.rating) : '☆ —'}</span>
         <span className="dim" style={{ whiteSpace: 'nowrap', fontSize: 11 }}>{tokensText(r)} tok</span>
         <span className="lnk" style={pick} onClick={(x) => { x.stopPropagation(); void openFiles(r.chatId); }}>Open files</span></div>; })}
-        {!shownRuns.length && <div className="dim" style={{ padding: 8 }}>{runs.length ? 'No runs match these filters.' : 'No runs yet.'}</div>}</div></>, `${runs.length} run${runs.length === 1 ? '' : 's'}${kept ? ` · ${kept} ★` : ''}`],
+        {shownArch.map((r) => <div key={`arch:${r.chatId}:${r.n}`} className="he" style={{ alignItems: 'center', opacity: 0.75 }}>
+          <span title="Archived: packed small; Open puts it back">🗄</span><span className="k">{MODES[r.mode as Mode].ic}</span>
+          <span>{MODES[r.mode as Mode].l} · {r.q.length > 70 ? `${r.q.slice(0, 70)}…` : r.q}<small className="dim"> · {r.thread} · {when(r.at)} · archived</small></span>
+          <span style={{ color: '#ffd15a', whiteSpace: 'nowrap' }}>{r.rating ? starsText(r.rating) : '☆ —'}</span>
+          <span className="dim" style={{ whiteSpace: 'nowrap', fontSize: 11 }}>{tokensText(r)} tok</span>
+          <span className="lnk" style={pick} onClick={(x) => { x.stopPropagation(); void openArch(r.chatId); }}>Open</span></div>)}
+        {!shownRuns.length && !shownArch.length && <div className="dim" style={{ padding: 8 }}>{runs.length || shownArch.length ? 'No runs match these filters.' : showArch ? 'No runs yet, archived or not.' : 'No runs yet.'}</div>}</div></>, `${runs.length} run${runs.length === 1 ? '' : 's'}${kept ? ` · ${kept} ★` : ''}`],
     ['WORKSPACE', () => <div style={{ lineHeight: 1.6 }}><b style={{ color: 'var(--cy)' }}>Folder:</b> {project.folder || '—'}<br /><span className="dim">Its files and the terminals working in it show here. </span><NotBuilt what="folder files and terminals" /></div>, project.folder || '—'],
     ['TOOLBELT & RULES', () => <div style={{ fontSize: 12, lineHeight: 1.6 }}><b style={{ color: 'var(--cy)' }}>Toolbelt:</b> {project.toolbelt === 'all' ? 'Everything on, called when needed' : 'Picked for this project'} <NotBuilt what="Toolbelt Library" /><br />
       <b style={{ color: 'var(--cy)' }}>Team:</b> {project.team.length ? project.team.map((t) => `${icn(t.kind)} ${t.label}`).join(' · ') : '—'} · {MODES[project.runType].l}{project.machines.length ? ` · ${project.machines.join(', ')}` : ''}<br />

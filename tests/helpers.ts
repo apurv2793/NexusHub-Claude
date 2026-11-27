@@ -57,6 +57,8 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_QWEN_DIR: `${db}.qwen`, // ...nor reads the owner's real ~/.qwen (Qwen Code usage)
           NEXUSHUB_DESK_DIR: `${db}.desk`, // ...nor writes hand-off desk task folders into the real data/
           NEXUSHUB_MEMORY_DIR: `${db}.memory`, // ...nor the owner's real lessons
+          NEXUSHUB_ARCHIVE_DIR: `${db}.archive`, // ...nor packs anything into the real data/archive
+          NEXUSHUB_RUNS_DIR: `${db}.runs`, // ...nor writes run folders into the real data/runs (they leaked there before 7b)
           NEXUSHUB_DEFAULTS_FILE: `${db}.defaults.json`, // ...nor reads or writes the owner's real "Your defaults"
           NEXUSHUB_ADMIN_TOKEN: TOKEN,
           PERSIST_INTERVAL_MS: '300',
