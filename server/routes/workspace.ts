@@ -16,6 +16,7 @@ import { firstStage, nextSpots, runnable } from '../../shared/recipeRun.ts';
 import type { RecipeBody } from '../../shared/recipes.ts';
 import { judgingOf, scoredRounds, type Judging } from '../../shared/judging.ts';
 import { LOCAL_ONLY_PRODUCTS, staysInside } from '../../shared/runPlan.ts';
+import { archivedTrack } from '../services/archive.ts';
 
 // Studio v2 › Workspace (spec: Workspace structure, Side rail, New chat, Moving, Existing chat/project; 19 Nov).
 // Stores chats, projects and their answers in one JSON file. It never calls a model: the screen asks local models
@@ -144,6 +145,28 @@ export const workspaceChats = (): Chat[] => read().chats;
 /** One chat as stored (the CLI routes check its Kimi switch). */
 export const workspaceChat = (id: string): Chat | undefined => read().chats.find((c) => c.id === id);
 
+/** Phase 7b: the projects as stored (the archive files a run under its project's name). */
+export const workspaceProjects = (): Project[] => read().projects;
+/** Phase 7b: take a chat out of the live index. `pack` writes and checks its archive first; if it throws, nothing changes. */
+export function takeChat<T>(id: string, pack: (c: Chat, p: Project | null) => T): T | null {
+  const s = read(), i = s.chats.findIndex((c) => c.id === id);
+  if (i < 0) return null;
+  const out = pack(s.chats[i], s.projects.find((p) => p.id === s.chats[i].projectId) ?? null);
+  s.chats.splice(i, 1);
+  if (s.undo?.chatId === id) s.undo = null;
+  writeJsonAtomic(FILE(), s);
+  return out;
+}
+/** Phase 7b: an archived chat opened again goes back into the live index (its 180 days start again). */
+export function returnChat(c: Chat): void {
+  const s = read();
+  if (s.chats.some((x) => x.id === c.id)) throw Object.assign(new Error('That chat is already open.'), { status: 409 });
+  if (c.projectId && !s.projects.some((p) => p.id === c.projectId)) c.projectId = null; // its project is gone: it lands loose
+  (c as Chat & { reopenedAt?: string }).reopenedAt = now();
+  s.chats.push(c);
+  save(s, c);
+}
+
 // Privacy tier (owner rule: Manifold data never leaves the owner's machines; step 0, 24 Nov). A chat is "stays on
 // your machines" when its project sits in a product on this list. No override: the rule is the owner's.
 export { LOCAL_ONLY_PRODUCTS } from '../../shared/runPlan.ts';
@@ -181,7 +204,7 @@ export function sentAnswers(): Array<{ chatId: string; n: number; i: number }> {
 
 export function registerWorkspaceRoutes(app: Express) {
   // Phase 6c (RC-3): one recipe's runs, read from the chats that ran it (the Recipes page builds the stats from them).
-  app.get('/api/v1/workspace/recipes/:id/track', (req: Request, res: Response) => { res.json({ runs: trackRuns(read().chats, req.params.id) }); });
+  app.get('/api/v1/workspace/recipes/:id/track', (req: Request, res: Response) => { res.json({ runs: [...trackRuns(read().chats, req.params.id), ...archivedTrack(req.params.id)].sort((a, b) => b.at.localeCompare(a.at)) }); });
 
   // Phase 1: older chats get their run folder once; answers without a seat get one (by slot order).
   try {

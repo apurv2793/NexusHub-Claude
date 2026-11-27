@@ -1,4 +1,5 @@
 import { MemoryPanel } from './Memory';
+import { ArchivePanel } from './Archive';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { api, req, type Calendar, type Health, type LiveMetrics } from '@/lib/api';
@@ -142,7 +143,7 @@ export function Settings() {
           <div style={{ padding: '16px 20px', overflow: 'auto' }}>
             <h2 style={{ fontFamily: 'Unbounded', fontWeight: 300, color: s[1] }}>{s[0]}</h2>
             <p className="dim" style={{ margin: '6px 0 12px' }}>{ss === 11 ? 'Lessons from your runs. A local model drafts them; only what you keep is stored, and only lessons you switch on go into prompts.' : ss === 0 ? 'Always-on rules. Watched on every action. Shown here, never switched off here.' : 'Every change asks you to Confirm and lands in the change log with ↶ Undo.'}</p>
-            {ss === 11 ? <MemoryPanel /> : panel}{ss === 2 && khBox}
+            {ss === 11 ? <MemoryPanel /> : panel}{ss === 7 && <ArchivePanel />}{ss === 2 && khBox}
           </div>
           {hits.length > 0 && <div style={{ position: 'absolute', left: 10, top: 52, width: 520, background: '#06141c', border: '1px solid var(--cy)', boxShadow: '0 8px 30px #000', padding: 6, zIndex: 4 }}>
             {hits.slice(0, 8).map((h, n) => <div key={h.sec + h.t} data-guide={n === 0 ? 'sr-1' : undefined} style={{ padding: '7px 8px', borderBottom: '1px solid var(--ln)', cursor: 'pointer' }} onClick={() => { setSs(h.i); setQ(''); }}><b>{h.sec} › {h.t}</b></div>)}
