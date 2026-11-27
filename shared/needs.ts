@@ -34,7 +34,7 @@ export function chatNeeds(chats: C[], projects: Array<{ id: string; name: string
       const q = `question ${n + 1} · ${c.title}`;
       for (const [i, a] of e.answers.entries()) {
         if (a.state === 'paste' && a.prompt) {
-          const who = a.kind === 'you' ? 'Your' : `${OWNER_DRIVEN[a.key] ?? a.label}'s`;
+          const who = a.kind === 'you' ? 'Your' : `${OWNER_DRIVEN[a.key] ?? a.label.split(' · ')[0]}'s`;
           out.push({ ...base, tool: a.key, key: `turn_waiting:${c.id}:${n}:${i}`, at: a.sentAt ?? e.at, title: `${who} turn waits for you · ${q}`,
             why: a.sentAt ? 'typed in its terminal: press Enter there' : 'its prompt is ready: open the chat to send it' });
         } else if (a.key === 'cloud:claude' && a.state === 'pending' && a.prompt && !a.approved && !(c.autoSend && c.started)) {
