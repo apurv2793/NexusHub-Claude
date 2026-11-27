@@ -185,6 +185,10 @@
     }
   },
   "useCases": {
+    "nexushub.drafter": {
+      "product": "NexusHub",
+      "description": "Drafter / summariser: lesson drafts, recipe prompt drafts and turn summaries (local only)"
+    },
     "nexushub.debate": {
       "product": "NexusHub",
       "description": "Agent turns in NexusHub debates (all protocols)"
@@ -261,9 +265,17 @@
     }
   },
   "localOnlyUseCases": [
-    "local.chat"
+    "local.chat",
+    "nexushub.drafter"
   ],
   "deployments": {
+    "nexushub.drafter": {
+      "useCase": "nexushub.drafter",
+      "stage": "planned",
+      "primary": null,
+      "fallbacks": [],
+      "notes": "Phase 8b (MD-1): until the owner promotes a model here, drafts and summaries use the local brain (LOCAL_BRAIN_PROVIDER / LOCAL_BRAIN_MODEL)."
+    },
     "seat.laguna": {
       "primary": {
         "provider": "lmstudio-macbook",

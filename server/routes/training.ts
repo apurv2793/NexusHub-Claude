@@ -3,7 +3,8 @@ import fs from 'fs';
 import path from 'path';
 import { ROOT_DIR } from '../config.ts';
 import { REFEREE_CONFIRMS } from '../engine/converge.ts';
-import { assertLocalOnly, deployments, promoteDeployment, rollbackDeployment } from '../modelRegistry.ts';
+import { assertLocalOnly, assertModelAllowed, deployments, isYugaModel, modelRegistry, promoteDeployment, rollbackDeployment } from '../modelRegistry.ts';
+import { promoteBlock, trialJobs } from '../services/trial.ts';
 import { state } from '../state.ts';
 import { calendarSnapshot } from './services.ts';
 
@@ -107,9 +108,17 @@ export function registerTrainingRoutes(app: Express) {
     res.json({ deployments: deployments() });
   });
 
+  // Phase 8b (MD-1 A): the trial lane for one candidate row (model + level): every job beside its current main.
+  app.get('/api/v1/deployments/trial', (req: Request, res: Response) => {
+    const model = String(req.query.model ?? ''), think = req.query.think ? String(req.query.think) : undefined;
+    if (!model) return void res.status(400).json({ error: 'Send ?model= (and &think= for a level).' });
+    if (isYugaModel(model)) return void res.status(400).json({ error: 'YUGA models are never offered.' });
+    res.json({ model, think: think ?? null, jobs: trialJobs({ model, think }) });
+  });
+
   app.post('/api/v1/deployments/:key/promote', (req: Request, res: Response) => {
-    const { provider, model } = req.body ?? {};
-    if (typeof provider !== 'string' || typeof model !== 'string' || !provider || !model) {
+    const { provider, model, think } = req.body ?? {};
+    if (typeof provider !== 'string' || typeof model !== 'string' || !provider || !model || (think !== undefined && typeof think !== 'string')) {
       res.status(400).json({ error: 'Send { provider, model } for the version to promote.' });
       return;
     }
@@ -118,7 +127,16 @@ export function registerTrainingRoutes(app: Express) {
       const p = state.providers.find((x) => x.id === provider);
       assertLocalOnly(key, p); // W6: a cloud provider can never be promoted into a manifold.* deployment
       assertLocalOnly(deployments()[key]?.useCase, p);
-      res.json({ key: req.params.key, deployment: promoteDeployment(String(req.params.key), { provider, model }, state.providers.map((p) => p.id)) });
+      // Phase 8b (MD-1): YUGA's models never serve another job; role locks hold; the level must be one the model takes;
+      // and a model that scores lower than the current main on the job's exam is refused.
+      if (isYugaModel(model)) throw new Error('YUGA models are never used for anything else.');
+      assertModelAllowed(model, deployments()[key]?.useCase ?? key);
+      const levels = modelRegistry().models[model]?.thinkLevels ?? [];
+      if (think !== undefined && !levels.includes(think)) throw new Error(`"${think}" is not one of ${model}'s thinking levels (${levels.join(', ') || 'none'}).`);
+      const target = { provider, model, ...(think ? { think } : {}) };
+      const block = promoteBlock(key, target);
+      if (block) throw new Error(block);
+      res.json({ key: req.params.key, deployment: promoteDeployment(key, target, state.providers.map((p) => p.id)) });
     } catch (e) {
       res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
     }

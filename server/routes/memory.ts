@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from '../http.ts';
 import { uid } from '../util.ts';
-import { localBrain, localComplete } from '../services/brain.ts';
+import { drafter, drafterOpts, localComplete } from '../services/brain.ts';
 import { enqueue } from '../services/machineQueue.ts';
 import { readDefaults } from '../services/defaults.ts';
 import { allLessons, fingerprint, readDrafts, refreshFingerprints, removeLesson, saveLesson, stateOf, writeDrafts } from '../services/memory.ts';
@@ -38,8 +38,8 @@ export function registerMemoryRoutes(app: Express) {
     if (!done.length) return void res.status(400).json({ error: 'This question has no finished AI answers to learn from yet.' });
     const abouts: About[] = [...new Map(done.map((a) => [modelOf(a.key), { kind: 'model' as const, key: modelOf(a.key), label: a.label }])).values()];
     if (c.recipe) abouts.push({ kind: 'recipe', key: c.recipe.id, label: c.recipe.title });
-    let brain: ReturnType<typeof localBrain>;
-    try { brain = localBrain(); } catch (x) { return void res.status(503).json({ error: `No local model to draft with: ${msg(x)}` }); }
+    let brain: ReturnType<typeof drafter>;
+    try { brain = drafter(); } catch (x) { return void res.status(503).json({ error: `No local model to draft with: ${msg(x)}` }); }
     if (quietUntil(brain.provider.id)) return void res.status(409).json({ error: `${brain.provider.name ?? brain.provider.id} is in quiet hours: draft the lessons later.` });
     const ask = [`You read one finished run of NexusHub (AIs answered a question) and propose 0 to 3 lessons: short lines on how a model or the recipe behaved that would help next time. Only what this run shows; no general advice.`,
       `Question: ${e.q.slice(0, 600)}`, `Owner's rating: ${e.rating ? `${e.rating} of 5 stars` : 'not rated'}`,
@@ -49,7 +49,7 @@ export function registerMemoryRoutes(app: Express) {
     const schema = { type: 'object', properties: { lessons: { type: 'array', maxItems: 3, items: { type: 'object', properties: { about: { type: 'string', enum: abouts.map((a) => a.key) }, text: { type: 'string' } }, required: ['about', 'text'] } } }, required: ['lessons'] };
     let out = '', err = '';
     await enqueue({ chatId: c.id, n, i: -1, label: `${c.title} · lesson drafts`, provider: brain.provider, model: brain.model, run: async () => {
-      try { out = await localComplete(brain.provider, brain.model, '', ask, { timeoutMs: 180_000, maxTokens: 400, think: false, schema }); } catch (x) { err = msg(x); }
+      try { out = await localComplete(brain.provider, brain.model, '', ask, { timeoutMs: 180_000, ...drafterOpts(brain, 400), schema }); } catch (x) { err = msg(x); }
     } });
     let got: Array<{ about?: string; text?: string }> = [];
     try { got = (JSON.parse(out) as { lessons?: typeof got }).lessons ?? []; } catch { /* not JSON: no drafts */ }

@@ -3,7 +3,7 @@ import { chained, needsSummary, promptFor, QUOTE_NOTE, ready } from '../../share
 import { state } from '../state.ts';
 import { assertModelAllowed, isCloudProvider } from '../modelRegistry.ts';
 import { chatLocalOnly, extendRecipe, patchAnswer, runnerChat, sentAnswers } from '../routes/workspace.ts';
-import { localBrain, localComplete } from './brain.ts';
+import { drafter, drafterOpts, localComplete } from './brain.ts';
 import { getRun, listTools, startRun, stopRun } from './cliTools.ts';
 import { qwenUsageFor } from './qwenUsage.ts';
 import { seatFolder, seatOf, toolTag, turnLabel } from './runs.ts';
@@ -144,12 +144,12 @@ async function ensureSummaries(chatId: string, n: number, i: number) {
 async function summarise(chatId: string, en: number, ei: number) {
   const got = runnerChat(chatId), a = got?.chat.entries[en]?.answers[ei];
   if (!got || !a?.text || a.summary) return;
-  let brain: ReturnType<typeof localBrain>;
-  try { brain = localBrain(); } catch (e) { return void console.error('[runner] no local model for summaries:', msg(e)); }
+  let brain: ReturnType<typeof drafter>;
+  try { brain = drafter(); } catch (e) { return void console.error('[runner] no local model for summaries:', msg(e)); }
   const text = a.text, ask = `Summarise this answer in 3 to 5 short bullet points. Keep its claims and numbers; add nothing of your own.\n${QUOTE_NOTE}\n<<<${text.slice(0, 6000).replace(/<<<|>>>/g, '')}>>>`;
   await enqueue({ chatId, n: en, i: ei, label: `${got.chat.title} · summary`, provider: brain.provider, model: brain.model, run: async () => {
     try {
-      const s = (await localComplete(brain.provider, brain.model, '', ask, { timeoutMs: 120_000, maxTokens: 220, think: false })).trim(); // non-thinking: the words go to the summary
+      const s = (await localComplete(brain.provider, brain.model, '', ask, { timeoutMs: 120_000, ...drafterOpts(brain, 220) })).trim(); // non-thinking unless the drafter job names a level
       if (s) patchAnswer(chatId, en, ei, { summary: { text: s, by: brain.model, at: new Date().toISOString() } }, (x) => x.state === 'done' && x.text === text);
     } catch (e) { console.error('[runner] summary failed:', msg(e)); }
   } });

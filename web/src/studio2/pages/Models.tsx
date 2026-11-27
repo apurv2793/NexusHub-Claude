@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, req, type ExamBoard, type FleetLoad, type Health, type ModelPlatform, type RegisterModel } from '@/lib/api';
 import { NotBuilt, Top } from '../frame';
 import { useFrame } from '../frameCtx';
+import { canPromote, VERDICT_WORDS, type Verdict } from '../../../../shared/trial.ts';
 
 // Models (spec: Models FINAL layout + features, 19 Nov; mockup docs/superpowers/specs/mockups/models-guide.html).
 // Same markup and classes as the mockup (MO2 Wall + MO3 Use-case map), filled from the live register and registry.
@@ -17,7 +18,7 @@ const short = (m: RegisterModel) => m.label.split(' ')[0].toLowerCase();
 const pct = (v: number | null) => (v === null ? '—' : v <= 1 ? `${Math.round(v * 100)}%` : String(v));
 const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '—');
 
-type Ov = null | 'src' | 'chat' | 'exam' | 'cmp' | 'conf' | 'dl' | 'gate' | 'ret';
+type Ov = null | 'src' | 'chat' | 'exam' | 'cmp' | 'conf' | 'dl' | 'gate' | 'ret' | 'trial';
 type Dep = ModelPlatform['deployments'][number];
 
 export function Models() {
@@ -43,6 +44,7 @@ export function Models() {
   const [seeDown, setSeeDown] = useState(false);
   const [yugaNote, setYugaNote] = useState(false);
   const [conf, setConf] = useState<{ dep: Dep; to: RegisterModel } | null>(null);
+  const [trialRow, setTrialRow] = useState<RegisterModel | null>(null); // phase 8b: the candidate row whose trial lane is open
 
   const visible = reg.filter((m) => !isYuga(m));
   const live = useMemo(() => visible.filter((m) => m.status === 'live' && (m.where.length > 0 || m.id.startsWith('laya')))
@@ -101,7 +103,8 @@ export function Models() {
       </div>
       <div style={{ display: 'flex', gap: 7 }}>
         <div className="md" data-guide="kolibri" style={{ flex: 1, borderTopColor: '#ffd15a', cursor: 'pointer' }} onClick={() => setOv(candidates[0]?.where.length ? 'gate' : 'dl')}>
-          <h4 style={{ color: '#ffd15a' }}>CANDIDATE</h4>{candidates.map((c) => <div key={c.id}>⌂ {c.label}</div>)}{!candidates.length && '—'}
+          <h4 style={{ color: '#ffd15a' }}>CANDIDATE · TRIAL LANE</h4>{candidates.map((c) => <div key={c.id} className="lnk" data-guide={`trial-${c.id}`} title="Open its trial lane: each job beside its current main"
+            onClick={(e) => { e.stopPropagation(); if (!c.where.length) return setOv('dl'); setTrialRow(c); setOv('trial'); }}>⌂ {c.label} ▸</div>)}{!candidates.length && '—'}
           <span className="dim">{candidates[0] ? (candidates[0].where.length ? 'downloaded · steps to go live' : 'not downloaded · needs your OK') : ''}</span></div>
         <div className="md" style={{ flex: 1, borderTopColor: '#7fa9b2' }}><h4 className="dim">UTILITY</h4>{visible.filter((m) => m.status === 'utility').map((m) => m.label).join(' · ') || '—'}</div>
         <div className="md" style={{ flex: 1, borderTopColor: '#444' }}><h4 className="dim">RETIRED / REJECTED</h4><span className="dim">{visible.filter((m) => m.status === 'retired' || m.status === 'rejected').map((m) => m.label).join(' · ') || '—'}</span></div>
@@ -180,6 +183,7 @@ export function Models() {
     if (ov === 'chat') return <ChatDrawer m={s!} close={close} />;
     if (ov === 'exam') return <ExamDrawer m={s!} close={close} ctx={ctx} />;
     if (ov === 'cmp') return <CompareDrawer a={s!} close={close} ctx={ctx} />;
+    if (ov === 'trial' && trialRow) return <TrialDrawer m={trialRow} deps={deps} close={close} done={async (t) => { flash(t.text, undefined, t.undo); await load(); }} />;
     if (ov === 'conf' && conf) {
       const now = byId(conf.dep.primary?.model);
       return (<><div className="shade" onClick={close} /><div className="ov dlg"><h3>Change who serves {conf.dep.key}?</h3>
@@ -310,7 +314,7 @@ function BackupPicker({ m, deps, done }: { m: RegisterModel; deps: Dep[]; done: 
   const [err, setErr] = useState('');
   const t = m.where[0];
   const open = deps.filter((d) => d.primary?.model !== t.model && !(d.fallbacks ?? []).some((f) => f.model === t.model));
-  const send = (keys: string[], remove: boolean) => Promise.all(keys.map((k) => req(`/api/v1/deployments/${encodeURIComponent(k)}/backup`, { method: 'POST', body: JSON.stringify({ provider: t.provider, model: t.model, remove }) })));
+  const send = (keys: string[], remove: boolean) => Promise.all(keys.map((k) => req(`/api/v1/deployments/${encodeURIComponent(k)}/backup`, { method: 'POST', body: JSON.stringify({ provider: t.provider, model: m.model ?? t.model, ...(m.think ? { think: m.think } : {}), remove }) })));
   return (<>
     <div style={{ margin: '8px 0', maxHeight: 220, overflow: 'auto' }}>{open.map((d) => (
       <label className="gt" key={d.key} style={{ cursor: 'pointer' }}><input type="checkbox" checked={pick.has(d.key)} onChange={() => setPick((p) => { const n = new Set(p); if (n.has(d.key)) n.delete(d.key); else n.add(d.key); return n; })} /><span>{d.key}</span></label>))}</div>
@@ -322,4 +326,48 @@ function BackupPicker({ m, deps, done }: { m: RegisterModel; deps: Dep[]; done: 
       catch (e) { setErr(`Not promoted: ${e instanceof Error ? e.message : e}`); }
     }}>Promote as backup ({pick.size})</span>
   </>);
+}
+
+type TrialJob = { key: string; exam: string | null; main: { model: string; think: string | null; label: string; value: number | null } | null; cand: { value: number | null }; verdict: Verdict };
+/** Phase 8b (MD-1 A): the trial lane. One candidate row (model + thinking level) beside every job's current main, with
+ *  both exam scores. Promote asks for the job, is offered only where the gate allows (the server checks again), and
+ *  needs Confirm; ↶ Undo puts the old main back. */
+function TrialDrawer({ m, deps, close, done }: { m: RegisterModel; deps: Dep[]; close: () => void; done: (t: { text: string; undo: { label: string; run: () => Promise<unknown> } }) => Promise<void> }) {
+  const [jobs, setJobs] = useState<TrialJob[] | null>(null);
+  const [err, setErr] = useState('');
+  const [sure, setSure] = useState<TrialJob | null>(null);
+  const model = m.model ?? m.id, q = `model=${encodeURIComponent(model)}${m.think ? `&think=${encodeURIComponent(m.think)}` : ''}`;
+  useEffect(() => { void req<{ jobs: TrialJob[] }>(`/api/v1/deployments/trial?${q}`).then((r) => setJobs(r.jobs), (e) => setErr(String(e instanceof Error ? e.message : e))); }, [q]);
+  const rank = (j: TrialJob) => (j.exam ? (j.cand.value !== null ? 0 : 1) : 2);
+  const shown = (jobs ?? []).filter((j) => deps.some((d) => d.key === j.key) || j.key === 'nexushub.drafter').sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key));
+  const promote = async (j: TrialJob) => {
+    try {
+      await req(`/api/v1/deployments/${encodeURIComponent(j.key)}/promote`, { method: 'POST', body: JSON.stringify({ provider: m.where[0].provider, model, ...(m.think ? { think: m.think } : {}) }) });
+      await done({ text: `✓ ${m.label} is now the main for ${j.key}`, undo: { label: '↶ Undo', run: () => req(`/api/v1/deployments/${encodeURIComponent(j.key)}/rollback`, { method: 'POST' }) } });
+      close();
+    } catch (e) { setErr(`Not promoted: ${e instanceof Error ? e.message : e}`); setSure(null); }
+  };
+  const tone = (v: Verdict) => (v === 'lower' ? 'var(--rd, #ff5a7a)' : v === 'better' || v === 'equal' ? LC : 'var(--dim)');
+  return (<div className="ov dr" data-guide="trial" style={{ width: 'min(760px, 96vw)' }}><span className="tbtn" style={{ float: 'right' }} onClick={close}>✕</span>
+    <h3>⚖ Trial lane · {m.label}</h3>
+    <div className="dim">Each job beside the model that serves it now, on the job's own exam (newest finished run; "—" until measured). Promote is refused where it scores lower.</div>
+    {err && <div className="n" style={{ margin: '8px 0', fontSize: 12 }}>{err}</div>}
+    {!jobs && !err && <div className="dim" style={{ marginTop: 10 }}>Reading scores…</div>}
+    {jobs && <table className="mx" style={{ marginTop: 10, width: '100%' }}><thead><tr><th>JOB</th><th>NOW</th><th>NOW SCORES</th><th>{m.label.toUpperCase()}</th><th /></tr></thead><tbody>
+      {shown.map((j) => <tr key={j.key}>
+        <td>{j.key}<br /><span className="dim" style={{ fontSize: 11 }}>{j.exam ? `exam ${j.exam}` : 'no exam yet'}</span></td>
+        <td>{j.main ? `${j.main.label}${j.main.think ? ` · ${j.main.think}` : ''}` : <span className="dim">local brain (until you promote one)</span>}</td>
+        <td>{pct(j.main?.value ?? null)}</td>
+        <td><b style={{ color: tone(j.verdict) }}>{pct(j.cand.value)}</b><br /><span style={{ fontSize: 11, color: tone(j.verdict) }}>{VERDICT_WORDS[j.verdict]}</span></td>
+        <td>{canPromote(j.verdict) && <span className="btn gh" style={{ fontSize: 12 }} data-guide={`tp-${j.key}`} onClick={() => setSure(j)}>Promote…</span>}</td>
+      </tr>)}</tbody></table>}
+    {sure && <div className="cardx" style={{ marginTop: 10, borderColor: '#ffd15a' }}>
+      <b>Make {m.label} the main for {sure.key}?</b>
+      <div className="kv"><div /><div><b>Now</b></div><div><b>After</b></div><div>Main</div><div>{sure.main?.label ?? 'local brain'} · {pct(sure.main?.value ?? null)}</div><div style={{ color: LC }}>{m.label} · {pct(sure.cand.value)}</div></div>
+      <div className="dim" style={{ margin: '8px 0' }}>{sure.verdict === 'no-exam' ? 'This job has no exam yet, so no score decides it: it is your call. ' : ''}New calls only; calls already running finish where they are. {sure.main ? 'The old main becomes its first backup, and ↶ Undo puts it back.' : '↶ Undo hands the job back to the local brain.'}</div>
+      <span className="btn pri" data-guide="tp-ok" style={{ fontSize: 12, marginRight: 6 }} onClick={() => void promote(sure)}>Confirm</span>
+      <span className="btn gh" style={{ fontSize: 12 }} onClick={() => setSure(null)}>Cancel</span></div>}
+    <div style={{ marginTop: 14 }}><b style={{ color: 'var(--cy)' }}>Or add it as a backup</b> <span className="dim">(serves only when the main can't)</span>
+      <BackupPicker m={m} deps={deps} done={(t) => { void done(t); close(); }} /></div>
+  </div>);
 }
