@@ -31,7 +31,8 @@ export function aiList(reg: RegisterModel[], fleet: FleetLoad | null, tools: Cli
     viaCli('claude', { key: 'cloud:claude', n: 'Claude', k: 'cloud', c: '#ff9a5a' }),
     { key: 'cloud:alibaba', n: 'Qwen · Alibaba', k: 'cloud', c: '#ffd15a', note: 'you press Enter', models: lanes?.qwen ?? [] },
     // Gemini CLI stopped serving personal accounts (June 2026): Gemini now comes through Antigravity, driven by you.
-    { key: 'cloud:gemini', n: 'Gemini · Antigravity', k: 'cloud', c: '#6fb6ff', note: 'you press Enter', models: lanes?.agy ?? [] },
+    // Phase 8c (MD-3 A): Antigravity also serves Claude and GPT-OSS models; a seat reads "Antigravity · <model>".
+    { key: 'cloud:gemini', n: 'Antigravity', k: 'cloud', c: '#6fb6ff', note: 'you press Enter · Gemini, Claude, GPT-OSS', models: lanes?.agy ?? [] },
     { ...viaCli('kimi', { key: 'cloud:kimi', n: 'Kimi', k: 'cloud', c: '#3fe0d0' }), note: 'you press Enter · switch on per chat' },
   ];
   const online = (p: string) => fleet?.machines.find((x) => x.providerId === p)?.online ?? true;

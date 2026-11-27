@@ -19,7 +19,7 @@ const yuga = (id: string, lock?: string[]) => /koinon/i.test(id) || !!lock?.some
 const SUBS: RecipeAi[] = [
   { key: 'cloud:claude', label: '☁ Claude', kind: 'subscription', status: 'live', fp: 'claude' },
   { key: 'cloud:alibaba', label: '☁ Alibaba (paste)', kind: 'subscription', status: 'live', paste: true, fp: 'alibaba' },
-  { key: 'cloud:gemini', label: '☁ Gemini', kind: 'subscription', status: 'live', fp: 'gemini' },
+  { key: 'cloud:gemini', label: '☁ Antigravity', kind: 'subscription', status: 'live', fp: 'gemini' },
   { key: 'cloud:kimi', label: '☁ Kimi', kind: 'off', status: 'off', fp: 'kimi' },
   { key: 'you', label: 'You (judge)', kind: 'you', status: 'live', fp: 'you' },
 ];

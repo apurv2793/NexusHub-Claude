@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, req, type ExamBoard, type FleetLoad, type Health, type ModelPlatform, type RegisterModel } from '@/lib/api';
 import { NotBuilt, Top } from '../frame';
 import { useFrame } from '../frameCtx';
+import { cli } from '../api/workspace';
+import { agyFamilies } from '../../../../shared/runPlan.ts';
 import { canPromote, VERDICT_WORDS, type Verdict } from '../../../../shared/trial.ts';
 
 // Models (spec: Models FINAL layout + features, 19 Nov; mockup docs/superpowers/specs/mockups/models-guide.html).
@@ -9,7 +11,7 @@ import { canPromote, VERDICT_WORDS, type Verdict } from '../../../../shared/tria
 // Every number shows its source or "—". YUGA models are never listed, offered or touched.
 
 const LC = '#5affc0';
-const CLOUD: Array<[string, string, string]> = [['☁ Claude', '#ff9a5a', 'Claude Code · subscription'], ['☁ Alibaba', '#ffd15a', 'Token Plan · paste only'], ['☁ Gemini', '#6fb6ff', 'Gemini CLI · Google login'], ['☁ Kimi', '#3fe0d0', 'off · local-only setting']];
+const CLOUD: Array<[string, string, string]> = [['☁ Claude', '#ff9a5a', 'Claude Code · subscription'], ['☁ Alibaba', '#ffd15a', 'Token Plan · paste only'], ['☁ Antigravity', '#6fb6ff', 'you drive · paste only'], ['☁ Kimi', '#3fe0d0', 'off · local-only setting']];
 const norm = (id: string) => id.replace(/:latest$/, '');
 const isYuga = (m: RegisterModel) => !!m.roleLock?.some((u) => u.startsWith('yuga.')) || /koinon/i.test(m.id);
 const whereText = (p?: string) => !p ? '—' : `${p.includes('419c') ? '419c' : p.includes('macbook') ? 'Mac' : p} · ${p.startsWith('lmstudio') ? 'LM Studio' : p.startsWith('ollama') ? 'Ollama' : p.split('-')[0]}`;
@@ -44,6 +46,9 @@ export function Models() {
   const [seeDown, setSeeDown] = useState(false);
   const [yugaNote, setYugaNote] = useState(false);
   const [conf, setConf] = useState<{ dep: Dep; to: RegisterModel } | null>(null);
+  // Phase 8c (MD-3 A): Antigravity's models (its lane in config/desk-lanes.json), grouped under its tile.
+  const [agy, setAgy] = useState<string[] | null>(null);
+  useEffect(() => { void cli.laneModels().then((l) => setAgy(l.agy), () => setAgy(null)); }, []);
   const [trialRow, setTrialRow] = useState<RegisterModel | null>(null); // phase 8b: the candidate row whose trial lane is open
 
   const visible = reg.filter((m) => !isYuga(m));
@@ -88,7 +93,9 @@ export function Models() {
       <div style={{ display: 'flex', gap: 7 }}>
         {CLOUD.map(([n, c, d]) => {
           const off = n.includes('Kimi') && health?.localOnly !== false;
-          return <div key={n} className="md" style={{ flex: 1, borderTopColor: c, opacity: off ? 0.45 : 1 }}><h4 style={{ color: c }}>{n}</h4><span className="dim">{d}</span></div>;
+          const fam = n.includes('Antigravity') && agy ? agyFamilies(agy) : null;
+          return <div key={n} className="md" data-guide={fam ? 'agy-tile' : undefined} style={{ flex: 1, borderTopColor: c, opacity: off ? 0.45 : 1 }}><h4 style={{ color: c }}>{n}</h4><span className="dim">{d}</span>
+            {fam && <div style={{ fontSize: 11 }}>{fam.map(([f, ms]) => <span key={f} title={ms.join('\n') || `No ${f} model listed yet: add it from "agy models" to config/desk-lanes.json`} style={{ marginRight: 8 }}>{f} {ms.length || '—'}</span>)}</div>}</div>;
         })}
       </div>
       <div style={{ display: 'flex', gap: 7, minHeight: 0 }}>

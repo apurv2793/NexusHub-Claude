@@ -6,6 +6,15 @@ export const LOCAL_ONLY_PRODUCTS = ['Manifold'];
 /** PJ-1 A (owner 25 Nov): set in Space & rules; locked on for a product on the list. */
 export const staysInside = (p: { product?: string | null; staysInside?: boolean } | null | undefined) => !!p && (p.staysInside === true || (!!p.product && LOCAL_ONLY_PRODUCTS.includes(p.product)));
 
+/** Phase 8c (MD-3 A): Antigravity serves Gemini, Claude and GPT-OSS models; its seats read "Antigravity · <model>". */
+export const AGY_FAMILIES = ['Gemini', 'Claude', 'GPT-OSS'] as const;
+export const agyFamily = (model: string): string => (/^gemini/i.test(model) ? 'Gemini' : /^claude/i.test(model) ? 'Claude' : /^gpt[-\s]?oss/i.test(model) ? 'GPT-OSS' : 'Other');
+/** The tile's groups, in order; "Other" only when a model fits none (listed, never dropped). */
+export function agyFamilies(models: string[]): Array<[string, string[]]> {
+  const all: Array<[string, string[]]> = [...AGY_FAMILIES, 'Other'].map((f) => [f, models.filter((m) => agyFamily(m) === f)]);
+  return all.filter(([f, ms]) => f !== 'Other' || ms.length);
+}
+
 /** Owner-driven tools: NexusHub types, the owner presses Enter. */
 export const OWNER_DRIVEN: Record<string, string> = { 'cloud:alibaba': 'Qwen', 'cloud:gemini': 'Antigravity', 'cloud:kimi': 'Kimi' };
 
