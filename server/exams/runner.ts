@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
-import { localComplete } from '../services/brain.ts';
+import { localComplete as complete } from '../services/brain.ts';
 import { layaHead, layaYesNo } from '../services/layaReferee.ts';
 import { activeWindow, assertLocalOnly, assertModelAllowed, hasMode, loadSchema, modelRegistry, withMode } from '../modelRegistry.ts';
 import { dispatchApiRequest, findApiBySlug } from '../services/apiGateway.ts';
@@ -18,7 +18,7 @@ import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, scoreRecipe, summa
 // the old 02:00–05:00 rule on 2026-10-08): a run that reaches one stops and says so.
 
 export type ExamTarget =
-  | { kind: 'model'; provider: string; model: string; modeTag?: string }
+  | { kind: 'model'; provider: string; model: string; modeTag?: string; think?: string }
   | { kind: 'laya' }
   | { kind: 'laya-head' }
   | { kind: 'service' };
@@ -74,7 +74,7 @@ export function examCases(def: ExamDef): Array<Record<string, any>> {
 }
 
 export function targetLabel(t: ExamTarget): string {
-  if (t.kind === 'model') return `${t.model} @ ${t.provider}${t.modeTag ? ` · mode ${t.modeTag}` : ''}`;
+  if (t.kind === 'model') return `${t.model} @ ${t.provider}${t.modeTag ? ` · mode ${t.modeTag}` : ''}${t.think ? ` · thinking ${t.think}` : ''}`;
   if (t.kind === 'laya') return 'laya-english@7b928d82 (stock referee)';
   if (t.kind === 'laya-head') return 'Laya head (newest passed version)';
   return 'Think Tank service';
@@ -104,6 +104,8 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
     assertLocalOnly(useCase, provider); // W6: a manifold.* exam never runs on a cloud provider (each call checks again)
     if (modelRegistry().models[target.model]?.status === 'retired') throw new Error(`${target.model} is retired from NexusHub use.`);
     if (target.modeTag !== undefined && !hasMode(target.model, target.modeTag)) throw new Error(`"${target.modeTag}" is not one of ${target.model}'s prompt modes (models.modes in config/model-registry.json).`);
+    const levels = (modelRegistry().models[target.model] ?? modelRegistry().models[target.model.replace(/:latest$/, '')])?.thinkLevels ?? [];
+    if (target.think !== undefined && !levels.includes(target.think)) throw new Error(`"${target.think}" is not one of ${target.model}'s thinking levels (${levels.join(', ') || 'none'}).`);
   }
   const cases = examCases(def);
   if (!cases.length) throw new Error(`Exam "${useCase}" has no cases on this machine (${def.rowsFile ?? 'cases'} missing).`);
@@ -210,6 +212,9 @@ async function execute(run: ExamRun) {
 async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>): Promise<any> {
   const started = Date.now();
   const mode = target.kind === 'model' ? target.modeTag : undefined;
+  // Phase 8a (MD-2): a level is sent with every call of the run, as the job would send it.
+  const think = target.kind === 'model' ? target.think : undefined;
+  const localComplete: typeof complete = (p, m, s, u, o = {}) => complete(p, m, s, u, think ? { ...o, think } : o);
   if (mode && target.kind === 'model') c = { ...c, prompt: withMode(target.model, mode, c.prompt) }; // the same mode the deployment would send
   if ((def.kind === 'strategy-format' || def.kind === 'recipe-format') && target.kind === 'model') {
     const provider = state.providers.find((p) => p.id === target.provider)!;

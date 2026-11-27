@@ -269,7 +269,7 @@ function ExamDrawer({ m, close, ctx }: { m: RegisterModel; close: () => void; ct
       <div style={{ marginTop: 10 }}>
         <span className="btn pri" data-guide="ex-start" style={{ fontSize: 12, marginRight: 6 }} onClick={async () => {
           if (!m.where.length) return setMsg('This model is run by its own service; its exams start from the Laya page.');
-            const t = { kind: 'model' as const, provider: m.where[0].provider, model: m.where[0].model };
+            const t = { kind: 'model' as const, provider: m.where[0].provider, model: m.where[0].model, ...(m.think ? { think: m.think } : {}) }; // phase 8a: this row's level
           const out = await Promise.allSettled([...pick].map((uc) => api.runExam(uc, t)));
           setMsg(out.map((o, i) => `${[...pick][i]}: ${o.status === 'fulfilled' ? 'started' : `not started (${(o as PromiseRejectedResult).reason?.message ?? 'error'})`}`).join(' · '));
           await load();

@@ -74,7 +74,7 @@ export async function localComplete(
   model: string,
   system: string,
   user: string,
-  opts: KimiCompleteOpts & { temperature?: number; json?: boolean; schema?: Record<string, unknown>; maxTokens?: number; think?: boolean; meta?: { loadMs?: number; tokens?: number };
+  opts: KimiCompleteOpts & { temperature?: number; json?: boolean; schema?: Record<string, unknown>; maxTokens?: number; think?: boolean | string; meta?: { loadMs?: number; tokens?: number };
     /** The job this call serves. Required for a cloud provider: manifold.* (local-only) use cases are refused there. */
     useCase?: string } = {},
 ): Promise<string> {
@@ -95,7 +95,7 @@ export async function localComplete(
     const res = await fetch(`${provider.baseUrl.replace(/\/+$/, '')}/api/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, prompt: chatmlPrompt(system, user, opts.think), raw: true, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}) }),
+      body: JSON.stringify({ model, prompt: chatmlPrompt(system, user, opts.think === false ? false : undefined), raw: true, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}) }),
       signal,
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
@@ -110,7 +110,8 @@ export async function localComplete(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       // A schema forces the exact answer shape (Ollama structured outputs); plain JSON mode only forces valid JSON.
-      // `think` (Ollama chat): reasoning on/off when the caller chooses; unset keeps the model's default.
+      // `think` (Ollama chat): reasoning on/off, or a level ("high", "medium") for a model that takes one (phase 8a);
+      // unset keeps the model's default.
       body: JSON.stringify({ model, messages, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}), ...(opts.think !== undefined ? { think: opts.think } : {}) }),
       signal,
     });
@@ -129,7 +130,9 @@ export async function localComplete(
       method: 'POST',
       headers,
       body: JSON.stringify({ model, messages, temperature, max_tokens: opts.maxTokens ?? 4096,
-        ...(modelRegistry().models[model]?.noThinking ? { chat_template_kwargs: { enable_thinking: false } } : {}), // LM Studio rejects 'json_object'; a JSON-schema object works on LM Studio and OpenAI-style servers alike.
+        ...(modelRegistry().models[model]?.noThinking ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+        ...(typeof opts.think === 'string' ? { reasoning_effort: opts.think } : {}), // phase 8a: a level, OpenAI-style
+        // LM Studio rejects 'json_object'; a JSON-schema object works on LM Studio and OpenAI-style servers alike.
         ...(opts.schema ? { response_format: { type: 'json_schema', json_schema: { name: 'reply', schema: opts.schema, strict: true } } }
           : opts.json ? { response_format: { type: 'json_schema', json_schema: { name: 'reply', schema: { type: 'object' } } } } : {}) }),
       signal,

@@ -23,6 +23,8 @@ export interface ModelRegistry {
     turnMaxTokens?: number;
     /** OpenAI-style servers (vLLM): send chat_template_kwargs.enable_thinking=false — reasoning models that otherwise think in prose and never answer. */
     noThinking?: boolean;
+    /** Phase 8a (MD-2): the thinking levels this model takes (Ollama `think`), default first. Each is its own register row. */
+    thinkLevels?: string[];
     /** Prompt modes the model itself reads (docs/models/). syntax has {mode} and {prompt}, e.g. "{REASON:{mode}} {prompt}";
      *  instructPrefix: a prefix that turns any listed mode into its instruct twin ("i" → ixlogic). */
     modes?: { syntax: string; list: string[]; instructPrefix?: string; source?: string };
@@ -195,6 +197,8 @@ export interface DeploymentTarget {
   /** One of the model's own prompt modes (models[model].modes), sent only when this target serves,
    *  so a fallback to another model never gets it. */
   modeTag?: string;
+  /** Phase 8a (MD-2): the thinking level this job runs the model at (one of models[model].thinkLevels). */
+  think?: string;
 }
 
 /** Whether `mode` is one of the model's documented prompt modes. */
@@ -347,6 +351,7 @@ export interface Resolution {
   /** Why the primary was skipped, when a fallback served. */
   reason?: string;
   modeTag?: string;
+  think?: string;
 }
 
 function usable(t: DeploymentTarget, providers: ProviderView[], localOnly = false): string | null {
@@ -377,9 +382,9 @@ export function resolveDeployment(key: string, providers: ProviderView[], useCas
   if (!d.primary) throw new Error(`Deployment "${key}" is ${d.stage} and has no model yet`);
   const localOnly = localOnlyDeployment(key, d, useCase);
   const why = usable(d.primary, providers, localOnly);
-  if (!why) return { key, provider: d.primary.provider, model: d.primary.model, usedFallback: false, modeTag: d.primary.modeTag };
+  if (!why) return { key, provider: d.primary.provider, model: d.primary.model, usedFallback: false, modeTag: d.primary.modeTag, think: d.primary.think };
   for (const f of d.fallbacks ?? []) {
-    if (!usable(f, providers, localOnly)) return { key, provider: f.provider, model: f.model, usedFallback: true, reason: why, modeTag: f.modeTag };
+    if (!usable(f, providers, localOnly)) return { key, provider: f.provider, model: f.model, usedFallback: true, reason: why, modeTag: f.modeTag, think: f.think };
   }
   throw new Error(`Deployment "${key}": ${why}, and no fallback is usable`);
 }
@@ -395,7 +400,7 @@ export function pinDeployment(key: string, model: string, providers: ProviderVie
   if (!t) return null;
   const why = usable(t, providers, localOnlyDeployment(key, d, useCase));
   if (why) throw new Error(`Deployment "${key}": pinned model ${model} cannot serve (${why})`);
-  return { key, provider: t.provider, model: t.model, usedFallback: false, reason: 'pinned by caller', modeTag: t.modeTag };
+  return { key, provider: t.provider, model: t.model, usedFallback: false, reason: 'pinned by caller', modeTag: t.modeTag, think: t.think };
 }
 
 /** Which seat deployment a template agent's (provider, model) default maps to. */
