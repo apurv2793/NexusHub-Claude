@@ -1,5 +1,6 @@
 import { memoryApi, type LessonView } from '../../api/memory';
 import { modelOf as lessonModel } from '../../../../../shared/memory.ts';
+import { agyFamilies } from '../../../../../shared/runPlan.ts';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { recipesApi, type RecipeRow } from '../../api/recipes';
 import type { Stage } from '../../../../../shared/recipes.ts';
@@ -168,7 +169,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
   // Step 2 extras: the judge's model, and the Kimi switch (Kimi only when switched on for this chat).
   const extras = (kimiIn || (judgeAi?.k === 'cloud' && judgeAi.models?.length)) && (
     <div className="who-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-      {judgeAi?.k === 'cloud' && judgeAi.models?.length ? <span style={{ color: judgeAi.c }}>Judge model: <select className="sel" aria-label="Judge model" value={modelOf(judgeAi.key)} onChange={(e) => setModels((m) => ({ ...m, [judgeAi.key]: e.target.value }))}>{judgeAi.models.map((m) => <option key={m} value={m}>{m.replace(/^token-plan\//, '')}</option>)}</select></span> : null}
+      {judgeAi?.k === 'cloud' && judgeAi.models?.length ? <span style={{ color: judgeAi.c }}>Judge model: <select className="sel" aria-label="Judge model" value={modelOf(judgeAi.key)} onChange={(e) => setModels((m) => ({ ...m, [judgeAi.key]: e.target.value }))}>{modelOptions(judgeAi.key, judgeAi.models)}</select></span> : null}
       {kimiIn && <label data-guide="lc-kimi" style={{ color: kimiOn ? '#3fe0d0' : '#ffd15a' }}><input type="checkbox" checked={kimiOn} onChange={(e) => setKimiOn(e.target.checked)} /> {kimiOn ? 'Kimi is on for this chat only' : 'Kimi is off by your rule: switch it on for this chat'}</label>}
     </div>
   );
@@ -180,7 +181,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
         <div key={`${i}k`} className="rk">STAGE {i + 1}</div>,
         <div key={`${i}v`} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b>{s.role}</b>
           {s.key === 'you' ? <span style={{ color: YOU.c }}>● You decide</span> : <select className="sel" aria-label={`AI for stage ${i + 1}`} value={s.key} onChange={(e) => setSeat(i, { key: e.target.value, model: undefined })}>{okA.map((a) => <option key={a.key} value={a.key}>{icn(a.k)} {a.n}</option>)}</select>}
-          {m.k === 'cloud' && m.models?.length && s.key !== 'you' ? <select className="sel" aria-label={`Stage ${i + 1} model`} value={seatModel(i)} onChange={(e) => setSeat(i, { model: e.target.value })}>{m.models.map((x) => <option key={x} value={x}>{x.replace(/^token-plan\//, '')}</option>)}</select> : null}</div>,
+          {m.k === 'cloud' && m.models?.length && s.key !== 'you' ? <select className="sel" aria-label={`Stage ${i + 1} model`} value={seatModel(i)} onChange={(e) => setSeat(i, { model: e.target.value })}>{modelOptions(m.key, m.models)}</select> : null}</div>,
       ]; })}
       <div className="rk">FROM</div><div className="dim">⛓ {rcp.title} · {rcp.label}. Change any AI here; the stages, arrows and loops come from the recipe.</div>
     </div>
@@ -190,7 +191,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
       {seats.map((s, i) => { const m = by(s.key); return [
         <div key={`${i}k`} className="rk">SEAT {i + 1}</div>,
         <div key={`${i}v`} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><span className="sw" style={{ background: m.c }} /><span style={{ color: m.c }}>{icn(m.k)} {m.n}</span>
-          {m.k === 'cloud' && m.models?.length ? <select className="sel" data-guide={i === 0 ? 'lc-model' : undefined} aria-label={`Seat ${i + 1} model`} value={seatModel(i)} onChange={(e) => setSeat(i, { model: e.target.value })}>{m.models.map((x) => <option key={x} value={x}>{x.replace(/^token-plan\//, '')}</option>)}</select> : null}
+          {m.k === 'cloud' && m.models?.length ? <select className="sel" data-guide={i === 0 ? 'lc-model' : undefined} aria-label={`Seat ${i + 1} model`} value={seatModel(i)} onChange={(e) => setSeat(i, { model: e.target.value })}>{modelOptions(m.key, m.models)}</select> : null}
           {roleChoices ? <select className="sel" aria-label={`Seat ${i + 1} role`} value={roleAt(i)} onChange={(e) => setSeat(i, { role: e.target.value })}>{roleChoices.map((r) => <option key={r} value={r}>{r}</option>)}</select> : <span className="dim">{roleAt(i)}</span>}
           <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 4 }}>
             {i > 0 && <button className="mix" aria-label={`Move seat ${i + 1} up`} onClick={() => swap(i)}>⇅</button>}
@@ -311,4 +312,10 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
       </div>
     </div>
   );
+}
+
+/** A cloud AI's model menu. Antigravity's is grouped by family (Gemini, Claude, GPT-OSS: phase 8c, MD-3). */
+function modelOptions(key: string, models: string[]): ReactNode {
+  const opt = (x: string) => <option key={x} value={x}>{x.replace(/^token-plan\//, '')}</option>;
+  return key === 'cloud:gemini' ? agyFamilies(models).filter(([, ms]) => ms.length).map(([f, ms]) => <optgroup key={f} label={f}>{ms.map(opt)}</optgroup>) : models.map(opt);
 }
