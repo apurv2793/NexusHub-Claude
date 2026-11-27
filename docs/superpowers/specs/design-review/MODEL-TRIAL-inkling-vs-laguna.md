@@ -58,3 +58,26 @@
 1. Inkling at **"medium"** thinking, all five exams (needs NexusHub to send the thinking level per call; Models pack MD-2).
 2. Inkling as a **candidate for game code and heartbeat-type jobs**, not for Manifold supervision.
 3. A larger Ashbound exam (more briefs per kind) once the engine's content packs land (roadmap Track 2 step 1).
+
+## Inkling at "medium" thinking, 27 Nov 2026 (phase 8a, SIT `:3400`)
+Same exams, same machine (Mac, Ollama 0.40.17), same checker; NexusHub now sends `think: "medium"` with every call
+(branch `phase8a-levels`). Run ids on SIT: heartbeat `exam-61fd76bb`, supervisor `exam-9ad9e491`, checker
+`exam-12a4d49d`, Unity `exam-27af97f0`.
+
+**Does Ollama read the level?** Yes, measured: one fixed question, temperature 0, fixed seed. Thinking length was
+1,258 characters at "high", 912 at "medium", 1,120 at "low", and 1,258 for a made-up value ("banana"). So an unknown
+value silently falls back to the default ("high"), which is why NexusHub refuses a level the register doesn't list.
+
+| Exam (questions) | Laguna | Inkling high (of all) | **Inkling medium (of all)** | Median time per question (high / medium) |
+|---|---|---|---|---|
+| Manifold supervisor (23) | 100% | 57% (3 timeouts, 1 server error) | **57%** (13/23; 4 empty replies) | 26.3 s / **11.3 s** |
+| Manifold checker (22) | 95% | 59% (1 empty reply) | **95%** (21/22) | 28.7 s / **14.3 s** |
+| Manifold heartbeat (10) | 100% | 100% | **100%** | 13.4 s / **9.7 s** |
+| Ashbound engine code (8) | 50% | 62.5% | **— not run** (the exam is on the unmerged `ashbound-exam` branch) | 30.8 s / — |
+| Greyspace Unity code (12), stale | 25% | 25% | **25%** (3/12) | 51.4 s / **24.9 s** |
+
+**What it means**
+- Medium is about **twice as fast** on every exam, and never worse.
+- **Checker: 59% → 95%**, level with Laguna. One run only; worth repeating before it decides a job.
+- **Supervisor: no change (57%)**. Laguna stays on that job. The four misses were empty replies, not timeouts.
+- **Heartbeat: still 100%**, now in 9.7 s.
