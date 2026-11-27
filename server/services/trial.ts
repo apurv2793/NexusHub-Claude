@@ -1,4 +1,4 @@
-import { deployments, isYugaModel, modelRegistry, type DeploymentTarget } from '../modelRegistry.ts';
+import { deployments, isExcluded, isYugaModel, modelRegistry, type DeploymentTarget } from '../modelRegistry.ts';
 import { headlineFor } from '../exams/headline.ts';
 import { leaderboard, loadExams } from '../exams/runner.ts';
 import { levelOf } from '../../shared/thinkLevels.ts';
@@ -13,7 +13,7 @@ const sameRow = (a: T, b: T) => strip(a.model) === strip(b.model) && levelOf(a, 
 const pctText = (v: number) => `${Math.round(v * 100)}%`;
 
 export function examForJob(key: string): string | null {
-  const ex = loadExams().map((e) => e.useCase), d = deployments()[key];
+  const ex = loadExams().filter((e) => !e.stale).map((e) => e.useCase), d = deployments()[key]; // phase 9: a stale exam decides nothing
   return ex.includes(key) ? key : d?.useCase && ex.includes(d.useCase) ? d.useCase : null;
 }
 export function scoreOn(exam: string, t: T): { value: number | null; runId: string } | null {
@@ -25,7 +25,7 @@ export function scoreOn(exam: string, t: T): { value: number | null; runId: stri
 /** Every job a candidate row could take (debate seats and YUGA's jobs left out), beside its current main. */
 export function trialJobs(t: T) {
   return Object.entries(deployments())
-    .filter(([key, d]) => !key.startsWith('seat.') && !key.startsWith('yuga.') && !(d.primary && isYugaModel(d.primary.model)))
+    .filter(([key, d]) => !key.startsWith('seat.') && !key.startsWith('yuga.') && !(d.primary && isYugaModel(d.primary.model)) && !isExcluded(t.model, key, d.useCase))
     .map(([key, d]) => {
       const exam = examForJob(key), main = d.primary ? (exam ? scoreOn(exam, d.primary) : null) : null, cand = exam ? scoreOn(exam, t) : null;
       const verdict: Verdict = trialVerdict({ current: !!d.primary && sameRow(d.primary, t), exam, main: main?.value ?? null, cand: cand?.value ?? null });

@@ -391,7 +391,7 @@ export interface ServiceOverview {
 export interface ExamTarget { kind: 'model' | 'laya' | 'laya-head' | 'service'; provider?: string; model?: string; think?: string }
 export interface ExamBoard {
   exams: Array<{
-    useCase: string; title: string; kind: 'strategy-format' | 'recipe-format' | 'yes-no' | 'converge' | 'code-static' | 'manifold-supervisor' | 'label'; about: string; cases: number;
+    useCase: string; title: string; kind: 'strategy-format' | 'recipe-format' | 'yes-no' | 'converge' | 'code-static' | 'manifold-supervisor' | 'label'; about: string; cases: number; stale?: string | null;
     results: Array<{ runId: string; label: string; target: ExamTarget; status: string; finishedAt?: string; summary: Record<string, unknown> | null; headline: { name: string; value: number | null } }>;
   }>;
   running: Array<{ runId: string; useCase: string; label: string; status: string; done: number; total: number }>;

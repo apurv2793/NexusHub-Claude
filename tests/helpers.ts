@@ -60,6 +60,7 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_ARCHIVE_DIR: `${db}.archive`, // ...nor packs anything into the real data/archive
           NEXUSHUB_RUNS_DIR: `${db}.runs`, // ...nor writes run folders into the real data/runs (they leaked there before 7b)
           NEXUSHUB_DEFAULTS_FILE: `${db}.defaults.json`, // ...nor reads or writes the owner's real "Your defaults"
+          NEXUSHUB_PRODUCT_STATE_FILE: `${db}.product-state.json`, // ...nor pauses or resumes the owner's real products
           NEXUSHUB_ADMIN_TOKEN: TOKEN,
           PERSIST_INTERVAL_MS: '300',
           KIMI_API_KEY: KIMI_KEY,

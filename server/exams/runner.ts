@@ -33,6 +33,8 @@ export interface ExamDef {
   /** code-static: the house rules sent as the system prompt. */
   system?: string;
   about: string;
+  /** Phase 9 (PR-3 B): why this exam no longer matches its product. Shown with its old scores; never run again. */
+  stale?: string;
   /** timeoutSeconds: the live service's deadline, so the exam waits as long as a real caller does (default 300). */
   options?: { json?: boolean; temperature?: number; schemaFile?: string; maxTokens?: number; timeoutSeconds?: number };
   question?: string;
@@ -100,6 +102,7 @@ const ALLOWED: Record<ExamDef['kind'], ExamTarget['kind'][]> = {
 export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
   const def = loadExams().find((e) => e.useCase === useCase);
   if (!def) throw new Error(`No exam for "${useCase}".`);
+  if (def.stale) throw new Error(`The ${def.title} exam is stale, so it is not run: ${def.stale}`);
   if (!ALLOWED[def.kind].includes(target?.kind)) throw new Error(`A ${def.kind} exam can't run against a "${target?.kind}" target (allowed: ${ALLOWED[def.kind].join(', ')}).`);
   if (target.kind === 'model') {
     const provider = state.providers.find((p) => p.id === target.provider);

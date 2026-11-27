@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { defaultsApi } from '../../api/workspace';
 import { RECOMMENDED, type Defaults } from '../../../../../shared/defaults.ts';
+import { PRODUCT_LIST } from '../../../../../shared/products.ts';
 import type { FleetLoad, RegisterModel, ServiceOverview } from '@/lib/api';
 import type { Answer, Chat, ChatSummary, CliTool, Listing, Mode, Project, Slot } from '../../api/workspace';
 
@@ -45,16 +46,10 @@ export function aiList(reg: RegisterModel[], fleet: FleetLoad | null, tools: Cli
 }
 export const slotOf = (a: AI, role: string, model?: string): Slot => ({ role, key: a.key, label: model ? `${a.n} · ${model.replace(/^.*\//, '')}` : a.n, kind: a.k, ...(model ? { model } : {}) });
 
-/** Products (spec: Manifold, Greyspace, CineForge, SIDESHOW) from what NexusHub serves. YUGA is never shown. */
+/** Phase 9: every product on the one list (shared/products.ts), with how many NexusHub services it uses (0 for a new
+ *  one like Ashbound). YUGA is never a product. */
 export function productsOf(services: ServiceOverview[]): Array<{ name: string; services: number }> {
-  const P: Record<string, string> = { manifold: 'Manifold', greyspace: 'Greyspace', sideshow: 'SIDESHOW' };
-  const m = new Map<string, number>();
-  for (const s of services) {
-    if (/yuga/i.test(s.id)) continue;
-    const name = /cineforge/i.test(s.notes ?? '') ? 'CineForge' : P[s.id.split('.')[0]];
-    if (name) m.set(name, (m.get(name) ?? 0) + 1);
-  }
-  return [...m].map(([name, services]) => ({ name, services }));
+  return PRODUCT_LIST.map((p) => ({ name: p.name, services: services.filter((s) => !/yuga/i.test(s.id) && (p.id === 'cineforge' ? /cineforge/i.test(s.notes ?? '') : s.id.split('.')[0] === p.id)).length }));
 }
 
 export const ago = (iso: string, now: number) => {

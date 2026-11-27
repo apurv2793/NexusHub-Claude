@@ -5,7 +5,12 @@ export interface Tile { m: string; x: number; y: number; w: number; h: number }
 export interface ProductLayout { tiles: Tile[] | null; versions: Array<{ at: string; modules: number }> }
 export interface Layouts { cols: number; rows: number; core: string[]; layouts: Record<string, ProductLayout> }
 
+/** Phase 9 (PR-1, PR-3): each product's lock, pause state and exams. */
+export interface ProductState { id: string; name: string; locked: boolean; paused: boolean; pausable: boolean; exams: Array<{ useCase: string; title: string; stale: string | null }> }
 export const productsApi = {
+  list: () => req<{ products: ProductState[] }>('/api/v1/products'),
+  setPaused: (p: string, on: boolean) => req<{ paused: boolean }>(`/api/v1/products/${p}/${on ? 'pause' : 'resume'}`, { method: 'POST' }),
+  projects: () => req<{ projects: Array<{ id: string; name: string; product: string | null }> }>('/api/v1/workspace'),
   layouts: () => req<Layouts>('/api/v1/products/layouts'),
   saveLayout: (p: string, tiles: Tile[]) => req<ProductLayout>(`/api/v1/products/${p}/layout`, { method: 'PUT', body: JSON.stringify({ tiles }) }),
   undoLayout: (p: string) => req<ProductLayout>(`/api/v1/products/${p}/layout/undo`, { method: 'POST' }),

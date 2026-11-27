@@ -5,23 +5,22 @@ import { NotBuilt, Top } from '../frame';
 import { productsApi, type Layouts, type Tile } from '../api/products';
 import '../mockup-css/product-template.css';
 import './products.css';
+import { PRODUCT_LIST } from '../../../../shared/products.ts';
+import type { ProductState } from '../api/products';
 
 // Products (spec: Product template FINAL; mockup docs/superpowers/specs/mockups/product-template.html).
 // A product's control room: the mockup's Mondrian modules, filled from the services, registry, exams and call log.
 // Click a module to grow it; ✎ Edit template is the PT2 grid (drag, resize from the corner), saved per product.
 // YUGA is never a product here; code is never changed from NexusHub; service keys are stored hashed.
 
-const PR: Record<string, { n: string; c: string; what: string; re: RegExp }> = {
-  cineforge: { n: 'CineForge', c: '#ff9a5a', what: 'video generation product', re: /cineforge/i },
-  greyspace: { n: 'Greyspace', c: '#b9a6ff', what: 'game product · plan-only use', re: /greyspace/i },
-  manifold: { n: 'Manifold', c: '#9be7ff', what: 'MANIFOLD OS · strategy work (paper money only)', re: /manifold/i },
-  sideshow: { n: 'SIDESHOW', c: '#5affc0', what: 'Unity 6 game toolkit', re: /sideshow/i },
-};
+// Phase 9: the one product list (shared/products.ts): Ashbound added, Greyspace paused, Manifold locked.
+const PR: Record<string, { n: string; c: string; what: string; re: RegExp }> = Object.fromEntries(PRODUCT_LIST.map((x) => [x.id, { n: x.name, c: x.color, what: x.what, re: x.match }]));
 const IDS = Object.keys(PR);
 // The approved mockup's layout per product (6 rows), with a top row for the core modules it left out.
 const W = (m: string, n: number) => Array(n).fill(m).join(' ');
 const START: Record<string, string[]> = {
   cineforge: [`${W('over', 8)} ${W('hist', 4)}`, 'pipe pipe pipe pipe pipe pipe pipe pipe gal gal gal gal', 'pipe pipe pipe pipe pipe pipe pipe pipe gal gal gal gal', 'uses uses uses uses req req req req gal gal gal gal', 'uses uses uses uses req req req req health health health health', 'proj proj proj proj proj proj rules rules health health health health', 'proj proj proj proj proj proj rules rules code code code code'],
+  ashbound: [`${W('over', 8)} ${W('hist', 4)}`, 'uses uses uses uses uses uses rules rules rules rules rules rules', 'uses uses uses uses uses uses rules rules rules rules rules rules', 'exams exams exams exams rec rec rec rec code code code code', 'exams exams exams exams rec rec rec rec code code code code', 'proj proj proj proj proj proj health health health health health health', 'proj proj proj proj proj proj health health health health health health'],
   greyspace: [`${W('over', 8)} ${W('hist', 4)}`, 'uses uses uses uses uses uses rules rules rules rules rules rules', 'uses uses uses uses uses uses rules rules rules rules rules rules', 'exams exams exams exams rec rec rec rec code code code code', 'exams exams exams exams rec rec rec rec code code code code', 'proj proj proj proj proj proj health health health health health health', 'proj proj proj proj proj proj health health health health health health'],
   manifold: [`${W('over', 8)} ${W('hist', 4)}`, 'uses uses uses uses uses uses health health health health health health', 'uses uses uses uses uses uses health health health health health health', 'req req req req mach mach mach mach exams exams exams exams', 'req req req req mach mach mach mach exams exams exams exams', 'proj proj proj proj proj proj rules rules rules rules rules rules', 'proj proj proj proj proj proj rules rules rules rules rules rules'],
   sideshow: [`${W('over', 6)} ${W('rules', 3)} ${W('hist', 3)}`, 'uses uses uses uses uses uses uses keys keys keys keys keys', 'uses uses uses uses uses uses uses keys keys keys keys keys', 'rec rec rec rec rec rec code code code code code code', 'rec rec rec rec rec rec code code code code code code', 'proj proj proj proj proj proj health health health health health health', 'proj proj proj proj proj proj health health health health health health'],
@@ -58,7 +57,7 @@ const pct = (v: number | null) => (v === null ? '—' : v <= 1 ? `${Math.round(v
 const machine = (p?: string) => (!p ? '—' : p.includes('419c') ? '419c' : p.includes('macbook') ? 'Mac' : p);
 const dimBtn = (t: string) => <span className="btn gh" style={{ fontSize: 11, opacity: 0.45, cursor: 'default' }}>{t}</span>;
 
-type Data = { svc: ServiceOverview[]; plat: ModelPlatform | null; board: ExamBoard | null; live: LiveMetrics | null; fleet: FleetLoad | null; lay: Layouts | null; err: string };
+type Data = { prod: ProductState[]; projs: Array<{ id: string; name: string; product: string | null }>; svc: ServiceOverview[]; plat: ModelPlatform | null; board: ExamBoard | null; live: LiveMetrics | null; fleet: FleetLoad | null; lay: Layouts | null; err: string };
 type Drag = { m: string; mode: 'move' | 'size' | 'add'; sx: number; sy: number; orig: Tile | null; moved: boolean };
 
 export function Products() {
@@ -66,11 +65,12 @@ export function Products() {
   const nav = useNavigate();
   const p = IDS.find((k) => pathname.startsWith(`/products/${k}`)) ?? 'cineforge';
   const P = PR[p];
-  const [d, setD] = useState<Data>({ svc: [], plat: null, board: null, live: null, fleet: null, lay: null, err: '' });
+  const [d, setD] = useState<Data>({ prod: [], projs: [], svc: [], plat: null, board: null, live: null, fleet: null, lay: null, err: '' });
   const load = useCallback(async () => {
-    const r = await Promise.allSettled([productsApi.services(), productsApi.platform(), productsApi.exams(), productsApi.live(), productsApi.fleet(), productsApi.layouts()]);
+    const r = await Promise.allSettled([productsApi.services(), productsApi.platform(), productsApi.exams(), productsApi.live(), productsApi.fleet(), productsApi.layouts(), productsApi.list(), productsApi.projects()]);
     const v = <T,>(x: PromiseSettledResult<T>, prev: T) => (x.status === 'fulfilled' ? x.value : prev);
     setD((o) => ({
+      prod: v(r[6], { products: o.prod }).products, projs: v(r[7], { projects: o.projs }).projects,
       svc: v(r[0], { services: o.svc }).services, plat: v(r[1], o.plat), board: v(r[2], o.board), live: v(r[3], o.live), fleet: v(r[4], o.fleet), lay: v(r[5], o.lay),
       err: r.some((x) => x.status === 'rejected') ? 'Some data could not be read; what is shown may be out of date.' : '',
     }));
@@ -83,6 +83,7 @@ export function Products() {
   const [ov, setOv] = useState<null | 'mint' | 'new'>(null);
   const [mint, setMint] = useState({ service: '', caller: '', shown: '' });
   const [toast, setToast] = useState('');
+  const [sure, setSure] = useState(false); // phase 9: Pause / Resume Confirm
   const flash = (t: string) => { setToast(t); setTimeout(() => setToast(''), 8000); };
   const pick = (k: string) => { setBig(null); setEdit(null); setOv(null); setNote(''); nav(`/products/${k}`); };
 
@@ -94,6 +95,7 @@ export function Products() {
   const calls = (d.live?.day.byService ?? []).filter((g) => svc.some((s) => s.id === g.key));
   const total = calls.reduce((n, g) => n + g.calls, 0), errs = calls.reduce((n, g) => n + Object.values(g.failures).reduce((a, b) => a + b, 0), 0);
   const exams = (d.board?.exams ?? []).filter((e) => P.re.test(e.useCase));
+  const st = d.prod.find((x) => x.id === p), myProjects = d.projs.filter((x) => x.product === P.n); // phase 9
   const keys = svc.flatMap((s) => s.keys.map((k) => ({ ...k, label: s.label })));
   const lay = d.lay?.layouts[p];
   const tiles = lay?.tiles ?? fromAreas(START[p]);
@@ -114,14 +116,15 @@ export function Products() {
         <span className="dim">source: NexusHub call log · "—" until measured{calls.length > 1 ? ' · per use case below when grown' : ''}</span>
         {full && calls.map((g) => <div key={g.key} className="gt" style={{ gridTemplateColumns: '1fr auto' }}><span>{d.live?.names?.services[g.key] ?? g.key}</span><span>{g.calls} calls · p50 {g.p50Ms === null ? '—' : `${(g.p50Ms / 1000).toFixed(1)} s`}</span></div>)}
         {full && svc.filter((s) => s.usage?.keptCalls != null).map((s) => <div key={s.id} className="dim" style={{ fontSize: 12 }}>{s.label}: {String(s.usage?.keptCalls)} calls kept</div>)}</>;
-      case 'proj': return <>— <NotBuilt what="projects (they arrive with Workspace)" /><br /><span className="dim">＋ New project (takes this product's toolbelt and rules)</span></>;
+      case 'proj': return <>{myProjects.length ? myProjects.slice(0, full ? 50 : 4).map((x) => <div key={x.id} className="lnk" style={{ cursor: 'pointer' }} onClick={(ev) => { ev.stopPropagation(); nav(`/chats/p/${x.id}`); }}>{st?.locked ? '🔒 ' : ''}{x.name}</div>) : '—'}<br />
+        <span className="dim">{st?.paused ? `paused: no new projects in ${P.n}` : `＋ New project from Chats → Move to product (takes ${P.n}'s rules)`}</span></>;
       case 'rules': return <>{full ? svc.map((s) => <div key={s.id} className="gt" style={{ gridTemplateColumns: '220px 1fr' }}><b>{s.label}</b><span>{s.dataRule}</span></div>) : rules.length ? rules.map((r) => <div key={r}>{r}</div>) : '—'}<span className="dim">Toolbelt: — <NotBuilt what="product toolbelt" /></span></>;
       case 'hist': return <>{(lay?.versions ?? []).slice(0, full ? 20 : 2).map((v) => <div key={v.at}>Template saved {when(v.at)} <span className="dim">· {v.modules} modules</span></div>)}
         {!lay?.versions.length && <span className="dim">Starting template (the approved mockup's), not changed yet<br /></span>}
         <span className="dim">Decisions and calls: — <NotBuilt what="full history" /></span></>;
       case 'exams': return <>{exams.length ? exams.slice(0, full ? 20 : 3).map((e) => {
         const r = [...e.results].filter((x) => x.finishedAt).sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt)))[0];
-        return <div key={e.useCase}>{e.title}: <b>{r ? `${r.headline.name} ${pct(r.headline.value)}` : '—'}</b> <span className="dim">{r ? `· ${r.label} · ${when(r.finishedAt)}` : '· not run'}</span></div>;
+        return <div key={e.useCase} title={e.stale ?? undefined}>{e.title}: <b>{r ? `${r.headline.name} ${pct(r.headline.value)}` : '—'}</b> <span className="dim">{r ? `· ${r.label} · ${when(r.finishedAt)}` : '· not run'}</span>{e.stale && <span className="pill" style={{ color: '#ffd15a', marginLeft: 6 }}>stale, not run</span>}</div>;
       }) : '—'}<span className="dim">source: NexusHub exams · "—" if not run</span></>;
       case 'req': return <>— <NotBuilt what="requests from the product" /></>;
       case 'code': return <>Code changes happen only in {P.n}'s own session.<br />{dimBtn(`⌨ Open ${P.n} session ↗`)} <NotBuilt what="opening the session" /></>;
@@ -263,6 +266,10 @@ export function Products() {
     <div className="m-product" style={{ display: 'contents' }}>
       <Top>
         <span style={{ color: P.c }}>■</span><b>{P.n}</b><span className="chip">product{edit ? ' · editing template' : ''}</span>
+        {st?.locked && <span className="chip" data-guide="pr-locked" style={{ color: '#5affc0', borderColor: '#5affc0' }} title="Every project here stays inside NexusHub: only local models, and the switch can't be turned off.">🔒 Stays inside NexusHub</span>}
+        {st?.paused && <span className="chip" data-guide="pr-paused" style={{ color: '#ffd15a', borderColor: '#ffd15a' }} title="Read-only: its projects, runs and exams stay; nothing new starts.">⏸ Paused · read-only</span>}
+        {st?.pausable && (sure ? <span className="chip">{st.paused ? `Resume ${P.n}? New projects and runs open again.` : `Pause ${P.n}? It becomes read-only.`} <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => void productsApi.setPaused(p, !st.paused).then(() => { setSure(false); return load(); }, (e) => flash(String(e instanceof Error ? e.message : e)))}>✓ Confirm</span> <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => setSure(false)}>Cancel</span></span>
+          : <span className="chip mv" style={{ cursor: 'pointer' }} data-guide="pr-resume" onClick={() => setSure(true)}>{st.paused ? '▶ Resume…' : '⏸ Pause…'}</span>)}
         <span style={{ flex: 1 }} />
         {edit
           ? <span className="chip" data-guide="leave" style={{ cursor: 'pointer' }} onClick={() => { setEdit(null); setNote(''); }}>{JSON.stringify(edit) === JSON.stringify(tiles) ? '✓ Done' : <>Leave editing <span className="dim">(unsaved changes are dropped)</span></>}</span>

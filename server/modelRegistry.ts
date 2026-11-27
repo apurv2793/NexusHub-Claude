@@ -25,6 +25,8 @@ export interface ModelRegistry {
     noThinking?: boolean;
     /** Phase 8a (MD-2): the thinking levels this model takes (Ollama `think`), default first. Each is its own register row. */
     thinkLevels?: string[];
+    /** Phase 9: job prefixes the owner keeps this model off ("manifold."): promote and backup refused, exams allowed. */
+    excludeJobs?: string[];
     /** Prompt modes the model itself reads (docs/models/). syntax has {mode} and {prompt}, e.g. "{REASON:{mode}} {prompt}";
      *  instructPrefix: a prefix that turns any listed mode into its instruct twin ("i" → ixlogic). */
     modes?: { syntax: string; list: string[]; instructPrefix?: string; source?: string };
@@ -133,6 +135,14 @@ export function isYugaModel(name: string): boolean {
 function baseName(modelId: string): string {
   return modelId.trim().toLowerCase().split(':')[0];
 }
+
+/** Phase 9: throws when the owner keeps `modelId` off this job (registry excludeJobs, e.g. Inkling off manifold.*). */
+export function assertNotExcluded(modelId: string, ...jobs: Array<string | undefined>): void {
+  const m = modelRegistry().models[modelId] ?? modelRegistry().models[modelId.replace(/:latest$/, '')];
+  const hit = (m?.excludeJobs ?? []).find((x) => jobs.some((j) => j?.startsWith(x)));
+  if (hit) throw new Error(`The owner keeps ${m?.label ?? modelId} off ${hit}* jobs (registry excludeJobs), so it can't serve "${jobs[0]}".`);
+}
+export const isExcluded = (modelId: string, ...jobs: Array<string | undefined>) => { try { assertNotExcluded(modelId, ...jobs); return false; } catch { return true; } };
 
 /** Throws when `modelId` is role-locked and `useCase` is not one of its jobs. */
 export function assertModelAllowed(modelId: string | undefined, useCase: string): void {

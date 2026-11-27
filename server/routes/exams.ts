@@ -49,7 +49,7 @@ export function registerExamRoutes(app: Express) {
     const board = leaderboard();
     res.json({
       exams: loadExams().map((e) => ({
-        useCase: e.useCase, title: e.title, kind: e.kind, about: e.about, cases: examCases(e).length,
+        useCase: e.useCase, title: e.title, kind: e.kind, about: e.about, cases: examCases(e).length, stale: e.stale ?? null,
         results: board.filter((r) => r.useCase === e.useCase).map((r) => ({
           runId: r.id, label: r.label, target: r.target, status: r.status, finishedAt: r.finishedAt, summary: r.summary, headline: headline(e.useCase, r.summary),
         })),

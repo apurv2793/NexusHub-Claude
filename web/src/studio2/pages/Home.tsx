@@ -17,7 +17,7 @@ const COL = { done: '#00fff0', running: '#5affc0', failed: '#ff4d6d', needs: '#f
 const WORD = { done: 'done', running: 'running', failed: 'failed', needs: 'needs you', future: 'coming up', quiet: 'quiet hours' };
 type St = keyof typeof COL;
 const TOOL = { claude: '#ff9a5a', ali: '#ffd15a', gem: '#6fb6ff', kimi: '#3fe0d0', mac: '#9be7ff', c419: '#5affc0', grey: '#3d4b58' };
-const PRODUCTS: Array<[string, RegExp, string]> = [['Manifold', /^manifold\./, '#5affc0'], ['CineForge', /^nexushub\.(content_video|screenplay)/, '#ff3df2'], ['Greyspace', /^greyspace\./, '#6fb6ff'], ['SIDESHOW', /^sideshow\./, '#b69bff']];
+const PRODUCTS: Array<[string, RegExp, string]> = [['Manifold', /^manifold\./, '#5affc0'], ['Ashbound', /^ashbound\./, '#ffb35a'], ['CineForge', /^nexushub\.(content_video|screenplay)/, '#ff3df2'], ['Greyspace', /^greyspace\./, '#6fb6ff'], ['SIDESHOW', /^sideshow\./, '#b69bff']];
 const prod = (id?: string | null): [string, string] => { const p = PRODUCTS.find(([, re]) => !!id && re.test(id)); return p ? [p[0], p[2]] : ['NexusHub', '#00fff0']; };
 const MAC = ['ollama-macbook', 'lmstudio-macbook'], E419 = 'ollama-419c';
 const who = (provider?: string | null) => (provider === E419 ? '419c' : provider && MAC.includes(provider) ? 'Mac' : provider ?? '—');
