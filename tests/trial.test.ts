@@ -86,4 +86,7 @@ test('the drafter job: no exam, so the owner decides; drafts then run on it at i
   await call(srv.base, 'POST', '/api/v1/memory/draft', { chatId, n: 0 });
   const sent = stub.bodies.slice(from).map((b) => JSON.parse(b)).find((b) => JSON.stringify(b).includes('propose 0 to 3 lessons'));
   assert.equal(sent?.think, 'medium', 'the drafter job sends its level');
+  const undo = await call(srv.base, 'POST', '/api/v1/deployments/nexushub.drafter/rollback');
+  assert.equal(undo.status, 200, undo.text);
+  assert.equal(undo.body.deployment.primary, null, '↶ Undo: back to the local brain');
 });

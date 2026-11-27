@@ -329,7 +329,16 @@ export function setStatusOverride(model: string, status: string | null): void {
 /** Undo the last promotion: fallbacks[0] becomes the primary again. */
 export function rollbackDeployment(key: string, knownProviders?: string[]): Deployment {
   const back = deployments()[key]?.fallbacks?.[0];
-  if (!back) throw new Error(`Deployment "${key}" has no previous version to roll back to`);
+  if (!back) {
+    // Phase 8b: a job that had no main before (e.g. the drafter, served by the local brain until promoted) goes back to that.
+    const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8')), all = readOverrides();
+    if (raw.deployments?.[key] && !raw.deployments[key].primary && all[key]) {
+      delete all[key];
+      writeJsonAtomic(OVERRIDES_PATH(), all);
+      return raw.deployments[key];
+    }
+    throw new Error(`Deployment "${key}" has no previous version to roll back to`);
+  }
   return promoteDeployment(key, back, knownProviders);
 }
 

@@ -364,7 +364,7 @@ function TrialDrawer({ m, deps, close, done }: { m: RegisterModel; deps: Dep[]; 
     {sure && <div className="cardx" style={{ marginTop: 10, borderColor: '#ffd15a' }}>
       <b>Make {m.label} the main for {sure.key}?</b>
       <div className="kv"><div /><div><b>Now</b></div><div><b>After</b></div><div>Main</div><div>{sure.main?.label ?? 'local brain'} · {pct(sure.main?.value ?? null)}</div><div style={{ color: LC }}>{m.label} · {pct(sure.cand.value)}</div></div>
-      <div className="dim" style={{ margin: '8px 0' }}>{sure.verdict === 'no-exam' ? 'This job has no exam yet, so no score decides it: it is your call. ' : ''}New calls only; calls already running finish where they are. The old main becomes its first backup, and ↶ Undo puts it back.</div>
+      <div className="dim" style={{ margin: '8px 0' }}>{sure.verdict === 'no-exam' ? 'This job has no exam yet, so no score decides it: it is your call. ' : ''}New calls only; calls already running finish where they are. {sure.main ? 'The old main becomes its first backup, and ↶ Undo puts it back.' : '↶ Undo hands the job back to the local brain.'}</div>
       <span className="btn pri" data-guide="tp-ok" style={{ fontSize: 12, marginRight: 6 }} onClick={() => void promote(sure)}>Confirm</span>
       <span className="btn gh" style={{ fontSize: 12 }} onClick={() => setSure(null)}>Cancel</span></div>}
     <div style={{ marginTop: 14 }}><b style={{ color: 'var(--cy)' }}>Or add it as a backup</b> <span className="dim">(serves only when the main can't)</span>
