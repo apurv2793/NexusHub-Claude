@@ -265,11 +265,12 @@ export function promoteDeployment(key: string, target: DeploymentTarget, knownPr
   if (!d) throw new Error(`Unknown deployment "${key}"`);
   if (!raw.models?.[target.model]) throw new Error(`Unknown model "${target.model}" — add it to the registry first`);
   if (knownProviders && !knownProviders.includes(target.provider)) throw new Error(`Unknown provider "${target.provider}" — connect it first`);
-  const same = (a?: DeploymentTarget | null) => a?.provider === target.provider && a?.model === target.model;
+  // Phase 8b: the same model at another thinking level is a different row, so it may be promoted over itself.
+  const same = (a?: DeploymentTarget | null) => a?.provider === target.provider && a?.model === target.model && (a?.think ?? null) === (target.think ?? null);
   if (same(d.primary)) throw new Error(`${target.model} on ${target.provider} already serves "${key}"`);
   const fallbacks = (d.fallbacks ?? []).filter((f) => !same(f));
   if (d.primary) fallbacks.unshift(d.primary);
-  const next = { ...d, primary: { provider: target.provider, model: target.model }, fallbacks };
+  const next = { ...d, primary: { provider: target.provider, model: target.model, ...(target.think ? { think: target.think } : {}) }, fallbacks };
   writeJsonAtomic(OVERRIDES_PATH(), { ...readOverrides(), [key]: next });
   return next;
 }
@@ -281,11 +282,12 @@ export function setFallback(key: string, target: DeploymentTarget, remove = fals
   if (!d) throw new Error(`Unknown deployment "${key}"`);
   if (!raw.models?.[target.model]) throw new Error(`Unknown model "${target.model}" — add it to the registry first`);
   if (knownProviders && !knownProviders.includes(target.provider)) throw new Error(`Unknown provider "${target.provider}" — connect it first`);
-  const same = (a?: DeploymentTarget | null) => a?.provider === target.provider && a?.model === target.model;
+  // Phase 8b: the same model at another thinking level is a different row, so it may be promoted over itself.
+  const same = (a?: DeploymentTarget | null) => a?.provider === target.provider && a?.model === target.model && (a?.think ?? null) === (target.think ?? null);
   if (same(d.primary)) throw new Error(`${target.model} is already the main for "${key}"`);
   const rest = (d.fallbacks ?? []).filter((f) => !same(f));
   if (!remove && rest.length !== (d.fallbacks ?? []).length) throw new Error(`${target.model} is already a backup for "${key}"`);
-  const next = { ...d, fallbacks: remove ? rest : [...rest, { provider: target.provider, model: target.model }] };
+  const next = { ...d, fallbacks: remove ? rest : [...rest, { provider: target.provider, model: target.model, ...(target.think ? { think: target.think } : {}) }] };
   writeJsonAtomic(OVERRIDES_PATH(), { ...readOverrides(), [key]: next });
   return next;
 }

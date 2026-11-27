@@ -3,7 +3,7 @@ import { state } from '../state.ts';
 import type { ModelProvider } from '../../shared/types.ts';
 import { kimiComplete, type KimiCompleteOpts } from './kimiCli.ts';
 import { keyFor, openAiBaseUrl } from './providerService.ts';
-import { assertLocalOnly, isCloudProvider, modelRegistry } from '../modelRegistry.ts';
+import { assertLocalOnly, isCloudProvider, modelRegistry, resolveDeployment } from '../modelRegistry.ts';
 import { assertUnderCap, recordCloudUsage } from '../cloudSpend.ts';
 
 // ---------------------------------------------------------------
@@ -33,6 +33,20 @@ export function localBrain(): { provider: ModelProvider; model: string } {
   if (!model) throw new Error(`No LOCAL_BRAIN_MODEL set and provider "${provider.id}" has no default model.`);
   return { provider, model };
 }
+
+/** Phase 8b (MD-1): the drafter / summariser job (lesson drafts, recipe prompt drafts, turn summaries). Its deployment
+ *  serves once the owner promotes a model there (with its thinking level); until then, or when its machine is out,
+ *  the local brain does. Never a cloud model. */
+export function drafter(): { provider: ModelProvider; model: string; think?: string } {
+  try {
+    const r = resolveDeployment('nexushub.drafter', state.providers);
+    const provider = state.providers.find((p) => p.id === r.provider);
+    if (provider && !isCloudProvider(provider)) return { provider, model: r.model, ...(r.think ? { think: r.think } : {}) };
+  } catch { /* planned (no model yet) or its machine is out: the local brain drafts */ }
+  return localBrain();
+}
+/** Call options for a drafter call: no thinking unless the job names a level, and then room for the thinking too. */
+export const drafterOpts = (d: { think?: string }, maxTokens: number) => (d.think ? { think: d.think, maxTokens: maxTokens + 3000 } : { think: false as const, maxTokens });
 
 /** Human-readable name of whatever model the brain currently is. */
 export function brainLabel(): string {
