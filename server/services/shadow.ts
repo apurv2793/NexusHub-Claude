@@ -8,10 +8,10 @@ import { uid } from '../util.ts';
 export type ShadowCheck = { pass: boolean; compiles: boolean | null; rulesBroken: string[] };
 export type ShadowJob = {
   serviceId: string; deploymentKey: string; primaryId: string; primaryOutput: string; system: string; prompt: string;
-  retainDays: number; candidates: Array<{ provider: string; model: string; stage: string }>;
+  retainDays: number; candidates: Array<{ provider: string; model: string; stage: string; think?: string }>;
 };
 export type ShadowDeps = {
-  complete: (provider: string, model: string, system: string, prompt: string) => Promise<string>;
+  complete: (provider: string, model: string, system: string, prompt: string, think?: string) => Promise<string>;
   save: (c: ServiceCall & { shadowOf: string }) => void;
   busy: () => number;
   cloud: (provider: string) => boolean;
@@ -36,14 +36,14 @@ export async function runShadow(job: ShadowJob, d: ShadowDeps): Promise<{ ran: n
     const primaryCheck = d.check ? await d.check(job.primaryOutput).catch(() => FAILED) : undefined;
     for (const t of targets) {
       const started = Date.now();
-      const output = await d.complete(t.provider, t.model, job.system, job.prompt).catch(() => '');
+      const output = await d.complete(t.provider, t.model, job.system, job.prompt, t.think).catch(() => '');
       const check = d.check ? (output ? await d.check(output).catch(() => FAILED) : FAILED) : undefined;
       const at = new Date();
       d.save({
         id: uid('shd'), shadowOf: job.primaryId, service: job.serviceId, caller: 'shadow', callerRef: null,
         at: at.toISOString(), expiresAt: new Date(at.getTime() + job.retainDays * 86_400_000).toISOString(),
         model: t.model, provider: t.provider, usedFallback: false, input: { system: job.system, prompt: job.prompt },
-        options: { json: false, temperature: null }, output, latencyMs: Date.now() - started,
+        options: { json: false, temperature: null, think: t.think ?? null }, output, latencyMs: Date.now() - started,
         ...(check ? { check } : {}),
       });
     }

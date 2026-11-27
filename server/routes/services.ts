@@ -370,13 +370,14 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
         : inconsistent ? `Checker approved although its own check failed (${failed.join(', ')}); not a usable approval.` : null,
     });
     // Shadow (owner, 25 Nov 2026): listed candidates answer the same request after the caller has this answer.
-    const cands = deployments()[c.deployment!]?.candidates ?? [];
+    // A model the owner keeps off this job (excludeJobs, e.g. Inkling off manifold.*) is never asked, not even in shadow.
+    const cands = (deployments()[c.deployment!]?.candidates ?? []).filter((x) => !(modelRegistry().models[x.model.replace(/:latest$/, '')]?.excludeJobs ?? []).some((j) => id.startsWith(j)));
     if (!pin && !badJson && cands.some((x) => x.stage === 'shadow')) {
       const primary = state.serviceCalls.find((x) => x.id === requestId);
       setImmediate(() => void runShadow(
         { serviceId: id, deploymentKey: c.deployment!, primaryId: requestId, primaryOutput: text, system: system || 'You are a helpful assistant.', prompt, retainDays: c.retainDays ?? 30, candidates: cands },
         {
-          complete: (prov, model, sys, p) => localComplete(state.providers.find((x) => x.id === prov)!, model, sys, p, { useCase: id, timeoutMs: c.deadlineSeconds * 1000, maxTokens }),
+          complete: (prov, model, sys, p, lvl) => localComplete(state.providers.find((x) => x.id === prov)!, model, sys, p, { useCase: id, timeoutMs: c.deadlineSeconds * 1000, maxTokens, ...(lvl ? { think: lvl } : {}) }),
           save: (sh) => { if (primary) state.serviceCalls.push(sh); }, // no kept real call → nothing to pair with
           busy: liveCallsInFlight,
           cloud: (prov) => { const pv = state.providers.find((x) => x.id === prov); return !pv || isCloudProvider(pv); },

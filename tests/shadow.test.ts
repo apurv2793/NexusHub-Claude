@@ -62,3 +62,12 @@ test('summary pairs each shadow answer with its real call; the promotion bar nee
   assert.deepEqual(shadowModelsSummary(pairs(20, ok) as any)['ashbound.engine_code'].readyToPromote, ['inkling']);
   assert.deepEqual(shadowModelsSummary(pairs(20, { ...ok, rulesBroken: ['name in engine'] }) as any)['ashbound.engine_code'].readyToPromote, [], 'a rule break blocks it');
 });
+
+test('shadow: the candidate runs at its own thinking level (MD-2), recorded on the saved answer', async () => {
+  const saved: any[] = [];
+  let sent: string | undefined;
+  await runShadow(job({ candidates: [{ provider: 'ollama-macbook', model: 'inkling-2-mini:latest', stage: 'shadow', think: 'medium' }] }),
+    { ...deps(saved), complete: async (_p: string, _m: string, _s: string, _q: string, lvl?: string) => { sent = lvl; return 'S'; } });
+  assert.equal(sent, 'medium');
+  assert.equal(saved[0].options.think, 'medium');
+});
