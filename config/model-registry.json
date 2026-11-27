@@ -30,7 +30,8 @@
       "status": "candidate",
       "license": "Apache 2.0",
       "thinkLevels": ["high", "medium"],
-      "notes": "Mac Ollama (download approved by the owner, 23 Nov). Trial vs Laguna 23-24 Nov at \"high\" (its default): docs/superpowers/specs/design-review/MODEL-TRIAL-inkling-vs-laguna.md. Candidate for game code and heartbeat-type jobs, not Manifold supervision."
+      "excludeJobs": ["manifold."],
+      "notes": "Mac Ollama (inkling-2-mini:latest, 22.3 GB, thinking 'high' by default). Owner, 25 Nov 2026: Manifold stays on its current models (no Inkling in any Manifold job, heartbeat included, for now); Greyspace and Ashbound game code move towards Inkling, shadow first, with better instructions before any training. Trial 23-24 Nov (SIT :3400, MODEL-TRIAL-inkling-vs-laguna.md): Ashbound engine code 5/8 vs Laguna 4/8 and kept the engine rules 8/8; Manifold supervisor 57% and checker 59% vs Laguna 100% and 95%; heartbeat 100% both. No roleLock on purpose: a lock would also block its exams and local chat; Manifold deployments simply never list it. Ashbound exam v1.2 (25 Nov, instructions name the bestiary call shape and union types; SIT :3400): Inkling 7/8, Laguna 6/8, both kept the engine rules 8/8; both runs shared the Mac at once, so times (median 60 s vs 12 s) are not a fair speed comparison. Phase 8a (27 Nov): levels high (default) and medium are separate rows; medium on SIT: checker 95%, supervisor 57%, heartbeat 100%, about twice as fast (MODEL-TRIAL-inkling-vs-laguna.md). Phase 9: excludeJobs keeps it off every manifold.* job (promote and backup refused; exams still allowed)."
     },
     "ornith-1.5:35b": {
       "label": "Ornith 1.5 35B (MoE)",
@@ -504,7 +505,15 @@
         }
       ],
       "stage": "live",
-      "notes": "Owner, 2026-10-09: Laguna + Ornith are Greyspace's maker-checker pair (bake-off: Laguna 8/12, Ornith 7/12 with compile + Play-mode checks). Maker = Laguna (Ornith if Laguna is down). Pin the checker to the other model."
+      "notes": "Owner, 2026-10-09: Laguna + Ornith are Greyspace's maker-checker pair (bake-off: Laguna 8/12, Ornith 7/12 with compile + Play-mode checks). Maker = Laguna (Ornith if Laguna is down). Pin the checker to the other model.",
+      "candidates": [
+        {
+          "provider": "ollama-macbook",
+          "model": "inkling-2-mini:latest",
+          "stage": "shadow",
+          "notes": "Owner, 25 Nov 2026: candidate maker for Greyspace and Ashbound game code. Promoted only by the owner after exams (and real answers, once a product sends game-code calls). Laguna stays the maker until then."
+        }
+      ]
     },
     "manifold.supervisor_check": {
       "useCase": "manifold.supervisor",

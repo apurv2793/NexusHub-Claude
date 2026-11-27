@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { ROOT_DIR } from '../config.ts';
 import { REFEREE_CONFIRMS } from '../engine/converge.ts';
-import { assertLocalOnly, assertModelAllowed, deployments, isYugaModel, modelRegistry, promoteDeployment, rollbackDeployment } from '../modelRegistry.ts';
+import { assertLocalOnly, assertModelAllowed, assertNotExcluded, deployments, isYugaModel, modelRegistry, promoteDeployment, rollbackDeployment } from '../modelRegistry.ts';
 import { promoteBlock, trialJobs } from '../services/trial.ts';
 import { state } from '../state.ts';
 import { calendarSnapshot } from './services.ts';
@@ -131,6 +131,7 @@ export function registerTrainingRoutes(app: Express) {
       // and a model that scores lower than the current main on the job's exam is refused.
       if (isYugaModel(model)) throw new Error('YUGA models are never used for anything else.');
       assertModelAllowed(model, deployments()[key]?.useCase ?? key);
+      assertNotExcluded(model, key, deployments()[key]?.useCase);
       const levels = modelRegistry().models[model]?.thinkLevels ?? [];
       if (think !== undefined && !levels.includes(think)) throw new Error(`"${think}" is not one of ${model}'s thinking levels (${levels.join(', ') || 'none'}).`);
       const target = { provider, model, ...(think ? { think } : {}) };

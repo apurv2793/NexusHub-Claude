@@ -1,0 +1,14 @@
+import { SeededRng } from './prng';
+import type { BiomeId, BountyContract, FactionId, Rarity } from '../types/game';
+
+const TARGETS: readonly BountyContract['targetType'][] = ['slay_bandits', 'slay_elites', 'clear_outpost', 'slay_boss', 'open_chests'];
+
+export function generateBounty(rng: SeededRng, input: { id: string; biome: BiomeId; level: number; factionId: FactionId }): BountyContract {
+  const targetType = rng.pick(TARGETS);
+  const requiredCount = targetType === 'slay_boss' ? 1 : rng.int(3, 8);
+  const guaranteedRarity: Rarity = input.level >= 20 ? 'epic' : input.level >= 10 ? 'rare' : 'uncommon';
+  return {
+    id: input.id, title: `${targetType.replace(/_/g, ' ')} x${requiredCount}`, targetType, biome: input.biome, requiredCount, progress: 0,
+    rewardGold: 50 * input.level + 10 * requiredCount, rewardXp: 30 * input.level, guaranteedRarity, factionId: input.factionId, completed: false, claimed: false,
+  };
+}

@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from '../http.ts';
 import { state } from '../state.ts';
-import { assertLocalOnly, assertModelAllowed, deployments, isYugaModel, modelRegistry, setFallback, setStatusOverride, statusOverrides } from '../modelRegistry.ts';
+import { assertLocalOnly, assertModelAllowed, assertNotExcluded, deployments, isYugaModel, modelRegistry, setFallback, setStatusOverride, statusOverrides } from '../modelRegistry.ts';
 
 // Studio v2 › Models (spec: Models features, owner 19 Nov): promote a candidate as a backup for chosen use cases,
 // take it out again, retire a model (refused while it is a main), bring it back. YUGA models are never touched.
@@ -17,6 +17,7 @@ export function registerModelLifecycleRoutes(app: Express) {
       assertLocalOnly(key, p); // a cloud model can never back up a manifold.* job
       assertLocalOnly(deployments()[key]?.useCase, p);
       assertModelAllowed(model, deployments()[key]?.useCase ?? key);
+      if (remove !== true) assertNotExcluded(model, key, deployments()[key]?.useCase);
       res.json({ key, deployment: setFallback(key, { provider, model }, remove === true, state.providers.map((x) => x.id)) });
     } catch (e) {
       res.status(400).json({ error: e instanceof Error ? e.message : String(e) });

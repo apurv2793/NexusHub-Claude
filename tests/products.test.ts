@@ -16,7 +16,7 @@ const CORE = [
 
 test('products: a saved layout changes only that product, and undo brings the old one back', async () => {
   const first = await call(srv.base, 'GET', '/api/v1/products/layouts');
-  assert.deepEqual(Object.keys(first.body.layouts), ['manifold', 'greyspace', 'cineforge', 'sideshow']);
+  assert.deepEqual(Object.keys(first.body.layouts), ['manifold', 'ashbound', 'greyspace', 'cineforge', 'sideshow']);
   assert.equal(first.body.layouts.greyspace.tiles, null, 'starting layout until the owner saves one');
   const save = await call(srv.base, 'PUT', '/api/v1/products/greyspace/layout', { tiles: [...CORE, { m: 'keys', x: 0, y: 5, w: 3, h: 2 }] });
   assert.equal(save.status, 200);

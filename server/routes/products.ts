@@ -3,11 +3,14 @@ import path from 'node:path';
 import type { Express, Request, Response } from '../http.ts';
 import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
+import { loadExams } from '../exams/runner.ts';
+import { isPaused, setPaused } from '../services/productState.ts';
+import { PRODUCT_LIST } from '../../shared/products.ts';
 
 // Products › template grid (spec: Product template FINAL, PT2 free Mondrian grid). One layout per product; every
 // saved version is kept, and Undo moves the newest one aside (kept, never erased). YUGA is never a product here.
 // ponytail: a JSON file, not a table — four products, a few dozen versions at most.
-export const PRODUCTS = ['manifold', 'greyspace', 'cineforge', 'sideshow'];
+export const PRODUCTS = PRODUCT_LIST.map((p) => p.id); // phase 9: the one list (shared/products.ts)
 export const CORE = ['over', 'uses', 'health', 'proj', 'rules', 'hist'];
 export const MODULES = [...CORE, 'exams', 'req', 'code', 'mach', 'keys', 'pipe', 'gal', 'rec'];
 export const COLS = 12;
@@ -40,6 +43,22 @@ export function layoutProblem(tiles: unknown): string | null {
 }
 
 export function registerProductRoutes(app: Express) {
+  // Phase 9 (PR-1, PR-3): each product with its lock, pause state and exams (a stale exam is shown, never offered to run).
+  app.get('/api/v1/products', (_req: Request, res: Response) => {
+    const exams = loadExams();
+    res.json({ products: PRODUCT_LIST.map((p) => ({ id: p.id, name: p.name, color: p.color, what: p.what, locked: !!p.locked, paused: isPaused(p.id), pausable: !!p.pausedByDefault,
+      exams: p.exams.flatMap((u) => { const e = exams.find((x) => x.useCase === u); return e ? [{ useCase: u, title: e.title, stale: e.stale ?? null }] : []; }) })) });
+  });
+  const pause = (on: boolean) => (req: Request, res: Response) => {
+    const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
+    if (!p) return void res.status(404).json({ error: `No product "${req.params.id}"` });
+    if (!p.pausedByDefault) return void res.status(400).json({ error: `${p.name} is not one the owner chose to pause.` });
+    setPaused(p.id, on);
+    res.json({ id: p.id, paused: isPaused(p.id) });
+  };
+  app.post('/api/v1/products/:id/pause', pause(true));
+  app.post('/api/v1/products/:id/resume', pause(false));
+
   const view = (s: Store, p: string) => {
     const r = s.products[p] ?? { versions: [], undone: [] };
     return { tiles: r.versions.at(-1)?.tiles ?? null, versions: r.versions.map((v) => ({ at: v.at, modules: v.tiles.length })).reverse() };

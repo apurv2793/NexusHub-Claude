@@ -17,7 +17,7 @@ import '../mockup-css/existing-project-walkthrough.css';
 // Local models answer for real (POST /api/v1/models/try); cloud tools wait for the owner's paste until the live
 // terminals are built. YUGA is never offered; Kimi is off.
 
-const PCOL: Record<string, string> = { Manifold: '#5affc0', CineForge: '#ff9cf7', Greyspace: '#9be7ff', SIDESHOW: '#ffd15a' };
+const PCOL: Record<string, string> = { Manifold: '#5affc0', Ashbound: '#ffb35a', CineForge: '#ff9cf7', Greyspace: '#9be7ff', SIDESHOW: '#ffd15a' };
 export type Dlg = { src: { k: 'chat' | 'project'; id: string }; mv: 'new' | 'existing' | 'product'; pname: string; proj: string; prod: string; inProd: string; ack: boolean; drop: string | null };
 type Data = { list: Listing; reg: RegisterModel[]; fleet: FleetLoad | null; services: ServiceOverview[]; health: Health | null; now: number; err: string ; tools: CliTool[] | null; lanes: Record<'qwen' | 'agy', string[]> | null};
 

@@ -17,6 +17,8 @@ import type { RecipeBody } from '../../shared/recipes.ts';
 import { judgingOf, scoredRounds, type Judging } from '../../shared/judging.ts';
 import { LOCAL_ONLY_PRODUCTS, staysInside } from '../../shared/runPlan.ts';
 import { archivedTrack } from '../services/archive.ts';
+import { isPaused } from '../services/productState.ts';
+import { pausedWords, productOf } from '../../shared/products.ts';
 
 // Studio v2 › Workspace (spec: Workspace structure, Side rail, New chat, Moving, Existing chat/project; 19 Nov).
 // Stores chats, projects and their answers in one JSON file. It never calls a model: the screen asks local models
@@ -123,11 +125,15 @@ function replanScores(c: Chat) {
 const mode = (v: unknown): Mode => { if (!MODES.includes(v as Mode)) throw new Bad(`The run type is one of ${MODES.join(', ')}.`); return v as Mode; };
 const product = (v: unknown) => { const p = str(v, 'A product', 40); if (forbidden(p)) throw new Bad('YUGA is never shown or used.'); return p; };
 function findChat(s: Store, id: string) { const c = s.chats.find((x) => x.id === id); if (!c) throw new Bad('No such chat.', 404); return c; }
+// Phase 9 (PR-3 B): a paused product (Greyspace) is read-only. Its chats and projects stay readable; nothing new starts.
+const paused = (prod: string | null | undefined) => { if (prod && isPaused(prod)) throw new Bad(pausedWords(productOf(prod)?.name ?? prod), 409); };
+function openChat(s: Store, id: string) { const c = findChat(s, id); paused(s.projects.find((p) => p.id === c.projectId)?.product); return c; }
 function findProject(s: Store, id: string) { const p = s.projects.find((x) => x.id === id); if (!p) throw new Bad('No such project.', 404); return p; }
 const firstRunning = (c: Chat) => { for (const [n, e] of c.entries.entries()) { const i = e.answers.findIndex((x) => x.state === 'running'); if (i >= 0) return `${n}:${i}`; } return null; };
 const summary = (c: Chat) => ({ ...c, entries: undefined, running: firstRunning(c), asked: c.entries.length, waiting: c.entries.flatMap((e) => e.answers).filter((a) => a.state === 'paste' && a.prompt).length, kept: c.entries.flatMap((e) => e.answers).filter((a) => a.kept).length });
 const listing = (s: Store) => ({ chats: s.chats.map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), projects: [...s.projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), undo: s.undo && Date.now() - Date.parse(s.undo.at) < UNDO_MS ? { at: s.undo.at, label: s.undo.label } : null });
 function newProject(s: Store, b: Record<string, unknown>, from?: Chat): Project {
+  paused(typeof b.product === 'string' ? b.product : null);
   const p: Project = {
     id: uid('proj'), name: str(b.name, 'A project name', 80), goal: str(b.goal, 'A goal', 400, !from), done: str(b.done, '"Done looks like"', 400, false), deadline: str(b.deadline, 'The deadline', 40, false),
     team: from ? from.slots : slots(b.team ?? [], 0, 8), runType: from ? from.mode : b.runType === undefined ? 'single' : mode(b.runType),
@@ -260,6 +266,7 @@ export function registerWorkspaceRoutes(app: Express) {
     // Debate: up to 4 speakers (owner, 23 Nov; the spec said 2–3).
     const lim = { single: [1, 1], duel: [2, 2], debate: [2, 4], all: [3, Infinity] /* owner, 26 Nov (D-8): any number of AIs */, recipe: [2, 4] }[m], kimiOn = b.kimiOn === true;
     const proj = b.projectId ? findProject(s, String(b.projectId)) : null, projectId = proj?.id ?? null;
+    paused(proj?.product);
     // Phase 5f (ST-4 A): what the request does not choose comes from "Your defaults".
     const d = readDefaults(), pickOf = <T extends string>(v: unknown, ok: readonly T[], dflt: T): T => (ok.includes(v as T) ? (v as T) : dflt);
     const context = pickOf(b.context, CONTEXTS, d.context), review = pickOf(b.review, ['each', 'auto'] as const, d.roundReview), judging = pickOf(b.judging, ['standard', 'thorough'] as const, d.judging);
@@ -294,7 +301,7 @@ export function registerWorkspaceRoutes(app: Express) {
   // Phase 5a (EC-3 B, EC-7 B): the owner reviews a debate round: a note for the next round and, for the rounds still to
   // come, a changed line-up (swap a seat's model, drop a seat, add one). Page-1 checks run again; Continue resumes.
   app.post('/api/v1/workspace/chats/:id/entries/:n/review', route((req, s) => {
-    const c = findChat(s, req.params.id), e = c.entries[Number(req.params.n)], b = (req.body ?? {}) as Record<string, unknown>;
+    const c = openChat(s, req.params.id), e = c.entries[Number(req.params.n)], b = (req.body ?? {}) as Record<string, unknown>;
     if (!e || c.mode !== 'debate') throw new Bad('Round review is for debates.', 404);
     const round = Number(b.round);
     if (!Number.isInteger(round) || round < 1 || round > c.rounds) throw new Bad('Which round?');
@@ -334,19 +341,19 @@ export function registerWorkspaceRoutes(app: Express) {
   const entryNo = (c: Chat, v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || !c.entries[n]) throw new Bad('No such question.', 404); return n; };
   const answerOf = (c: Chat, n: unknown, i: unknown) => { const a = c.entries[Number(n)]?.answers[Number(i)]; if (!a) throw new Bad('No such answer.', 404); return a; };
   app.post('/api/v1/workspace/chats/:id/run', route((req, s) => {
-    const c = findChat(s, req.params.id), n = entryNo(c, req.body?.n);
+    const c = openChat(s, req.params.id), n = entryNo(c, req.body?.n);
     kick(c.id, n);
     return { chat: runnerChat(c.id)?.chat ?? c }; // what the runner already did (e.g. built a prompt)
   }));
   app.post('/api/v1/workspace/chats/:id/start', route((req, s) => {
-    const c = findChat(s, req.params.id), n = entryNo(c, req.body?.n);
+    const c = openChat(s, req.params.id), n = entryNo(c, req.body?.n);
     c.started = true; c.updatedAt = now();
     save(s, c);
     kick(c.id, n);
     return { chat: runnerChat(c.id)?.chat ?? c }; // what the runner already did (e.g. built a prompt)
   }));
   app.post('/api/v1/workspace/chats/:id/entries/:n/answers/:a/send', route((req, s) => {
-    const c = findChat(s, req.params.id), a = answerOf(c, req.params.n, req.params.a);
+    const c = openChat(s, req.params.id), a = answerOf(c, req.params.n, req.params.a);
     a.approved = true; c.updatedAt = now();
     save(s, c);
     kick(c.id, Number(req.params.n));
@@ -389,7 +396,7 @@ export function registerWorkspaceRoutes(app: Express) {
   }));
 
   app.patch('/api/v1/workspace/chats/:id', route((req, s) => {
-    const c = findChat(s, req.params.id), b = (req.body ?? {}) as Record<string, unknown>;
+    const c = openChat(s, req.params.id), b = (req.body ?? {}) as Record<string, unknown>;
     // Owner, 23 Nov: CLI prompts can be reviewed and edited before they go ("not always instant answering").
     if (b.autoSend !== undefined) c.autoSend = b.autoSend === true;
     // Phase 4 (RC-2 A): how much earlier work each turn sees.
@@ -407,7 +414,7 @@ export function registerWorkspaceRoutes(app: Express) {
 
   // Phase 5b (EC-4): the owner's 1–5 ★ rating closes a question (null clears it).
   app.put('/api/v1/workspace/chats/:id/entries/:n/rating', route((req, s) => {
-    const c = findChat(s, req.params.id), e = c.entries[Number(req.params.n)], v = req.body?.rating;
+    const c = openChat(s, req.params.id), e = c.entries[Number(req.params.n)], v = req.body?.rating;
     if (!e) throw new Bad('No such question.', 404);
     if (v !== null && !(Number.isInteger(v) && v >= 1 && v <= 5)) throw new Bad('A rating is 1 to 5 stars.');
     e.rating = v;
@@ -418,7 +425,7 @@ export function registerWorkspaceRoutes(app: Express) {
 
   // One question: an answer spot for every AI (and every round), in the order they run.
   app.post('/api/v1/workspace/chats/:id/entries', route((req, s) => {
-    const c = findChat(s, req.params.id), q = str(req.body?.q, 'A question', 4000);
+    const c = openChat(s, req.params.id), q = str(req.body?.q, 'A question', 4000);
     const answers = c.recipe ? [recipeSpot(c, firstStage(c.recipe.body)?.id ?? '', 1, null, null)] : c.mode === 'debate' ? debateSpots(c, 1) : c.slots.map((sl, i) => spot(sl, seatId(sl, i), 1));
     c.entries.push({ q, at: now(), answers });
     c.updatedAt = now();
@@ -428,7 +435,7 @@ export function registerWorkspaceRoutes(app: Express) {
 
   // Save what came back (a local model's answer, a pasted answer, an edited prompt, ★ keep).
   app.put('/api/v1/workspace/chats/:id/entries/:n/answers/:a', route((req, s) => {
-    const c = findChat(s, req.params.id), a = c.entries[Number(req.params.n)]?.answers[Number(req.params.a)];
+    const c = openChat(s, req.params.id), a = c.entries[Number(req.params.n)]?.answers[Number(req.params.a)];
     if (!a) throw new Bad('No such answer.', 404);
     const b = (req.body ?? {}) as Record<string, unknown>;
     if (b.state !== undefined) {
@@ -474,6 +481,7 @@ export function registerWorkspaceRoutes(app: Express) {
   // Phase 5e (PJ-1 A): "Stays inside NexusHub" in Space & rules: locked on in Manifold, a switch elsewhere.
   app.patch('/api/v1/workspace/projects/:id', route((req, s) => {
     const p = findProject(s, req.params.id), b = (req.body ?? {}) as Record<string, unknown>;
+    paused(p.product);
     if (b.staysInside !== true && b.staysInside !== false) throw new Bad('Say whether the project stays inside NexusHub.');
     if (!b.staysInside && p.product && LOCAL_ONLY_PRODUCTS.includes(p.product)) throw new Bad(`${p.product} projects always stay inside NexusHub.`);
     const threads = s.chats.filter((c) => c.projectId === p.id);
@@ -492,6 +500,7 @@ export function registerWorkspaceRoutes(app: Express) {
     let dest: string, fresh: string;
     if (b.kind === 'project') {
       const to = product(b.product), p = findProject(s, String(b.id));
+      paused(to); paused(p.product);
       if (p.product) throw new Bad('This project is already inside a product.', 409);
       needAck(to);
       if (LOCAL_ONLY_PRODUCTS.includes(to) && (cloudIn(p.team) || s.chats.some((c) => c.projectId === p.id && cloudIn(c.slots, c.judge)))) throw new Bad(`${to} ${STAYS}. This project uses cloud AIs; move it somewhere else or start a local-only project.`);
@@ -506,6 +515,7 @@ export function registerWorkspaceRoutes(app: Express) {
       else if (b.to === 'product') { const to = product(b.product); needAck(to); p = newProject(s, { name: c.title, product: to }, c); }
       else throw new Bad('Move to a new project, an existing project or a product.');
       if (p.id === c.projectId) throw new Bad('The chat is already in that project.', 409);
+      paused(p.product); paused(s.projects.find((x) => x.id === c.projectId)?.product);
       needAck(p.product);
       if (localOnlyProject(p) && cloudIn(c.slots, c.judge)) throw new Bad(`${p.product} ${STAYS}. This chat uses cloud AIs, so it can't move there.`);
       Object.assign(undo, { chatId: c.id, prevProjectId: c.projectId, createdProjectId: b.to === 'project' ? null : p.id, label: `${c.title} → ${p.name}` });
