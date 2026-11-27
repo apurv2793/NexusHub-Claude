@@ -388,7 +388,7 @@ export interface ServiceOverview {
   keys: Array<{ id: string; service: string; caller: string; keyPrefix: string; createdAt: string; lastUsedAt?: string }>;
 }
 
-export interface ExamTarget { kind: 'model' | 'laya' | 'laya-head' | 'service'; provider?: string; model?: string }
+export interface ExamTarget { kind: 'model' | 'laya' | 'laya-head' | 'service'; provider?: string; model?: string; think?: string }
 export interface ExamBoard {
   exams: Array<{
     useCase: string; title: string; kind: 'strategy-format' | 'recipe-format' | 'yes-no' | 'converge' | 'code-static' | 'manifold-supervisor' | 'label'; about: string; cases: number;
@@ -397,7 +397,8 @@ export interface ExamBoard {
   running: Array<{ runId: string; useCase: string; label: string; status: string; done: number; total: number }>;
 }
 export interface RegisterModel {
-  id: string; label: string; family: string | null; status: string; license: string | null; notes: string | null; roleLock: string[] | null;
+  /** Phase 8a: a thinking model has one row per level: id "model@level", model = the register id, think = the level. */
+  id: string; model?: string; think?: string | null; label: string; family: string | null; status: string; license: string | null; notes: string | null; roleLock: string[] | null;
   where: Array<{ model: string; provider: string; sizeGb: number | null; params: string | null; quant: string | null; arch: string | null; loaded: boolean }>;
   usedBy: Array<{ key: string; as: string }>;
   exams: Array<{ useCase: string; name: string; value: number | null; status: string; finishedAt?: string; runId?: string }>;

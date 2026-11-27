@@ -10,7 +10,7 @@ import { config, ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
 import { modelRegistry } from '../modelRegistry.ts';
 
-export interface TimingRow { at: string; service: string; model: string | null; provider: string | null; outcome: string; latencyMs: number; think?: boolean | null; callerRef?: string | null }
+export interface TimingRow { at: string; service: string; model: string | null; provider: string | null; outcome: string; latencyMs: number; think?: boolean | string | null; callerRef?: string | null }
 export interface WindowStats { calls: number; ok: number; failures: Record<string, number>; p50Ms: number | null; p95Ms: number | null }
 
 const DATA_DIR = () => path.dirname(config.dbPath);

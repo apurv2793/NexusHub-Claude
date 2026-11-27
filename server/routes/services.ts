@@ -280,7 +280,8 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   }
   const deadlineSeconds = Math.min(Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
   if (opts.think !== undefined && typeof opts.think !== 'boolean') throw new GatewayError(400, 'options.think must be true or false.');
-  const think: boolean | undefined = opts.think ?? c.defaultThink;
+  // Phase 8a (MD-2): the job's thinking level when it names one; the caller's own on/off still wins.
+  const think: boolean | string | undefined = opts.think ?? r.think ?? c.defaultThink;
   // A caller may ask for a shorter answer than the card allows, never a longer one (like deadlineSeconds).
   const askedTokens = Number(opts.maxTokens);
   const maxTokens = Number.isInteger(askedTokens) && askedTokens > 0 ? Math.min(askedTokens, c.maxTokens ?? askedTokens) : c.maxTokens;
@@ -289,7 +290,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   const meta: { loadMs?: number; tokens?: number } = {};
   const provenance = () => ({
     model: r.model, provider: r.provider, layer: null, usedFallback: r.usedFallback, reason: r.reason ?? null,
-    latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, queueMs,
+    latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, queueMs, think: think ?? null,
   });
 
   inFlight.set(id, (inFlight.get(id) ?? 0) + 1); // nothing awaits between the wait loop and here, so the slot is ours
@@ -425,7 +426,7 @@ export function rotateTimingLog(file = TIMINGS_FILE(), maxBytes = TIMING_LOG_MAX
 /** Token counts a provider reported (OpenAI `usage`), numbers only; null when it sent none. */
 export interface TimingUsage { promptTokens: number | null; completionTokens: number | null; totalTokens: number | null }
 export function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean;
-  outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error' | 'refused' | 'cancelled'; latencyMs: number; reason?: string; think?: boolean | null; deadlineSeconds: number;
+  outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error' | 'refused' | 'cancelled'; latencyMs: number; reason?: string; think?: boolean | string | null; deadlineSeconds: number;
   stream?: boolean; usage?: TimingUsage | null }) {
   // NH-3: async (one small O_APPEND write per call stays whole), never blocks the reply.
   fs.promises.appendFile(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n')

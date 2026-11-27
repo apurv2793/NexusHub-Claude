@@ -1,3 +1,4 @@
+import { levelOf, levelRows } from '../../shared/thinkLevels.ts';
 import type { Express, Request, Response } from '../http.ts';
 import { state } from '../state.ts';
 import { deployments, modelRegistry, statusOverrides } from '../modelRegistry.ts';
@@ -78,21 +79,27 @@ export function registerExamRoutes(app: Express) {
     const reported = (await Promise.all(online.map(machineModels))).flatMap((x) => x ?? []);
     const deps = deployments();
     const board = leaderboard();
-    const ids = [...new Set([...Object.keys(curated), ...reported.map((r: any) => r.model)])];
-    const models = ids.map((id) => {
+    // Ollama reports "name:latest"; the register may hold the bare name (the same model).
+    const same = (a: string, b: string) => a.replace(/:latest$/, '') === b.replace(/:latest$/, '');
+    const ids = [...new Set([...Object.keys(curated), ...reported.map((r: any) => r.model as string).filter((m) => !Object.keys(curated).some((k) => same(k, m)))])];
+    // Phase 8a (MD-2 A): a model with thinking levels has one row per level, scored and used separately.
+    const models = ids.flatMap((id) => {
       const c = curated[id] ?? {};
-      const usedBy = Object.entries(deps).flatMap(([key, d]) => [
-        ...(d.primary?.model === id ? [{ key, as: 'primary' }] : []),
-        ...(d.fallbacks ?? []).filter((f) => f.model === id).map(() => ({ key, as: 'fallback' })),
-      ]);
-      const exams = board
-        .filter((r) => (r.target.kind === 'model' && r.target.model === id) || (r.target.kind === 'laya' && id.startsWith('laya-english')))
-        .map((r) => ({ useCase: r.useCase, ...headline(r.useCase, r.summary), status: r.status, finishedAt: r.finishedAt, runId: r.id }));
-      return {
-        id, label: c.label ?? id, family: c.family ?? null, status: statusOverrides()[id] ?? c.status ?? 'unregistered', license: c.license ?? null,
-        notes: c.notes ?? null, roleLock: c.roleLock ?? null, verdict: c.verdict ?? null,
-        where: reported.filter((r: any) => r.model === id), usedBy, exams,
-      };
+      return levelRows(id, c).map(({ rowId, think, suffix }) => {
+        const at = (t: { model: string; think?: string }) => same(t.model, id) && levelOf(t, c) === think;
+        const usedBy = Object.entries(deps).flatMap(([key, d]) => [
+          ...(d.primary && at(d.primary) ? [{ key, as: 'primary' }] : []),
+          ...(d.fallbacks ?? []).filter(at).map(() => ({ key, as: 'fallback' })),
+        ]);
+        const exams = board
+          .filter((r) => (r.target.kind === 'model' && at(r.target)) || (r.target.kind === 'laya' && id.startsWith('laya-english')))
+          .map((r) => ({ useCase: r.useCase, ...headline(r.useCase, r.summary), status: r.status, finishedAt: r.finishedAt, runId: r.id }));
+        return {
+          id: rowId, model: id, think, label: (c.label ?? id) + suffix, family: c.family ?? null, status: statusOverrides()[id] ?? c.status ?? 'unregistered', license: c.license ?? null,
+          notes: c.notes ?? null, roleLock: c.roleLock ?? null, verdict: c.verdict ?? null,
+          where: reported.filter((r: any) => same(r.model, id)), usedBy, exams,
+        };
+      });
     });
     const order = ['live', 'candidate', 'reserved', 'utility', 'watch', 'retired', 'rejected', 'unregistered'];
     models.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.id.localeCompare(b.id));
