@@ -61,6 +61,7 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_RUNS_DIR: `${db}.runs`, // ...nor writes run folders into the real data/runs (they leaked there before 7b)
           NEXUSHUB_DEFAULTS_FILE: `${db}.defaults.json`, // ...nor reads or writes the owner's real "Your defaults"
           NEXUSHUB_NEEDS_ALERT_STATE_FILE: `${db}.needs-alert.json`, // ...nor remembers alerts in the real data/
+          NEXUSHUB_THEME_FILE: `${db}.theme.json`, // ...nor changes the owner's real theme
           NEXUSHUB_PRODUCT_STATE_FILE: `${db}.product-state.json`, // ...nor pauses or resumes the owner's real products
           NEXUSHUB_ADMIN_TOKEN: TOKEN,
           PERSIST_INTERVAL_MS: '300',
