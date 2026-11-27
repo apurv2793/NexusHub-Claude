@@ -39,10 +39,11 @@ type Data = { at: number; today: Today | null; live: LiveMetrics | null; cal: Ca
 
 // ---------- needs you: each row is backed by a record from /api/v1/today; actions without a backend say so
 type Action = { label: string; seen?: ['exam' | 'debate', string]; to?: string; nb?: string };
-type NeedRow = { key: string; what: string; short: string; sub: string; from: [string, string]; at: string | null; acts: Action[] };
+type NeedRow = { key: string; what: string; short: string; sub: string; from: [string, string]; at: string | null; acts: Action[]; stops: boolean; area: string };
 function needRow(n: TodayNeed): NeedRow {
-  const base = { key: n.key, at: n.at };
+  const base = { key: n.key, at: n.at, stops: n.stops, area: n.area };
   switch (n.kind) {
+    case 'feed': return { ...base, what: n.title, short: n.title.split(' · ')[0], sub: n.why, from: ['NexusHub', '#00fff0'], acts: [{ label: 'Open ↗', to: n.link }] };
     case 'exam_stopped': return { ...base, what: `Exam ${n.status}: ${n.examTitle}`, short: `exam ${n.status}`, sub: `${n.modelLabel ?? '—'} · ${n.done}/${n.total} cases${n.error ? ` · ${n.error}` : ''}`, from: prod(n.useCase), acts: [{ label: 'Seen', seen: ['exam', n.runId] }, { label: 'Models ↗', to: '/models' }] };
     case 'failed_debate': return { ...base, what: `Run failed: ${n.title}`, short: 'run failed', sub: n.error ?? 'no error message kept', from: ['NexusHub', '#00fff0'], acts: [{ label: 'Seen', seen: ['debate', n.workflowId] }] };
     case 'debate_question': return { ...base, what: `Answer ${n.questions} question${n.questions === 1 ? '' : 's'}: ${n.title}`, short: 'answer questions', sub: 'the run waits for you', from: ['NexusHub', '#00fff0'], acts: [{ label: 'Answer ↗', nb: 'answering in Workspace' }] };
@@ -166,6 +167,7 @@ export function Home() {
   const [hl, setHl] = useState<number | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; body: ReactNode } | null>(null);
   const [drawer, setDrawer] = useState(false);
+  const [chip, setChip] = useState('all'); // phase 10 (HM-3): Inbox chips, default All
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState('');
   const flash = (t: string) => { setToast(t); setTimeout(() => setToast(''), 2600); };
@@ -189,6 +191,9 @@ export function Home() {
 
   const { today, live, health, cloud, qwen, ts, svc, at } = d;
   const needs = (today?.needsYou ?? []).map(needRow);
+  // Phase 10 (HM-3): the Inbox's chips and its two groups. Settings items show under All only.
+  const CHIPS: Array<[string, string]> = [['all', 'All'], ['chats', 'Chats'], ['projects', 'Projects'], ['models', 'Models']];
+  const inChip = (r: NeedRow) => chip === 'all' || r.area === chip;
   const runs = runsOf(today);
   const running = runs.filter((r) => !r.waiting);
   const byService = (re: RegExp) => (live?.day.byService ?? []).filter((s) => re.test(s.key));
@@ -208,11 +213,14 @@ export function Home() {
   // ---------- branches
   const claudeCalls = calls(/^claude\.assist$/), claudeRun = running.find((r) => r.ref === 'claude.assist');
   const localOnly = health?.localOnly ?? today?.localOnly ?? null;
+  // Phase 10 (HM-2): a tool whose turn waits for the owner pulses, and its line says so.
+  const waits = (key: string) => (today?.needsYou ?? []).some((n) => n.kind === 'feed' && n.tool === key);
+  const W8 = '⏎ waiting for you';
   const cloudB: Branch[] = [
-    { k: 'claude', d: 'M360 330 C 320 250, 220 190, 120 110', st: claudeRun ? 'run' : 'idle', color: TOOL.claude, tipAt: [120, 110], anchor: [120, 110, 14], big: true, a: 'CLAUDE', b: claudeRun ? `running · ${elapsed(claudeRun)}` : `idle · ${claudeCalls ?? '—'} today`, tip: `Claude Code (subscription) · hand-offs through NexusHub today: ${claudeCalls ?? '—'} · plan window not measured`, to: '/models' },
+    { k: 'claude', d: 'M360 330 C 320 250, 220 190, 120 110', st: claudeRun ? 'run' : waits('cloud:claude') ? 'needs' : 'idle', color: TOOL.claude, tipAt: [120, 110], anchor: [120, 110, 14], big: true, a: 'CLAUDE', b: claudeRun ? `running · ${elapsed(claudeRun)}` : waits('cloud:claude') ? W8 : `idle · ${claudeCalls ?? '—'} today`, tip: `Claude Code (subscription) · hand-offs through NexusHub today: ${claudeCalls ?? '—'} · plan window not measured`, to: '/models' },
     { k: 'kimi', d: 'M360 330 C 345 240, 300 160, 280 70', st: 'off', color: TOOL.grey, tipAt: [280, 70], anchor: [280, 70, 14], big: true, a: 'KIMI', b: localOnly ? 'off · local-only' : 'off', tip: localOnly ? 'switched off by you: NexusHub runs local-only' : 'not used by NexusHub now', to: '/models' },
-    { k: 'gemini', d: 'M360 330 C 375 240, 420 160, 440 70', st: 'off', color: TOOL.grey, tipAt: [440, 70], anchor: [440, 70, 14], big: true, a: 'GEMINI', b: 'not set up', tip: 'no Gemini connection in NexusHub yet', to: '/models' },
-    { k: 'alibaba', d: 'M360 330 C 400 250, 500 190, 600 110', st: qwen?.found ? 'idle' : 'off', color: qwen?.found ? TOOL.ali : TOOL.grey, tipAt: [600, 110], anchor: [600, 110, 14], big: true, a: 'QWEN · ALIBABA', b: !qwen ? '—' : qwen.found ? `idle · ${qwen.totals.requests} asks today` : 'not set up', tip: qwen?.found ? `${qwen.plan ?? 'Token Plan'} · paste only · ${qwen.totals.requests} asks today (credits per ask vary)` : 'Qwen Code usage not found on this Mac', to: '/models' },
+    { k: 'gemini', d: 'M360 330 C 375 240, 420 160, 440 70', st: waits('cloud:gemini') ? 'needs' : 'idle', color: TOOL.gem, tipAt: [440, 70], anchor: [440, 70, 14], big: true, a: 'ANTIGRAVITY', b: waits('cloud:gemini') ? W8 : 'you drive · usage —', tip: 'Antigravity (Gemini, Claude, GPT-OSS): you drive it in its terminal; its usage cannot be measured', to: '/models' },
+    { k: 'alibaba', d: 'M360 330 C 400 250, 500 190, 600 110', st: waits('cloud:alibaba') ? 'needs' : qwen?.found ? 'idle' : 'off', color: qwen?.found ? TOOL.ali : TOOL.grey, tipAt: [600, 110], anchor: [600, 110, 14], big: true, a: 'QWEN · ALIBABA', b: waits('cloud:alibaba') ? W8 : !qwen ? '—' : qwen.found ? `idle · ${qwen.totals.requests} asks today` : 'not set up', tip: qwen?.found ? `${qwen.plan ?? 'Token Plan'} · paste only · ${qwen.totals.requests} asks today (credits per ask vary)` : 'Qwen Code usage not found on this Mac', to: '/models' },
   ];
   const localB: Branch[] = [];
   for (const [key, ids, color, name] of [['mac', MAC, TOOL.mac, 'MAC'], ['c419', [E419], TOOL.c419, '419c']] as const) {
@@ -407,11 +415,11 @@ export function Home() {
           <div className="panel" data-guide="memory"><div className="lbl">Memory <span className="r">floor ▍{FLOOR} GB on 419c</span></div>
             <div className="gauges">{gauge('memmac', 'Mac', tMac, fMac, TOOL.mac, false)}{gauge('mem419', '419c', t419, f419, TOOL.c419, true)}</div></div>
           <div className="panel" data-guide="usage"><div className="lbl">Plan usage today</div>
-            {usage('claude', <>{dot(TOOL.claude)}Claude</>, `${claudeCalls ?? '—'} hand-offs · window —`, null, TOOL.claude)}
-            {usage('ali', <>{dot(TOOL.ali)}Alibaba Token Plan</>, qwen?.found ? `${qwen.totals.requests} asks · limit —` : '—', null, TOOL.ali)}
+            {usage('claude', <>{dot(TOOL.claude)}Claude</>, `${claudeCalls ?? '—'} hand-offs · measured · window —`, null, TOOL.claude)}
+            {usage('ali', <>{dot(TOOL.ali)}Alibaba Token Plan</>, qwen?.found ? `${qwen.totals.requests} asks · attributed by time · limit —` : '—', null, TOOL.ali)}
             {capped.map((p) => usage(p.id, <>{dot(TOOL.ali)}{p.name.replace(/\s*\(.*\)/, '')}</>, `${k(p.usedToday)} / ${k(p.dailyTokenCap!)} tokens${p.enabled ? '' : ' · off'}`, p.usedToday / p.dailyTokenCap!, TOOL.ali))}
             {usage('kimi', <>{dot(TOOL.kimi)}Kimi</>, localOnly ? 'off · local-only' : '—', null, TOOL.kimi)}
-            {usage('gemini', <>{dot(TOOL.gem)}Gemini</>, 'not set up', null, TOOL.gem)}
+            {usage('gemini', <>{dot(TOOL.gem)}Antigravity</>, '— · not measurable (you drive it)', null, TOOL.gem)}
             {usage('local', <>{dot(TOOL.c419)}Local</>, localCalls === null ? '—' : `${localCalls} calls · free`, localCalls === null ? null : 1, TOOL.c419)}</div>
           <div className="panel" data-guide="health"><div className="lbl">Health <span className="r">{today ? `${okN} / ${chips.length} ok` : '—'}</span></div>
             <div className="chips">{chips.map(([t, v]) => <span key={t} style={v === false ? { borderColor: 'var(--red)', color: '#ffb3c1' } : v === null ? { borderColor: '#3d4b58', color: '#7fb6be' } : undefined}>{t} {v === true ? '✓' : v === false ? '✗' : '—'}</span>)}</div>
@@ -424,9 +432,13 @@ export function Home() {
       </main>
 
       {drawer && <aside className="drawer open" aria-label="Inbox"><h2>Inbox · {needs.length} <span className="kbd" style={{ float: 'right' }} data-guide="dr-close" onClick={() => setDrawer(false)}>esc</span></h2>
-        <div className="panel">{needs.map((r) => <div className="item" key={r.key}><span style={{ minWidth: 0 }}>{r.from[0]} · {r.what}<br /><span className="muted small">{r.sub}{r.at ? ` · waiting ${ago(at - Date.parse(r.at))}` : ''}</span></span>
-          <span style={{ display: 'flex', gap: 4, flexShrink: 0 }}>{r.acts.map((a) => act(a, r))}</span></div>)}
-          {!needs.length && <div className="item"><span className="muted small">Nothing needs you.</span></div>}</div>
+        <div className="chips" data-guide="nd-chips" style={{ marginBottom: 8 }}>{CHIPS.map(([k, l]) => { const n = needs.filter((r) => k === 'all' || r.area === k), s = n.filter((r) => r.stops).length;
+          return <span key={k} role="button" style={{ cursor: 'pointer', ...(chip === k ? { borderColor: 'var(--cy)', color: 'var(--cy)' } : {}) }} onClick={() => setChip(k)}>{l} {n.length}{s ? ` · ⛔ ${s}` : ''}</span>; })}</div>
+        {([[true, '⛔ Stopping a run', 'longest waiting first'], [false, '☕ When you have time', '']] as const).map(([stops, head, note]) => { const rows = needs.filter((r) => r.stops === stops && inChip(r));
+          return <div className="panel" key={head} data-guide={stops ? 'nd-stop' : 'nd-later'}><div className="lbl" style={{ color: stops ? '#ff7af5' : undefined }}>{head} <span className="r">{rows.length}{note ? ` · ${note}` : ''}</span></div>
+            {rows.map((r) => <div className="item" key={r.key}><span style={{ minWidth: 0 }}>{r.from[0]} · {r.what}<br /><span className="muted small">{r.sub}{r.at ? ` · waiting ${ago(at - Date.parse(r.at))}` : ''}</span></span>
+              <span style={{ display: 'flex', gap: 4, flexShrink: 0 }}>{r.acts.map((a) => act(a, r))}</span></div>)}
+            {!rows.length && <div className="item"><span className="muted small">{stops ? 'No run is waiting for you.' : 'Nothing else.'}</span></div>}</div>; })}
         <p className="muted small" style={{ marginTop: 12 }}>Press I to open or close · Esc closes</p></aside>}
       <div className="tip" style={{ opacity: tip ? 1 : 0, left: tip?.x ?? 0, top: tip?.y ?? 0 }}>{tip?.body}</div>
       <div className={`toast${toast ? ' show' : ''}`} role="status">{toast}</div>

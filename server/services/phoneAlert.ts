@@ -53,7 +53,7 @@ async function layaUp(): Promise<boolean> {
 
 export const phoneAlertStatus: { configured: boolean; lastSentAt: string | null; lastError: string | null } = { configured: false, lastSentAt: null, lastError: null };
 
-function settings(): { url: string; quiet: Quiet } | null {
+export function settings(): { url: string; quiet: Quiet } | null {
   try {
     const s = JSON.parse(fs.readFileSync(process.env.NEXUSHUB_ALERTS_FILE || path.join(ROOT_DIR, 'data', 'alerts.json'), 'utf8'));
     return typeof s.ntfyTopicUrl === 'string' && s.ntfyTopicUrl.startsWith('https://') ? { url: s.ntfyTopicUrl, quiet: s.quietHours ?? null } : null;
@@ -103,7 +103,7 @@ export async function checkOutage(providers: Array<{ id: string; enabled: boolea
   }
 }
 
-async function send(url: string, message: string, now: number): Promise<void> {
+export async function send(url: string, message: string, now: number): Promise<void> {
   try {
     const res = await fetch(url, { method: 'POST', body: message, headers: { Title: 'NexusHub', Priority: message.includes(' is back ') ? 'default' : 'high' }, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

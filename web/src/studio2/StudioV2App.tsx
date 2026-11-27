@@ -5,7 +5,7 @@ import { NAV } from './nav';
 import { Placeholder } from './pages/Placeholder';
 import { GuidePlayer } from './guide/GuidePlayer';
 import { guideFor } from './guide/registry';
-import { GuideCtx } from './frameCtx';
+import { GuideCtx, type Stopping } from './frameCtx';
 import './studio2.css';
 import './studio2-app.css';
 
@@ -44,11 +44,18 @@ export default function StudioV2App() {
     window.addEventListener('nx-settings', get);
     return () => { clearTimeout(t); window.removeEventListener('nx-settings', get); };
   }, []);
+  // Phase 10 (FG-1): the stopped runs for the rail badge and the counter, read every 20 s and on every page change.
+  const [stopping, setStopping] = useState<Stopping>([]);
+  useEffect(() => {
+    const get = () => { req<{ items: Array<Stopping[number] & { stops: boolean; title?: string }> }>('/api/v1/needs').then((r) => setStopping(r.items.filter((x) => x.stops).map((x) => ({ key: x.key, title: x.title ?? 'A run waits for you', why: x.why, link: x.link })))).catch(() => {}); };
+    const first = setTimeout(get, 0), t = setInterval(get, 20_000);
+    return () => { clearTimeout(first); clearInterval(t); };
+  }, [pathname]);
   const guide = guideFor(pathname);
   const sit = health?.env === 'sit';
 
   return (
-    <GuideCtx.Provider value={{ open: () => setGuideOpen(true), has: !!guide, sit }}>
+    <GuideCtx.Provider value={{ open: () => setGuideOpen(true), has: !!guide, sit, stopping }}>
       <div className={`s2${look['appearance.motion'] === 'reduced' ? ' reduced' : ''}${look['appearance.density'] === 'compact' ? ' compact' : ''}`}>
         <div className="app" style={{ gridTemplateColumns: '56px minmax(0,1fr)' }}>
           <nav className="rail" aria-label="Main">
@@ -56,7 +63,8 @@ export default function StudioV2App() {
             {NAV.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.to === '/'} aria-label={n.label} data-l={n.label} data-guide={n.guide}
                 className={({ isActive }) => (isActive ? 'active' : '')}>
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={n.icon} /></svg></NavLink>
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={n.icon} /></svg>
+                {n.to === '/' && stopping.length > 0 && <span data-guide="home-badge" aria-label={`${stopping.length} waiting for you`} style={{ position: 'absolute', top: 2, right: 2, minWidth: 16, height: 16, borderRadius: 8, background: '#ff5a7a', color: '#06141b', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 3px' }}>{stopping.length}</span>}</NavLink>
             ))}
           </nav>
           <div className="main" style={{ gridTemplateRows: `${sit ? 'auto ' : ''}44px minmax(0,1fr)` }}>
