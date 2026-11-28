@@ -31,7 +31,7 @@ export function Toolbelt() {
         <div><b>—</b>connectors</div><div><b>—</b>tools</div><div><b>—</b>skills · made in the Lab —</div><div><b style={{ color: 'var(--mg)' }}>—</b>waiting in the Inbox</div>
       </div>
       <div className="dim">The full Library list (health lights, works with, permission, keys in files) is designed next. Here it is the home of the Inbox, Scouting and the Lab. <NotBuilt what="Library list and counts" /></div>
-      <div className="cardx" style={{ marginTop: 14 }}><b style={{ color: 'var(--cy)' }}>Guards that never switch off:</b> scouts and the Lab work only in the sandbox (no keys, no project files, no access to your accounts, no 419c for unvetted items) · nothing new joins without your OK · new items start as "Ask me" · always-on rules apply · every change is logged and can be undone · the Lab keeps the 419c 24 GB floor and quiet hours.</div>
+      <div className="cardx" data-guide="tb-guards" style={{ marginTop: 14 }}><b style={{ color: 'var(--cy)' }}>Guards that never switch off:</b> scouts and the Lab work only in the sandbox (no keys, no project files, no access to your accounts, no 419c for unvetted items) · nothing new joins without your OK · new items start as "Ask me" · always-on rules apply · every change is logged and can be undone · the Lab keeps the 419c 24 GB floor and quiet hours.</div>
     </>
   );
   const inbox = (
@@ -54,7 +54,7 @@ export function Toolbelt() {
   );
   const scout = (
     <>
-      <table className="tb2"><thead><tr><th>SCOUT</th><th>HOW IT RUNS</th><th>HOW OFTEN</th><th>NEXT</th><th>WHERE IT LOOKS</th><th>STATUS</th></tr></thead><tbody>
+      <table className="tb2" data-guide="tb-scouts"><thead><tr><th>SCOUT</th><th>HOW IT RUNS</th><th>HOW OFTEN</th><th>NEXT</th><th>WHERE IT LOOKS</th><th>STATUS</th></tr></thead><tbody>
         {SC.map(([k, n, h, c, w]) => (
           <tr key={k} style={c === 'Off' ? { opacity: 0.5 } : undefined}><td style={{ color: C[k] }}>{n}</td><td className="dim">{h}</td>
             <td className="cad">{['Weekly', 'Monthly', 'Off'].map((x) => <span key={x} className={x === c ? 'on' : ''}>{x}</span>)}{c === 'after each' && <span className="on">after each</span>}</td>
@@ -82,7 +82,7 @@ export function Toolbelt() {
         <span className="dim" style={{ marginLeft: 'auto' }}>Lab runs on 419c and the Mac · keeps the 24 GB floor · pauses in quiet hours · sandbox only</span>
       </div>
       <div className="lab">{['Idea', 'Build', 'Test', 'Review', 'Ready for you'].map((st) => <div key={st}><h6>{st.toUpperCase()} · —</h6><span className="dim" style={{ fontSize: 11.5 }}>nothing yet</span></div>)}</div>
-      <div className="det">
+      <div className="det" data-guide="lab-roles">
         <div><b style={{ color: 'var(--cy)' }}>Who does what in an experiment</b> <span className="dim">· the agreed roles</span>
           <div className="who" style={{ marginTop: 8 }}>
             <span style={{ color: C.claude }}>☁ Claude</span><span>Architect and builder: writes the skill, connector or tool and its tests</span>

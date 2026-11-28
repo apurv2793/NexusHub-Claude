@@ -162,7 +162,7 @@ export function Workspace() {
     return (
       <div key={p.id}>
         <div className={`tn drop${isT || (dlg?.src.id === p.id) ? ' target' : ''}${fresh ? ' fresh' : ''}${hot === p.id ? ' hot' : ''}${cur ? ' on' : ''}`} style={{ '--d': dd } as CSSProperties}
-          data-guide={fresh ? 'tr-fresh' : undefined} aria-current={cur || undefined} {...dragProps({ k: 'project', id: p.id }, !p.product)}
+          data-guide={fresh ? 'tr-fresh' : p.id === list.projects[0]?.id ? 'tr-project' : undefined} aria-current={cur || undefined} {...dragProps({ k: 'project', id: p.id }, !p.product)}
           onDragOver={over('proj', p.id)} onDragLeave={() => setHot('')} onDrop={dropOn('proj', p.id)} onClick={() => { setOpen((o) => ({ ...o, [p.id]: true })); nav(`/chats/p/${p.id}`); }}>
           <span className="tw" onClick={(e) => { e.stopPropagation(); toggle(p.id); }}>{show ? '▾' : '▸'}</span><span className="ic">▦</span><span className="tl">{p.name}</span>
           <small>{ts.some((c) => busy[c.id]) && <span className="run">▶ </span>}{threadsOf(list, p).length} tasks</small>
@@ -190,7 +190,7 @@ export function Workspace() {
         <div className="tsec" onClick={() => toggle('chats')}>{tw('chats')} ✎ CHATS <span>{list.chats.filter((c) => !c.projectId).length} standalone</span></div>
         {(open.chats || q) && (more || q ? standalone : standalone.slice(0, 5)).map((c) => (
           <div key={c.id} className={`tn${kind === 'c' && id === c.id ? ' on' : ''}${dlg?.src.id === c.id ? ' target' : ''}`} aria-current={(kind === 'c' && id === c.id) || undefined} style={{ '--d': 1 } as CSSProperties}
-            {...dragProps({ k: 'chat', id: c.id })} onClick={() => nav(`/chats/c/${c.id}`)}>
+            data-guide={c.id === standalone[0]?.id ? 'tr-chat' : undefined} {...dragProps({ k: 'chat', id: c.id })} onClick={() => nav(`/chats/c/${c.id}`)}>
             <span className="ic">{MODES[c.mode].ic}</span><span className="tl">{c.title}</span><small>{busy[c.id] && <span className="run">▶ </span>}{c.waiting ? <span style={{ color: 'var(--am)' }}>⧗ </span> : null}{now ? ago(c.updatedAt, now) : ''}</small>
           </div>
         ))}
@@ -263,7 +263,7 @@ export function Workspace() {
           <div className="dlg" role="dialog" aria-label="Move">
             <div className="dh"><h4>{pj ? `Add "${pj.name}" to a product` : `Move "${c?.title ?? ''}" to…`}</h4>
               {dlg.drop ? <span className="tag" style={{ color: '#ff9cf7' }}>dropped on {dlg.drop}</span> : <span className="tag" style={{ color: 'var(--cy)' }}>from the header button</span>}
-              <button className="hbtn" style={{ marginLeft: 'auto' }} onClick={close} aria-label="Close">✕</button></div>
+              <button className="hbtn" data-guide="mv-close" style={{ marginLeft: 'auto' }} onClick={close} aria-label="Close">✕</button></div>
             <div className="opt3" style={{ gridTemplateColumns: `repeat(${tabs.length},1fr)` }}>
               {tabs.map(([k, l, s]) => <button key={k} className={`o3${dlg.mv === k ? ' on' : ''}`} aria-current={dlg.mv === k || undefined} data-guide={`mv-${k}`} onClick={() => set({ mv: k, ack: false })}><b>{l}</b>{s}</button>)}
             </div>

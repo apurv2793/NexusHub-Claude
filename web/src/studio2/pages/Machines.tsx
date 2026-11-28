@@ -73,7 +73,7 @@ export function Machines() {
     if (!gb) return <div className="dim" style={{ fontSize: 12 }}>memory —</div>;
     const used = usedGb(k), free = used === null ? null : Math.max(0, gb - FLOOR - used);
     return (<>
-      <div style={{ display: 'flex', height: 26, border: '1px solid var(--ln)', fontSize: 10, margin: '4px 0 2px' }}>
+      <div data-guide={`mem-${k}`} style={{ display: 'flex', height: 26, border: '1px solid var(--ln)', fontSize: 10, margin: '4px 0 2px' }}>
         {loaded(k).map((l) => <div key={l.provider + l.model} style={{ flex: l.gb ?? 1, background: '#0d2a2a', borderRight: '1px solid #000', color: LC, padding: '6px 4px', overflow: 'hidden', whiteSpace: 'nowrap' }}>{l.label ?? l.model}</div>)}
         <div style={{ flex: free ?? gb - FLOOR, padding: '6px 4px', color: 'var(--dim)' }}>{free === null ? 'free —' : 'free'}</div>
         <div style={{ flex: FLOOR, background: 'repeating-linear-gradient(45deg,#3a1030 0 5px,#12060f 5px 10px)', color: '#ff9cf7', padding: '6px 4px', whiteSpace: 'nowrap', overflow: 'hidden' }}>{FLOOR} GB floor</div>
@@ -101,9 +101,9 @@ export function Machines() {
   // Phase 3b (MC-1, MC-2): this machine's chat-turn line: one at a time, the rest in order; why the next one waits.
   const lineOf = (k: Key) => {
     const l = d.lanes.find((x) => [x.running, ...x.waiting].some((t) => t && M[k].providers.includes(t.provider)));
-    if (!l) return <div className="dim" style={{ fontSize: 11, marginTop: 6 }}>Chat turns: none running or waiting.</div>;
+    if (!l) return <div className="dim" data-guide={`line-${k}`} style={{ fontSize: 11, marginTop: 6 }}>Chat turns: none running or waiting.</div>;
     const goTo = (c: string) => <a href={`/chats/c/${c}`} style={{ color: 'var(--cy)' }}>Which chat?</a>;
-    return <div style={{ fontSize: 11, marginTop: 6 }}>
+    return <div data-guide={`line-${k}`} style={{ fontSize: 11, marginTop: 6 }}>
       {l.running && <div>▶ Running: {l.running.label} · {goTo(l.running.chatId)}</div>}
       {l.parked && <div className="warn">⏸ Next turn parked: {l.parked.reason}</div>}
       {l.waiting.length > 0 && <div className="dim">In line: {l.waiting.length}</div>}

@@ -133,7 +133,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
         {locals.length === 4 && <div style={{ ...box(400, 200, 160, 50), background: '#0a1b26' }} />}
         {!locals.length && <div style={{ ...box(60, 200, 600, 110), background: '#0a1b26', color: 'var(--dim)', display: 'grid', placeItems: 'center', fontSize: u(12) }}>⌂ no local models are live right now</div>}
         <span style={{ position: 'absolute', left: `${(20 / 616) * 100}%`, top: `${(141 / 316) * 100}%`, color: '#2c6a76', fontSize: u(10), fontFamily: 'JetBrains Mono', lineHeight: 1.8, pointerEvents: 'none', zIndex: 3 }}>☁ CLOUD ▲<br />⌂ LOCAL ▼</span>
-        {ais.filter((a) => a.k === 'cloud').map((a) => block(a, CLOUD_R[a.key], a.key === 'cloud:claude' ? 'lc-claude' : undefined))}
+        {ais.filter((a) => a.k === 'cloud').map((a) => block(a, CLOUD_R[a.key], a.key === 'cloud:claude' ? 'lc-claude' : a.key === 'cloud:alibaba' ? 'lc-qwen' : a.key === 'cloud:gemini' ? 'lc-agy' : undefined))}
         {locals.map((a, i) => block(a, LOCAL_R[a.key], i === locals.findIndex((x) => !x.dis && !picked.includes(x.key)) ? 'lc-ai' : undefined))}
         <button data-guide="lc-type" aria-expanded={typeOpen} onClick={() => setTypeOpen((t) => !t)} style={{ ...box(250, 120, 220, 80), background: '#e8fffd', color: '#03050a', zIndex: 3, textAlign: 'center' }}>
           <b style={{ display: 'block', fontSize: u(15), fontWeight: 600 }}>{MODES[mode].ic} {MODES[mode].l} ▾</b>
@@ -199,7 +199,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
       ]; })}
       <div className="rk">＋</div><div><select className="sel" data-guide="lc-add-seat" aria-label="Add a seat" value="" onChange={(e) => { if (e.target.value) setSeatsM([...seats, { key: e.target.value }]); }}>
         <option value="">＋ Add a seat (any tool, again if you like)…</option>{okA.map((a) => <option key={a.key} value={a.key}>{icn(a.k)} {a.n}</option>)}</select></div>
-      {mode === 'debate' && <><div className="rk">JUDGE</div><div><select className="sel" aria-label="Judge" value={judge} onChange={(e) => setJudge(e.target.value)}>{judges.map((j) => <option key={j.key} value={j.key}>{j.key === 'you' ? 'You decide' : `${icn(j.k)} ${j.n}`}</option>)}</select></div>
+      {mode === 'debate' && <><div className="rk">JUDGE</div><div><select className="sel" data-guide="lc-judge" aria-label="Judge" value={judge} onChange={(e) => setJudge(e.target.value)}>{judges.map((j) => <option key={j.key} value={j.key}>{j.key === 'you' ? 'You decide' : `${icn(j.k)} ${j.n}`}</option>)}</select></div>
         <div className="rk">ROUNDS</div><div><select className="sel" aria-label="Rounds" value={rounds} onChange={(e) => setRounds(+e.target.value)}>{[2, 3, 4, 5].map((r) => <option key={r} value={r}>{r}</option>)}</select></div></>}
       <div className="rk">TOOLS</div><div style={{ color: '#cfeaf0' }}>read files · search <span style={{ color: 'var(--dim)' }}>(fixed for chats)</span><NotBuilt what="chat tools" /></div>
       <div className="rk">SAVE</div><div><label style={{ opacity: 0.5 }}><input type="checkbox" disabled /> save as a template</label><NotBuilt what="saved templates" /></div>

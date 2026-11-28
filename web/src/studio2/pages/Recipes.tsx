@@ -385,7 +385,7 @@ export function Recipes() {
     }
     const x1 = a.x + NW / 2, y1 = a.y + NH, x2 = b.x + NW / 2, y2 = b.y;
     return <g key={i}><path d={`M${x1} ${y1} C${x1} ${y1 + 40},${x2} ${y2 - 40},${x2} ${y2}`} markerEnd="url(#ah)" strokeDasharray={l.kind === 'challenges' ? '6 4' : undefined} strokeWidth={arrow === i ? 3 : 1.6} />
-      <text x={(x1 + x2) / 2 + 6} y={(y1 + y2) / 2} fill={bad ? '#ff5a7a' : undefined} style={{ cursor: 'pointer', pointerEvents: 'auto' }} onClick={() => { setArrow(i); setDot(''); }}>{l.kind || '? what does it mean'}</text></g>;
+      <text x={(x1 + x2) / 2 + 6} y={(y1 + y2) / 2} data-guide={draft.links.findIndex((x) => x.kind !== 'send back') === i ? 'arrow-1' : undefined} fill={bad ? '#ff5a7a' : undefined} style={{ cursor: 'pointer', pointerEvents: 'auto' }} onClick={() => { setArrow(i); setDot(''); }}>{l.kind || '? what does it mean'}</text></g>;
   });
   const node = (s: Stage, i: number) => {
     const c = color(s), dec = s.kind === 'decision';
