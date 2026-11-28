@@ -7,7 +7,7 @@ import { call, openAiStub, testServer, type Stub } from './helpers.ts';
 const srv = testServer(3979);
 let stub: Stub;
 before(async () => {
-  stub = await openAiStub({ reply: 'stub answer' });
+  stub = await openAiStub({ reply: 'stub answer', ps: [{ name: 'stub-model', size_vram: 1e9 }] }); // loaded: no new memory needed
   await srv.start();
   assert.equal((await call(srv.base, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: stub.origin })).status, 200);
 });

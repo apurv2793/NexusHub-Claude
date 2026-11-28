@@ -8,6 +8,7 @@ import { loadedOn } from './modelPlatform.ts';
 import { sitDryRun } from '../sit.ts';
 import type { ModelProvider } from '../../shared/types.ts';
 import { lineup, moveToFront } from '../services/machineQueue.ts';
+import { ciStatus, gpu419c } from '../services/machineReadings.ts';
 
 // Studio v2 › Machines (spec: Machines FINAL features, owner 19 Nov):
 //  - Book a window: checks quiet hours and clashes, suggests the next free slot, saves only on the owner's Confirm.
@@ -81,6 +82,11 @@ export async function turnFits(provider: ModelProvider, model: string): Promise<
 }
 
 export function registerMachineRoutes(app: Express) {
+  // 419c's GPU temperature/power (read at most once a minute) and the CI runner tile (cached 2 min); null = "—" + why.
+  app.get('/api/v1/system/machines/readings', async (_req: Request, res: Response) => {
+    const [gpu, ci] = await Promise.all([gpu419c(), ciStatus()]);
+    res.json({ gpu, ci });
+  });
   // Phase 3b: each machine's chat-turn line (what runs, what waits, why the head waits) and the owner's Move to front.
   app.get('/api/v1/system/lineup', (_req: Request, res: Response) => { res.json({ lanes: lineup() }); });
   app.post('/api/v1/system/lineup/:id/front', (req: Request, res: Response) => {

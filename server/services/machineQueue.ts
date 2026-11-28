@@ -25,7 +25,7 @@ const laneFor = (key: string): Lane => {
 const info = (j: Job) => ({ id: j.id, chatId: j.chatId, n: j.n, i: j.i, label: j.label, provider: j.provider.id });
 
 /** Why the head of a line must wait now, or null. */
-async function gate(j: Job): Promise<{ reason: string; until: number | null } | null> {
+async function gate(j: Pick<Job, 'provider' | 'model'>): Promise<{ reason: string; until: number | null } | null> {
   const quiet = quietUntil(j.provider.id);
   if (quiet) return { reason: `quiet hours until ${UAE(quiet)}`, until: quiet };
   const host = modelRegistry().hosts?.[j.provider.id];
@@ -57,6 +57,9 @@ async function pump(key: string): Promise<void> {
     void pump(key);
   }
 }
+
+/** Why a turn for this model would have to wait right now (quiet hours, a reserved window, offline, the memory floor), or null. */
+export const whyWait = (provider: ModelProvider, model: string) => gate({ provider, model });
 
 /** Put a chat turn in its machine's line; resolves once it has run (or was taken out). */
 export function enqueue(j: Omit<Job, 'id'>): Promise<void> {
