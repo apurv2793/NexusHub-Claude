@@ -4,7 +4,8 @@
  * unnoticed). NH-5: watches every provider the deployment map uses as a primary, plus the Laya referee; the outage
  * state is kept in data/phone-alert-state.json so a restart mid-outage neither re-alerts nor forgets.
  * Settings: data/alerts.json {"ntfyTopicUrl": "...", "quietHours": {"fromHour": 23, "toHour": 7}} — owner-written,
- * never returned by any endpoint. No file → no alerts.
+ * never returned by any endpoint. No file → no alerts. Quiet hours (with fromMin/toMin) can also be set from
+ * Settings › Notifications (28 Nov); the address is never shown or changed there.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,9 +15,15 @@ import { deployments, writeJsonAtomic } from '../modelRegistry.ts';
 export const OUTAGE_ALERT_AFTER_MS = 15 * 60_000;
 
 export interface OutageState { downSince: number | null; alerted: boolean }
-type Quiet = { fromHour: number; toHour: number } | null;
+/** fromMin/toMin (28 Nov) come from Settings › Alert quiet hours; files written before have whole hours only. */
+type Quiet = { fromHour: number; toHour: number; fromMin?: number; toMin?: number } | null;
 
-const inQuiet = (q: Quiet, hour: number) => !!q && (q.fromHour <= q.toHour ? hour >= q.fromHour && hour < q.toHour : hour >= q.fromHour || hour < q.toHour);
+/** `hour` may carry minutes as a fraction (06:45 = 6.75). */
+const inQuiet = (q: Quiet, hour: number) => {
+  if (!q) return false;
+  const from = q.fromHour + (q.fromMin ?? 0) / 60, to = q.toHour + (q.toMin ?? 0) / 60;
+  return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
+};
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' });
 
 /** Pure: the next state and the message to send now (null = nothing). Quiet hours delay the down notice, never drop it. */
@@ -53,9 +60,27 @@ async function layaUp(): Promise<boolean> {
 
 export const phoneAlertStatus: { configured: boolean; lastSentAt: string | null; lastError: string | null } = { configured: false, lastSentAt: null, lastError: null };
 
+export const ALERTS_FILE = () => process.env.NEXUSHUB_ALERTS_FILE || path.join(ROOT_DIR, 'data', 'alerts.json');
+const pad = (n: number) => String(n).padStart(2, '0');
+/** The alert quiet hours as "HH:MM–HH:MM" (null = none set). Never the channel address. */
+export function quietWords(): string | null {
+  try {
+    const q = JSON.parse(fs.readFileSync(ALERTS_FILE(), 'utf8')).quietHours as Quiet;
+    return q ? `${pad(q.fromHour)}:${pad(q.fromMin ?? 0)}–${pad(q.toHour)}:${pad(q.toMin ?? 0)}` : null;
+  } catch { return null; }
+}
+/** Settings › Alert quiet hours: write "HH:MM–HH:MM" (or null to clear) into the alerts file, keeping everything else. */
+export function setQuiet(words: string | null): void {
+  let s: Record<string, unknown> = {};
+  try { s = JSON.parse(fs.readFileSync(ALERTS_FILE(), 'utf8')); } catch { /* no file yet: quiet hours wait for a channel */ }
+  const m = words?.match(/^(\d\d):(\d\d)–(\d\d):(\d\d)$/);
+  if (m) s.quietHours = { fromHour: +m[1], fromMin: +m[2], toHour: +m[3], toMin: +m[4] }; else delete s.quietHours;
+  writeJsonAtomic(ALERTS_FILE(), s);
+}
+
 export function settings(): { url: string; quiet: Quiet } | null {
   try {
-    const s = JSON.parse(fs.readFileSync(process.env.NEXUSHUB_ALERTS_FILE || path.join(ROOT_DIR, 'data', 'alerts.json'), 'utf8'));
+    const s = JSON.parse(fs.readFileSync(ALERTS_FILE(), 'utf8'));
     return typeof s.ntfyTopicUrl === 'string' && s.ntfyTopicUrl.startsWith('https://') ? { url: s.ntfyTopicUrl, quiet: s.quietHours ?? null } : null;
   } catch {
     return null;
@@ -78,13 +103,14 @@ export async function checkOutage(providers: Array<{ id: string; enabled: boolea
   phoneAlertStatus.configured = !!cfg;
   if (!cfg) return;
   const hour = Number(new Date(now).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Dubai' }));
+  const quietHour = hour + new Date(now).getUTCMinutes() / 60; // UAE is a whole-hour offset, so UTC minutes are UAE minutes
   const watch: Array<[string, boolean]> = watchedProviders(providers).map((id) => [id, providers.find((p) => p.id === id)!.status === 'online']);
   watch.push(['laya-referee', await layaUp()]);
   const all = loadStates();
   let changed = false;
   for (const [id, online] of watch) {
     const before = all[id] ?? { downSince: null, alerted: false };
-    const r = nextOutage(before, online, now, cfg.quiet, hour, id === 'ollama-419c' ? '419c' : id);
+    const r = nextOutage(before, online, now, cfg.quiet, quietHour,id === 'ollama-419c' ? '419c' : id);
     if (JSON.stringify(r.state) !== JSON.stringify(before)) { all[id] = r.state; changed = true; }
     if (r.message) await send(cfg.url, r.message, now);
   }
