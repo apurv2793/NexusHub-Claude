@@ -202,7 +202,7 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
         {sel('Type', 'type', [['all', 'All types'], ...[...new Set(runs.map((r) => r.mode))].map((m): [string, string] => [m, `${MODES[m as Mode].ic} ${MODES[m as Mode].l}`])])}
         {sel('Rating', 'rate', [['all', 'Any ★'], ['4', '★4 and up'], ['2', '★2 and below'], ['none', 'Not rated']])}
         {sel('Thread', 'th', [['all', 'All'], ...[...new Set(runs.map((r) => r.thread))].map((t): [string, string] => [t, t])])}
-        <label style={{ marginRight: 8 }} onClick={stop}><input type="checkbox" checked={showArch} onChange={(e) => setShowArch(e.target.checked)} /> Show archived</label>
+        <label style={{ marginRight: 8 }} data-guide="pj-archived" onClick={stop}><input type="checkbox" checked={showArch} onChange={(e) => setShowArch(e.target.checked)} /> Show archived</label>
         <span className="dim" style={{ border: 0 }}>Newest first · tick two runs → Compare</span></div>
       <ArchiveOffer onChanged={onChanged} />
       {perr && <div className="warn" role="alert">⚠ {perr}</div>}

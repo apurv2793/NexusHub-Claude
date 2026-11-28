@@ -433,7 +433,7 @@ export function Home() {
 
       {drawer && <aside className="drawer open" aria-label="Inbox"><h2>Inbox · {needs.length} <span className="kbd" style={{ float: 'right' }} data-guide="dr-close" onClick={() => setDrawer(false)}>esc</span></h2>
         <div className="chips" data-guide="nd-chips" style={{ marginBottom: 8 }}>{CHIPS.map(([k, l]) => { const n = needs.filter((r) => k === 'all' || r.area === k), s = n.filter((r) => r.stops).length;
-          return <span key={k} role="button" style={{ cursor: 'pointer', ...(chip === k ? { borderColor: 'var(--cy)', color: 'var(--cy)' } : {}) }} onClick={() => setChip(k)}>{l} {n.length}{s ? ` · ⛔ ${s}` : ''}</span>; })}</div>
+          return <span key={k} role="button" data-guide={`nd-chip-${k}`} style={{ cursor: 'pointer', ...(chip === k ? { borderColor: 'var(--cy)', color: 'var(--cy)' } : {}) }} onClick={() => setChip(k)}>{l} {n.length}{s ? ` · ⛔ ${s}` : ''}</span>; })}</div>
         {([[true, '⛔ Stopping a run', 'longest waiting first'], [false, '☕ When you have time', '']] as const).map(([stops, head, note]) => { const rows = needs.filter((r) => r.stops === stops && inChip(r));
           return <div className="panel" key={head} data-guide={stops ? 'nd-stop' : 'nd-later'}><div className="lbl" style={{ color: stops ? '#ff7af5' : undefined }}>{head} <span className="r">{rows.length}{note ? ` · ${note}` : ''}</span></div>
             {rows.map((r) => <div className="item" key={r.key}><span style={{ minWidth: 0 }}>{r.from[0]} · {r.what}<br /><span className="muted small">{r.sub}{r.at ? ` · waiting ${ago(at - Date.parse(r.at))}` : ''}</span></span>

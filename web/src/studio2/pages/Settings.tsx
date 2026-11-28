@@ -7,7 +7,7 @@ import { api, req, type Calendar, type Health, type LiveMetrics } from '@/lib/ap
 import { GUARDRAILS } from '../../../../shared/guardrails.ts';
 import { SETTINGS } from '../../../../shared/settings.ts';
 import { NotBuilt, Top } from '../frame';
-import { GUIDES } from '../guide/registry';
+import { GUIDE_LIST } from '../guide/registry';
 
 // Settings (spec: Settings FINAL layout SE1 + style switch + features, 19 Nov; mockup settings-guide.html).
 // Same markup and classes as the mockup. Guardrails come from the one list (shared/guardrails.ts) and are never
@@ -58,7 +58,6 @@ export function Settings() {
   const ch = (k: string, label = 'Change…', onClick?: () => void) => <span className="tbtn" data-guide={k} style={{ fontSize: 11, marginLeft: 8, cursor: 'pointer' }} onClick={onClick}>{label}</span>;
   const lock = <span className="dim">🔒 owner rule</span>;
   const quiet419 = '04:30–07:45 and 18:10–18:45 UAE';
-  const guidePages: Array<[string, string, string]> = [['home', 'Home', '/'], ['workspace', 'Workspace', '/chats'], ['products', 'Products', '/products'], ['models', 'Models', '/models'], ['machines', 'Machines', '/machines'], ['recipes', 'Recipe studio', '/recipes'], ['settings', 'Settings', '/settings']];
 
   const rows = (i: number): Row[] => {
     switch (i) {
@@ -97,10 +96,12 @@ export function Settings() {
         ...d.trash.slice(0, 6).map((t, n) => ({ t: t.name, v: <>{ago(t.ageDays)}{ch(n === 0 ? 'tr-restore' : `tr-${n}`, 'Restore', () => flash('Restore is not built yet: the file is safe in ~/.nexushub-trash.'))}</>, find: t.name })),
         { t: 'Last backup', v: d.live?.backup.at ? new Date(d.live.backup.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—' },
       ];
-      case 8: return guidePages.map(([p, name, to]) => {
-        const res = Object.values(d.poc[p] ?? {}), pass = res.filter((x) => x.result === 'pass').length, fail = res.filter((x) => x.result === 'fail').length;
-        return { t: name, v: <>{GUIDES[p]?.steps.length ?? '—'} steps · POC: {pass} passed, {fail} failed{ch(p === 'models' ? 'gd-models' : `gd-${p}`, '▶ Replay', () => nav(`${to}?guide=1`))}</> };
-      });
+      // Phase 12 (FG-2): one row per page guide; the same steps are the journey test, run on the real pages here.
+      case 8: return [{ t: 'Every guide', v: <>{GUIDE_LIST.reduce((n, g) => n + g.steps.length, 0)} steps on {GUIDE_LIST.length} pages{ch('gd-check', '▶ Check every guide', () => dispatchEvent(new Event('nx-journey')))}</> },
+        ...GUIDE_LIST.map((g) => {
+          const res = Object.values(d.poc[g.page] ?? {}), pass = res.filter((x) => x.result === 'pass').length, fail = res.filter((x) => x.result === 'fail').length;
+          return { t: g.label, v: <>{g.steps.length} steps · POC: {pass} passed, {fail} failed{ch(`gd-${g.page}`, '▶ Replay', () => nav(`${g.path}?guide=1`))}{ch(`gs-${g.page}`, '✦ Show me', () => nav(`${g.path}?show=1`))}</> };
+        })];
       case 11: case 12: case 13: return []; // Memory, Terms and Your defaults have their own panels
       case 9: return [
         { t: 'Style', v: <>H2 Holo Glass Noir {lock}</> },

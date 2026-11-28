@@ -1,0 +1,20 @@
+import { stepPath, type Guide } from './registry';
+
+export const find = (t: string) => document.querySelector(`[data-guide="${t}"]`);
+export type JourneyRow = { page: string; step: number; title: string; result: 'pass' | 'missing' | 'needs'; needs?: string };
+/** The journey test on the real page: each guide in order, each step's control must show (clicked only where the step
+ *  only opens, closes or moves: `act: 'click'`). Returns one row per step. */
+export async function runJourney(guides: Guide[], nav: (p: string) => void, onRow: (r: JourneyRow) => void) {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  for (const g of guides) {
+    nav(g.path); await wait(600);
+    for (const [i, s] of g.steps.entries()) {
+      const p = stepPath(g, s);
+      if (location.pathname !== p && !location.pathname.startsWith(`${p}/`)) { nav(p); await wait(600); }
+      let el: Element | null = null;
+      for (let t = 0; t < 40 && !(el = find(s.target)); t++) await wait(100);
+      onRow({ page: g.page, step: i + 1, title: s.title, result: el ? 'pass' : s.needs ? 'needs' : 'missing', needs: s.needs });
+      if (el && s.act === 'click') { (el as HTMLElement).click(); await wait(400); }
+    }
+  }
+}

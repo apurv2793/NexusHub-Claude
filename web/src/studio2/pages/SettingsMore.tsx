@@ -79,7 +79,7 @@ export function DefaultsPanel() {
         <span><select className="sel" aria-label={NAMES[k]} value={String(d[k])} onChange={(e) => void put({ [k]: typeof RECOMMENDED[k] === 'number' ? +e.target.value : e.target.value })}>
           {(OPTIONS[k] as readonly (string | number)[]).map((o) => <option key={o} value={o}>{WORDS[String(o)] ?? String(o)}{o === RECOMMENDED[k] ? ' (recommended)' : ''}</option>)}</select>
           {d[k] !== RECOMMENDED[k] && <span className="tbtn" style={{ marginLeft: 6 }} onClick={() => void put({ [k]: RECOMMENDED[k] })}>Reset</span>}</span></div>)}</div>)}
-    <div className="dim" style={{ fontSize: 11, letterSpacing: 1 }}>RULES · YOUR STANDING RULES</div>
+    <div className="dim" data-guide="df-rules" style={{ fontSize: 11, letterSpacing: 1 }}>RULES · YOUR STANDING RULES</div>
     {STANDING_RULES.map((r) => <div key={r} className="fr" style={{ gridTemplateColumns: '1fr auto', padding: '5px 0', borderBottom: '1px solid var(--ln)', opacity: 0.55 }}><span>🔒 {r}</span><span className="dim">change only by telling Claude in a session</span></div>)}
     {err && <div className="warn" style={{ marginTop: 6 }}>⚠ {err}</div>}
   </div>;

@@ -1,14 +1,15 @@
 import { Fragment, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import type { Guide } from './types';
+import type { Guide } from './registry';
 
 type Row = { result: 'pass' | 'fail'; note: string };
 /** **bold** → <strong>; the only markup guide text uses. */
 const rich = (s: string) => s.split('**').map((p, i) => (i % 2 ? <strong key={i}>{p}</strong> : <Fragment key={i}>{p}</Fragment>));
 
-/** The "? Guide" player: one step at a time, pink outline on the click, POC pass / fail saved to the server. */
-export function GuidePlayer({ guide, onClose }: { guide: Guide; onClose: () => void }) {
-  const [i, setI] = useState(0);
+/** "? Guide (list)": every step of the page, grouped by area, and the one you are on with a pink outline on its
+ *  control; POC pass / fail saved to the server. "✦ Show me from here" hands the same steps to the ghost. */
+export function GuidePlayer({ guide, start = 0, onClose, onShow }: { guide: Guide; start?: number; onClose: () => void; onShow: (i: number) => void }) {
+  const [i, setI] = useState(Math.max(0, Math.min(guide.steps.length - 1, start)));
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [missing, setMissing] = useState(false);
   const step = guide.steps[i];
@@ -46,7 +47,10 @@ export function GuidePlayer({ guide, onClose }: { guide: Guide; onClose: () => v
 
   return (
     <aside className="s2-guidebox" role="dialog" aria-label={`${guide.page} guide`}>
-      <div className="map">{guide.areas.map((a, n) => <div key={a} className={n === step.area ? 'on' : ''}>{n === step.area ? '📍 ' : ''}{a}</div>)}</div>
+      <div className="map" data-guide="guide-list">{guide.areas.map((a, n) => <div key={a}>
+        <div className={n === step.area ? 'on' : ''}>{n === step.area ? '📍 ' : ''}{a}</div>
+        {guide.steps.map((s, k) => s.area === n && <div key={k} className={`st${k === i ? ' on' : ''}`} onClick={() => go(k)}>{rows[k + 1]?.result === 'pass' ? '✓' : rows[k + 1]?.result === 'fail' ? '✗' : '·'} {k + 1}. {s.title}</div>)}
+      </div>)}</div>
       <div className="cap">
         <div className="no">{i + 1}<small>of {guide.steps.length} · {step.title}</small></div>
         <div><b className="lb">YOU DO</b>{rich(step.youDo)}</div>
@@ -66,7 +70,8 @@ export function GuidePlayer({ guide, onClose }: { guide: Guide; onClose: () => v
         <button onClick={() => go(i - 1)} disabled={i === 0}>◀ Back</button>
         <button onClick={() => go(i + 1)} disabled={i === guide.steps.length - 1}>Next ▶</button>
         <span className="dots">{guide.steps.map((_, n) => <span key={n} onClick={() => go(n)} aria-current={n === i ? 'step' : undefined} className={n === i ? 'on' : rows[n + 1]?.result === 'pass' ? 'pf' : rows[n + 1]?.result === 'fail' ? 'ff' : ''} />)}</span>
-        <button onClick={onClose} style={{ marginLeft: 'auto' }}>Close (Esc)</button>
+        <button data-guide="show-here" onClick={() => onShow(i)} style={{ marginLeft: 'auto' }}>✦ Show me from here</button>
+        <button onClick={onClose}>Close (Esc)</button>
       </div>
     </aside>
   );

@@ -4,8 +4,10 @@ import { req, type Health } from '@/lib/api';
 import { NAV } from './nav';
 import { Placeholder } from './pages/Placeholder';
 import { GuidePlayer } from './guide/GuidePlayer';
-import { guideFor } from './guide/registry';
-import { GuideCtx, type Stopping } from './frameCtx';
+import { GUIDE_LIST, guideFor } from './guide/registry';
+import { Ask, Ghost, Nudge, Threads } from './guide/Helper';
+import { runJourney, type JourneyRow } from './guide/journey';
+import { GuideCtx, type HelpMode, type Stopping } from './frameCtx';
 import './studio2.css';
 import './studio2-app.css';
 import { startTheme } from './theme';
@@ -32,12 +34,27 @@ export default function StudioV2App() {
   }, []);
   const [health, setHealth] = useState<Health | null>(null);
   useEffect(() => { req<Health>('/api/v1/system/health').then(setHealth).catch(() => setHealth(null)); }, []);
-  const [guideOpen, setGuideOpen] = useState(false);
+  const [mode, setMode] = useState<HelpMode | null>(null), [from, setFrom] = useState(0);
   const { pathname, search } = useLocation();
   const nav = useNavigate();
-  // Settings › Guides › ▶ Replay opens a page with ?guide=1
-  const replay = new URLSearchParams(search).get('guide') === '1';
-  const closeGuide = () => { setGuideOpen(false); if (replay) nav(pathname, { replace: true }); };
+  // Settings › Guides › ▶ Replay and the ⌘/ sources open a page with ?guide=1 (&step=N); ✦ Show me with ?show=1
+  const qs = new URLSearchParams(search), linked: HelpMode | null = qs.get('show') === '1' ? 'show' : qs.get('guide') === '1' ? 'guide' : null;
+  const at = Math.max(0, Number(qs.get('step') ?? 1) - 1);
+  const open = (m: HelpMode = 'guide', i = 0) => { setFrom(i); setMode(m); };
+  const close = () => { setMode(null); if (linked) nav(pathname, { replace: true }); };
+  useEffect(() => { // ⌘/ (Ctrl-/ off a Mac) asks from any page
+    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === '/') { e.preventDefault(); setMode('ask'); } };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, []);
+  // Settings › Guides › "Check every guide": the journey test on the real pages (nx-journey starts it)
+  const [journey, setJourney] = useState<{ rows: JourneyRow[]; done: boolean } | null>(null);
+  useEffect(() => {
+    const go = () => { setMode(null); setJourney({ rows: [], done: false });
+      void runJourney(GUIDE_LIST, (p) => nav(p), (r) => setJourney((j) => ({ rows: [...(j?.rows ?? []), r], done: false }))).then(() => setJourney((j) => ({ rows: j?.rows ?? [], done: true }))); };
+    addEventListener('nx-journey', go);
+    return () => removeEventListener('nx-journey', go);
+  }, [nav]);
   // Appearance: motion and density apply everywhere (Settings saves them; nx-settings says they changed)
   const [look, setLook] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -49,7 +66,7 @@ export default function StudioV2App() {
   // Phase 10 (FG-1): the stopped runs for the rail badge and the counter, read every 20 s and on every page change.
   const [stopping, setStopping] = useState<Stopping>([]);
   useEffect(() => {
-    const get = () => { req<{ items: Array<Stopping[number] & { stops: boolean; title?: string }> }>('/api/v1/needs').then((r) => setStopping(r.items.filter((x) => x.stops).map((x) => ({ key: x.key, title: x.title ?? 'A run waits for you', why: x.why, link: x.link })))).catch(() => {}); };
+    const get = () => { req<{ items: Array<Omit<Stopping[number], 'stops' | 'title' | 'at'> & { stops: boolean; title?: string; at?: string | null }> }>('/api/v1/needs').then((r) => setStopping(r.items.filter((x) => x.stops).map((x) => ({ key: x.key, stops: true as const, at: x.at ?? null, title: x.title ?? 'A run waits for you', why: x.why, link: x.link })))).catch(() => {}); };
     const first = setTimeout(get, 0), t = setInterval(get, 20_000);
     return () => { clearTimeout(first); clearInterval(t); };
   }, [pathname]);
@@ -57,7 +74,7 @@ export default function StudioV2App() {
   const sit = health?.env === 'sit';
 
   return (
-    <GuideCtx.Provider value={{ open: () => setGuideOpen(true), has: !!guide, sit, stopping }}>
+    <GuideCtx.Provider value={{ open, has: !!guide, sit, stopping }}>
       <div className={`s2${look['appearance.motion'] === 'reduced' ? ' reduced' : ''}${look['appearance.density'] === 'compact' ? ' compact' : ''}`}>
         <div className="app" style={{ gridTemplateColumns: '56px minmax(0,1fr)' }}>
           <nav className="rail" aria-label="Main">
@@ -86,7 +103,16 @@ export default function StudioV2App() {
             </Suspense>
           </div>
         </div>
-        {(guideOpen || replay) && guide && <GuidePlayer guide={guide} onClose={closeGuide} />}
+        {(mode ?? linked) === 'guide' && guide && <GuidePlayer key={`${guide.page}-${mode ? from : at}`} guide={guide} start={mode ? from : at} onClose={close} onShow={(i) => open('show', i)} />}
+        {(mode ?? linked) === 'show' && guide && <Ghost key={guide.page} guide={guide} start={mode ? from : at} onClose={close} onHandOver={(i) => open('guide', i)} />}
+        {mode === 'threads' && guide && <Threads guide={guide} onClose={close} />}
+        {mode === 'ask' && <Ask page={guide?.page} onClose={close} />}
+        {!mode && !journey && <Nudge items={stopping} />}
+        {journey && <div className="s2-journey" role="status" data-guide="journey-box">
+          <b>JOURNEY CHECK · {journey.done ? 'done' : 'running'}</b> {journey.rows.filter((r) => r.result === 'pass').length} found · {journey.rows.filter((r) => r.result === 'missing').length} missing · {journey.rows.filter((r) => r.result === 'needs').length} need data · of {GUIDE_LIST.reduce((n, g) => n + g.steps.length, 0)}
+          {journey.rows.filter((r) => r.result !== 'pass').map((r) => <div key={`${r.page}-${r.step}`} className={r.result === 'missing' ? 'warn' : 'dim'}>{r.page} step {r.step} · {r.title}: {r.result === 'missing' ? 'control not found' : `needs ${r.needs}`}</div>)}
+          {journey.done && <button onClick={() => setJourney(null)}>Close</button>}
+        </div>}
       </div>
     </GuideCtx.Provider>
   );
