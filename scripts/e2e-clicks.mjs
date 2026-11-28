@@ -71,7 +71,7 @@ const CLICK = (sig, scope) => `(() => {
   window.__mut = 0; window.__obs?.disconnect(); window.__obs = new MutationObserver((m) => { window.__mut += m.length; }); window.__obs.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
   window.__url = location.href;
   const notBuilt = !!(el.closest('div,span')?.parentElement?.textContent || '').match(/not built yet/) || getComputedStyle(el).opacity <= 0.55;
-  el.click();
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); // SVG parts have no .click()
   return current ? 'clicked-current' : notBuilt ? 'clicked-nb' : 'clicked';
 })()`;
 const AFTER = `({ mut: window.__mut || 0, url: location.href !== window.__url, panel: !!document.querySelector('.ov,.menu,.s2-guidebox'), toast: document.querySelector('.toast')?.textContent || '' })`;

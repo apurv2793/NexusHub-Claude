@@ -9,7 +9,7 @@ export const settingsGuide: Guide = {
   path: '/settings',
   areas: ['Rules & terms', 'Appearance', 'Your defaults & memory', 'Alerts & keys', 'Trash, guides & log'],
   steps: [
-    { area: 0, title: 'Open Settings', youDo: 'Click **Settings** in the side rail.', youSee: 'The section list on the left. 🔒 Guardrails is open first.', target: 'r-settings', act: 'click', test: 'Settings opens on Guardrails.' },
+    { area: 0, title: 'Open Settings', youDo: 'Click **Settings** in the side rail (you are there now).', youSee: 'The section list on the left. 🔒 Guardrails is open first.', target: 'r-settings', test: 'Settings opens on Guardrails.' },
     { area: 0, title: 'Look at a guardrail', youDo: 'Click the first guardrail line.', youSee: 'Where it is enforced, the test that proves it, and that it changes only on your word in chat, through a PR.', target: 'gr-1', act: 'click', test: 'No guardrail has a switch here.' },
     { area: 0, title: 'Open 📜 Terms', youDo: 'Click **📜 Terms** in the list.', youSee: 'One card per tool: what NexusHub does with it, why it is allowed, and the date it was checked.', target: 's-12', act: 'click', test: 'Every card shows a "checked" date.' },
     { area: 0, title: 'Read a terms card', youDo: 'Look for a card with a yellow edge.', youSee: '"⚑ still to confirm" marks a point that is not settled yet.', target: 'terms', test: 'The cards match docs/TERMS-NOTES.md.' },
