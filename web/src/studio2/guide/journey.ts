@@ -15,7 +15,8 @@ export async function runJourney(guides: Guide[], nav: (p: string) => void, onRo
       // by the clock, not by count: a hidden tab slows timers to one a second or less
       for (const end = Date.now() + 4000; !(el = find(s.target)) && Date.now() < end;) await wait(100);
       onRow({ page: g.page, step: i + 1, title: s.title, result: el ? 'pass' : s.needs ? 'needs' : 'missing', needs: s.needs });
-      if (el && s.act === 'click') { (el as HTMLElement).click(); await wait(400); }
+      // a real click event: canvas parts are SVG, which has no .click()
+      if (el && s.act === 'click') { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); await wait(400); }
     }
   }
 }

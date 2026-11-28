@@ -51,7 +51,7 @@ export default function StudioV2App() {
   const [journey, setJourney] = useState<{ rows: JourneyRow[]; done: boolean } | null>(null);
   useEffect(() => {
     const go = () => { setMode(null); setJourney({ rows: [], done: false });
-      void runJourney(GUIDE_LIST, (p) => nav(p), (r) => setJourney((j) => ({ rows: [...(j?.rows ?? []), r], done: false }))).then(() => setJourney((j) => ({ rows: j?.rows ?? [], done: true }))); };
+      void runJourney(GUIDE_LIST, (p) => nav(p), (r) => setJourney((j) => ({ rows: [...(j?.rows ?? []), r], done: false }))).finally(() => setJourney((j) => ({ rows: j?.rows ?? [], done: true }))); };
     addEventListener('nx-journey', go);
     return () => removeEventListener('nx-journey', go);
   }, [nav]);
