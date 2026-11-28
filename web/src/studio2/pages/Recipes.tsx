@@ -197,7 +197,7 @@ export function Recipes() {
     try {
       const r = await recipesApi.publish(selId);
       show(r.recipe, undefined, true); setSide('');
-      flash(`✓ Published ${versionLabel(r.recipe)}. It joins New chat → Recipe when that page is built; old runs keep their version.`);
+      flash(`✓ Published ${versionLabel(r.recipe)}. It now shows in New chat → Recipe; old runs keep their version.`);
       await load();
     } catch (e) { flash(`Not published: ${msg(e)}`); }
   };
@@ -314,8 +314,11 @@ export function Recipes() {
     </div>
   </div>;
 
-  const terminal = <><div className="term" data-guide="paste-terminal" style={{ height: 90, marginTop: 6, opacity: 0.5 }}><div className="th">⌨ inline terminal<span>{pasteIdx >= 0 ? 'paste step' : 'no paste steps in this recipe'}</span></div>
-    <div className="tb">&gt; <span className="inl">[prompt copied]</span> paste it into the AI, then paste the answer back here ▸</div></div><NotBuilt what="paste steps in a test run" /></>;
+  // Paste steps run in the real test chat (▶ Test-run in a new chat): ChatView shows the prompt with ⧉ Copy / ⤓ Type it in
+  // and a box to paste the answer back; saving it continues the run. This sandbox preview only points there.
+  const terminal = <div className="dim" data-guide="paste-terminal" style={{ marginTop: 6, fontSize: 12 }}>{pasteIdx >= 0
+    ? '⌨ Paste step: in ▶ Test-run in a new chat you get this stage\'s prompt with ⧉ Copy and a box to paste the answer back. Save it and the run goes on.'
+    : 'No paste steps in this recipe. A "You" stage gets a box for your own answer in the test chat.'}</div>;
   const rating = <div style={{ marginTop: 6 }}>
     <span className="tbtn p" data-guide="rate" onClick={() => rate('good')}>★ Good: keep</span>{' '}
     <input className="inp" style={{ ...IN, width: 220, display: 'inline-block', padding: '2px 8px' }} placeholder="note for send back" value={note} onChange={(e) => setNote(e.target.value)} />{' '}
@@ -493,7 +496,7 @@ export function Recipes() {
         <span className="tbtn" style={{ fontSize: 11 }} onClick={() => edit((b) => ({ ...b, chatView: { turn: b.chatView.turn || SUGGEST.turn, view: b.chatView.view || SUGGEST.view, result: b.chatView.result || SUGGEST.result, terminal: b.chatView.terminal || term } }))}>Use suggestions</span><NotBuilt what="Claude's own suggestion (this one is by rule)" /></div>
       <div style={{ marginTop: 10 }}><span className="tbtn" onClick={() => setSide('')}>Close</span></div></div>
     : side === 'publish' ? <div className="sp" style={{ overflow: 'auto' }}><h3>Publish v{(cur?.published ?? 0) + 1}?</h3>
-      {([['Name', draft.title], ['Version', `v${(cur?.published ?? 0) + 1} (from ${label})`], ['Shows in', <>New chat → Recipe list <NotBuilt what="New chat" /></>],
+      {([['Name', draft.title], ['Version', `v${(cur?.published ?? 0) + 1} (from ${label})`], ['Shows in', 'New chat → Recipe list, and ▶ Run with checks / ⚡ Run now here'],
         ['Products', lines.some((l) => /Manifold can't/.test(l.t)) ? 'all except Manifold (it has cloud AIs; Manifold stays local)' : 'all'], ['Old runs', 'keep the version they ran']] as Array<[string, ReactNode]>).map(([a, b]) => <div className="fr" key={a} style={{ gridTemplateColumns: '100px 1fr' }}><b>{a}</b><div>{b}</div></div>)}
       {lbl('BEFORE IT CAN GO')}
       <div className="ck"><span className={selId && !dirty ? 'y' : 'n'}>{selId && !dirty ? '✓' : '✗'}</span><span>Saved as a draft</span><span /></div>
@@ -550,7 +553,7 @@ export function Recipes() {
       {ov === 'runs' && <div className="ov dr"><span className="tbtn" style={{ float: 'right' }} onClick={() => setOv('')}>✕</span><h3>🕘 Run history</h3>
         {runs.map((r) => <div className="gt" key={r.id}><span>{r.rating === 'up' ? '★' : r.rating === 'down' ? '↩' : '·'}</span><span>{new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {r.status} · rating {r.rating ?? '—'} · cost —</span></div>)}
         {!runs.length && <p className="dim">No runs yet.</p>}
-        <p className="dim" style={{ marginTop: 10 }}>Runs of a recipe start from New chat → Recipe. <NotBuilt what="New chat → Recipe" /></p></div>}
+        <p className="dim" style={{ marginTop: 10 }}>Start a run with ▶ Run with checks (opens New chat with this recipe's seats) or ⚡ Run now (asks only the question), or pick it in New chat → Recipe. Each run shows here.</p></div>}
       {ov === 'retire' && <><div className="shade" onClick={() => setOv('')} /><div className="ov dlg"><h3>Retire "{draft.title}"?</h3>
         <div className="gt"><span>🗑</span><span>A copy goes to the Trash (~/.nexushub-trash) and it leaves this list. Nothing is deleted.</span></div>
         <div style={{ marginTop: 12 }}><span className="btn pri" style={{ fontSize: 12, marginRight: 6 }} onClick={retire}>Retire</span><span className="btn gh" style={{ fontSize: 12 }} onClick={() => setOv('')}>Cancel</span></div></div></>}

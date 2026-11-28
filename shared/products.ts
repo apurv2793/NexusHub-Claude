@@ -15,3 +15,12 @@ export const PRODUCT_LIST: Product[] = [
 /** By id ("greyspace") or by the name a project stores ("Greyspace"). */
 export const productOf = (idOrName: string | null | undefined) => (idOrName ? PRODUCT_LIST.find((p) => p.id === idOrName.toLowerCase() || p.name.toLowerCase() === idOrName.toLowerCase()) : undefined);
 export const pausedWords = (name: string) => `${name} is paused (read-only): its history stays, nothing new starts. Resume it on its Products page first.`;
+/** Does this service belong to the product? (CineForge services carry it in their notes; the rest by id prefix.) */
+export const servesProduct = (p: Product, s: { id: string; notes?: string }) =>
+  !/yuga/i.test(s.id) && (p.id === 'cineforge' ? /cineforge/i.test(s.notes ?? '') : s.id.split('.')[0] === p.id);
+/** A product's own rules, read from its services' data rules (first sentence each, no repeats). Read-only. */
+export function productRules(idOrName: string, services: Array<{ id: string; notes?: string; dataRule: string }>): string[] {
+  const p = productOf(idOrName);
+  if (!p) return [];
+  return [...new Set(services.filter((s) => servesProduct(p, s)).map((s) => s.dataRule.split('. ')[0].replace(/\.$/, '').trim()))].filter((r) => r && !/^No model/.test(r));
+}

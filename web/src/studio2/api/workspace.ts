@@ -1,6 +1,7 @@
 import { req } from '@/lib/api';
 import type { Defaults } from '../../../../shared/defaults.ts';
 import type { RecipeBody } from '../../../../shared/recipes.ts';
+import type { ChatTemplate, TemplateSetup } from '../../../../shared/chatTemplates.ts';
 
 // Studio v2 › Workspace calls (server/routes/workspace.ts). Local models answer through /api/v1/models/try.
 export type Mode = 'single' | 'duel' | 'debate' | 'all' | 'recipe';
@@ -22,6 +23,10 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 /** Phase 5f (ST-4 A): "Your defaults", read by every page. */
 export const defaultsApi = { get: () => req<{ defaults: Defaults }>('/api/v1/defaults') };
 export const ws = {
+  /** New chat's saved templates (a plain JSON file under data/; delete = Trash). */
+  templates: () => req<{ templates: ChatTemplate[] }>(`${W}/templates`),
+  saveTemplate: (name: string, setup: TemplateSetup) => req<{ template: ChatTemplate; templates: ChatTemplate[] }>(`${W}/templates`, json('POST', { name, setup })),
+  trashTemplate: (id: string) => req<{ templates: ChatTemplate[] }>(`${W}/templates/${id}`, { method: 'DELETE' }),
   list: () => req<Listing>(W),
   chat: (id: string) => req<{ chat: Chat }>(`${W}/chats/${id}`),
   createChat: (b: { title: string; mode: Mode; slots?: Slot[]; recipeId?: string; draft?: boolean; rounds?: number; judge?: Slot | null; projectId?: string | null; kimiOn?: boolean; autoSend?: boolean; view?: 'sentences' | 'track'; judging?: 'standard' | 'thorough'; review?: 'each' | 'auto' }) => req<{ chat: Chat }>(`${W}/chats`, json('POST', b)),

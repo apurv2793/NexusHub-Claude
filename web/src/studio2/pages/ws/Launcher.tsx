@@ -7,7 +7,8 @@ import type { Stage } from '../../../../../shared/recipes.ts';
 import { useNavigate } from 'react-router';
 import type { FleetLoad } from '@/lib/api';
 import { ws, type Chat, type Mode, type Slot } from '../../api/workspace';
-import { NotBuilt, Top } from '../../frame';
+import { Top } from '../../frame';
+import type { ChatTemplate, TemplateSeat, TemplateSetup } from '../../../../../shared/chatTemplates.ts';
 import { entersOwed, icn, MODES, ownerStage, ROLES, runnable, useDefaults, slotOf, staysInside, type AI, type Project } from './shared';
 
 // New chat (spec: New chat FINAL; mockup new-chat-final.html, R2a): the L3 Mondrian launcher, the step rail whose
@@ -61,13 +62,14 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
   const [rows, setRows] = useState<RecipeRow[] | null>(null);
   const loadRows = () => recipesApi.list().then((r) => setRows(r.recipes.filter((x) => x.status === 'published')), (e) => { setRows([]); setErr(`Recipes could not be loaded: ${e instanceof Error ? e.message : String(e)}`); });
   const keyFor = (s: Stage) => (ownerStage(s) ? 'you' : s.ai.startsWith('cloud:') ? s.ai : all.find((a) => a.k === 'local' && !a.dis && (a.model === s.ai || a.key.endsWith(`/${s.ai}`)))?.key ?? '');
-  const pickRecipe = async (id: string, draft = false) => {
+  const pickRecipe = async (id: string, draft = false, over?: TemplateSeat[]) => {
     try {
       const { recipe: r } = await recipesApi.get(id);
       const label = draft ? `${r.draft ? `v${r.published}.${r.draft}` : `v${r.published}`} draft (test run)` : `v${r.published} · published`;
       const body = draft || r.draft === 0 ? r : [...r.versions].reverse().find((v) => v.label === label)?.body ?? r;
       const st = runnable(body);
-      const next = st.map((s): Seat => ({ key: keyFor(s), role: (s.name || s.role || 'Stage').slice(0, 30), stage: s.id }));
+      // A saved template's own AI per stage wins when it still has one seat per stage.
+      const next = st.map((s, i): Seat => ({ key: over?.length === st.length ? over[i].key : keyFor(s), model: over?.length === st.length ? over[i].model : undefined, role: (s.name || s.role || 'Stage').slice(0, 30), stage: s.id }));
       const gone = st.filter((_, i) => !next[i].key);
       setErr(gone.length ? `Pick an AI for ${gone.map((s) => `"${s.name}"`).join(', ')}: ${gone.length === 1 ? 'its' : 'their'} recipe AI isn't available here.` : '');
       setSeats(next.map((x) => (x.key ? x : { ...x, key: ok0.find((a) => a.k === 'local')?.key ?? ok0[0]?.key ?? 'you' })));
@@ -78,6 +80,12 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
   // Arriving from a recipe's "▶ Run with checks" (or a draft's test run): fill the launcher once.
   const want = initialRecipe ? `${initialRecipe.id}:${initialRecipe.draft}` : '';
   useEffect(() => { if (!want) return; const [id, d] = want.split(':'); void Promise.resolve().then(() => { void loadRows(); void pickRecipe(id, d === 'true'); }); }, [want]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Saved templates (28 Nov): a name plus this launcher's setup; one click at the top fills it all in again.
+  const [tpls, setTpls] = useState<ChatTemplate[]>([]);
+  const [tplName, setTplName] = useState('');
+  const [tplMsg, setTplMsg] = useState('');
+  const [tplBin, setTplBin] = useState(''); // the template waiting for "Move to the Trash?" yes
+  useEffect(() => { let live = true; ws.templates().then((r) => { if (live) setTpls(r.templates); }, () => undefined); return () => { live = false; }; }, []);
   const [viewO, setView] = useState<'sentences' | 'track' | null>(null);
   const [judgingO, setJudging] = useState<'standard' | 'thorough' | null>(null);
   const [reviewO, setReview] = useState<'each' | 'auto' | null>(null);
@@ -166,6 +174,50 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
   const cliIn = inRun.filter((a) => a.key === 'cloud:claude'); // the CLI NexusHub sends itself (Kimi is owner-driven, D-7)
   const kimiIn = inRun.some((a) => a.key === 'cloud:kimi');
   const judgeAi = mode === 'debate' && judge !== 'you' ? by(judge) : null;
+  const setupNow = (): TemplateSetup => ({
+    mode, rounds, review, autoSend, judging, view, judge,
+    seats: seats.map((s, i) => ({ key: s.key, role: roleAt(i).slice(0, 30), ...(by(s.key).k === 'cloud' && by(s.key).models?.length ? { model: seatModel(i) } : {}) })),
+    ...(judgeAi?.models?.length ? { judgeModel: modelOf(judgeAi.key) } : {}),
+    ...(rcp && !rcp.draft ? { recipeId: rcp.id } : {}),
+  });
+  const saveTpl = async () => {
+    const name = tplName.trim();
+    if (!name) { setTplMsg('Give the template a name first.'); return; }
+    try { const r = await ws.saveTemplate(name, setupNow()); setTpls(r.templates); setTplName(''); setTplMsg(`✓ Saved "${r.template.name}". It is at the top of New chat now.`); }
+    catch (e) { setTplMsg(`Not saved: ${e instanceof Error ? e.message : String(e)}`); }
+  };
+  const binTpl = async (id: string) => {
+    try { setTpls((await ws.trashTemplate(id)).templates); setTplBin(''); }
+    catch (e) { setErr(`Not moved to the Trash: ${e instanceof Error ? e.message : String(e)}`); }
+  };
+  const applyTpl = (t: ChatTemplate) => {
+    const x = t.setup, can = (k: string) => k === 'you' || okA.some((a) => a.key === k);
+    const left = x.seats.filter((s) => can(s.key)), gone = x.seats.length - left.length;
+    if (!left.length) { setErr(`None of the AIs in "${t.name}" can run right now.`); return; }
+    if (x.recipeId) { void loadRows(); void pickRecipe(x.recipeId, false, gone ? undefined : x.seats); }
+    else { setRcp(null); setSeats(left.map(({ key, model, role }) => ({ key, model, role }))); setModeS(fit(x.mode, left.length) ? x.mode : suggest(left.length)); }
+    setJudge(can(x.judge) ? x.judge : 'you');
+    if (x.judgeModel) setModels((m) => ({ ...m, [x.judge]: x.judgeModel! }));
+    setRounds(x.rounds); setReview(x.review); setAutoSend(x.autoSend);
+    if (x.judging) setJudging(x.judging);
+    if (x.view) setView(x.view);
+    setErr(gone ? `${gone} AI${gone === 1 ? '' : 's'} in "${t.name}" can't run right now, so ${gone === 1 ? 'it was' : 'they were'} left out.` : '');
+  };
+  const savedRow = tpls.length > 0 && (
+    <div className="who-row" data-guide="lc-saved" style={{ flexWrap: 'wrap', gap: 6 }}><span style={{ color: 'var(--dim)' }}>Your templates:</span>
+      {tpls.map((t) => <span key={t.id} style={{ display: 'inline-flex', gap: 2 }}>
+        <button className="mix" title={`${MODES[t.setup.mode].l} · ${t.setup.seats.length} seat${t.setup.seats.length === 1 ? '' : 's'}: fills New chat in one click`} onClick={() => applyTpl(t)}>{MODES[t.setup.mode].ic} {t.name}</button>
+        <button className="mix" aria-label={`Move ${t.name} to the Trash`} title="Move to the Trash" onClick={() => setTplBin(t.id)}>🗑</button></span>)}
+      {tplBin && <span className="warn">Move "{tpls.find((t) => t.id === tplBin)?.name}" to the Trash? It is not erased. <button className="mix" onClick={() => void binTpl(tplBin)}>✓ Move it</button> <button className="mix" onClick={() => setTplBin('')}>Cancel</button></span>}
+    </div>
+  );
+  const saveRow = [
+    <div key="tk" className="rk">TOOLS</div>,
+    <div key="tv" style={{ color: '#cfeaf0' }}>read files · search <span style={{ color: 'var(--dim)' }}>· Chats can read files and search; more tools come with the Toolbelt Library</span></div>,
+    <div key="sk" className="rk">SAVE</div>,
+    <div key="sv" style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><input className="sel" data-guide="lc-save-name" aria-label="Template name" placeholder="Name this setup…" maxLength={60} value={tplName} onChange={(e) => { setTplName(e.target.value); setTplMsg(''); }} />
+      <button className="mix" data-guide="lc-save" onClick={() => void saveTpl()}>💾 Save as a template</button>{tplMsg && <span className={tplMsg.startsWith('✓') ? 'ok' : 'warn'}>{tplMsg}</span>}</div>,
+  ];
   // Step 2 extras: the judge's model, and the Kimi switch (Kimi only when switched on for this chat).
   const extras = (kimiIn || (judgeAi?.k === 'cloud' && judgeAi.models?.length)) && (
     <div className="who-row" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -184,6 +236,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
           {m.k === 'cloud' && m.models?.length && s.key !== 'you' ? <select className="sel" aria-label={`Stage ${i + 1} model`} value={seatModel(i)} onChange={(e) => setSeat(i, { model: e.target.value })}>{modelOptions(m.key, m.models)}</select> : null}</div>,
       ]; })}
       <div className="rk">FROM</div><div className="dim">⛓ {rcp.title} · {rcp.label}. Change any AI here; the stages, arrows and loops come from the recipe.</div>
+      {saveRow}
     </div>
   );
   const roles = (
@@ -201,8 +254,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
         <option value="">＋ Add a seat (any tool, again if you like)…</option>{okA.map((a) => <option key={a.key} value={a.key}>{icn(a.k)} {a.n}</option>)}</select></div>
       {mode === 'debate' && <><div className="rk">JUDGE</div><div><select className="sel" data-guide="lc-judge" aria-label="Judge" value={judge} onChange={(e) => setJudge(e.target.value)}>{judges.map((j) => <option key={j.key} value={j.key}>{j.key === 'you' ? 'You decide' : `${icn(j.k)} ${j.n}`}</option>)}</select></div>
         <div className="rk">ROUNDS</div><div><select className="sel" aria-label="Rounds" value={rounds} onChange={(e) => setRounds(+e.target.value)}>{[2, 3, 4, 5].map((r) => <option key={r} value={r}>{r}</option>)}</select></div></>}
-      <div className="rk">TOOLS</div><div style={{ color: '#cfeaf0' }}>read files · search <span style={{ color: 'var(--dim)' }}>(fixed for chats)</span><NotBuilt what="chat tools" /></div>
-      <div className="rk">SAVE</div><div><label style={{ opacity: 0.5 }}><input type="checkbox" disabled /> save as a template</label><NotBuilt what="saved templates" /></div>
+      {saveRow}
     </div>
   );
   const ask = (
@@ -285,7 +337,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
         {(rows ?? []).map((r) => <option key={r.id} value={r.id}>{r.title} · {r.label}</option>)}</select>
       {rcp ? <span className="dim">{rcp.stages.map((x) => x.name).join(' → ')}</span> : <span className="dim">or keep your own Draft → Review chain</span>}</div>
   );
-  const body = step === 1 ? <>{staysLine}{mondrian(820)}{typeChips}{recipePicker}{mixRow}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{rcp ? recipeSeats : roles}{extras}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}{card}</>;
+  const body = step === 1 ? <>{savedRow}{staysLine}{mondrian(820)}{typeChips}{recipePicker}{mixRow}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{rcp ? recipeSeats : roles}{extras}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}{card}</>;
   return (
     <div className="m-newchat" style={{ display: 'contents' }}>
       <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr)' }}>

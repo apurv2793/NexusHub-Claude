@@ -61,7 +61,8 @@ type Data = { prod: ProductState[]; projs: Array<{ id: string; name: string; pro
 type Drag = { m: string; mode: 'move' | 'size' | 'add'; sx: number; sy: number; orig: Tile | null; moved: boolean };
 
 export function Products() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const askKey = new URLSearchParams(search).get('keys'); // Home's "Make key ↗": open SERVICE KEYS with the mint panel
   const nav = useNavigate();
   const p = IDS.find((k) => pathname.startsWith(`/products/${k}`)) ?? 'cineforge';
   const P = PR[p];
@@ -77,11 +78,11 @@ export function Products() {
   }, []);
   useEffect(() => { const first = setTimeout(load, 0), t = setInterval(load, 30_000); return () => { clearTimeout(first); clearInterval(t); }; }, [load]);
 
-  const [big, setBig] = useState<string | null>(null);
+  const [big, setBig] = useState<string | null>(askKey ? 'keys' : null);
   const [edit, setEdit] = useState<Tile[] | null>(null); // the draft while ✎ Edit template is open
   const [note, setNote] = useState('');
-  const [ov, setOv] = useState<null | 'mint' | 'new'>(null);
-  const [mint, setMint] = useState({ service: '', caller: '', shown: '' });
+  const [ov, setOv] = useState<null | 'mint' | 'new'>(askKey ? 'mint' : null);
+  const [mint, setMint] = useState({ service: askKey ?? '', caller: '', shown: '' });
   const [toast, setToast] = useState('');
   const [sure, setSure] = useState(false); // phase 9: Pause / Resume Confirm
   const flash = (t: string) => { setToast(t); setTimeout(() => setToast(''), 8000); };

@@ -5,6 +5,7 @@ import { NotBuilt, Top } from '../frame';
 import { homeApi, type CloudUsage, type QwenUsage, type TsNode } from '../api/home';
 import '../mockup-css/home-final.css';
 import './home.css';
+import { productOf } from '../../../../shared/products.ts';
 
 // Home (spec: Home FINAL 18 Nov; mockup docs/superpowers/specs/mockups/home-final.html). Same markup, classes and
 // behaviour as the mockup: status ticker, "N need you" table, Living Core with self-placing labels, day dial D2,
@@ -38,7 +39,10 @@ const isoWeek = (n: number) => { const d = new Date(n * DAY); d.setUTCDate(d.get
 type Data = { at: number; today: Today | null; live: LiveMetrics | null; cal: Calendar | null; health: Health | null; cloud: CloudUsage | null; qwen: QwenUsage | null; ts: TsNode[] | null; svc: ServiceOverview[] | null; err: string };
 
 // ---------- needs you: each row is backed by a record from /api/v1/today; actions without a backend say so
-type Action = { label: string; seen?: ['exam' | 'debate', string]; to?: string; nb?: string };
+// `to` is a Studio page; `href` loads a page outside Studio v2 (the classic Studio answers a run's questions).
+type Action = { label: string; seen?: ['exam' | 'debate', string]; to?: string; href?: string; nb?: string };
+/** The product page whose SERVICE KEYS module mints a key for this service (it opens the mint panel). */
+const keysTo = (serviceId: string) => `/products/${productOf(prod(serviceId)[0])?.id ?? ''}?keys=${encodeURIComponent(serviceId)}`.replace('/?', '?');
 type NeedRow = { key: string; what: string; short: string; sub: string; from: [string, string]; at: string | null; acts: Action[]; stops: boolean; area: string };
 function needRow(n: TodayNeed): NeedRow {
   const base = { key: n.key, at: n.at, stops: n.stops, area: n.area };
@@ -46,10 +50,10 @@ function needRow(n: TodayNeed): NeedRow {
     case 'feed': return { ...base, what: n.title, short: n.title.split(' · ')[0], sub: n.why, from: ['NexusHub', '#00fff0'], acts: [{ label: 'Open ↗', to: n.link }] };
     case 'exam_stopped': return { ...base, what: `Exam ${n.status}: ${n.examTitle}`, short: `exam ${n.status}`, sub: `${n.modelLabel ?? '—'} · ${n.done}/${n.total} cases${n.error ? ` · ${n.error}` : ''}`, from: prod(n.useCase), acts: [{ label: 'Seen', seen: ['exam', n.runId] }, { label: 'Models ↗', to: '/models' }] };
     case 'failed_debate': return { ...base, what: `Run failed: ${n.title}`, short: 'run failed', sub: n.error ?? 'no error message kept', from: ['NexusHub', '#00fff0'], acts: [{ label: 'Seen', seen: ['debate', n.workflowId] }] };
-    case 'debate_question': return { ...base, what: `Answer ${n.questions} question${n.questions === 1 ? '' : 's'}: ${n.title}`, short: 'answer questions', sub: 'the run waits for you', from: ['NexusHub', '#00fff0'], acts: [{ label: 'Answer ↗', nb: 'answering in Workspace' }] };
+    case 'debate_question': return { ...base, what: `Answer ${n.questions} question${n.questions === 1 ? '' : 's'}: ${n.title}`, short: 'answer questions', sub: 'the run waits for you', from: ['NexusHub', '#00fff0'], acts: [{ label: 'Answer ↗', href: `/classic/runs/${encodeURIComponent(n.workflowId)}` }] };
     case 'candidate_ready': return { ...base, what: `Decide on ${n.modelLabel}`, short: `decide on ${n.modelLabel.replace(/\s*\(.*\)/, '')}`, sub: `candidate · ${n.exams} exams done`, from: ['NexusHub', '#00fff0'], acts: [{ label: 'Decide ↗', to: '/models' }] };
     case 'provider_off': return { ...base, what: `${n.name} is switched off`, short: `${n.name.replace(/\s*[(·—].*/, '')} off`, sub: n.hasKey ? 'key file present' : 'no key file', from: ['NexusHub', '#00fff0'], acts: [{ label: 'Models ↗', to: '/models' }] };
-    case 'missing_key': return { ...base, what: `${n.label}: no caller key yet`, short: 'no caller key', sub: 'live, but nothing can call it', from: prod(n.serviceId), acts: [{ label: 'Make key ↗', nb: 'caller keys (Products)' }] };
+    case 'missing_key': return { ...base, what: `${n.label}: no caller key yet`, short: 'no caller key', sub: 'live, but nothing can call it', from: prod(n.serviceId), acts: [{ label: 'Make key ↗', to: keysTo(n.serviceId) }] };
   }
 }
 
@@ -280,6 +284,7 @@ export function Home() {
   // ---------- needs-you actions
   const act = (a: Action, row: NeedRow, g?: string) => {
     if (a.nb) return <span key={a.label}><button className="btn ok" disabled>{a.label}</button><NotBuilt what={a.nb} /></span>;
+    if (a.href) return <button key={a.label} className="btn ok" data-guide={g} onClick={(e) => { e.stopPropagation(); window.location.assign(a.href!); }}>{a.label}</button>;
     if (a.to) return <button key={a.label} className="btn ok" data-guide={g} onClick={(e) => { e.stopPropagation(); nav(a.to!); }}>{a.label}</button>;
     return <button key={a.label} className="btn no" data-guide={g} onClick={async (e) => {
       e.stopPropagation();
