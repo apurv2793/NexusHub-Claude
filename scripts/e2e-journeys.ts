@@ -14,6 +14,28 @@ const BASE = process.argv[2] || 'http://127.0.0.1:3400';
 const b = await openBrowser(BASE, Number(process.env.E2E_CDP_PORT || 9334));
 const js = (s: string) => b.evalJs(s);
 
+// What a person does before some steps (run scripts/e2e-seed.ts first for the data): pick seats and Debate in New
+// chat, press Promote…, Confirm (answered locally), the SIT "pretend" switches, the next free booking slot, the seeded
+// published recipe. Each runs once, before its step's control is looked for.
+const tap = (sel: string) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); return true; })()`);
+const tapText = (sel: string, re: string) => js(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => new RegExp(${JSON.stringify(re)}).test(x.textContent)); if (!e) return false; e.click(); return true; })()`);
+const PREP: Record<string, () => Promise<unknown>> = {
+  'lc-next': () => js(`(async () => { // seat 1 a cloud AI (Claude), Kimi in a seat, nothing else, Debate as the type
+    const w = (ms) => new Promise((r) => setTimeout(r, ms)), blocks = () => [...document.querySelectorAll('button[aria-pressed]')].filter((b) => b.querySelector('b'));
+    const name = (b) => b.querySelector('b').textContent;
+    for (const re of [/^Claude/, /^Kimi/]) { const b = blocks().find((x) => re.test(name(x))); if (b && b.getAttribute('aria-pressed') !== 'true') { b.click(); await w(300); } }
+    for (const b of blocks()) if (b.getAttribute('aria-pressed') === 'true' && !/^(Claude|Kimi)/.test(name(b))) { b.click(); await w(300); }
+    if (!document.querySelector('[data-guide="tm-debate"]')) { document.querySelector('[data-guide="lc-type"]')?.click(); await w(300); }
+    document.querySelector('[data-guide="tm-debate"]')?.click(); await w(300); return true; })()`),
+  'tp-ok': () => tap('[data-guide="tp-nexushub.drafter"]'),
+  'toast-act': () => tap('[data-guide="tp-ok"]'),
+  'al-see': () => tapText('.s2 .tbtn', 'pretend a main model is down'),
+  'bk-ok': () => tap('[data-guide="bk-next"]'),
+  'al-open': () => tapText('.s2 .tbtn', 'pretend 419c is down'),
+  'rc-run-checks': () => js(`[...document.querySelectorAll('.it')].find((e) => e.querySelector('b')?.textContent === 'E2E · published recipe')?.click()`),
+};
+const prepped = new Set<string>();
+
 type Row = { page: string; step: number; title: string; target: string; result: string; note: string };
 const rows: Row[] = [];
 const covered: Record<string, Set<string>> = {};
@@ -24,6 +46,7 @@ for (const guide of GUIDE_LIST) {
   for (let i = 0; i < guide.steps.length; i++) {
     const st = guide.steps[i], n = i + 1, at = stepPath(guide, st);
     if (!(await js(`location.pathname === ${JSON.stringify(at)} || location.pathname.startsWith(${JSON.stringify(at + '/')})`))) await b.go(at, 3000);
+    if (PREP[st.target] && !prepped.has(st.target)) { prepped.add(st.target); await PREP[st.target](); await sleep(1200); }
     await sleep(400);
     b.take();
     const click = st.act === 'click';
