@@ -11,7 +11,7 @@ export async function runJourney(guides: Guide[], nav: (p: string) => void, onRo
     for (const [i, s] of g.steps.entries()) {
       const p = stepPath(g, s);
       if (location.pathname !== p && !location.pathname.startsWith(`${p}/`)) { nav(p); await wait(600); }
-      let el: Element | null = null;
+      let el: Element | null;
       // by the clock, not by count: a hidden tab slows timers to one a second or less
       for (const end = Date.now() + 4000; !(el = find(s.target)) && Date.now() < end;) await wait(100);
       onRow({ page: g.page, step: i + 1, title: s.title, result: el ? 'pass' : s.needs ? 'needs' : 'missing', needs: s.needs });

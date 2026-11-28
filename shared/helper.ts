@@ -3,7 +3,7 @@
 import { stepPath, type Guide } from './guides/index.ts';
 
 export type Source = { page: string; label: string; step: number; title: string; youDo: string; youSee: string; link: string };
-const STOP = new Set('the and for you your how can what where when which with this that does from into have are was not but all any its out get use why who'.split(' '));
+const STOP = new Set('the and for you your how can what where when which with this that does from into have are was not but all any its out get use why who one two see like want need'.split(' '));
 const words = (s: string) => [...new Set((s.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((w) => !STOP.has(w)))];
 /** Simple stem so "colours" finds "colour" and "themes" finds "theme". */
 const stem = (w: string) => w.replace(/(ies|es|s)$/, '');

@@ -119,7 +119,7 @@ export function Ask({ page, onClose }: { page?: string; onClose: () => void }) {
       {busy && <p className="dim">The local model is reading the guide steps…</p>}
       {err && <p className="warn">{err}</p>}
       {a && <>
-        {a.answer ? <p>{a.answer}</p> : <p className="warn">{a.note}</p>}
+        {a.answer ? <p>{rich(a.answer)}</p> : <p className="warn">{a.note}</p>}
         {a.sources.length > 0 && <div className="src"><b>SOURCES</b>{a.sources.map((s) => <div key={s.link} className="lnk" onClick={() => { onClose(); nav(s.link); }}>{s.label} · step {s.step}: {s.title} ↗</div>)}</div>}
         <p className="dim" style={{ fontSize: 11 }}>{a.model ? `Answered by ${a.model} · local, never cloud · ` : ''}only from the guide steps listed</p>
       </>}
