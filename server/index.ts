@@ -114,11 +114,14 @@ const RUNNING_COMMIT = (() => {
   }
 })();
 
+/** The version in package.json (3.0.0 = the multi-model runs build, 28 Nov 2026). */
+const VERSION: string = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).version; } catch { return 'unknown'; } })();
+
 app.get('/api/v1/system/health', (_req: Request, res: Response) => {
   const persistence = getPersistenceHealth();
   res.status(persistence.lastPersistError ? 503 : 200).json({
     status: persistence.lastPersistError ? 'degraded' : 'ok',
-    version: '2.0.0',
+    version: VERSION,
     commit: RUNNING_COMMIT,
     busy: { serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), chatTurns: runningTurns(), ownerTurns: ownerTurns() },
     draining: draining(),

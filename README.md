@@ -1,31 +1,54 @@
-# NexusHub v2 — Claude-driven line
+# NexusHub 3 — Claude-driven line
 
 > This repository is maintained by Claude Code on behalf of the owner. The
 > Kimi-driven upstream is [apurv2793/NexusHub](https://github.com/apurv2793/NexusHub).
 > Working rules: [`CLAUDE.md`](CLAUDE.md). Open items: [`docs/AUDIT-HANDOFF.md`](docs/AUDIT-HANDOFF.md).
 
-Local LLM multi-agent workflow studio: build dialectic-debate workflows on your own
-models, refine them with a Kimi advisory brain, judge consensus with a calibrated
-Laya referee, and publish the results as tested, authenticated APIs — callable from
-plain HTTP **or any Anthropic SDK**.
+NexusHub is the owner's private AI workbench. It runs several AI models side by
+side on the owner's own machines (a MacBook and the 419c GPU box) plus the AI tools
+they subscribe to, and keeps every run, rule and result in one place:
 
-> v2 is a ground-up refinement of the original AI-Studio prototype. The audit
-> that drove the current hardening pass, and what is still open, is in
-> [`docs/AUDIT-HANDOFF.md`](docs/AUDIT-HANDOFF.md).
+- **Chats with several models at once**: Single, Duel, Debate (rounds, a judge,
+  a review after each round), Ask all, or a Recipe. Claude answers through its own
+  CLI; Qwen, Antigravity and Kimi are **owner-driven**: NexusHub types the prompt
+  into their terminal and the owner presses Enter. Local models answer directly.
+- **One turn at a time per machine**, a 24 GB memory floor on 419c, quiet hours,
+  and a line-up that parks work with a plain reason instead of overloading.
+- **Model services for the products** (Manifold, Ashbound, CineForge, SIDESHOW;
+  Greyspace paused): keyed APIs, exams, a trial lane per thinking level, promotion
+  gates with undo, backups that take over when a main model stops answering.
+- **Recipes** that drive chats (stages, branches, loops with a limit), a track
+  record per version, and **lessons** a local model drafts and the owner keeps.
+- **Studio** (the web app): Home (what needs you, stopping a run first), Workspace
+  (chats, projects, archive), Products, Toolbelt, Models, Machines, Recipes and
+  Settings (terms per tool, themes, your defaults). Every page has **? Guide**,
+  **✦ Show me**, **⌇ Threads** and **⌘/ Ask** (answered by a local model, with its
+  sources).
 
-## Status — all subsystems verified live
+Standing rules the code enforces: local-only helpers (drafts, summaries, lessons,
+⌘/), no pay-as-you-go APIs, keys in files only, YUGA models never touched, nothing
+deleted (the Trash keeps it), unmeasured numbers show "—".
 
-- [x] **S0 — Foundations**: modular server, SQLite persistence, env config
-- [x] **S1 — Provider layer**: real fleet discovery, health watchdog, honest errors
-- [x] **S2 — Workflow engine**: protocol drivers, Laya referee consensus scoring,
-      turn quality gates, Kimi judge reports, template feedback loop
-- [x] **S3 — Kimi advisory brain**: design / refine / testgen / publish-review,
-      human-gated suggestions
-- [x] **S4 — API publishing**: enforced auth/rate/concurrency, Anthropic-compatible
-      export, contract test rig, OpenAPI export
-- [x] **S5 — Control Room UI**: Build / Design / Canvas / Models / Run / Publish
-      workspaces + Advisor dock
-- [x] **S6 — Packaging**: one-command boot, smoke suite, this README
+## Status — version 3.0.0 (28 Nov 2026)
+
+- [x] Multi-model runs build, phases 0–12 (design
+      [`2026-11-26-multi-model-runs-design.md`](docs/superpowers/specs/2026-11-26-multi-model-runs-design.md)):
+      run folders, metering, turn runner and machine queue, context summaries,
+      round review and structured judge, recipes in chats, memory and archive,
+      model trial lane, products split, needs-you feed, settings pages, guides
+      and helper.
+- [x] 333 offline tests (`npm test`), plus two end-to-end runs against the SIT
+      copy: every button clicked (`scripts/e2e-clicks.mjs`) and every guide played
+      as a user (`scripts/e2e-seed.ts` then `scripts/e2e-journeys.ts`).
+- [ ] Owner test of the real tools (Qwen, Antigravity, Kimi), then the
+      experiment phase.
+- [ ] Not built yet, each marked so on its page: Toolbelt Library scouts, Inbox
+      and Creator Lab; product pipeline, gallery and recipes; machine temperature
+      readings; a few smaller finishes. Big areas get a design review first.
+
+The original v2 subsystems (provider layer, workflow engine with Laya referee,
+Kimi advisory brain, API publishing, Control Room UI) are still in the code; see
+"Architecture" below.
 
 ## Quick start
 
