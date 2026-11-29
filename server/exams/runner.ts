@@ -12,6 +12,8 @@ import { checkAshbound, type AshCase } from './ashbound.ts';
 import { playCheck } from '../greyspace/playcheck.ts';
 import { liveCallsInFlight } from '../routes/services.ts';
 import { recipeAnswer, recipeFor } from '../services/recipeExec.ts';
+import { ratedExams, setOf } from '../services/ratedExamples.ts';
+import { judgeAnswer, pickJudge, summariseRated, type Judge } from './rated.ts';
 import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, scoreRecipe, summariseHeartbeat, scoreStrategy, scoreSupervisor, scoreUnity, summariseChecker, summariseConverge, summariseLabels, summariseRecipe, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
 
 // Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
@@ -30,7 +32,9 @@ export type ExamTarget =
 export interface ExamDef {
   useCase: string;
   title: string;
-  kind: 'strategy-format' | 'recipe-format' | 'yes-no' | 'converge' | 'code-static' | 'code-ts' | 'manifold-supervisor' | 'label' | 'checker' | 'heartbeat';
+  kind: 'strategy-format' | 'recipe-format' | 'yes-no' | 'converge' | 'code-static' | 'code-ts' | 'manifold-supervisor' | 'label' | 'checker' | 'heartbeat' | 'rated';
+  /** rated: the use case it is about (its own id is "rated.<use case>"). */
+  of?: string;
   /** code-ts (Ashbound): regex rules every answer under src/engine/ must keep. */
   engineRules?: Array<{ id?: string; re: string; msg: string }>;
   /** code-static: the house rules sent as the system prompt. */
@@ -58,6 +62,9 @@ export interface ExamRun {
   cases: any[];
   summary: Record<string, unknown> | null;
   error?: string | null;
+  /** rated: which examples it was measured on, and the local model that judged it. */
+  set?: string;
+  judge?: Judge;
   /** Today page: the owner has seen this stopped or failed run, so it leaves "Needs you". */
   reviewedAt?: string;
 }
@@ -66,8 +73,8 @@ const EXAMS_DIR = path.join(ROOT_DIR, 'exams');
 const KEEP_RUNS = 200;
 
 export function loadExams(): ExamDef[] {
-  if (!fs.existsSync(EXAMS_DIR)) return [];
-  return fs.readdirSync(EXAMS_DIR).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(EXAMS_DIR, f), 'utf8')));
+  const fixed: ExamDef[] = fs.existsSync(EXAMS_DIR) ? fs.readdirSync(EXAMS_DIR).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(EXAMS_DIR, f), 'utf8'))) : [];
+  return [...fixed, ...ratedExams()];
 }
 
 export function examCases(def: ExamDef): Array<Record<string, any>> {
@@ -100,6 +107,7 @@ const ALLOWED: Record<ExamDef['kind'], ExamTarget['kind'][]> = {
   label: ['model', 'recipe'],
   checker: ['model'],
   heartbeat: ['model'],
+  rated: ['model', 'recipe'],
 };
 
 /** Validate and queue a run. Throws with a plain message when the run can't be valid. */
@@ -111,8 +119,8 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
   if (target.kind === 'model') {
     const provider = state.providers.find((p) => p.id === target.provider);
     if (!provider) throw new Error(`Unknown provider "${target.provider}".`);
-    assertModelAllowed(target.model, useCase); // role locks: koinon can't sit an exam for another job
-    assertLocalOnly(useCase, provider); // W6: a manifold.* exam never runs on a cloud provider (each call checks again)
+    assertModelAllowed(target.model, def.of ?? useCase); // role locks: koinon can't sit an exam for another job
+    assertLocalOnly(def.of ?? useCase, provider); // W6: a manifold.* exam never runs on a cloud provider (each call checks again)
     if (modelRegistry().models[target.model]?.status === 'retired') throw new Error(`${target.model} is retired from NexusHub use.`);
     if (target.modeTag !== undefined && !hasMode(target.model, target.modeTag)) throw new Error(`"${target.modeTag}" is not one of ${target.model}'s prompt modes (models.modes in config/model-registry.json).`);
     const levels = (modelRegistry().models[target.model] ?? modelRegistry().models[target.model.replace(/:latest$/, '')])?.thinkLevels ?? [];
@@ -126,7 +134,7 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
   const cases = examCases(def);
   if (!cases.length) throw new Error(`Exam "${useCase}" has no cases on this machine (${def.rowsFile ?? 'cases'} missing).`);
   const forced = def.options?.schemaFile ? ' · format forced' : '';
-  const run: ExamRun = { id: uid('exam'), useCase, target, label: targetLabel(target) + forced, status: 'queued', queuedAt: new Date().toISOString(), total: cases.length, cases: [], summary: null };
+  const run: ExamRun = { id: uid('exam'), useCase, target, label: targetLabel(target) + forced, status: 'queued', queuedAt: new Date().toISOString(), total: cases.length, cases: [], summary: null, ...(def.kind === 'rated' ? { set: setOf(def) } : {}) };
   state.examRuns.unshift(run);
   state.examRuns.splice(KEEP_RUNS);
   const lane = laneOf(target);
@@ -186,6 +194,7 @@ function summarise(def: ExamDef, cases: any[]) {
   if (def.kind === 'label') return summariseLabels(cases);
   if (def.kind === 'checker') return summariseChecker(cases);
   if (def.kind === 'heartbeat') return summariseHeartbeat(cases);
+  if (def.kind === 'rated') return summariseRated(cases);
   return summariseConverge(cases);
 }
 
@@ -197,10 +206,18 @@ function inYugaWindow(target: ExamTarget): boolean {
 }
 
 async function execute(run: ExamRun) {
-  const def = loadExams().find((e) => e.useCase === run.useCase)!;
+  const def = loadExams().find((e) => e.useCase === run.useCase);
   run.status = 'running';
   run.startedAt = new Date().toISOString();
+  if (!def) { run.status = 'stopped'; run.error = 'Its examples were removed before it started.'; run.finishedAt = new Date().toISOString(); return; }
   try {
+    if (def.kind === 'rated') {
+      const j = await pickJudge(def, run.target);
+      if (typeof j === 'string') throw new Error(j);
+      run.judge = j;
+      run.set = setOf(def); // the examples as they are when it starts
+      run.total = examCases(def).length;
+    }
     for (const c of examCases(def)) {
       if (inYugaWindow(run.target)) {
         run.status = 'stopped';
@@ -209,7 +226,7 @@ async function execute(run: ExamRun) {
       }
       // Live first: a case only starts when no live service call is running (it then waits at most one case).
       while (liveCallsInFlight() > 0) await new Promise((r) => setTimeout(r, 250));
-      run.cases.push(await runCase(def, run.target, c));
+      run.cases.push(await runCase(def, run.target, c, run.judge));
       run.summary = summarise(def, run.cases);
     }
     if (run.status === 'running') run.status = 'done';
@@ -225,18 +242,29 @@ async function execute(run: ExamRun) {
   run.finishedAt = new Date().toISOString();
 }
 
-async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>): Promise<any> {
+async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>, judge?: Judge): Promise<any> {
   const started = Date.now();
   const mode = target.kind === 'model' ? target.modeTag : undefined;
   // Phase 8a (MD-2): a level is sent with every call of the run, as the job would send it.
   const think = target.kind === 'model' ? target.think : undefined;
   // Product extras step 2: a recipe target answers through the recipe (its own stages; json/schema options don't apply).
   const localComplete: typeof complete = (p, m, s, u, o = {}) => (target.kind === 'recipe'
-    ? recipeAnswer(target.recipeId, s ? `${s}\n\n${u}` : u, o.timeoutMs ?? 300_000, def.useCase)
+    ? recipeAnswer(target.recipeId, s ? `${s}\n\n${u}` : u, o.timeoutMs ?? 300_000, def.of ?? def.useCase)
     : complete(p, m, s, u, think ? { ...o, think } : o));
   const providerOf = () => (target.kind === 'model' ? state.providers.find((p) => p.id === target.provider)! : (null as unknown as Parameters<typeof complete>[0]));
   const modelOf = () => (target.kind === 'model' ? target.model : '');
   if (mode && target.kind === 'model') c = { ...c, prompt: withMode(target.model, mode, c.prompt) }; // the same mode the deployment would send
+  // Rated exam (owner, 30 Nov): the question as the product asked it, then the local judge (never the model tested).
+  if (def.kind === 'rated' && (target.kind === 'model' || target.kind === 'recipe')) {
+    const meta: { loadMs?: number; tokens?: number } = {};
+    try {
+      const text = await localComplete(providerOf(), modelOf(), c.system ?? '', c.prompt, { useCase: def.of, timeoutMs: 300_000, json: c.json || undefined, meta });
+      const answered = Date.now() - started, v = await judgeAnswer(judge!, def.of!, c as Parameters<typeof judgeAnswer>[2], text);
+      return { id: c.id, kind: c.kind, ok: v.ok, why: v.why, latencyMs: answered, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, output: text.slice(0, 8000) };
+    } catch (e) {
+      return { id: c.id, kind: c.kind, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
   if ((def.kind === 'strategy-format' || def.kind === 'recipe-format') && (target.kind === 'model' || target.kind === 'recipe')) {
     const provider = providerOf();
     const meta: { loadMs?: number; tokens?: number } = {};
@@ -376,6 +404,19 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     }
   }
   return { id: c.id, ok: false, error: 'unsupported exam/target' };
+}
+
+/** The owner's word over the local judge's, on one case of a rated exam. */
+export function overrule(runId: string, caseId: string, ok: boolean): ExamRun | string {
+  const r = state.examRuns.find((x) => x.id === runId), c = r?.cases.find((x) => x.id === caseId);
+  if (!r || !r.useCase.startsWith('rated.') || !c) return 'No such case in a rated exam.';
+  if (r.status === 'running' || r.status === 'queued') return 'This run is still going.';
+  if (c.error) return 'That case has no verdict to overrule: it could not be answered or judged.';
+  c.judged ??= c.ok;
+  c.ok = ok;
+  c.overruled = c.ok !== c.judged;
+  r.summary = summariseRated(r.cases);
+  return r;
 }
 
 /** Latest finished run per (use case, target label) — the leaderboard. */

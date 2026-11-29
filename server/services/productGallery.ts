@@ -21,7 +21,7 @@ export const WORK_MAX = 300; // per product; older ones go to the Trash
 type Rating = { at: string; product: string; kind: 'answer' | 'work'; id: string; stars: number; service?: string; recipeId?: string | null; version?: string | null; ms?: number | null };
 export type WorkItem = { id: string; at: string; caller: string; service: string; title: string; text: string | null; url: string | null; ref: string | null };
 
-function ratings(): Map<string, Rating> {
+export function ratings(): Map<string, Rating> {
   const m = new Map<string, Rating>(); // the newest rating of each item wins
   let lines: string[] = [];
   try { lines = fs.readFileSync(RATINGS(), 'utf8').split('\n'); } catch { return m; }
@@ -31,7 +31,7 @@ function ratings(): Map<string, Rating> {
 const readWork = (): Record<string, WorkItem[]> => { try { return JSON.parse(fs.readFileSync(WORK(), 'utf8')).products ?? {}; } catch { return {}; } };
 
 /** Owner, 29 Nov: a locked product's (Manifold's) kept questions and answers are never shown in, or rated from, its Gallery. */
-const answersHidden = (productId: string) => PRODUCT_LIST.find((p) => p.id === productId)?.locked === true;
+export const answersHidden = (productId: string) => PRODUCT_LIST.find((p) => p.id === productId)?.locked === true;
 /** Verified answers (and a checker's negatives, and keep-forever services) outlive their date: null = kept. */
 const keptUntil = (c: ServiceCall) => { const s = modelRegistry().services?.[c.service]; return s?.keepForever === true || keptForTraining(c, () => s?.keepNegatives === true) ? null : c.expiresAt; };
 export function galleryOf(productId: string) {

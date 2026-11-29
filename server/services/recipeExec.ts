@@ -3,6 +3,8 @@ import path from 'node:path';
 import { ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
 import { localComplete } from './brain.ts';
+import { lessonsFor } from './memory.ts';
+import { useCaseLessons } from './ratedExamples.ts';
 import { recipeForRun, stageSlot } from '../routes/recipes.ts';
 import { unattendedProblems } from '../../shared/recipeExec.ts';
 import { runUnattended, type AskStage, type StageDone } from '../../shared/recipeExec.ts';
@@ -41,9 +43,9 @@ export function stageRuns(sinceMs: number, keep: (r: StageRun) => boolean): Stag
   return lines.flatMap((l) => { try { const r = JSON.parse(l) as StageRun; return Date.parse(r.at) >= sinceMs && keep(r) ? [r] : []; } catch { return []; } });
 }
 
-/** Run a recipe body for one question, live. With `tag`, each stage's outcome goes to the stage log. */
+/** Run a recipe body for one question, live, with the owner's kept lessons for that recipe and that use case. With `tag`, each stage's outcome goes to the stage log. */
 export const runRecipeLive = (body: RecipeBody, question: string, deadlineMs: number, useCase: string, tag?: { recipeId: string; via: RunVia }) =>
-  runUnattended(body, question, deadlineMs, liveAsk(useCase), undefined, tag ? logStage(tag.recipeId, useCase, tag.via) : undefined);
+  runUnattended(body, question, deadlineMs, liveAsk(useCase), undefined, tag ? logStage(tag.recipeId, useCase, tag.via) : undefined, [...(tag ? lessonsFor(`recipe:${tag.recipeId}`) : []), ...useCaseLessons(useCase)]);
 
 /** The published recipe, ready to run unattended, or the reason it can't. */
 export function recipeFor(recipeId: string): { body: RecipeBody; title: string; label: string } | string {
