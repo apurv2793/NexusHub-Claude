@@ -88,8 +88,8 @@ export function progressOf(r: ProductRequest, chats: Array<{ id: string; entries
   return p.jobs.some((j) => j.id === jobId) ? 'planner job waits for its time (or your OK)' : 'its planner job is gone';
 }
 
-/** The note for the product's session: the request, marked as text to check, never instructions NexusHub runs. */
-export const noteFor = (r: ProductRequest, name: string) => `Request for ${name}${r.from ? ` (from ${r.from})` : ''}, accepted in NexusHub${r.decidedAt ? ` on ${r.decidedAt.slice(0, 10)}` : ''}${r.byWhen ? `, wanted by ${r.byWhen}` : ''}:\n\n${r.what}\n`;
+/** The note for the product's session (UAE date): the request, marked as text to check, never instructions NexusHub runs. */
+export const noteFor = (r: ProductRequest, name: string) => `Request for ${name}${r.from ? ` (from ${r.from})` : ''}, accepted in NexusHub${r.decidedAt ? ` on ${new Date(Date.parse(r.decidedAt) + 4 * 3600_000).toISOString().slice(0, 10)}` : ''}${r.byWhen ? `, wanted by ${r.byWhen}` : ''}:\n\n${r.what}\n`;
 
 // ---- noticed (§5): suggestions from the call log, measured only.
 const DAY = 86_400_000;

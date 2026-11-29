@@ -64,6 +64,7 @@ test('Accept · the session: a note to copy; given; done', async () => {
   const r = (await list('cineforge')).find((x) => x.what === 'A poster exporter')!, url = `${R('cineforge')}/${r.id}`;
   const a = (await call(srv.base, 'POST', `${url}/accept`, { route: 'session' })).body.request as Req;
   assert.match(a.note!, /^Request for CineForge \(from session 4\), accepted in NexusHub on \d{4}-\d\d-\d\d, wanted by 2026-12-20:\n\nA poster exporter/);
+  assert.ok(a.note!.includes(`on ${new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10)},`), 'the UAE date');
   assert.match(a.progress!, /note waits/);
   assert.equal((await call(srv.base, 'PUT', `${url}/route`, { chatId: 'x' })).status, 400, 'not the chat route');
   assert.equal((await call(srv.base, 'PUT', `${url}/route`, {})).body.request.progress, 'given to the session');
