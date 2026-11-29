@@ -1,0 +1,20 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT_DIR } from '../config.ts';
+import { writeJsonAtomic } from '../modelRegistry.ts';
+
+// Product extras step 1 (owner-approved design 29 Nov, §2.2 §2.3): each product's own recipes and its toolbelt limit
+// ("all" = everything on minus the exceptions, "pick" = only these). Its projects can only narrow it.
+// ponytail: the product list itself stays in shared/products.ts until "making a new product" (step 10) needs data.
+export type ProductSettings = { recipes: string[]; toolbelt: 'all' | 'pick'; toolbeltItems: string[] };
+const FILE = () => process.env.NEXUSHUB_PRODUCT_SETTINGS_FILE || path.join(ROOT_DIR, 'data', 'product-settings.json');
+const EMPTY: ProductSettings = { recipes: [], toolbelt: 'all', toolbeltItems: [] };
+const readAll = (): Record<string, ProductSettings> => { try { return (JSON.parse(fs.readFileSync(FILE(), 'utf8')) as { products: Record<string, ProductSettings> }).products ?? {}; } catch { return {}; } };
+export const productSettings = (id: string): ProductSettings => ({ ...EMPTY, ...readAll()[id] });
+/** Which product a recipe belongs to, or null. */
+export const recipeOwner = (recipeId: string): string | null => Object.entries(readAll()).find(([, s]) => s.recipes?.includes(recipeId))?.[0] ?? null;
+export function saveProductSettings(id: string, next: ProductSettings) {
+  const all = readAll();
+  all[id] = next;
+  writeJsonAtomic(FILE(), { products: all, at: new Date().toISOString() });
+}

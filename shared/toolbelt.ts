@@ -94,7 +94,8 @@ export const START_SOURCES: Array<Omit<Source, 'id' | 'addedAt'>> = [
 /** The tools every chat has, which recipes may name without the Library. */
 export const BUILTIN_TOOLS = ['read files', 'search'];
 export interface HandChat { addons?: string[]; recipe?: { body: { stages: Array<{ id: string; tools: string[] | null }> } }; slots: Array<{ seat?: string; stage?: string }> }
-export interface HandProject { toolbelt: 'all' | 'pick'; toolbeltItems?: string[]; staysInside?: boolean }
+export interface HandLimit { toolbelt: 'all' | 'pick'; toolbeltItems?: string[] }
+export interface HandProject extends HandLimit { staysInside?: boolean; /** Product extras step 1: the product's limit, which the project can only narrow. */ productLimit?: HandLimit | null }
 /** Which add-ons a seat gets: approved, green connectors with a start command; Auto, or Ask me given to this chat;
  *  allowed by its project ("Everything on" minus exceptions, or only the picked ones); in a recipe chat, only the
  *  ones its own stage picked. "Stays inside NexusHub" projects get none. Key files are checked by the caller. */
@@ -106,6 +107,7 @@ export function allowedFor(addons: Array<Pick<AddOn, 'id' | 'state' | 'kind' | '
   return addons.filter((a) => a.state === 'library' && (!a.kind || a.kind === 'connector') && !!a.launch && a.health.light === 'green')
     .filter((a) => a.permission === 'auto' || (a.permission === 'ask' && (chat.addons ?? []).includes(a.id)))
     .filter((a) => !project || (project.toolbelt === 'pick' ? items.includes(a.id) : !items.includes(a.id)))
+    .filter((a) => !project?.productLimit || (project.productLimit.toolbelt === 'pick' ? (project.productLimit.toolbeltItems ?? []).includes(a.id) : !(project.productLimit.toolbeltItems ?? []).includes(a.id)))
     .filter((a) => picked === null || picked.includes(a.id))
     .map((a) => a.id);
 }

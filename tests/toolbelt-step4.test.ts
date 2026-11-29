@@ -55,3 +55,10 @@ test('recipe check: an unknown name, a red add-on, or an add-on on a local stage
   assert.equal(fails(body(['read files'], 'local:ollama-419c/qwen3.8:27b')), '', 'built-in tools are fine for local stages');
   assert.equal(checkRecipe(body(['git hub thing']), AIS).filter((l) => l.s === 'n').length, 0, 'without the Library nothing is checked (old callers)');
 });
+
+test('product limit: its projects can only narrow it, never add', () => {
+  const productLimit = { toolbelt: 'pick' as const, toolbeltItems: ['ad-github00'] };
+  assert.deepEqual(allowedFor(LIB, chat(), { toolbelt: 'all', productLimit }, 's1'), ['ad-github00'], '"Everything on" in the project still stops at the product');
+  assert.deepEqual(allowedFor(LIB, chat(), { toolbelt: 'pick', toolbeltItems: ['ad-brave000'], productLimit }, 's1'), [], 'a project cannot pick what the product blocks');
+  assert.deepEqual(allowedFor(LIB, chat(), { toolbelt: 'all', productLimit: { toolbelt: 'all', toolbeltItems: ['ad-brave000'] } }, 's1'), ['ad-github00'], 'product exceptions apply');
+});

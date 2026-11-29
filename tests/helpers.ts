@@ -102,6 +102,7 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_TRASH_DIR: `${db}.trash`, // ...nor list the owner's real Trash
           NEXUSHUB_BOOKINGS_FILE: `${db}.bookings.json`, // windows booked in tests never reach the real calendar
           NEXUSHUB_PRODUCT_LAYOUTS_FILE: `${db}.product-layouts.json`, // product templates saved in tests never touch the real data/
+          NEXUSHUB_PRODUCT_SETTINGS_FILE: `${db}.product-settings.json`, // product recipes and toolbelts made in tests never touch the real data/
           LOCAL_BRAIN_PROVIDER: 'ollama-macbook',
           LOCAL_BRAIN_MODEL: 'stub-model',
           ALLOWED_PROVIDER_HOSTS: '',
