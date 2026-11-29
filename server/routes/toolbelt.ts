@@ -183,7 +183,8 @@ export function registerToolbeltRoutes(app: Express) {
 
   app.put('/api/v1/toolbelt/:id/launch', route((req) => {
     const s = read(), a = find(s, req.params.id), b = req.body ?? {};
-    const launch = b.launch === null || b.launch === '' ? null : parseLaunch(String(b.launch ?? ''));
+    // Only what is sent changes: no launch in the request keeps the start command it has.
+    const launch = b.launch === undefined ? a.launch ?? null : b.launch === null || b.launch === '' ? null : parseLaunch(String(b.launch));
     if (b.launch && !launch) throw new Bad('A start command is npx, uvx or node with plain words (no spaces inside a word, no quotes, pipes or ;), or a web address.');
     const keyEnv = b.keyEnv === undefined || b.keyEnv === '' ? a.keyEnv ?? null : keyEnvOk(b.keyEnv);
     if (b.keyEnv && !keyEnv) throw new Bad('The key variable is capital letters, digits and _, e.g. BRAVE_API_KEY.');

@@ -142,7 +142,9 @@ test('no start command: grey and says so; never checked before approval; a shell
 test('changing the start command turns the light grey again and is logged', async () => {
   const id = await approved('stub change', `node ${STUB} ${runDir('change')}`);
   assert.equal((await check(id)).body.addon.health.light, 'green');
-  const r = await call(srv.base, 'PUT', `/api/v1/toolbelt/${id}/launch`, { launch: `node ${STUB} ${runDir('change2')}` });
+  const keep = await call(srv.base, 'PUT', `/api/v1/toolbelt/${id}/launch`, { keyFile: 'some-file' });
+  assert.match(keep.body.addon.launch.args.join(' '), /change/, 'saving only the key file keeps the start command');
+  const r = await call(srv.base, 'PUT', `/api/v1/toolbelt/${id}/launch`, { launch: `node ${STUB} ${runDir('change2')}`, keyFile: null });
   assert.equal(r.body.addon.health.light, 'grey');
   assert.match(JSON.stringify((await call(srv.base, 'GET', '/api/v1/toolbelt')).body.log), /start command/);
 });
