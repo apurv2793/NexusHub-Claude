@@ -29,7 +29,7 @@ export const ws = {
   trashTemplate: (id: string) => req<{ templates: ChatTemplate[] }>(`${W}/templates/${id}`, { method: 'DELETE' }),
   list: () => req<Listing>(W),
   chat: (id: string) => req<{ chat: Chat }>(`${W}/chats/${id}`),
-  createChat: (b: { title: string; mode: Mode; slots?: Slot[]; recipeId?: string; draft?: boolean; rounds?: number; judge?: Slot | null; projectId?: string | null; kimiOn?: boolean; autoSend?: boolean; view?: 'sentences' | 'track'; judging?: 'standard' | 'thorough'; review?: 'each' | 'auto' }) => req<{ chat: Chat }>(`${W}/chats`, json('POST', b)),
+  createChat: (b: { title: string; mode: Mode; slots?: Slot[]; recipeId?: string; draft?: boolean; rounds?: number; judge?: Slot | null; projectId?: string | null; kimiOn?: boolean; autoSend?: boolean; view?: 'sentences' | 'track'; judging?: 'standard' | 'thorough'; review?: 'each' | 'auto'; addons?: string[] }) => req<{ chat: Chat }>(`${W}/chats`, json('POST', b)),
   rename: (id: string, title: string) => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { title })),
   setAutoSend: (id: string, autoSend: boolean) => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { autoSend })),
   /** Phase 4 (RC-2 A): how much earlier work each turn sees. */

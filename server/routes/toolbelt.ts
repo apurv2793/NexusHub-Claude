@@ -7,7 +7,9 @@ import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
 import { toTrash } from '../trash.ts';
 import { checkHttp, checkStdio, type Result } from '../services/addonHealth.ts';
-import { docUrl, draftPrompt, isLink, keyEnvOk, matchSource, norm, parseLaunch, readDraft, showLaunch, slug, START_SOURCES, type AddOn, type Level, type Perm, type Source, type ToolbeltFile, type Trust } from '../../shared/toolbelt.ts';
+import { setHandOff } from '../services/cliTools.ts';
+import { workspaceChat, workspaceProjects } from './workspace.ts';
+import { docUrl, draftPrompt, isLink, keyEnvOk, serverName, matchSource, norm, parseLaunch, readDraft, showLaunch, slug, START_SOURCES, type AddOn, type Level, type Perm, type Source, type ToolbeltFile, type Trust } from '../../shared/toolbelt.ts';
 import { drafter, drafterOpts, localComplete, stripThinking } from '../services/brain.ts';
 import { enqueue } from '../services/machineQueue.ts';
 import { quietUntil } from './machines.ts';
@@ -135,7 +137,41 @@ function claudeInstalled(): string[] {
   return [...new Set([...mcp, ...plugins, ...skills])].sort();
 }
 
+// ---- Step 3: hand-off to Claude (design §8.4). Allowed = Auto, plus the Ask me ones given to this chat; only
+// approved, green connectors with a start command, whose key file (if any) is there now. "Stays inside NexusHub"
+// projects get none. The config names each key as \${VAR}; the key itself goes only in Claude's environment.
+export function handOff(chatId: string, folder: string): { args: string[]; env: Record<string, string> } {
+  const none = { args: [], env: {} };
+  const chat = workspaceChat(chatId);
+  if (!chat) return none;
+  if (chat.projectId && workspaceProjects().find((p) => p.id === chat.projectId)?.staysInside) return none;
+  const s = read(), servers: Record<string, unknown> = {}, env: Record<string, string> = {}, names: string[] = [];
+  for (const a of s.addons) {
+    if (a.state !== 'library' || (a.kind && a.kind !== 'connector') || !a.launch || a.health.light !== 'green') continue;
+    if (!(a.permission === 'auto' || (a.permission === 'ask' && (chat.addons ?? []).includes(a.id)))) continue;
+    let key: string | null = null;
+    if (a.keyFile) { try { key = fs.readFileSync(path.join(KEYS_DIR(), a.keyFile), 'utf8').trim(); } catch { continue; } }
+    let n = serverName(a.name);
+    while (servers[n]) n = `${n}-2`;
+    if ('url' in a.launch) {
+      const v = `NX_KEY_${n.toUpperCase().replace(/-/g, '_')}`;
+      servers[n] = { type: 'http', url: a.launch.url, ...(key ? { headers: { Authorization: `Bearer \${${v}}` } } : {}) };
+      if (key) env[v] = key;
+    } else {
+      servers[n] = { command: a.launch.command, args: a.launch.args, ...(key && a.keyEnv ? { env: { [a.keyEnv]: `\${${a.keyEnv}}` } } : {}) };
+      if (key && a.keyEnv) env[a.keyEnv] = key;
+    }
+    names.push(n);
+    if (!s.log.some((l) => l.addon === a.id && l.chat === chatId)) { s.log = [...s.log, { at: now(), what: `Handed ${a.name} to Claude in "${chat.title}"`, addon: a.id, chat: chatId }].slice(-500); writeJsonAtomic(FILE(), s); }
+  }
+  if (!names.length) return none;
+  const file = path.join(folder, 'nexushub-mcp.json');
+  fs.writeFileSync(file, JSON.stringify({ mcpServers: servers }, null, 2));
+  return { args: ['--mcp-config', file, '--allowedTools', names.map((n) => `mcp__${n}`).join(',')], env };
+}
+
 export function registerToolbeltRoutes(app: Express) {
+  setHandOff(handOff);
   // Qwen, Antigravity and Kimi: null = "not read yet" until the owner's real-tools test shows where each keeps its add-ons.
   app.get('/api/v1/toolbelt/installed', route(() => ({ claude: claudeInstalled(), qwen: null, antigravity: null, kimi: null })));
 
