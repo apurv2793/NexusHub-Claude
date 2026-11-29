@@ -40,6 +40,13 @@ function quietIn(provider: string, from: number, to: number): Array<[number, num
   }
   return out;
 }
+/** Product extras step 3 (planner): the busy intervals on a machine between two times — quiet hours and every
+ *  booking (the owner's and the hand-written ones, e.g. Manifold's GPU window). */
+export function busyIn(provider: string, from: number, to: number): Array<[number, number]> {
+  const q = quietIn(provider, from, to);
+  const b = allBookings().filter((x) => x.provider === provider).map((x) => [Date.parse(x.start), Date.parse(x.end)] as [number, number]).filter(([a, z]) => a < to && from < z);
+  return [...q, ...b];
+}
 function checks(provider: string, from: number, to: number) {
   const quiet = quietIn(provider, from, to).some(([a, b]) => overlaps(from, to, a, b));
   const clash = allBookings().find((b) => b.provider === provider && overlaps(from, to, Date.parse(b.start), Date.parse(b.end)));

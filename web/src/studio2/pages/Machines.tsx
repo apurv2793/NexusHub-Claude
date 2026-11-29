@@ -3,6 +3,8 @@ import { api, req, type BookingResult, type Calendar, type FleetLoad, type LiveM
 import { Top } from '../frame';
 import { ws, type LineupLane } from '../api/workspace';
 import { useFrame } from '../frameCtx';
+import { useLocation, useNavigate } from 'react-router';
+import { Planner } from './Planner';
 
 // Machines (spec: Machines FINAL layout MX3 + features, 19 Nov; mockup docs/superpowers/specs/mockups/machines-guide.html).
 // Same markup and classes as the mockup: cards on top, both machines' 24-hour schedules, live console on the right.
@@ -57,6 +59,9 @@ export function Machines() {
     <div className="dim" style={{ fontSize: 10, fontWeight: 'normal' }} title={ci?.runWhy ?? ci?.lastRun?.name ?? ''}>last run: {ci?.lastRun ? `${ci.lastRun.status === 'completed' ? RUN_WORDS[ci.lastRun.conclusion ?? ''] ?? ci.lastRun.conclusion ?? '—' : 'running'} · ${clock(ci.lastRun.at)}` : '—'}</div>
   </>);
 
+  // Product extras step 3: Machines › Planner (the execution planner).
+  const { pathname } = useLocation(), navTo = useNavigate(), planner = pathname.startsWith('/machines/planner');
+  const tabs = <span style={{ display: 'inline-flex', gap: 4, marginLeft: 8 }}>{([['/machines', 'Machines', 'mx-tab'], ['/machines/planner', 'Planner', 'pl-tab']] as const).map(([to, l, g]) => <span key={to} data-guide={g} className={`opt${(to === '/machines/planner') === planner ? ' on' : ''}`} style={{ cursor: 'pointer' }} onClick={() => navTo(to)}>{l}</span>)}</span>;
   const [ov, setOv] = useState<Ov>(null);
   const [mk, setMk] = useState<Key>('e');
   const [lc, setLc] = useState<Key>('e');
@@ -182,10 +187,11 @@ export function Machines() {
     </div>
   );
 
+  if (planner) return <Planner tabs={tabs} />;
   return (
     <>
       <Top>
-        <b>Machines</b>
+        <b>Machines</b>{tabs}
         {sit && <span className="tbtn" onClick={() => setPretend((x) => !x)} title="SIT only: test the machine-down alert">{pretend ? 'SIT: end the pretend outage' : 'SIT: pretend 419c is down'}</span>}
       </Top>
       <div className="body" style={{ minHeight: 0, overflow: 'hidden', position: 'relative' }}>
