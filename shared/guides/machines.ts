@@ -6,7 +6,7 @@ export const machinesGuide: Guide = {
   page: 'machines',
   label: 'Machines',
   path: '/machines',
-  areas: ['Cards', 'Load / unload', 'Machine tools', 'Schedule', 'Live console'],
+  areas: ['Cards', 'Load / unload', 'Machine tools', 'Schedule', 'Live console', 'Planner'],
   steps: [
     { area: 0, title: 'Open Machines', youDo: 'Click **Machines** in the side rail.', youSee: 'One card each for 419c and the Mac on top, today\'s schedule for both below, and the live console on the right.', target: 'r-machines', test: 'Both cards show memory, schedule and live numbers; "—" until measured.' },
     { area: 0, title: 'Read the memory bar', youDo: 'Look at **MEMORY NOW** on the 419c card.', youSee: 'The loaded models, then free space, then a striped **24 GB floor** that is always kept free. The line under it gives the numbers.', target: 'mem-e', needs: 'the fleet report from 419c', test: 'If a loaded model does not report its size, free reads "—" instead of a guess.' },
@@ -23,6 +23,9 @@ export const machinesGuide: Guide = {
     { area: 3, title: 'Confirm the booking', youDo: 'When every check is ✓, click **Confirm booking**.', youSee: 'The booking appears on the schedule in yellow.', target: 'bk-ok', needs: 'a picked time that passes every check', test: 'Nothing is booked until you confirm.' },
     { area: 4, title: 'Switch the console', youDo: 'Click **Mac** at the top of the live console.', youSee: 'The Mac\'s calls, median response and model swaps. Running now, errors, CI runner and last backup cover all machines.', target: 'lc-m', act: 'click', test: 'Numbers come from the call log; "—" when there were no calls.' },
     { area: 4, title: 'A machine goes down', youDo: 'When a red alert shows under **ALERTS**, click it.', youSee: 'What stopped, how many jobs moved to backups, and when your phone hears. **Ping again** checks it; nothing is restarted from here.', target: 'al-open', act: 'click', needs: 'a machine not answering (SIT: pretend 419c is down)', test: 'The alert goes away by itself when the machine answers again.' },
+    { area: 5, title: 'Open the Planner', youDo: 'Click **Planner** next to Machines at the top.', youSee: "Tomorrow's plan: a timeline per machine with quiet hours and bookings shaded, and each job as a block.", target: 'pl-tab', act: 'click', test: 'The address changes to /machines/planner.' },
+    { area: 5, title: 'Approve the plan', youDo: 'Read the plan table, then **✓ Approve the plan** (or **✓ OK** on one job).', youSee: 'Approved patterns run by themselves from then on; new or changed jobs wait for your OK; learning jobs are measured for 3 runs before they get a fixed window.', target: 'pl-approve', path: '/machines/planner', test: 'Nothing new starts without your OK; live product calls and open chats are never planned.' },
+    { area: 5, title: 'Add a job', youDo: 'Click **＋ Add a job**.', youSee: 'An exam (on a model or a recipe) or a recipe run, once or every day/week at a time, optionally after another job and needed by a time.', target: 'pl-add', path: '/machines/planner', test: 'A job you add starts as new and waits for your OK; ▶ Run now puts it in the next free gap today.' },
   ],
   threads: [
     { from: 'mem-e', to: 'ld-e', say: 'The memory bar shows what Load / unload can still fit above the 24 GB floor.' },
