@@ -3,7 +3,7 @@
 Options after the shell replace its "-l" (step 9 starts a program through the login shell).
 stdin -> terminal keys, terminal output -> stdout. Resize: "\x00R<cols>x<rows>\n" on fd 3.
 Standard library only, so nothing native has to be built (the 419c CI runner can't install tools)."""
-import fcntl, os, pty, select, signal, struct, sys, termios
+import fcntl, os, pty, select, signal, struct, sys, termios, time
 
 shell = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("SHELL", "/bin/zsh")
 pid, fd = pty.fork()
@@ -51,7 +51,16 @@ while True:
                     resize(max(20, int(c)), max(5, int(rr)))
                 except ValueError:
                     pass
-try:
-    os.waitpid(pid, 0)
-except ChildProcessError:
-    pass
+# Closed by NexusHub (or the program ended): let go of the terminal, so a program still drawing isn't stuck on a screen
+# nobody reads, then make sure it is gone (a program may ignore the hang-up): ask, then insist.
+os.close(fd)
+for sig in (None, signal.SIGTERM, signal.SIGKILL):
+    try:
+        if sig is not None:
+            os.kill(pid, sig)
+        for _ in range(30):
+            if os.waitpid(pid, os.WNOHANG)[0]:
+                sys.exit(0)
+            time.sleep(0.1)
+    except (ChildProcessError, ProcessLookupError):
+        break

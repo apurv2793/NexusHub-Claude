@@ -12,7 +12,8 @@ const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nx-sess-'))),
 fs.mkdirSync(home); fs.mkdirSync(path.join(dir, 'YUGA')); fs.mkdirSync(path.join(dir, '.ssh')); fs.writeFileSync(path.join(dir, 'file'), 'x'); fs.symlinkSync(path.join(dir, 'YUGA'), path.join(dir, 'link'));
 fs.writeFileSync(claude, `#!/bin/sh
 echo "STARTED in $(pwd) args[$*]"; env | grep -E '^(NEXUSHUB_|CLAUDECODE|MY_API_KEY|X_TOKEN)' && echo LEAKED; echo READY
-while read -r l; do echo "GOT:$l"; done
+trap '' HUP; echo $$ > ${JSON.stringify(path.join(dir, 'pid'))}
+while :; do if read -r l; then echo "GOT:$l"; else sleep 1; fi; done
 `, { mode: 0o755 });
 before(() => srv.start({ NEXUSHUB_CLAUDE_BIN: claude, NEXUSHUB_CLI_HOME: dir, NEXUSHUB_CLI_TASKS_DIR: path.join(dir, 'tasks'), NEXUSHUB_RUNS_DIR: runs, NEXUSHUB_TERMINAL_SHELL: '/bin/sh', CLAUDECODE: '1', MY_API_KEY: 'k', X_TOKEN: 't' }));
 after(async () => { for (const p of ['cineforge']) { const s = (await call(srv.base, 'GET', `/api/v1/products/${p}/session`)).body.session; if (s) await call(srv.base, 'POST', `/api/v1/cli/terminals/${s.id}/close`, {}); } await srv.stop(); });
@@ -77,8 +78,10 @@ test('the notes waiting for the session are beside it; End closes it', async () 
   await call(srv.base, 'POST', `${P}/requests/${q.id}/done`);
   assert.deepEqual((await sess()).notes, []);
   await call(srv.base, 'POST', `/api/v1/cli/terminals/${id}/close`, {});
-  for (let i = 0; i < 40 && (await sess()).session; i++) await sleep(100);
+  for (let i = 0; i < 100 && (await sess()).session; i++) await sleep(100);
   assert.equal((await sess()).session, null);
+  const pid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8'));
+  assert.throws(() => process.kill(pid, 0), 'it is really gone, though it ignores the hang-up');
   assert.equal((await call(srv.base, 'GET', '/api/v1/system/health')).body.busy.productSessions, 0);
 });
 

@@ -14,6 +14,8 @@ export function ProductSession({ id, name, full, paused, locked }: { id: string;
   const load = useCallback(() => req<S>(`${base}/session`).then((r) => { setS(r); setErr(''); setTerm((t) => r.session?.id ?? t); }, (e) => setErr(errOf(e))), [base]);
   useEffect(() => { void load(); }, [load]);
   const act = async (f: () => Promise<unknown>, ok = '') => { try { await f(); setErr(''); setSaid(ok); await load(); return true; } catch (e) { setErr(errOf(e)); return false; } };
+  // It may take a few seconds to close (Claude Code finishes first; then it is stopped).
+  const gone = async () => { for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 500)); if (!(await req<S>(`${base}/session`)).session) return; } };
   const copy = async (text: string, ok: string) => { try { await navigator.clipboard.writeText(text); setErr(''); setSaid(ok); return true; } catch { setErr("Your browser didn't allow copying: select the text and copy it."); return false; } };
   if (!s) return err ? <div className="warn" role="alert">⚠ {err}</div> : <>—</>;
   const waiting = s.notes.filter((n) => !n.given).length;
@@ -29,11 +31,11 @@ export function ProductSession({ id, name, full, paused, locked }: { id: string;
     {locked && <div className="warn" style={{ fontSize: 11, marginTop: 4 }}>⚠ {name}'s session runs on Claude: what you paste or it reads there leaves this Mac. NexusHub's own {name} work stays inside.</div>}
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '6px 0', alignItems: 'center' }}>
       {!live && !paused && s.folder && (s.installed ? <B hot t={`⌨ Open ${name}'s session`} on={() => void act(async () => { const r = await req<{ session: { id: string } }>(`${base}/session`, { method: 'POST', body: '{}' }); setTerm(r.session.id); })} /> : <span className="dim">Claude Code is not installed on this Mac.</span>)}
-      {live && (ending ? <><span>End it? Anything Claude is doing there stops.</span><B hot t="✓ End the session" on={() => void act(() => req(`/api/v1/cli/terminals/${s.session!.id}/close`, { method: 'POST', body: '{}' }).then(() => new Promise((r) => setTimeout(r, 600)))).then(() => setEnding(false))} /><B t="Keep it" on={() => setEnding(false)} /></> : <B t="✕ End…" on={() => setEnding(true)} />)}
+      {live && (ending ? <><span>End it? Anything Claude is doing there stops.</span><B hot t="✓ End the session" on={() => void act(() => req(`/api/v1/cli/terminals/${s.session!.id}/close`, { method: 'POST', body: '{}' }).then(gone)).then(() => setEnding(false))} /><B t="Keep it" on={() => setEnding(false)} /></> : <B t="✕ End…" on={() => setEnding(true)} />)}
       {!live && <B t="↻" on={() => void load()} />}
       <span className="dim" style={{ fontSize: 11 }}>You type here; NexusHub never does, and keeps none of it. It ends if NexusHub restarts (an update waits while it is in use); Claude Code's own /resume brings the talk back.</span>
     </div>
-    <div style={{ display: 'grid', gridTemplateColumns: s.notes.length && shown ? 'minmax(0,2fr) minmax(180px,1fr)' : 'minmax(0,1fr)', gap: 8 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: s.notes.length && shown ? 'minmax(0,4fr) minmax(150px,1fr)' : 'minmax(0,1fr)', gap: 8 }}>
       {shown && <Term key={shown} id={shown} height={380} />}
       {s.notes.length > 0 && <div><b>Notes for this session</b> <span className="dim">· from Requests</span>{s.notes.map((n) => <div key={n.id} className="cardx" style={{ fontSize: 11, padding: '4px 8px', marginTop: 4 }}>
         <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{n.what.slice(0, 300)}{n.what.length > 300 ? '…' : ''}</div><div className="dim">{n.given ? 'copied' : 'waits'}</div>
