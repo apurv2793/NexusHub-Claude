@@ -1,0 +1,174 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import type { Express, Request, Response } from '../http.ts';
+import { ROOT_DIR } from '../config.ts';
+import { writeJsonAtomic } from '../modelRegistry.ts';
+import { toTrash } from '../trash.ts';
+import { docUrl, draftPrompt, isLink, matchSource, norm, readDraft, slug, START_SOURCES, type AddOn, type Level, type Perm, type Source, type ToolbeltFile, type Trust } from '../../shared/toolbelt.ts';
+import { drafter, drafterOpts, localComplete, stripThinking } from '../services/brain.ts';
+import { enqueue } from '../services/machineQueue.ts';
+import { quietUntil } from './machines.ts';
+
+// Toolbelt Library step 1 (owner-approved design 29 Nov 2026, §3 §5 §6 §8.1-8.2): one file holds the owner's sources,
+// the add-ons (Inbox, Library, declined) and a log. Nothing here installs, starts or runs an add-on; keys are only
+// checked for being present, never read.
+const FILE = () => process.env.NEXUSHUB_TOOLBELT_FILE || path.join(ROOT_DIR, 'data', 'toolbelt.json');
+export const KEYS_DIR = () => process.env.NEXUSHUB_ADDON_KEYS_DIR || path.join(os.homedir(), '.nexushub', 'keys');
+const now = () => new Date().toISOString();
+const id = (p: string) => `${p}-${randomUUID().slice(0, 8)}`;
+const seed = (): ToolbeltFile => ({ sources: START_SOURCES.map((s) => ({ ...s, match: norm(s.match), id: id('src'), addedAt: now() })), addons: [], log: [] });
+export const read = (): ToolbeltFile => { try { return { ...seed(), ...JSON.parse(fs.readFileSync(FILE(), 'utf8')) }; } catch { return seed(); } };
+const save = (s: ToolbeltFile, what: string, addon?: string) => { s.log = [...s.log, { at: now(), what, ...(addon ? { addon } : {}) }].slice(-500); writeJsonAtomic(FILE(), s); };
+
+class Bad extends Error { constructor(msg: string, public status = 400) { super(msg); } }
+const route = (fn: (req: Request) => unknown | Promise<unknown>) => async (req: Request, res: Response) => {
+  try { res.json(await fn(req)); } catch (e) { res.status(e instanceof Bad ? e.status : 500).json({ error: e instanceof Error ? e.message : String(e) }); }
+};
+const text = (v: unknown, what: string, max: number) => {
+  if (typeof v !== 'string' || !v.trim() || v.length > max) throw new Bad(`${what} is needed, at most ${max} characters.`);
+  return v.trim();
+};
+const level = (v: unknown): Level => { if (v !== 'trusted' && v !== 'known') throw new Bad('A source is Trusted or Known.'); return v; };
+
+/** What the page sees: trust worked out now, key file present or missing (its contents are never read). */
+export function view(s: ToolbeltFile, a: AddOn) {
+  const src = matchSource(a.from, s.sources);
+  const trust: Trust = src?.level ?? 'unknown';
+  const keyPresent = a.keyFile ? fs.existsSync(path.join(KEYS_DIR(), a.keyFile)) : null;
+  return { ...a, trust, sourceLabel: src?.label ?? null, keyPath: a.keyFile ? `~/.nexushub/keys/${a.keyFile}` : null, keyPresent };
+}
+const counts = (s: ToolbeltFile) => {
+  const lib = s.addons.filter((a) => a.state === 'library').map((a) => view(s, a));
+  return { connectors: lib.filter((a) => a.kind === 'connector').length, skills: lib.filter((a) => a.kind === 'skill').length,
+    fix: lib.filter((a) => a.keyPresent === false || a.health.light === 'red').length, inbox: s.addons.filter((a) => a.state === 'inbox').length };
+};
+/** Home's "when you have time" item. */
+export function toolbeltInbox() {
+  const w = read().addons.filter((a) => a.state === 'inbox');
+  return { n: w.length, oldest: w.map((a) => a.addedAt).sort()[0] ?? null };
+}
+
+const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Read a page's text (no scripts run, nothing saved but the text the model sees). */
+async function readPage(url: string): Promise<string> {
+  const r = await fetch(url, { signal: AbortSignal.timeout(10_000), redirect: 'follow' });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return (await r.text()).slice(0, 200_000).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+/** The local drafter fills the checklist; quiet hours, a busy queue or no model leave every field "—". */
+async function draft(from: string, text: string): Promise<{ fields: ReturnType<typeof readDraft>; by: string | null }> {
+  const none = { fields: { kind: null, reaches: null, cost: null }, by: null };
+  let brain: ReturnType<typeof drafter>;
+  try { brain = drafter(); } catch { return none; }
+  if (quietUntil(brain.provider.id)) return none;
+  const { system, user } = draftPrompt(from, text);
+  let out = '';
+  const job = enqueue({ chatId: 'toolbelt', n: 0, i: -1, label: 'Toolbelt Inbox checklist', provider: brain.provider, model: brain.model, run: async () => {
+    try { out = stripThinking(await localComplete(brain.provider, brain.model, system, user, { timeoutMs: 60_000, ...drafterOpts(brain, 200) })); } catch { out = ''; }
+  } });
+  const done = await Promise.race([job.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 90_000).unref())]);
+  return done && out ? { fields: readDraft(out), by: `${brain.model} on ${brain.provider.name ?? brain.provider.id}` } : none;
+}
+const PERMS: Perm[] = ['ask', 'auto', 'off'];
+const find = (s: ToolbeltFile, aid: string) => { const a = s.addons.find((x) => x.id === aid); if (!a) throw new Bad('No such add-on.', 404); return a; };
+
+const HOME = () => process.env.NEXUSHUB_CLAUDE_HOME || os.homedir();
+const json = (f: string): Record<string, unknown> => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } };
+/** Names only (connectors, enabled plugins, skills) from Claude Code's own settings. Never edited, values never read out. */
+function claudeInstalled(): string[] {
+  const mcp = Object.keys((json(path.join(HOME(), '.claude.json')).mcpServers as object) ?? {});
+  const plugins = Object.entries((json(path.join(HOME(), '.claude', 'settings.json')).enabledPlugins as Record<string, boolean>) ?? {}).filter(([, on]) => on).map(([k]) => k.split('@')[0]);
+  let skills: string[] = [];
+  try { skills = fs.readdirSync(path.join(HOME(), '.claude', 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { skills = []; }
+  return [...new Set([...mcp, ...plugins, ...skills])].sort();
+}
+
+export function registerToolbeltRoutes(app: Express) {
+  // Qwen, Antigravity and Kimi: null = "not read yet" until the owner's real-tools test shows where each keeps its add-ons.
+  app.get('/api/v1/toolbelt/installed', route(() => ({ claude: claudeInstalled(), qwen: null, antigravity: null, kimi: null })));
+
+  app.post('/api/v1/toolbelt/inbox', route(async (req) => {
+    const from = text(req.body?.from, 'A link or a name', 300);
+    const before = read().addons.find((a) => norm(a.from) === norm(from));
+    if (before) throw new Bad(before.state === 'declined' ? `You declined this on ${before.decidedAt?.slice(0, 10)}. It stays declined.` : `Already in the ${before.state === 'inbox' ? 'Inbox' : 'Library'}.`, 409);
+    let page = '';
+    if (isLink(from)) { try { page = await readPage(docUrl(from)); } catch (e) { throw new Bad(`Couldn't read ${docUrl(from)} (${msg(e)}). Nothing was added.`, 502); } }
+    const { fields, by } = page ? await draft(from, page) : { fields: { kind: null, reaches: null, cost: null }, by: null };
+    const s = read(); // read again: the model may have taken a while
+    const name = isLink(from) ? slug(from) : from.slice(0, 60);
+    const addon: AddOn = { id: id('ad'), name, kind: fields.kind, from, signed: null, reaches: fields.reaches, cost: fields.cost,
+      keyFile: fields.cost === 'key' ? slug(from) : null, state: 'inbox', permission: 'ask',
+      health: { light: 'grey', why: 'not checked yet', at: null, actions: null },
+      worksWith: { claude: 'yes', qwen: 'unchecked', antigravity: 'unchecked', kimi: 'unchecked' }, drafted: by, addedAt: now(), decidedAt: null };
+    s.addons.push(addon);
+    save(s, `Added to the Inbox: ${name}`, addon.id);
+    return { addon: view(s, addon) };
+  }));
+
+  app.post('/api/v1/toolbelt/:id/decide', route((req) => {
+    const s = read(), a = find(s, req.params.id), action = req.body?.action;
+    if (a.state !== 'inbox') throw new Bad('Only an Inbox card can be decided.', 409);
+    if (action === 'later') return { addon: view(s, a) };
+    if (action === 'decline') { a.state = 'declined'; a.decidedAt = now(); save(s, `Declined: ${a.name}`, a.id); return { addon: view(s, a) }; }
+    if (action !== 'approve') throw new Bad('Approve, Decline or Later.');
+    if (a.cost === 'paid') throw new Bad("Paid per use can't be approved: your rule is no paid pay-per-use tools. Decline it, or keep it under Later.");
+    if (view(s, a).trust === 'unknown' && req.body?.confirmUnknown !== true) throw new Bad('Unknown maker, not signed, can run commands on this Mac. Approve anyway?', 409);
+    a.state = 'library'; a.permission = 'ask'; a.decidedAt = now();
+    save(s, `Approved: ${a.name} (Ask me)`, a.id);
+    return { addon: view(s, a) };
+  }));
+
+  app.put('/api/v1/toolbelt/:id/permission', route((req) => {
+    const s = read(), a = find(s, req.params.id), p = req.body?.permission as Perm;
+    if (!PERMS.includes(p)) throw new Bad('Permission is Ask me, Auto or Off.');
+    if (a.state !== 'library') throw new Bad('Approve it first.', 409);
+    const was = a.permission;
+    a.permission = p;
+    save(s, `${a.name}: ${was} → ${p}`, a.id);
+    return { addon: view(s, a) };
+  }));
+
+  app.post('/api/v1/toolbelt/:id/retire', route((req) => {
+    const s = read(), a = find(s, req.params.id);
+    toTrash('toolbelt-addon', a.id, a);
+    s.addons = s.addons.filter((x) => x.id !== a.id);
+    save(s, `Retired: ${a.name} (copy in the Trash)`, a.id);
+    return { ok: true };
+  }));
+
+  app.get('/api/v1/toolbelt', route(() => {
+    const s = read();
+    return { sources: s.sources, addons: s.addons.filter((a) => a.state !== 'declined').map((a) => view(s, a)), declined: s.addons.filter((a) => a.state === 'declined').length, counts: counts(s), log: s.log.slice(-50) };
+  }));
+
+  app.post('/api/v1/toolbelt/sources', route((req) => {
+    const s = read(), match = norm(text(req.body?.match, 'An address', 200));
+    if (!/^[^/\s]+\.[^/\s]+(\/\S+)?$/.test(match)) throw new Bad('An address looks like github.com/owner or registry.example.org.');
+    if (/^(github\.com|gitlab\.com|npmjs\.com|pypi\.org)$/.test(match)) throw new Bad('A whole site is never a source: name the owner, e.g. github.com/brave.');
+    if (s.sources.some((x) => x.match === match)) throw new Bad(`${match} is already on your list.`, 409);
+    const source: Source = { id: id('src'), match, label: text(req.body?.label, 'A name', 80), level: level(req.body?.level), provider: text(req.body?.provider, 'A provider', 40), addedAt: now() };
+    s.sources.push(source);
+    save(s, `Source added: ${match} (${source.level})`);
+    return { source };
+  }));
+
+  app.put('/api/v1/toolbelt/sources/:id', route((req) => {
+    const s = read(), source = s.sources.find((x) => x.id === req.params.id);
+    if (!source) throw new Bad('No such source.', 404);
+    const was = source.level;
+    source.level = level(req.body?.level);
+    save(s, `Source ${source.match}: ${was} → ${source.level}`);
+    return { source };
+  }));
+
+  app.delete('/api/v1/toolbelt/sources/:id', route((req) => {
+    const s = read(), source = s.sources.find((x) => x.id === req.params.id);
+    if (!source) throw new Bad('No such source.', 404);
+    toTrash('toolbelt-source', source.id, source);
+    s.sources = s.sources.filter((x) => x.id !== source.id);
+    save(s, `Source removed: ${source.match} (copy in the Trash)`);
+    return { ok: true };
+  }));
+}
