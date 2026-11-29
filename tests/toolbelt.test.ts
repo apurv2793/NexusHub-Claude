@@ -64,7 +64,8 @@ before(async () => {
     : b.includes('spreadsheet') ? '{"kind":"connector","reaches":"your files · runs commands","cost":"free"}' : '{}' });
   fs.mkdirSync(path.join(HOME, '.claude', 'skills', 'pdf-reader'), { recursive: true });
   fs.writeFileSync(path.join(HOME, '.claude.json'), JSON.stringify({ mcpServers: { github: { command: 'x', env: { GITHUB_TOKEN: 'secret-do-not-leak' } } } }));
-  fs.writeFileSync(path.join(HOME, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'superpowers@market': true, 'old@market': false } }));
+  fs.mkdirSync(path.join(HOME, '.claude', 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(HOME, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'superpowers@market': [{ scope: 'user' }] } }));
   await srv.start({ NEXUSHUB_TOOLBELT_FILE: FILE, NEXUSHUB_ADDON_KEYS_DIR: KEYS, NEXUSHUB_CLAUDE_HOME: HOME });
   assert.equal((await call(srv.base, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: stub.origin })).status, 200);
 });

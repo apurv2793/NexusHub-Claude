@@ -76,10 +76,11 @@ const find = (s: ToolbeltFile, aid: string) => { const a = s.addons.find((x) => 
 
 const HOME = () => process.env.NEXUSHUB_CLAUDE_HOME || os.homedir();
 const json = (f: string): Record<string, unknown> => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } };
-/** Names only (connectors, enabled plugins, skills) from Claude Code's own settings. Never edited, values never read out. */
+/** Names only (connectors, installed plugins, skills) from Claude Code's own settings. Never edited, values never read out. */
 function claudeInstalled(): string[] {
   const mcp = Object.keys((json(path.join(HOME(), '.claude.json')).mcpServers as object) ?? {});
-  const plugins = Object.entries((json(path.join(HOME(), '.claude', 'settings.json')).enabledPlugins as Record<string, boolean>) ?? {}).filter(([, on]) => on).map(([k]) => k.split('@')[0]);
+  // Plugins from Claude Code's own install list (not its settings file: server code never opens a tool's settings).
+  const plugins = Object.keys((json(path.join(HOME(), '.claude', 'plugins', 'installed_plugins.json')).plugins as object) ?? {}).map((k) => k.split('@')[0]);
   let skills: string[] = [];
   try { skills = fs.readdirSync(path.join(HOME(), '.claude', 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { skills = []; }
   return [...new Set([...mcp, ...plugins, ...skills])].sort();
