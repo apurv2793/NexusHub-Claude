@@ -27,7 +27,7 @@ export interface AddOn {
   drafted: string | null;
   addedAt: string; decidedAt: string | null;
 }
-export interface LogLine { at: string; what: string; addon?: string }
+export interface LogLine { at: string; what: string; addon?: string; chat?: string }
 export interface ToolbeltFile { sources: Source[]; addons: AddOn[]; log: LogLine[] }
 
 export const norm = (s: string) => s.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
@@ -68,6 +68,8 @@ export function parseLaunch(s: string): Launch | null {
   return readLaunch({ command, args });
 }
 export const showLaunch = (l: Launch | null | undefined) => (!l ? null : 'url' in l ? l.url : [l.command, ...l.args].join(' '));
+/** The name Claude knows a connector by (its tools are mcp__<name>__…). */
+export const serverName = (name: string) => name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'addon';
 export const keyEnvOk = (v: unknown): string | null => (typeof v === 'string' && /^[A-Z][A-Z0-9_]{1,60}$/.test(v) ? v : null);
 const pick = <T extends string>(v: unknown, ok: readonly T[]): T | null => ((ok as readonly unknown[]).includes(v) ? (v as T) : null);
 export function readDraft(text: string): { kind: Kind | null; reaches: string | null; cost: Cost | null; launch: Launch | null; keyEnv: string | null } {

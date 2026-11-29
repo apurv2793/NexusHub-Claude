@@ -5,7 +5,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { recipesApi, type RecipeRow } from '../../api/recipes';
 import type { Stage } from '../../../../../shared/recipes.ts';
 import { useNavigate } from 'react-router';
-import type { FleetLoad } from '@/lib/api';
+import { req, type FleetLoad } from '@/lib/api';
 import { ws, type Chat, type Mode, type Slot } from '../../api/workspace';
 import { Top } from '../../frame';
 import type { ChatTemplate, TemplateSeat, TemplateSetup } from '../../../../../shared/chatTemplates.ts';
@@ -13,6 +13,7 @@ import { entersOwed, icn, MODES, ownerStage, ROLES, runnable, useDefaults, slotO
 
 // New chat (spec: New chat FINAL; mockup new-chat-final.html, R2a): the L3 Mondrian launcher, the step rail whose
 // current tile grows, and the "You'll run" line. Cloud on top, local below; unavailable AIs are greyed with the reason.
+type TbRow = { id: string; name: string; kind: string | null; state: string; permission: 'ask' | 'auto' | 'off'; health: { light: string; why: string | null }; keyPresent: boolean | null; reaches: string | null; launch?: unknown };
 const YOU: AI = { key: 'you', n: 'You', k: 'cloud', c: '#ff3df2', note: 'you decide' };
 const STEPS: Array<[string, string]> = [['Compose', 'pick AIs and the run type'], ['Roles & extras', 'who does what'], ['Ask & start', 'your question']];
 const TIT = ['Compose your run', 'Who does what?', 'Ask your question'];
@@ -86,6 +87,9 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
   const [tplMsg, setTplMsg] = useState('');
   const [tplBin, setTplBin] = useState(''); // the template waiting for "Move to the Trash?" yes
   useEffect(() => { let live = true; ws.templates().then((r) => { if (live) setTpls(r.templates); }, () => undefined); return () => { live = false; }; }, []);
+  // Toolbelt step 3: approved connectors; "Ask me" ones are given to this chat here (Give it / Not this time).
+  const [tb, setTb] = useState<TbRow[]>([]), [gives, setGives] = useState<string[]>([]);
+  useEffect(() => { let live = true; req<{ addons: TbRow[] }>('/api/v1/toolbelt').then((r) => { if (live) setTb(r.addons.filter((a) => a.state === 'library' && (!a.kind || a.kind === 'connector'))); }, () => undefined); return () => { live = false; }; }, []);
   const [viewO, setView] = useState<'sentences' | 'track' | null>(null);
   const [judgingO, setJudging] = useState<'standard' | 'thorough' | null>(null);
   const [reviewO, setReview] = useState<'each' | 'auto' | null>(null);
@@ -211,9 +215,27 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
       {tplBin && <span className="warn">Move "{tpls.find((t) => t.id === tplBin)?.name}" to the Trash? It is not erased. <button className="mix" onClick={() => void binTpl(tplBin)}>✓ Move it</button> <button className="mix" onClick={() => setTplBin('')}>Cancel</button></span>}
     </div>
   );
+  // Toolbelt step 3 (design §7.1): each seat gets what it can take. Only healthy add-ons are offered; a red one says why.
+  const hasClaude = seats.some((s) => s.key === 'cloud:claude'), inside = staysInside(project);
+  const ready = tb.filter((a) => a.health.light === 'green' && a.keyPresent !== false && a.launch);
+  const autoA = ready.filter((a) => a.permission === 'auto'), askA = ready.filter((a) => a.permission === 'ask');
+  const notReady = tb.filter((a) => a.permission !== 'off' && !ready.includes(a));
+  const toClaude = [...autoA, ...askA.filter((a) => gives.includes(a.id))].map((a) => a.name);
+  const seatNote = [...new Set(seats.map((s) => s.key))].map((k) => { const a = by(k); return k === 'cloud:claude' ? `Claude: ${inside ? 'none (stays inside NexusHub)' : toClaude.join(', ') || 'none'}` : a.k === 'local' ? `${a.n}: none (local models take no add-ons)` : k === 'you' ? null : `${a.n}: its own add-ons only (not checked yet)`; }).filter(Boolean).join(' · ');
+  const toolsCell = (
+    <div key="tv" data-guide="lc-tools" style={{ color: '#cfeaf0', lineHeight: 1.7, display: 'block' }}>
+      read files · search <span style={{ color: 'var(--dim)' }}>(always)</span>
+      {!inside && autoA.map((a) => <span key={a.id}> · <span style={{ color: '#5affc0' }}>✓ {a.name}</span> <span style={{ color: 'var(--dim)' }}>(Auto)</span></span>)}
+      {!inside && hasClaude && askA.map((a) => <div key={a.id} style={{ border: '1px solid var(--am)', padding: '4px 10px', margin: '4px 0', background: 'rgba(255,209,90,.06)' }}>🔧 <b>{a.name}</b> is "Ask me": give it to Claude for this chat?{' '}
+        <button className="mix" aria-pressed={gives.includes(a.id)} onClick={() => setGives((g) => (g.includes(a.id) ? g : [...g, a.id]))}>{gives.includes(a.id) ? '✓ Given' : '✓ Give it'}</button>{' '}
+        <button className="mix" onClick={() => setGives((g) => g.filter((x) => x !== a.id))}>Not this time</button> <span style={{ color: 'var(--dim)' }}>· reaches {a.reaches ?? '—'} · health ● green</span></div>)}
+      {!inside && notReady.length > 0 && <div style={{ color: 'var(--dim)', fontSize: 12 }}>Not handed over: {notReady.map((a) => `${a.name} (${a.keyPresent === false ? 'key file missing' : a.health.why ?? 'not checked yet'})`).join(' · ')}</div>}
+      <div style={{ color: 'var(--dim)', fontSize: 12 }}>Each seat gets what it can take: {seatNote || '—'}</div>
+    </div>
+  );
   const saveRow = [
     <div key="tk" className="rk">TOOLS</div>,
-    <div key="tv" style={{ color: '#cfeaf0' }}>read files · search <span style={{ color: 'var(--dim)' }}>· Chats can read files and search; more tools come with the Toolbelt Library</span></div>,
+    toolsCell,
     <div key="sk" className="rk">SAVE</div>,
     <div key="sv" style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><input className="sel" data-guide="lc-save-name" aria-label="Template name" placeholder="Name this setup…" maxLength={60} value={tplName} onChange={(e) => { setTplName(e.target.value); setTplMsg(''); }} />
       <button className="mix" data-guide="lc-save" onClick={() => void saveTpl()}>💾 Save as a template</button>{tplMsg && <span className={tplMsg.startsWith('✓') ? 'ok' : 'warn'}>{tplMsg}</span>}</div>,
@@ -275,11 +297,11 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
       const title = q.trim().replace(/\s+/g, ' ').slice(0, 80) || `New ${MODES[mode].l.toLowerCase()}`;
       if (rcp) {
         const rs = seats.map((x, i): Slot => (x.key === 'you' ? { role: roleAt(i), key: 'you', label: 'You', kind: 'you' } : slotOf(by(x.key), roleAt(i), by(x.key).k === 'cloud' && by(x.key).models?.length ? seatModel(i) : undefined)));
-        const rc = (await ws.createChat({ title, mode: 'recipe', recipeId: rcp.id, draft: rcp.draft, slots: rs, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend, view })).chat;
+        const rc = (await ws.createChat({ title, mode: 'recipe', recipeId: rcp.id, draft: rcp.draft, slots: rs, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend, view, addons: inside ? [] : gives })).chat;
         onStart((await ws.ask(rc.id, q.trim() || title)).chat);
         return;
       }
-      const c = (await ws.createChat({ title, mode, slots: real, rounds, judge: jk && jk !== 'you' ? slotOf(by(jk), 'Judge', mo(jk)) : null, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend, view, ...(mode === 'debate' ? { review, ...(jk && jk !== 'you' ? { judging } : {}) } : {}) })).chat;
+      const c = (await ws.createChat({ title, mode, slots: real, rounds, judge: jk && jk !== 'you' ? slotOf(by(jk), 'Judge', mo(jk)) : null, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend, view, addons: inside ? [] : gives, ...(mode === 'debate' ? { review, ...(jk && jk !== 'you' ? { judging } : {}) } : {}) })).chat;
       onStart((await ws.ask(c.id, q.trim() || title)).chat);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setStarting(false); }
   };
