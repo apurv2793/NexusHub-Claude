@@ -192,3 +192,8 @@ test('Home: Inbox cards show as one "when you have time" item that never stops a
   assert.equal(it.link, '/toolbelt/inbox');
   assert.match(it.title, /add-ons? waits? in the Toolbelt Inbox/);
 });
+
+test('TEMP diagnosis: the server is still running (prints its error output if not)', async () => {
+  const ok = await fetch(`${srv.base}/api/v1/system/health`).then(() => true, () => false);
+  assert.ok(ok, `server died. stderr tail:\n${fs.readFileSync(`${srv.db}.stderr.log`, 'utf8').slice(-3000)}`);
+});

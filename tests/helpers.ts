@@ -94,7 +94,8 @@ export function testServer(port: number): TestServer {
           ALLOWED_PROVIDER_HOSTS: '',
           ...extraEnv,
         },
-        stdio: process.env.NX_TEST_VERBOSE ? 'inherit' : 'ignore',
+        // Not verbose: the server's error output goes to <db>.stderr.log, so a crash can be read afterwards.
+        stdio: process.env.NX_TEST_VERBOSE ? 'inherit' : ['ignore', 'ignore', fs.openSync(`${db}.stderr.log`, 'a')],
       });
       for (let i = 0; i < 100; i++) {
         try {
