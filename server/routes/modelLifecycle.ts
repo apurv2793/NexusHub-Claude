@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from '../http.ts';
 import { state } from '../state.ts';
+import { productFor, recordDecision } from '../services/productHistory.ts';
 import { assertLocalOnly, assertModelAllowed, assertNotExcluded, deployments, isYugaModel, modelRegistry, setFallback, setStatusOverride, statusOverrides } from '../modelRegistry.ts';
 
 // Studio v2 › Models (spec: Models features, owner 19 Nov): promote a candidate as a backup for chosen use cases,
@@ -18,7 +19,9 @@ export function registerModelLifecycleRoutes(app: Express) {
       assertLocalOnly(deployments()[key]?.useCase, p);
       assertModelAllowed(model, deployments()[key]?.useCase ?? key);
       if (remove !== true) assertNotExcluded(model, key, deployments()[key]?.useCase);
-      res.json({ key, deployment: setFallback(key, { provider, model }, remove === true, state.providers.map((x) => x.id)) });
+      const deployment = setFallback(key, { provider, model }, remove === true, state.providers.map((x) => x.id));
+      recordDecision(productFor(deployments()[key]?.useCase ?? key), `${key}: ${model} ${remove === true ? 'taken off as' : 'added as'} a backup`, typeof req.body?.why === 'string' ? req.body.why : null);
+      res.json({ key, deployment });
     } catch (e) {
       res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
     }
@@ -33,6 +36,7 @@ export function registerModelLifecycleRoutes(app: Express) {
     if (mains.length) return void res.status(409).json({ error: `Not retired: it is the main for ${mains.join(', ')}. Change those on the use-case map first.` });
     const backups = Object.entries(deps).filter(([, d]) => d.fallbacks?.some((f) => f.model === id));
     for (const [key, d] of backups) for (const f of (d.fallbacks ?? []).filter((x) => x.model === id)) setFallback(key, f, true);
+    for (const [key, d] of backups) recordDecision(productFor(d.useCase ?? key), `${key}: ${id} taken off as a backup (model retired)`);
     setStatusOverride(id, 'retired');
     res.json({ retired: id, removedAsBackupFrom: backups.map(([k]) => k) });
   });
