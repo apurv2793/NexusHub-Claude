@@ -50,7 +50,7 @@ export function Planner({ tabs }: { tabs: ReactNode }) {
           <div className="dim" style={{ fontSize: 11, margin: '6px 0 12px 116px' }}>Shaded: quiet hours and bookings. Green = approved pattern (runs by itself) · yellow = new, needs your OK · dashed purple = learning (measured for 3 runs first) · blue = running or done.</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,1fr)', gap: 12 }}>
             <div className="cardx">
-              <b style={{ color: 'var(--cy)' }}>{which === 'today' ? "Today's plan" : "Tomorrow's plan"}</b> <span className="dim">· {v.slots.length} job{v.slots.length === 1 ? '' : 's'}{v.approvedAt ? ` · approved ${v.approvedAt.slice(11, 16)}` : ''}</span>
+              <b style={{ color: 'var(--cy)' }}>{which === 'today' ? "Today's plan" : "Tomorrow's plan"}</b> <span className="dim">· {v.slots.length} job{v.slots.length === 1 ? '' : 's'}{v.approvedAt ? ` · approved ${clock(Date.parse(v.approvedAt))}` : ''}</span>
               <table className="tb2" style={{ marginTop: 6, width: '100%' }}><thead><tr><th>JOB</th><th>WHEN</th><th>MACHINE</th><th>SIZED FROM</th><th>STATUS</th><th /></tr></thead><tbody>
                 {v.slots.map((s) => { const j = jobOf(s.jobId); return <tr key={s.jobId}><td>{j?.after ? '↳ ' : ''}{j?.name ?? s.jobId}<div className="dim" style={{ fontSize: 10.5 }}>{j ? repeatText(j) : ''}</div></td><td>{clock(s.start)}–{clock(s.end)}{s.note && s.note !== 'running' ? <div style={{ color: '#ff5a7a', fontSize: 10.5 }}>{s.note}</div> : null}</td>
                   <td className="dim">{LANES.find(([p]) => p === s.provider)?.[1] ?? s.provider}</td><td className="dim">{j?.size.from}</td><td>{statusOf(s)}</td>
@@ -68,7 +68,7 @@ export function Planner({ tabs }: { tabs: ReactNode }) {
             <div className="cardx" style={{ fontSize: 12, lineHeight: 1.6 }}>
               <b style={{ color: 'var(--cy)' }}>Jobs</b>
               {d.jobs.map((j) => <div key={j.id} style={{ borderTop: '1px solid var(--ln)', padding: '4px 0' }}><b>{j.name}</b> <span className="dim">· {j.kind} · {repeatText(j)}{j.approved ? ' · approved pattern' : ''}</span>
-                <div className="dim" style={{ fontSize: 11 }}>{j.size.from} · last runs: {j.runs.length ? j.runs.slice(-3).map((r) => `${Math.round(r.ms / 60_000)} min${r.ok ? '' : ' ✗'}`).join(', ') : '—'}{' '}
+                <div className="dim" style={{ fontSize: 11 }}>{j.size.from} · last runs: {j.runs.length ? j.runs.slice(-3).map((r) => `${r.ms < 60_000 ? `${Math.round(r.ms / 1000)} s` : `${Math.round(r.ms / 60_000)} min`}${r.ok ? '' : ' ✗'}`).join(', ') : '—'}{' '}
                   <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => { if (confirm(`Remove "${j.name}"? A copy goes to the Trash.`)) void act(`/api/v1/planner/jobs/${j.id}`, 'DELETE'); }}>remove</span></div></div>)}
               {!d.jobs.length && <div className="dim">No jobs yet.</div>}
               <div className="dim" style={{ fontSize: 11, marginTop: 6 }}>How it works: a new job runs in free gaps for 3 measured runs, then gets windows sized to its slowest run +25% (+50% if its times vary). Approved patterns repeat by themselves; new or changed jobs wait for your OK. A job that overruns finishes; the rest shift later. Live product calls and open chats are not planned.</div>
