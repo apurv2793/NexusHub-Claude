@@ -15,6 +15,7 @@ import { isRecipe, ratedBlock } from '../services/ratedGate.ts';
 import { lessonSet, lessonTexts, recipeFor, runRecipeLive, waitingFor } from '../services/recipeExec.ts';
 import type { ExamRun } from '../exams/runner.ts';
 import { state } from '../state.ts';
+import { toTrash } from '../trash.ts';
 import { callDays, callsOn, decisions, recordDecision } from '../services/productHistory.ts';
 import { galleryOf, rate, removeWork } from '../services/productGallery.ts';
 import { chipRuns, OWN_STEP, pipelineOf, pipelineOrder, stepCalls } from '../services/productPipeline.ts';
@@ -22,7 +23,7 @@ import { chipRuns, OWN_STEP, pipelineOf, pipelineOrder, stepCalls } from '../ser
 // Products › template grid (spec: Product template FINAL, PT2 free Mondrian grid). One layout per product; every
 // saved version is kept, and Undo moves the newest one aside (kept, never erased). YUGA is never a product here.
 // ponytail: a JSON file, not a table — four products, a few dozen versions at most.
-export const PRODUCTS = PRODUCT_LIST.map((p) => p.id); // phase 9: the one list (shared/products.ts)
+const known = (id: string) => PRODUCT_LIST.some((p) => p.id === id); // phase 9: the one list (shared/products.ts)
 export const CORE = ['over', 'uses', 'health', 'proj', 'rules', 'hist'];
 export const MODULES = [...CORE, 'exams', 'req', 'code', 'mach', 'keys', 'pipe', 'gal', 'rec'];
 export const COLS = 12;
@@ -34,6 +35,15 @@ const FILE = () => process.env.NEXUSHUB_PRODUCT_LAYOUTS_FILE || path.join(ROOT_D
 
 function read(): Store {
   try { return JSON.parse(fs.readFileSync(FILE(), 'utf8')) as Store; } catch { return { products: {} }; }
+}
+
+/** Step 10: a new product's first page, and its removal (a copy goes to the Trash) when its making is undone. */
+export function firstLayout(id: string, tiles: Tile[]) { const s = read(); s.products[id] = { versions: [{ at: new Date().toISOString(), tiles: tiles.map(({ m, x, y, w, h }) => ({ m, x, y, w, h })) }], undone: [] }; writeJsonAtomic(FILE(), s); }
+export function dropLayout(id: string) { const s = read(); if (!s.products[id]) return; toTrash('product-layout', id, s.products[id]); delete s.products[id]; writeJsonAtomic(FILE(), s); }
+/** The parts of every page (the core ones always), packed on the grid in this order, three across. */
+export function packLayout(picked: string[]): Tile[] {
+  const ms = [...CORE, ...MODULES.filter((m) => !CORE.includes(m) && picked.includes(m))], rows = Math.ceil(ms.length / 3);
+  return ms.map((m, i) => { const last = i >= (rows - 1) * 3, n = last ? ms.length - (rows - 1) * 3 : 3, w = COLS / n, h = Math.floor(ROWS / rows), y = Math.floor(i / 3) * h; return { m, x: (i % 3) * w, y, w, h: last ? ROWS - y : h }; });
 }
 
 /** What is wrong with a layout, in plain words, or null when it fits the grid. */
@@ -78,13 +88,13 @@ export function registerProductRoutes(app: Express) {
   // Phase 9 (PR-1, PR-3): each product with its lock, pause state and exams (a stale exam is shown, never offered to run).
   app.get('/api/v1/products', (_req: Request, res: Response) => {
     const exams = loadExams();
-    res.json({ products: PRODUCT_LIST.map((p) => ({ id: p.id, name: p.name, color: p.color, what: p.what, locked: !!p.locked, paused: isPaused(p.id), pausable: !!p.pausedByDefault, settings: productSettings(p.id), waiting: Object.fromEntries(Object.entries(productSettings(p.id).answers ?? {}).flatMap(([k, a]) => { const w = waitingFor(a, k); return w ? [[k, w]] : []; })),
+    res.json({ products: PRODUCT_LIST.map((p) => ({ id: p.id, name: p.name, color: p.color, what: p.what, locked: !!p.locked, paused: isPaused(p.id), pausable: !!p.pausedByDefault || !!p.custom, custom: !!p.custom, rules: p.rules ?? [], settings: productSettings(p.id), waiting: Object.fromEntries(Object.entries(productSettings(p.id).answers ?? {}).flatMap(([k, a]) => { const w = waitingFor(a, k); return w ? [[k, w]] : []; })),
       exams: p.exams.flatMap((u) => { const e = exams.find((x) => x.useCase === u); return e ? [{ useCase: u, title: e.title, stale: e.stale ?? null }] : []; }) })) });
   });
   const pause = (on: boolean) => (req: Request, res: Response) => {
     const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
     if (!p) return void res.status(404).json({ error: `No product "${req.params.id}"` });
-    if (!p.pausedByDefault) return void res.status(400).json({ error: `${p.name} is not one the owner chose to pause.` });
+    if (!p.pausedByDefault && !p.custom) return void res.status(400).json({ error: `${p.name} is not one the owner chose to pause.` });
     setPaused(p.id, on);
     recordDecision(p.id, on ? 'Paused (read-only)' : 'Resumed');
     res.json({ id: p.id, paused: isPaused(p.id) });
@@ -260,12 +270,12 @@ export function registerProductRoutes(app: Express) {
   };
   app.get('/api/v1/products/layouts', (_req: Request, res: Response) => {
     const s = read();
-    res.json({ cols: COLS, rows: ROWS, core: CORE, layouts: Object.fromEntries(PRODUCTS.map((p) => [p, view(s, p)])) });
+    res.json({ cols: COLS, rows: ROWS, core: CORE, layouts: Object.fromEntries(PRODUCT_LIST.map((p) => [p.id, view(s, p.id)])) });
   });
 
   app.put('/api/v1/products/:id/layout', (req: Request, res: Response) => {
     const p = req.params.id;
-    if (!PRODUCTS.includes(p)) return void res.status(404).json({ error: `No product "${p}"` });
+    if (!known(p)) return void res.status(404).json({ error: `No product "${p}"` });
     const tiles = req.body?.tiles;
     const bad = layoutProblem(tiles);
     if (bad) return void res.status(400).json({ error: bad });
@@ -279,7 +289,7 @@ export function registerProductRoutes(app: Express) {
 
   app.post('/api/v1/products/:id/layout/undo', (req: Request, res: Response) => {
     const p = req.params.id;
-    if (!PRODUCTS.includes(p)) return void res.status(404).json({ error: `No product "${p}"` });
+    if (!known(p)) return void res.status(404).json({ error: `No product "${p}"` });
     const s = read();
     const r = s.products[p];
     const last = r?.versions.pop();

@@ -28,6 +28,9 @@ export function saveProductSettings(id: string, next: ProductSettings) {
   writeJsonAtomic(FILE(), { products: all, at: new Date().toISOString() });
 }
 
+/** Step 10: a product whose making was undone leaves no settings behind. */
+export function dropProductSettings(id: string) { const { [id]: _gone, ...rest } = readAll(); writeJsonAtomic(FILE(), { products: rest, at: new Date().toISOString() }); }
+
 /** The recipe answering a deployment (use case) key, if the owner switched one on, and which product owns it. */
 export function answererFor(key: string | undefined): { product: string; a: Answerer } | null {
   if (!key) return null;

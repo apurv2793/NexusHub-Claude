@@ -18,7 +18,8 @@ import '../mockup-css/existing-project-walkthrough.css';
 // Local models answer for real (POST /api/v1/models/try); cloud tools wait for the owner's paste until the live
 // terminals are built. YUGA is never offered; Kimi is off.
 
-const PCOL: Record<string, string> = { Manifold: '#5affc0', Ashbound: '#ffb35a', CineForge: '#ff9cf7', Greyspace: '#9be7ff', SIDESHOW: '#ffd15a' };
+const BUILT_COL: Record<string, string> = { Manifold: '#5affc0', Ashbound: '#ffb35a', CineForge: '#ff9cf7', Greyspace: '#9be7ff', SIDESHOW: '#ffd15a' };
+const pcol = (name: string) => BUILT_COL[name] ?? productOf(name)?.color;
 export type Dlg = { src: { k: 'chat' | 'project'; id: string }; mv: 'new' | 'existing' | 'product'; pname: string; proj: string; prod: string; inProd: string; ack: boolean; drop: string | null };
 type Data = { list: Listing; reg: RegisterModel[]; fleet: FleetLoad | null; services: ServiceOverview[]; health: Health | null; now: number; err: string ; tools: CliTool[] | null; lanes: Record<'qwen' | 'agy', string[]> | null};
 
@@ -211,9 +212,9 @@ export function Workspace() {
           const ps = list.projects.filter((x) => x.product === name), isT = pv?.kind === 'prod' && pv.key === name;
           return (
             <div key={name}>
-              <div className={`tn drop${isT ? ' target' : ''}${hot === name ? ' hot' : ''}`} style={{ '--d': 1, color: PCOL[name] ?? 'var(--cy)' } as CSSProperties}
+              <div className={`tn drop${isT ? ' target' : ''}${hot === name ? ' hot' : ''}`} style={{ '--d': 1, color: pcol(name) ?? 'var(--cy)' } as CSSProperties}
                 onDragOver={over('prod', name)} onDragLeave={() => setHot('')} onDrop={dropOn('prod', name)} onClick={() => toggle(name)}>
-                <span className="tw">{open[name] || q ? '▾' : '▸'}</span><span className="ic" style={{ color: PCOL[name] }}>◆</span><span className="tl">{name}</span><small>{ps.length} project{ps.length === 1 ? '' : 's'} · {n} served</small>
+                <span className="tw">{open[name] || q ? '▾' : '▸'}</span><span className="ic" style={{ color: pcol(name) }}>◆</span><span className="tl">{name}</span><small>{ps.length} project{ps.length === 1 ? '' : 's'} · {n} served</small>
               </div>
               {(open[name] || isT || q) && <>{isT && ghost(2, `${dlg?.src.k === 'project' ? '▦ ' : '▦ new project: '}${pv.label}`)}{ps.map((p) => projNode(p, 2))}</>}
             </div>
@@ -248,7 +249,7 @@ export function Workspace() {
     }
     if (dlg.mv === 'product') {
       L = <><div className="fld"><label>PICK A PRODUCT</label></div>
-        <div className="prods">{products.map((p) => <button key={p.name} className={dlg.prod === p.name ? 'on' : ''} aria-current={dlg.prod === p.name || undefined} style={{ color: PCOL[p.name] }} onClick={() => set({ prod: p.name, inProd: 'new', ack: false })}>◆ {p.name}</button>)}</div>
+        <div className="prods">{products.map((p) => <button key={p.name} className={dlg.prod === p.name ? 'on' : ''} aria-current={dlg.prod === p.name || undefined} style={{ color: pcol(p.name) }} onClick={() => set({ prod: p.name, inProd: 'new', ack: false })}>◆ {p.name}</button>)}</div>
         {!products.length && <div className="dim">No products could be read from what NexusHub serves.</div>}
         {c && <div className="fld"><label htmlFor="mv-in">PUT IT IN</label><select id="mv-in" value={dlg.inProd} onChange={(e) => set({ inProd: e.target.value })}><option value="new">a new project inside {dlg.prod}</option>{ps.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
         {dlg.prod && rules(dlg.prod)}</>;

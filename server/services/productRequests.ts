@@ -62,7 +62,7 @@ export function decide(product: string, id: string, act: 'accept' | 'later' | 'd
   const how = route?.kind === 'here' ? 'work on it here' : route?.kind === 'session' ? "hand to the product's session" : 'a planner job';
   const said = { accept: `Request accepted (${how})`, decline: 'Request declined', done: 'Request done', reopen: 'Request reopened', later: '' }[act];
   // A locked product's (Manifold's) own words are never copied into History.
-  if (said) recordDecision(product, PRODUCT_LIST.find((p) => p.id === product)?.locked ? said : `${said}: ${short(r.what)}`);
+  if (said) recordDecision(product, PRODUCT_LIST.find((p) => p.id === product)?.hideAnswers ? said : `${said}: ${short(r.what)}`);
   return r;
 }
 /** The chat started for it, or that its note was given to the session. */

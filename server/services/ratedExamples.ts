@@ -89,7 +89,7 @@ export const setOf = (def: Pick<ExamDef, 'cases'>) => crypto.createHash('sha1').
 /** The "rated" exams, one per use case that has examples (loadExams adds them to the fixed ones). */
 export function ratedExams(): ExamDef[] {
   const rs = ratings(), by = new Map<string, Example[]>();
-  for (const e of read().examples) if (fits(e, rs) && !PRODUCT_LIST.find((p) => p.id === e.product)?.locked) (by.get(e.useCase) ?? by.set(e.useCase, []).get(e.useCase)!).push(e);
+  for (const e of read().examples) if (fits(e, rs) && !PRODUCT_LIST.find((p) => p.id === e.product)?.hideAnswers) (by.get(e.useCase) ?? by.set(e.useCase, []).get(e.useCase)!).push(e);
   return [...by].map(([key, es]) => ({ useCase: ratedId(key), of: key, title: `Rated by you: ${key}`, kind: 'rated' as const, about: 'Good examples matched and mistakes avoided, from the answers you rated; judged by a local model that is not the one tested.',
     cases: es.map((e) => ({ id: e.id, kind: e.kind, system: e.system, prompt: e.prompt, json: e.json, reference: e.answer, fault: said(e) })) }));
 }

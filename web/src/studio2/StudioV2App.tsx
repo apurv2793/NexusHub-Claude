@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { req, type Health } from '@/lib/api';
+import { productsApi } from './api/products';
 import { NAV } from './nav';
 import { Placeholder } from './pages/Placeholder';
 import { GuidePlayer } from './guide/GuidePlayer';
@@ -32,6 +33,8 @@ export default function StudioV2App() {
     h.classList.add('studio2');
     startTheme(); // phase 11: the saved theme
   }, []);
+  const [ready, setReady] = useState(false); // step 10: the made products are on the list before any page reads it
+  useEffect(() => { let live = true; const go = () => { if (live) setReady(true); }; productsApi.list().then(go, go); return () => { live = false; }; }, []);
   const [health, setHealth] = useState<Health | null>(null);
   useEffect(() => { req<Health>('/api/v1/system/health').then(setHealth).catch(() => setHealth(null)); }, []);
   const [mode, setMode] = useState<HelpMode | null>(null), [from, setFrom] = useState(0);
@@ -89,7 +92,7 @@ export default function StudioV2App() {
           <div className="main" style={{ gridTemplateRows: `${sit ? 'auto ' : ''}44px minmax(0,1fr)` }}>
             {sit && <div className="sitbar" role="status">SIT test copy · changes here never reach the live NexusHub · loading or unloading models is switched off</div>}
             <Suspense fallback={<><div className="top" /><div className="body" /></>}>
-              <Routes>
+              {ready && <Routes>
                 <Route index element={<Home />} />
                 <Route path="chats/*" element={<Workspace />} />
                 <Route path="products/*" element={<Products />} />
@@ -99,7 +102,7 @@ export default function StudioV2App() {
                 <Route path="recipes/*" element={<Recipes />} />
                 <Route path="settings/*" element={<Settings />} />
                 <Route path="*" element={<Placeholder title="Not found" status="This address is not a NexusHub page." />} />
-              </Routes>
+              </Routes>}
             </Suspense>
           </div>
         </div>
