@@ -210,7 +210,7 @@ function ProductGallery({ id, name, full }: { id: string; name: string; full: bo
     </div>)}
     <div style={{ marginTop: 8 }}><b>Answers NexusHub gave</b> <span className="dim">· kept only as each service's data rule allows</span></div>
     {g.answersHidden ? <div className="dim">Hidden: {name}'s questions and answers are never shown here.</div> : !g.answers.length ? <div className="dim">None kept right now.</div> : g.answers.map((a) => <div key={a.id} className="cardx" style={{ fontSize: 11, padding: '4px 8px', marginTop: 4 }}>
-      <div>{t(a.at)} · <b>{a.service}</b> <span className="dim">· {a.by} · {a.caller} · {secs(a.latencyMs)} · {a.expiresAt ? `kept until ${t(a.expiresAt)}` : 'kept (verified or kept for training)'}</span> {starsOf('answer', a.id, a.stars)}</div>
+      <div>{t(a.at)} · <b>{a.service}</b> <span className="dim">· {a.by} · {a.caller} · {secs(a.latencyMs)} · {a.expiresAt ? `kept until ${t(a.expiresAt)}` : 'kept, no end date'}</span> {starsOf('answer', a.id, a.stars)}</div>
       <div className="dim" title={a.question}>Q: {a.question.slice(0, 160)}</div>
       <div style={{ whiteSpace: 'pre-wrap', maxHeight: open === a.id ? undefined : 60, overflow: 'hidden' }}>{a.answer}</div>
       {a.answer.length > 200 && <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => setOpen(open === a.id ? null : a.id)}>{open === a.id ? 'less' : 'more'}</span>}
