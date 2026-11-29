@@ -15,6 +15,8 @@ import { allLessons, readDrafts, stateOf } from '../services/memory.ts';
 import { offerDue } from '../../shared/archive.ts';
 import { chatNeeds, sortNeeds, type Area, type Need } from '../../shared/needs.ts';
 import { toolbeltInbox } from './toolbelt.ts';
+import { productSettings } from '../services/productSettings.ts';
+import { waitingFor } from '../services/recipeExec.ts';
 import { plannerMoved, plannerWaiting } from './planner.ts';
 import { openRequests, sweepSometimes } from '../services/productRequests.ts';
 import { PRODUCT_LIST } from '../../shared/products.ts';
@@ -68,6 +70,12 @@ function otherNeeds(): Need[] {
     const rs = openRequests(p.id), from = (s: string) => rs.filter((r) => r.source === s).length;
     if (rs.length) out.push({ key: `requests:${p.id}`, stops: false, area: 'projects', at: rs.map((r) => r.at).sort()[0], title: `${p.name}: ${rs.length} request${rs.length === 1 ? '' : 's'} wait${rs.length === 1 ? 's' : ''} for your answer`,
       why: [[from('sent'), `sent by ${p.name}`], [from('noticed'), 'noticed by NexusHub'], [from('written'), 'written here']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(' · '), link: `/products/${p.id}` });
+  }
+  // Owner, 30 Nov: a newer version or lesson of an answering recipe waits for its exam and your OK; the approved one answers.
+  for (const p of PRODUCT_LIST) for (const [key, a] of Object.entries(productSettings(p.id).answers ?? {})) {
+    const w = waitingFor(a, key);
+    if (w) out.push({ key: `recipe_update:${p.id}:${key}`, stops: false, area: 'projects', at: null, title: `${p.name}: ${a.title} has ${[w.version ? 'a new version' : '', w.lessons ? `${w.lessons} new lesson${w.lessons === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')} to examine`,
+      why: 'the approved one keeps answering until you examine and approve it · Use cases served', link: `/products/${p.id}` });
   }
   const tb = toolbeltInbox();
   if (tb.n) out.push({ key: 'toolbelt_inbox', stops: false, area: 'settings', at: tb.oldest, title: `${tb.n} add-on${tb.n === 1 ? '' : 's'} wait${tb.n === 1 ? 's' : ''} in the Toolbelt Inbox`, why: 'Approve, Decline or Later · nothing runs before you approve', link: '/toolbelt/inbox' });

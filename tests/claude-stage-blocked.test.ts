@@ -46,9 +46,10 @@ test('a Claude recipe that was already switched on: the use case\'s model answer
   assert.equal((await call(srv.base, 'POST', `${UC}/try`, { recipeId: local, question: 'x' })).status, 200);
   assert.equal((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: local, triedOk: true, confirm: true })).status, 200);
   const file = `${srv.db}.product-setup.json`, s = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const answers = Object.values(s.products ?? s).map((p) => (p as { answers?: Record<string, { recipeId: string }> }).answers?.['nexushub.screenplay']).filter(Boolean);
+  const answers = Object.values(s.products ?? s).map((p) => (p as { answers?: Record<string, { recipeId: string; body?: unknown }> }).answers?.['nexushub.screenplay']).filter(Boolean);
   assert.equal(answers.length, 1);
-  answers[0]!.recipeId = withClaude;
+  answers[0]!.recipeId = withClaude; // as if it had been approved before Claude stages were blocked
+  answers[0]!.body = { ...(answers[0]!.body as object), stages: [stage('s0', 'cloud:claude')] };
   fs.writeFileSync(file, JSON.stringify(s));
   const key = (await call(srv.base, 'POST', '/api/v1/services/nexushub.screenplay/keys', { caller: 't' })).body.apiKey;
   const a = await (await fetch(`${srv.base}/v1/services/nexushub.screenplay`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key }, body: JSON.stringify({ input: { prompt: 'q' } }) })).json();

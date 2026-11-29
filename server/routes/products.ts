@@ -12,7 +12,7 @@ import { leaderboard } from '../exams/runner.ts';
 import { headlineFor } from '../exams/headline.ts';
 import { taught } from '../services/ratedExamples.ts';
 import { isRecipe, ratedBlock } from '../services/ratedGate.ts';
-import { recipeFor, runRecipeLive } from '../services/recipeExec.ts';
+import { lessonSet, lessonTexts, recipeFor, runRecipeLive, waitingFor } from '../services/recipeExec.ts';
 import type { ExamRun } from '../exams/runner.ts';
 import { state } from '../state.ts';
 import { callDays, callsOn, decisions, recordDecision } from '../services/productHistory.ts';
@@ -58,8 +58,8 @@ export function layoutProblem(tiles: unknown): string | null {
 /** Does the product own this use case (the register names its product), and is it served by a deployment? */
 const owns = (p: (typeof PRODUCT_LIST)[number], key: string) => !/yuga/i.test(key) && !!deployments()[key] && (p.match.test(modelRegistry().useCases?.[key]?.product ?? '') || key.split('.')[0] === p.id);
 const newest = (runs: ExamRun[]) => [...runs].sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? ''))[0];
-/** The exam gate: the recipe's newest score on the use case's exam against the current main model's. */
-export function gateFor(key: string, recipeId: string) {
+/** The exam gate: this version's newest score, with these lessons, on the use case's exam against the current main model's. */
+export function gateFor(key: string, recipeId: string, version: string, lessons: string) {
   const def = loadExams().find((e) => e.useCase === key && !e.stale);
   if (!def) return { exam: null, recipe: null, model: null };
   const main = deployments()[key]?.primary;
@@ -67,7 +67,7 @@ export function gateFor(key: string, recipeId: string) {
   const score = (r: ExamRun | undefined) => (r ? { runId: r.id, value: headlineFor(def.kind, r.summary).value } : null);
   return {
     exam: { title: def.title, kind: def.kind },
-    recipe: score(newest(rows.filter((r) => r.target.kind === 'recipe' && r.target.recipeId === recipeId))),
+    recipe: score(newest(rows.filter((r) => r.target.kind === 'recipe' && r.target.recipeId === recipeId && r.target.title === version && r.lessons === lessons))),
     model: main ? { label: main.model, ...score(newest(rows.filter((r) => r.target.kind === 'model' && r.target.model === main.model && r.target.provider === main.provider))) } : null,
   };
 }
@@ -78,7 +78,7 @@ export function registerProductRoutes(app: Express) {
   // Phase 9 (PR-1, PR-3): each product with its lock, pause state and exams (a stale exam is shown, never offered to run).
   app.get('/api/v1/products', (_req: Request, res: Response) => {
     const exams = loadExams();
-    res.json({ products: PRODUCT_LIST.map((p) => ({ id: p.id, name: p.name, color: p.color, what: p.what, locked: !!p.locked, paused: isPaused(p.id), pausable: !!p.pausedByDefault, settings: productSettings(p.id),
+    res.json({ products: PRODUCT_LIST.map((p) => ({ id: p.id, name: p.name, color: p.color, what: p.what, locked: !!p.locked, paused: isPaused(p.id), pausable: !!p.pausedByDefault, settings: productSettings(p.id), waiting: Object.fromEntries(Object.entries(productSettings(p.id).answers ?? {}).flatMap(([k, a]) => { const w = waitingFor(a, k); return w ? [[k, w]] : []; })),
       exams: p.exams.flatMap((u) => { const e = exams.find((x) => x.useCase === u); return e ? [{ useCase: u, title: e.title, stale: e.stale ?? null }] : []; }) })) });
   });
   const pause = (on: boolean) => (req: Request, res: Response) => {
@@ -130,7 +130,8 @@ export function registerProductRoutes(app: Express) {
     const u = useCase(req, res); if (!u) return;
     const rid = String(req.query.recipeId ?? '');
     const r = recipeFor(rid);
-    res.json({ problem: typeof r === 'string' ? r : null, rated: typeof r === 'string' ? null : ratedBlock(u.key, r.title, isRecipe(rid, `${r.title} · ${r.label}`)), ...gateFor(u.key, rid), answerer: productSettings(u.p.id).answers?.[u.key] ?? null });
+    const version = typeof r === 'string' ? '' : `${r.title} · ${r.label}`, texts = lessonTexts(rid, u.key), set = lessonSet(texts), a = productSettings(u.p.id).answers?.[u.key] ?? null;
+    res.json({ problem: typeof r === 'string' ? r : null, rated: typeof r === 'string' ? null : ratedBlock(u.key, r.title, isRecipe(rid, version, set)), lessons: texts.length, ...gateFor(u.key, rid, version, set), answerer: a, waiting: a ? waitingFor(a, u.key) : null });
   });
   // Try once (for a use case with no exam): runs the published recipe live on a sample question; nothing is switched.
   app.post('/api/v1/products/:id/usecases/:uc/try', async (req: Request, res: Response) => {
@@ -140,9 +141,9 @@ export function registerProductRoutes(app: Express) {
     const r = recipeFor(String(req.body?.recipeId ?? ''));
     if (typeof r === 'string') return void res.status(409).json({ error: r });
     try {
-      const rid = String(req.body?.recipeId ?? ''), out = await runRecipeLive(r.body, q, 600_000, u.key, { recipeId: rid, via: 'try' });
+      const rid = String(req.body?.recipeId ?? ''), texts = lessonTexts(rid, u.key), out = await runRecipeLive(r.body, q, 600_000, u.key, { recipeId: rid, via: 'try' }, texts);
       const now = productSettings(u.p.id); // read again: the try took a while
-      saveProductSettings(u.p.id, { ...now, tries: { ...(now.tries ?? {}), [`${u.key}|${rid}`]: { label: r.label, at: new Date().toISOString() } } });
+      saveProductSettings(u.p.id, { ...now, tries: { ...(now.tries ?? {}), [`${u.key}|${rid}`]: { label: r.label, at: new Date().toISOString(), lessons: lessonSet(texts) } } });
       res.json(out);
     } catch (e) { res.status(502).json({ error: `The recipe did not answer: ${e instanceof Error ? e.message : String(e)}` }); }
   });
@@ -157,19 +158,20 @@ export function registerProductRoutes(app: Express) {
     if (!s.recipes.includes(rid)) return void res.status(409).json({ error: `Link the recipe to ${u.p.name} first (its Recipes box).` });
     const r = recipeFor(rid);
     if (typeof r === 'string') return void res.status(409).json({ error: r });
-    const g = gateFor(u.key, rid), rated = ratedBlock(u.key, r.title, isRecipe(rid, `${r.title} · ${r.label}`));
+    const texts = lessonTexts(rid, u.key), set = lessonSet(texts), tried = s.tries?.[`${u.key}|${rid}`];
+    const g = gateFor(u.key, rid, `${r.title} · ${r.label}`, set), rated = ratedBlock(u.key, r.title, isRecipe(rid, `${r.title} · ${r.label}`, set));
     if (rated) return void res.status(409).json({ error: rated });
     let exam: Answerer['exam'] = null;
     if (g.exam) {
-      if (g.recipe?.value == null) return void res.status(409).json({ error: `Run the ${g.exam.title} exam on ${r.title} first.` });
+      if (g.recipe?.value == null) return void res.status(409).json({ error: `Run the ${g.exam.title} exam on ${r.title} (${r.label}, with its lessons as they are now) first.` });
       if (g.model?.value == null) return void res.status(409).json({ error: `Run the ${g.exam.title} exam on the current model (${g.model?.label ?? '—'}) first, so the two can be compared.` });
       if (g.recipe.value < g.model.value) return void res.status(409).json({ error: `${r.title} scored ${g.recipe.value} against the model's ${g.model.value}: it must score at least as well.` });
       exam = { runId: g.recipe.runId, score: g.recipe.value, modelScore: g.model.value };
-    } else if (b.triedOk !== true || s.tries?.[`${u.key}|${rid}`]?.label !== r.label) return void res.status(409).json({ error: 'This use case has no exam: try the recipe once, then confirm.' });
+    } else if (b.triedOk !== true || tried?.label !== r.label || tried.lessons !== set) return void res.status(409).json({ error: 'This use case has no exam: try the recipe once, then confirm.' });
     if (b.confirm !== true) return void res.status(400).json({ error: 'Confirm the switch.' });
-    const a: Answerer = { recipeId: rid, title: `${r.title} · ${r.label}`, mode, limitSec, approvedAt: new Date().toISOString(), exam };
+    const a: Answerer = { recipeId: rid, title: `${r.title} · ${r.label}`, mode, limitSec, approvedAt: new Date().toISOString(), exam, version: r.label, body: r.body, lessons: texts };
     saveProductSettings(u.p.id, { ...s, answers: { ...(s.answers ?? {}), [u.key]: a } });
-    recordDecision(u.p.id, `${u.key} now answered by ${a.title} (${mode === 'queued' ? 'queued' : 'live'}, ${limitSec} s limit)`, exam ? `its exam: ${exam.score} against the model's ${exam.modelScore}` : `no exam: tried ${s.tries?.[`${u.key}|${rid}`]?.at} and confirmed`);
+    recordDecision(u.p.id, `${u.key} now answered by ${a.title} (${mode === 'queued' ? 'queued' : 'live'}, ${limitSec} s limit)`, exam ? `its exam: ${exam.score} against the model's ${exam.modelScore}` : `no exam: tried ${tried?.at} and confirmed`);
     res.json({ answerer: a });
   });
   app.delete('/api/v1/products/:id/usecases/:uc/answerer', (req: Request, res: Response) => {

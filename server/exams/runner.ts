@@ -11,7 +11,7 @@ import { compileGreyspace } from '../greyspace/compile.ts';
 import { checkAshbound, type AshCase } from './ashbound.ts';
 import { playCheck } from '../greyspace/playcheck.ts';
 import { liveCallsInFlight } from '../routes/services.ts';
-import { recipeAnswer, recipeFor } from '../services/recipeExec.ts';
+import { lessonSet, pinnedAnswer, pinRecipe, recipeFor, type Pinned } from '../services/recipeExec.ts';
 import { ratedExams, setOf } from '../services/ratedExamples.ts';
 import { judgeAnswer, pickJudge, summariseRated, type Judge } from './rated.ts';
 import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, scoreRecipe, summariseHeartbeat, scoreStrategy, scoreSupervisor, scoreUnity, summariseChecker, summariseConverge, summariseLabels, summariseRecipe, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
@@ -65,6 +65,8 @@ export interface ExamRun {
   /** rated: which examples it was measured on, and the local model that judged it. */
   set?: string;
   judge?: Judge;
+  /** A recipe's run: which lessons it carried, from the first case to the last. */
+  lessons?: string;
   /** Today page: the owner has seen this stopped or failed run, so it leaves "Needs you". */
   reviewedAt?: string;
 }
@@ -211,8 +213,17 @@ async function execute(run: ExamRun) {
   run.startedAt = new Date().toISOString();
   if (!def) { run.status = 'stopped'; run.error = 'Its examples were removed before it started.'; run.finishedAt = new Date().toISOString(); return; }
   try {
+    let pinned: Pinned | undefined;
+    if (run.target.kind === 'recipe') {
+      const p = pinRecipe(run.target.recipeId, def.of ?? def.useCase);
+      if (typeof p === 'string') throw new Error(p);
+      pinned = p;
+      run.target.title = `${p.title} · ${p.label}`; // the version it really sits it with
+      run.label = targetLabel(run.target) + (def.options?.schemaFile ? ' · format forced' : '');
+      run.lessons = lessonSet(p.lessons);
+    }
     if (def.kind === 'rated') {
-      const j = await pickJudge(def, run.target);
+      const j = await pickJudge(def, run.target, pinned?.body);
       if (typeof j === 'string') throw new Error(j);
       run.judge = j;
       run.set = setOf(def); // the examples as they are when it starts
@@ -226,7 +237,7 @@ async function execute(run: ExamRun) {
       }
       // Live first: a case only starts when no live service call is running (it then waits at most one case).
       while (liveCallsInFlight() > 0) await new Promise((r) => setTimeout(r, 250));
-      run.cases.push(await runCase(def, run.target, c, run.judge));
+      run.cases.push(await runCase(def, run.target, c, run.judge, pinned));
       run.summary = summarise(def, run.cases);
     }
     if (run.status === 'running') run.status = 'done';
@@ -242,14 +253,14 @@ async function execute(run: ExamRun) {
   run.finishedAt = new Date().toISOString();
 }
 
-async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>, judge?: Judge): Promise<any> {
+async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>, judge?: Judge, pinned?: Pinned): Promise<any> {
   const started = Date.now();
   const mode = target.kind === 'model' ? target.modeTag : undefined;
   // Phase 8a (MD-2): a level is sent with every call of the run, as the job would send it.
   const think = target.kind === 'model' ? target.think : undefined;
   // Product extras step 2: a recipe target answers through the recipe (its own stages; json/schema options don't apply).
   const localComplete: typeof complete = (p, m, s, u, o = {}) => (target.kind === 'recipe'
-    ? recipeAnswer(target.recipeId, s ? `${s}\n\n${u}` : u, o.timeoutMs ?? 300_000, def.of ?? def.useCase)
+    ? pinnedAnswer(pinned!, s ? `${s}\n\n${u}` : u, o.timeoutMs ?? 300_000, def.of ?? def.useCase)
     : complete(p, m, s, u, think ? { ...o, think } : o));
   const providerOf = () => (target.kind === 'model' ? state.providers.find((p) => p.id === target.provider)! : (null as unknown as Parameters<typeof complete>[0]));
   const modelOf = () => (target.kind === 'model' ? target.model : '');

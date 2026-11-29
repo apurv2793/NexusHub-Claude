@@ -1,6 +1,6 @@
 import { localBrain, drafter, localComplete } from '../services/brain.ts';
 import { assertModelAllowed, deployments, isCloudProvider, isYugaModel } from '../modelRegistry.ts';
-import { recipeForRun } from '../routes/recipes.ts';
+import type { RecipeBody } from '../../shared/recipes.ts';
 import { quietUntil, turnFits } from '../routes/machines.ts';
 import { state } from '../state.ts';
 import type { ModelProvider } from '../../shared/types.ts';
@@ -10,18 +10,14 @@ import type { ExamDef, ExamTarget } from './runner.ts';
 export type Judge = { provider: string; model: string };
 const bare = (m: string) => m.replace(/:latest$/, '');
 /** The models that answer in this run: the model itself, or every stage of the recipe. */
-function tested(t: ExamTarget): string[] {
-  if (t.kind === 'model') return [bare(t.model)];
-  const r = t.kind === 'recipe' ? recipeForRun(t.recipeId, false) : 'no';
-  return typeof r === 'string' ? [] : r.body.stages.map((s) => bare(s.ai));
-}
+const tested = (t: ExamTarget, body?: RecipeBody): string[] => (t.kind === 'model' ? [bare(t.model)] : (body?.stages ?? []).map((s) => bare(s.ai)));
 /** A local judge that can run now (loaded, or fits above the memory floor; its machine not in quiet hours). It is never
  *  one of the models tested, and rather not the use case's current model either, so both sides get the same judge. */
-export async function pickJudge(def: ExamDef, t: ExamTarget): Promise<Judge | string> {
+export async function pickJudge(def: ExamDef, t: ExamTarget, body?: RecipeBody): Promise<Judge | string> {
   const all: Array<{ provider: ModelProvider; model: string }> = [];
   for (const f of [drafter, localBrain]) { try { all.push(f()); } catch { /* not set up */ } }
   for (const d of Object.values(deployments())) { const p = state.providers.find((x) => x.id === d.primary?.provider); if (p && d.primary) all.push({ provider: p, model: d.primary.model }); }
-  const main = deployments()[def.of ?? '']?.primary?.model, out = new Set(tested(t));
+  const main = deployments()[def.of ?? '']?.primary?.model, out = new Set(tested(t, body));
   const free = (x: { provider: ModelProvider; model: string }) => {
     if (x.provider.enabled === false || isCloudProvider(x.provider) || isYugaModel(x.model) || out.has(bare(x.model)) || quietUntil(x.provider.id)) return false;
     try { assertModelAllowed(x.model, def.of ?? def.useCase); return true; } catch { return false; } // role locks

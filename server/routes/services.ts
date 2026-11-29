@@ -22,7 +22,7 @@ import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 import { localComplete } from '../services/brain.ts';
 import { assertLocalOnly, assertModelAllowed, deployments, isLocalOnlyUseCase, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
 import { answererFor } from '../services/productSettings.ts';
-import { recipeFor, runRecipeLive } from '../services/recipeExec.ts';
+import { answering, runRecipeLive } from '../services/recipeExec.ts';
 import { createTicket, ticketOf } from '../services/planner.ts';
 import { laneOf } from './planner.ts';
 import { compileGreyspace, projectScripts } from '../greyspace/compile.ts';
@@ -284,10 +284,10 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   // Step 4 (§2.1 queued): a ticket at once; the planner runs the recipe in the next free window; the product collects
   // the answer at statusUrl (the model answers instead if the recipe can't, marked as a fallback).
   if (ans && ans.a.mode === 'queued') {
-    const rec = recipeFor(ans.a.recipeId);
+    const rec = answering(ans.a, c.deployment!);
     if (typeof rec === 'string') throw new GatewayError(503, `The recipe for this use case can't run: ${rec}`, 'api_error');
     const t = createTicket({ service: id, deployment: c.deployment!, caller, product: ans.product, recipeId: ans.a.recipeId, title: ans.a.title, system, prompt, deadlineSeconds: c.deadlineSeconds,
-      lane: laneOf('recipe', { recipe: { recipeId: ans.a.recipeId, useCase: isLocalOnlyUseCase(id) ? id : c.deployment } }) });
+      lane: laneOf('recipe', { body: rec.body }) });
     logTiming({ service: id, model: `recipe:${ans.a.recipeId}`, provider: 'recipe', caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: false, outcome: 'queued', latencyMs: 0, deadlineSeconds: c.deadlineSeconds, answeredBy: 'recipe' });
     return void res.status(202).json({ service: id, requestId: t.id, status: 'queued', result: null, confidence: null, error: null, statusUrl: `/v1/services/${id}/jobs/${t.id}`,
       provenance: { model: `⛓ ${ans.a.title}`, provider: 'recipe', answeredBy: 'recipe', queued: true } });
@@ -297,9 +297,9 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     const callerRef = typeof opts.callerRef === 'string' ? opts.callerRef : null;
     inFlight.set(id, (inFlight.get(id) ?? 0) + 1);
     try {
-      const rec = recipeFor(ans.a.recipeId);
+      const rec = answering(ans.a, c.deployment!); // the approved version and lessons, never a newer one
       if (typeof rec === 'string') throw new Error(rec);
-      const out = await runRecipeLive(rec.body, system ? `${system}\n\n${prompt}` : prompt, limit * 1000, id, { recipeId: ans.a.recipeId, via: 'live' });
+      const out = await runRecipeLive(rec.body, system ? `${system}\n\n${prompt}` : prompt, limit * 1000, id, { recipeId: ans.a.recipeId, via: 'live' }, rec.lessons);
       let json: unknown = null;
       if (opts.json === true) { try { json = JSON.parse(out.text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { json = null; } }
       if (opts.json === true && json === null) throw new Error('JSON was asked for, but the recipe did not return valid JSON');
