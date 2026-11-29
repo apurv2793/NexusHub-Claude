@@ -21,7 +21,7 @@ type DayRun = { start: number; slotEnd: number; end?: number; ok?: boolean; erro
 type Day = { approved: string[]; approvedAt: string | null; snapshot: Slot[] | null; runs: Record<string, DayRun>; /** "Run now": started by you, in the next free gap. */ now?: string[] };
 /** Step 4 (§2.1 queued): a product call answered later. The product collects it at /v1/services/<id>/jobs/<ticket>. */
 export type Ticket = { id: string; service: string; deployment: string; caller: string; product: string; recipeId: string; title: string; system: string; prompt: string; createdAt: string; deadlineSeconds?: number;
-  status: 'waiting' | 'running' | 'done' | 'failed'; startedAt?: string; finishedAt?: string; text?: string; error?: string; usedFallback?: boolean; reason?: string | null; model?: string; jobId: string };
+  status: 'waiting' | 'running' | 'done' | 'failed'; startedAt?: string; finishedAt?: string; text?: string; error?: string; usedFallback?: boolean; reason?: string | null; model?: string; /** when the model stood in: its machine and its own time */ provider?: string; modelMs?: number; jobId: string };
 export type PlannerFile = { jobs: PlanJob[]; days: Record<string, Day>; log: Array<{ at: string; what: string }>; tickets?: Record<string, Ticket>; /** per recipe: how long its tickets took (sizing) */ ticketRuns?: Record<string, Measure[]> };
 const DAY_MS = 86_400_000;
 const FILE = () => process.env.NEXUSHUB_PLANNER_FILE || path.join(ROOT_DIR, 'data', 'planner.json');
@@ -129,10 +129,15 @@ function setTicket(id: string, patch: Partial<Ticket>) {
   if (!t) return;
   Object.assign(t, patch);
   savePlanner(p);
-  // A finished ticket is the call's real outcome: it goes in the call log (times only), like a live call.
   if (patch.finishedAt && t.status === 'done' && t.text) keepTicketAnswer(t);
-  if (patch.finishedAt) logTiming({ service: t.service, model: t.usedFallback ? t.model ?? null : `recipe:${t.recipeId}`, provider: t.usedFallback ? 'model' : 'recipe', caller: t.caller, callerRef: null, pinned: false,
-    outcome: t.status === 'done' ? 'ok' : 'error', latencyMs: Date.parse(patch.finishedAt) - Date.parse(t.createdAt), deadlineSeconds: t.deadlineSeconds ?? 0, ...(t.usedFallback ? { reason: t.reason ?? undefined } : {}), answeredBy: 'recipe' });
+  // A finished ticket is the call's real outcome: the call log gets how long the answer took, and apart from that how
+  // long it waited for its slot. When the model stood in, the recipe's failed try is `beforeMs` (not the model's time).
+  if (patch.finishedAt) {
+    const began = Date.parse(t.startedAt ?? t.createdAt), spent = Date.parse(patch.finishedAt) - began, modelMs = t.usedFallback && t.modelMs !== undefined ? t.modelMs : null;
+    logTiming({ service: t.service, model: t.usedFallback ? t.model ?? null : `recipe:${t.recipeId}`, provider: t.usedFallback ? t.provider ?? null : 'recipe', caller: t.caller, callerRef: null, pinned: false,
+      outcome: t.status === 'done' ? 'ok' : 'error', latencyMs: modelMs ?? spent, ...(modelMs === null ? {} : { beforeMs: Math.max(0, spent - modelMs) }), waitMs: Math.max(0, began - Date.parse(t.createdAt)), deadlineSeconds: t.deadlineSeconds ?? 0,
+      ...(t.usedFallback ? { reason: t.reason ?? undefined } : {}), answeredBy: 'recipe' });
+  }
 }
 /** Step 7: a finished ticket's answer is kept like a live call's: only if the service keeps calls, for its retainDays. */
 function keepTicketAnswer(t: Ticket) {
@@ -140,8 +145,8 @@ function keepTicketAnswer(t: Ticket) {
   if (!days || state.serviceCalls.some((c) => c.id === t.id)) return;
   const at = new Date(t.finishedAt ?? Date.now());
   state.serviceCalls.push({ id: t.id, service: t.service, caller: t.caller, callerRef: null, at: at.toISOString(), expiresAt: new Date(at.getTime() + days * 86_400_000).toISOString(),
-    model: t.usedFallback ? t.model ?? 'model' : `recipe:${t.recipeId}`, provider: t.usedFallback ? 'model' : 'recipe', usedFallback: !!t.usedFallback, input: { system: t.system, prompt: t.prompt },
-    options: { json: false, temperature: null, think: null }, output: t.text ?? '', latencyMs: at.getTime() - Date.parse(t.createdAt), ...(t.usedFallback ? {} : { recipeLabel: t.title.split(' · ').slice(1).join(' · ') || undefined }) });
+    model: t.usedFallback ? t.model ?? 'model' : `recipe:${t.recipeId}`, provider: t.usedFallback ? t.provider ?? '—' : 'recipe', usedFallback: !!t.usedFallback, input: { system: t.system, prompt: t.prompt },
+    options: { json: false, temperature: null, think: null }, output: t.text ?? '', latencyMs: t.modelMs ?? at.getTime() - Date.parse(t.startedAt ?? t.createdAt), ...(t.usedFallback ? {} : { recipeLabel: t.title.split(' · ').slice(1).join(' · ') || undefined }) });
 }
 /** The recipe answered, or the use case's model answers instead (marked as a fallback); else the ticket failed. */
 async function finishTicket(j: PlanJob, ok: boolean, text: string | undefined, error: string | undefined) {
@@ -153,8 +158,9 @@ async function finishTicket(j: PlanJob, ok: boolean, text: string | undefined, e
     const r = resolveDeployment(t.deployment, state.providers, t.service);
     const provider = state.providers.find((x) => x.id === r.provider)!;
     assertLocalOnly(t.service, provider);
+    const asked = Date.now();
     const answer = await localComplete(provider, r.model, t.system || 'You are a helpful assistant.', withMode(r.model, r.modeTag, t.prompt), { useCase: t.service, timeoutMs: 600_000 });
-    setTicket(t.id, { status: 'done', text: answer, finishedAt: new Date().toISOString(), usedFallback: true, reason, model: r.model });
+    setTicket(t.id, { status: 'done', text: answer, finishedAt: new Date().toISOString(), usedFallback: true, reason, model: r.model, provider: r.provider, modelMs: Date.now() - asked });
   } catch (e) {
     setTicket(t.id, { status: 'failed', error: `${reason.replace(/, so .*$/, '')}; the model failed too: ${e instanceof Error ? e.message : String(e)}`, finishedAt: new Date().toISOString() });
   }

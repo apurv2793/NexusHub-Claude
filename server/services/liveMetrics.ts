@@ -10,7 +10,7 @@ import { config, ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
 import { modelRegistry } from '../modelRegistry.ts';
 
-export interface TimingRow { at: string; service: string; model: string | null; provider: string | null; outcome: string; latencyMs: number; think?: boolean | string | null; callerRef?: string | null }
+export interface TimingRow { at: string; service: string; model: string | null; provider: string | null; outcome: string; latencyMs: number; think?: boolean | string | null; callerRef?: string | null; /** a recipe's failed try before the model answered */ attempt?: boolean }
 export interface WindowStats { calls: number; ok: number; failures: Record<string, number>; p50Ms: number | null; p95Ms: number | null }
 
 const DATA_DIR = () => path.dirname(config.dbPath);
@@ -27,7 +27,8 @@ export function readTimings(sinceIso: string, dir = DATA_DIR()): TimingRow[] {
       if (!line) continue;
       try {
         const r = JSON.parse(line) as TimingRow;
-        if (r.at >= sinceIso && !(r.callerRef ?? '').includes(':test:')) rows.push(r);
+        // One row per call: a queued ticket is counted when it is answered, a recipe's failed try not on its own.
+        if (r.at >= sinceIso && r.outcome !== 'queued' && !r.attempt && !(r.callerRef ?? '').includes(':test:')) rows.push(r);
       } catch { /* a half-written last line */ }
     }
   }

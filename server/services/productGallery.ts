@@ -6,6 +6,9 @@ import { state } from '../state.ts';
 import { toTrash } from '../trash.ts';
 import { uid } from '../util.ts';
 import { productFor } from './productHistory.ts';
+import { keptForTraining, type ServiceCall } from './retention.ts';
+import { modelRegistry } from '../modelRegistry.ts';
+import { PRODUCT_LIST } from '../../shared/products.ts';
 import type { TrackRun } from '../../shared/trackRecord.ts';
 
 // Product extras step 7 (owner-approved design 29 Nov, §4 "Gallery", W3): (1) the answers NexusHub gave the product —
@@ -27,23 +30,27 @@ function ratings(): Map<string, Rating> {
 }
 const readWork = (): Record<string, WorkItem[]> => { try { return JSON.parse(fs.readFileSync(WORK(), 'utf8')).products ?? {}; } catch { return {}; } };
 
+/** Owner, 29 Nov: a locked product's (Manifold's) kept questions and answers are never shown in, or rated from, its Gallery. */
+const answersHidden = (productId: string) => PRODUCT_LIST.find((p) => p.id === productId)?.locked === true;
+/** Verified answers (and a checker's negatives, and keep-forever services) outlive their date: null = kept. */
+const keptUntil = (c: ServiceCall) => { const s = modelRegistry().services?.[c.service]; return s?.keepForever === true || keptForTraining(c, () => s?.keepNegatives === true) ? null : c.expiresAt; };
 export function galleryOf(productId: string) {
   const rs = ratings(), cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
-  const answers = state.serviceCalls.filter((c) => productFor(c.service) === productId).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200).map((c) => ({
-    id: c.id, at: c.at, service: c.service, caller: c.caller, expiresAt: c.expiresAt, latencyMs: c.latencyMs,
+  const answers = answersHidden(productId) ? [] : state.serviceCalls.filter((c) => productFor(c.service) === productId).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200).map((c) => ({
+    id: c.id, at: c.at, service: c.service, caller: c.caller, expiresAt: keptUntil(c), latencyMs: c.latencyMs,
     by: c.model.startsWith('recipe:') ? `⛓ ${c.recipeLabel ?? 'recipe'}` : `${c.model}${c.usedFallback ? ' (backup)' : ''}`,
     answeredBy: c.model.startsWith('recipe:') ? 'recipe' : c.usedFallback ? 'fallback' : 'model',
     question: cut(c.input.prompt, 600), answer: cut(c.output, 6000), stars: rs.get(`answer:${c.id}`)?.stars ?? null,
   }));
   const work = (readWork()[productId] ?? []).slice().reverse().map((w) => ({ ...w, stars: rs.get(`work:${w.id}`)?.stars ?? null }));
-  return { answers, work };
+  return { answers, work, answersHidden: answersHidden(productId) };
 }
 
 export function rate(productId: string, kind: 'answer' | 'work', id: string, stars: number): string | null {
   let extra: Partial<Rating> = {};
   if (kind === 'answer') {
     const c = state.serviceCalls.find((x) => x.id === id && productFor(x.service) === productId);
-    if (!c) return 'No kept answer with that id for this product (it may be past its data rule).';
+    if (!c || answersHidden(productId)) return 'No kept answer with that id for this product (it may be past its data rule).';
     extra = { service: c.service, recipeId: c.model.startsWith('recipe:') ? c.model.slice(7) : null, version: c.recipeLabel ?? null, ms: c.latencyMs };
   } else if (!(readWork()[productId] ?? []).some((w) => w.id === id)) return 'No such finished work for this product.';
   fs.mkdirSync(path.dirname(RATINGS()), { recursive: true });

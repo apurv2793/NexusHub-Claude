@@ -137,7 +137,12 @@ export function registerProductRoutes(app: Express) {
     if (!q || q.length > 4000) return void res.status(400).json({ error: 'A sample question of 1 to 4000 characters is needed.' });
     const r = recipeFor(String(req.body?.recipeId ?? ''), u.key);
     if (typeof r === 'string') return void res.status(409).json({ error: r });
-    try { res.json(await runRecipeLive(r.body, q, 600_000, u.key, { recipeId: String(req.body?.recipeId ?? ''), via: 'try' })); } catch (e) { res.status(502).json({ error: `The recipe did not answer: ${e instanceof Error ? e.message : String(e)}` }); }
+    try {
+      const rid = String(req.body?.recipeId ?? ''), out = await runRecipeLive(r.body, q, 600_000, u.key, { recipeId: rid, via: 'try' });
+      const now = productSettings(u.p.id); // read again: the try took a while
+      saveProductSettings(u.p.id, { ...now, tries: { ...(now.tries ?? {}), [`${u.key}|${rid}`]: { label: r.label, at: new Date().toISOString() } } });
+      res.json(out);
+    } catch (e) { res.status(502).json({ error: `The recipe did not answer: ${e instanceof Error ? e.message : String(e)}` }); }
   });
   // Switch on: only the product's own published recipe, live, after its exam (or your OK after a try when there is none).
   app.put('/api/v1/products/:id/usecases/:uc/answerer', (req: Request, res: Response) => {
@@ -157,11 +162,11 @@ export function registerProductRoutes(app: Express) {
       if (g.model?.value == null) return void res.status(409).json({ error: `Run the ${g.exam.title} exam on the current model (${g.model?.label ?? '—'}) first, so the two can be compared.` });
       if (g.recipe.value < g.model.value) return void res.status(409).json({ error: `${r.title} scored ${g.recipe.value} against the model's ${g.model.value}: it must score at least as well.` });
       exam = { runId: g.recipe.runId, score: g.recipe.value, modelScore: g.model.value };
-    } else if (b.triedOk !== true) return void res.status(409).json({ error: 'This use case has no exam: try the recipe once, then confirm.' });
+    } else if (b.triedOk !== true || s.tries?.[`${u.key}|${rid}`]?.label !== r.label) return void res.status(409).json({ error: 'This use case has no exam: try the recipe once, then confirm.' });
     if (b.confirm !== true) return void res.status(400).json({ error: 'Confirm the switch.' });
     const a: Answerer = { recipeId: rid, title: `${r.title} · ${r.label}`, mode, limitSec, approvedAt: new Date().toISOString(), exam };
     saveProductSettings(u.p.id, { ...s, answers: { ...(s.answers ?? {}), [u.key]: a } });
-    recordDecision(u.p.id, `${u.key} now answered by ${a.title} (${mode === 'queued' ? 'queued' : 'live'}, ${limitSec} s limit)`, exam ? `its exam: ${exam.score} against the model's ${exam.modelScore}` : 'no exam: tried once, you confirmed');
+    recordDecision(u.p.id, `${u.key} now answered by ${a.title} (${mode === 'queued' ? 'queued' : 'live'}, ${limitSec} s limit)`, exam ? `its exam: ${exam.score} against the model's ${exam.modelScore}` : `no exam: tried ${s.tries?.[`${u.key}|${rid}`]?.at} and confirmed`);
     res.json({ answerer: a });
   });
   app.delete('/api/v1/products/:id/usecases/:uc/answerer', (req: Request, res: Response) => {

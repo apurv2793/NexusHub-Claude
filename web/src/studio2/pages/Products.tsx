@@ -92,7 +92,7 @@ function ProductRecipes({ id, name, linked, paused, onChanged }: { id: string; n
 
 type HistDecision = { at: string; what: string; why: string | null; by: string };
 type HistDay = { date: string; calls: number; errors: number; p50Ms: number | null; byRecipe: number; queued: number };
-type HistCall = { at: string; service: string; model: string | null; outcome: string; latencyMs: number; caller: string; answeredBy: string | null };
+type HistCall = { at: string; service: string; model: string | null; outcome: string; latencyMs: number; waitMs?: number | null; caller: string; answeredBy: string | null };
 const secs = (ms: number | null) => (ms == null ? '—' : ms < 10_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 1000)} s`);
 /** Product extras step 5 (§4, W1): one timeline, newest first: decisions (what, why, who) and a line per day of calls,
  *  measured from the call log (never the call text). A day opens its calls. */
@@ -113,10 +113,10 @@ function ProductHistory({ id, full }: { id: string; full: boolean }) {
         {full && open === r.c.date && <div style={{ marginLeft: 14, fontSize: 11 }}>{!calls ? '—' : calls.map((c, i) => <div key={i} className="gt" style={{ gridTemplateColumns: '48px minmax(0,1fr) 90px 60px' }}>
           <span className="dim">{new Date(c.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' })}</span>
           <span>{c.service} <span className="dim">· {c.answeredBy === 'recipe' ? 'recipe' : c.model ?? '—'} · {c.caller}</span></span>
-          <span className={c.outcome === 'ok' ? 'ok' : 'dim'}>{c.outcome === 'ok' ? 'answered' : c.outcome}</span><span className="dim">{secs(c.latencyMs)}</span></div>)}
+          <span className={c.outcome === 'ok' ? 'ok' : 'dim'}>{c.outcome === 'ok' ? 'answered' : c.outcome}</span><span className="dim" title={c.waitMs ? `after waiting ${secs(c.waitMs)} for its slot` : undefined}>{c.outcome === 'queued' ? '—' : secs(c.latencyMs)}</span></div>)}
           {calls?.length === 500 && <div className="dim">first 500 shown</div>}</div>}
       </div> : null)}
-    {full && <span className="dim">source: your changes here, and the call log (times only, never what was asked)</span>}
+    {full && <span className="dim">source: changes recorded here (NexusHub can't tell people from tools, so it says "admin access") and the call log (times only; queue wait not counted)</span>}
   </div>;
 }
 
@@ -172,20 +172,20 @@ function ProductPipeline({ id, full, paused }: { id: string; full: boolean; paus
       {!runs ? <div>—</div> : !runs.length ? <div className="dim">{open.stage ? 'No runs in the last 7 days.' : 'No calls today.'}</div> : runs.map((r, j) => <div key={j} className="gt" style={{ gridTemplateColumns: '90px minmax(0,1fr) 80px 60px' }}>
         <span className="dim">{new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' })}</span>
         {'via' in r ? <><span>{r.by ?? '—'} <span className="dim">· {r.via}</span>{r.error && <span className="dim"> · {r.error}</span>}</span><span className={r.ok ? 'ok' : 'dim'}>{r.ok ? 'answered' : 'failed'}</span><span className="dim">{secs(r.ms)}</span></>
-          : <><span>{r.answeredBy === 'recipe' ? 'recipe' : r.model ?? '—'} <span className="dim">· {r.caller}</span></span><span className={r.outcome === 'ok' ? 'ok' : 'dim'}>{r.outcome === 'ok' ? 'answered' : r.outcome}</span><span className="dim">{secs(r.latencyMs)}</span></>}
+          : <><span>{r.answeredBy === 'recipe' ? 'recipe' : r.model ?? '—'} <span className="dim">· {r.caller}</span></span><span className={r.outcome === 'ok' ? 'ok' : 'dim'}>{r.outcome === 'ok' ? 'answered' : r.outcome}</span><span className="dim">{r.outcome === 'queued' ? '—' : secs(r.latencyMs)}</span></>}
       </div>)}</div>}
     {full && <span className="dim">source: the call log and each recipe stage's runs today (times only) · your own steps are labels</span>}
   </div>;
 }
 const P_OWN = 'your step';
 
-type GAnswer = { id: string; at: string; service: string; caller: string; expiresAt: string; latencyMs: number; by: string; answeredBy: string; question: string; answer: string; stars: number | null };
+type GAnswer = { id: string; at: string; service: string; caller: string; expiresAt: string | null; latencyMs: number; by: string; answeredBy: string; question: string; answer: string; stars: number | null };
 type GWork = { id: string; at: string; caller: string; title: string; text: string | null; url: string | null; ref: string | null; stars: number | null };
 /** Product extras step 7 (§4, W3): the answers NexusHub gave the product (kept only as its data rule allows) and the
  *  product's finished work (sent back with its own key), both rated ★ by you. Ratings feed the recipe's track record. */
 function ProductGallery({ id, name, full }: { id: string; name: string; full: boolean }) {
-  const [g, setG] = useState<{ answers: GAnswer[]; work: GWork[] } | null>(null), [err, setErr] = useState(''), [open, setOpen] = useState<string | null>(null);
-  const load = useCallback(() => req<{ answers: GAnswer[]; work: GWork[] }>(`/api/v1/products/${id}/gallery`).then(setG, (e) => setErr(errOf(e))), [id]);
+  const [g, setG] = useState<{ answers: GAnswer[]; work: GWork[]; answersHidden: boolean } | null>(null), [err, setErr] = useState(''), [open, setOpen] = useState<string | null>(null);
+  const load = useCallback(() => req<{ answers: GAnswer[]; work: GWork[]; answersHidden: boolean }>(`/api/v1/products/${id}/gallery`).then(setG, (e) => setErr(errOf(e))), [id]);
   useEffect(() => { void load(); }, [load]);
   const rate = async (kind: 'answer' | 'work', item: string, stars: number) => { try { await req(`/api/v1/products/${id}/gallery/${kind}/${item}/rating`, { method: 'PUT', body: JSON.stringify({ stars }) }); setErr(''); void load(); } catch (e) { setErr(errOf(e)); } };
   const starsOf = (kind: 'answer' | 'work', item: string, n: number | null) => full
@@ -195,9 +195,9 @@ function ProductGallery({ id, name, full }: { id: string; name: string; full: bo
   if (!g) return <>—</>;
   const t = (iso: string) => when(iso);
   if (!full) return <div data-guide="pr-gallery">
-    <div>{g.answers.length} answer{g.answers.length === 1 ? '' : 's'} kept · {g.work.length} finished work{g.work.length === 1 ? '' : 's'}</div>
+    <div>{g.answersHidden ? 'answers hidden' : `${g.answers.length} answer${g.answers.length === 1 ? '' : 's'} kept`} · {g.work.length} finished work{g.work.length === 1 ? '' : 's'}</div>
     {[...g.work.slice(0, 1).map((w) => <div key={w.id}>▣ {w.title} {starsOf('work', w.id, w.stars)}</div>), ...g.answers.slice(0, 2).map((a) => <div key={a.id}>✉ {a.service} · {a.by} {starsOf('answer', a.id, a.stars)}</div>)]}
-    {!g.answers.length && !g.work.length && <span className="dim">Nothing yet: answers show here when a service keeps them (its data rule).</span>}
+    {!g.answersHidden && !g.answers.length && !g.work.length && <span className="dim">Nothing yet: answers show here when a service keeps them (its data rule).</span>}
   </div>;
   return <div data-guide="pr-gallery" onClick={(e) => e.stopPropagation()}>
     {err && <div className="warn" role="alert">⚠ {err}</div>}
@@ -209,8 +209,8 @@ function ProductGallery({ id, name, full }: { id: string; name: string; full: bo
       {w.text && w.text.length > 200 && <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => setOpen(open === w.id ? null : w.id)}>{open === w.id ? 'less' : 'more'}</span>}
     </div>)}
     <div style={{ marginTop: 8 }}><b>Answers NexusHub gave</b> <span className="dim">· kept only as each service's data rule allows</span></div>
-    {!g.answers.length ? <div className="dim">None kept right now.</div> : g.answers.map((a) => <div key={a.id} className="cardx" style={{ fontSize: 11, padding: '4px 8px', marginTop: 4 }}>
-      <div>{t(a.at)} · <b>{a.service}</b> <span className="dim">· {a.by} · {a.caller} · {secs(a.latencyMs)} · kept until {t(a.expiresAt)}</span> {starsOf('answer', a.id, a.stars)}</div>
+    {g.answersHidden ? <div className="dim">Hidden: {name}'s questions and answers are never shown here.</div> : !g.answers.length ? <div className="dim">None kept right now.</div> : g.answers.map((a) => <div key={a.id} className="cardx" style={{ fontSize: 11, padding: '4px 8px', marginTop: 4 }}>
+      <div>{t(a.at)} · <b>{a.service}</b> <span className="dim">· {a.by} · {a.caller} · {secs(a.latencyMs)} · {a.expiresAt ? `kept until ${t(a.expiresAt)}` : 'kept (verified or kept for training)'}</span> {starsOf('answer', a.id, a.stars)}</div>
       <div className="dim" title={a.question}>Q: {a.question.slice(0, 160)}</div>
       <div style={{ whiteSpace: 'pre-wrap', maxHeight: open === a.id ? undefined : 60, overflow: 'hidden' }}>{a.answer}</div>
       {a.answer.length > 200 && <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => setOpen(open === a.id ? null : a.id)}>{open === a.id ? 'less' : 'more'}</span>}

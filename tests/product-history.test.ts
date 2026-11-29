@@ -23,7 +23,7 @@ test('decisions land in their product history, newest first, with who and why', 
   assert.equal((await call(srv.base, 'PUT', `${P}/cineforge/toolbelt`, { toolbelt: 'pick', toolbeltItems: [], why: 'keep it small' })).status, 200);
   const g = (await call(srv.base, 'GET', `${P}/greyspace/history`)).body;
   assert.deepEqual(g.decisions.map((d: { what: string }) => d.what), ['Paused (read-only)', 'Resumed']);
-  assert.equal(g.decisions[0].by, 'you');
+  assert.equal(g.decisions[0].by, 'admin access', 'one admin token: it never claims to know who');
   const c = (await call(srv.base, 'GET', `${P}/cineforge/history`)).body;
   assert.equal(c.decisions[0].what, 'Toolbelt: 0 picked add-ons');
   assert.equal(c.decisions[0].why, 'keep it small');

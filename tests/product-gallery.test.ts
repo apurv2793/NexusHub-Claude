@@ -24,6 +24,7 @@ test('kept answers show in the Gallery; your ★ is stored and counts in the rec
   await call(srv.base, 'POST', `/api/v1/recipes/${rid}/rating`, { rating: 'good' });
   assert.equal((await call(srv.base, 'POST', `/api/v1/recipes/${rid}/publish`)).status, 200);
   assert.equal((await call(srv.base, 'POST', `${P}/cineforge/recipes`, { recipeId: rid })).status, 200);
+  assert.equal((await call(srv.base, 'POST', `${P}/cineforge/usecases/nexushub.screenplay/try`, { recipeId: rid, question: 'sample' })).status, 200);
   assert.equal((await call(srv.base, 'PUT', `${P}/cineforge/usecases/nexushub.screenplay/answerer`, { recipeId: rid, triedOk: true, confirm: true })).status, 200);
   key = (await call(srv.base, 'POST', '/api/v1/services/nexushub.screenplay/keys', { caller: 'cineforge-app' })).body.apiKey;
   const a = await fetch(`${srv.base}/v1/services/nexushub.screenplay`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key }, body: JSON.stringify({ input: { prompt: 'A scene at dawn' } }) });
@@ -61,4 +62,23 @@ test('finished work: sent with one of the product\'s own keys, checked, rated, r
   assert.equal((await call(srv.base, 'DELETE', `${P}/cineforge/gallery/work/${w.id}`)).status, 200);
   assert.equal((await gallery()).work.length, 0);
   assert.equal((await call(srv.base, 'DELETE', `${P}/cineforge/gallery/work/${w.id}`)).status, 404);
+});
+
+test('Manifold\'s answers stay hidden (server-side), and verified answers show no end date', async () => {
+  const mk = (await call(srv.base, 'POST', '/api/v1/services/manifold.supervisor/keys', { caller: 'manifold' })).body.apiKey;
+  const r = await fetch(`${srv.base}/v1/services/manifold.supervisor`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': mk }, body: JSON.stringify({ input: { prompt: 'MANIFOLD-SECRET' } }) });
+  const body = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(body));
+  const g = await call(srv.base, 'GET', `${P}/manifold/gallery`);
+  assert.deepEqual([g.body.answers, g.body.answersHidden], [[], true]);
+  assert.equal(g.text.includes('MANIFOLD-SECRET'), false);
+  assert.equal((await call(srv.base, 'PUT', `${P}/manifold/gallery/answer/${body.requestId}/rating`, { stars: 3 })).status, 404, 'a real kept Manifold call, still not rateable here');
+  assert.equal((await gallery()).answers[0].expiresAt, null, 'CineForge screenplay calls are kept indefinitely (owner, 25 Oct): no end date shown');
+  const sk = (await call(srv.base, 'POST', '/api/v1/services/sideshow.unity_code/keys', { caller: 'sideshow' })).body.apiKey;
+  const post = (p: string, b: unknown) => fetch(`${srv.base}/v1/services/sideshow.unity_code${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': sk }, body: JSON.stringify(b) });
+  const side = await (await post('', { input: { prompt: 'a script' } })).json();
+  const one = async () => (await gallery('sideshow')).answers.find((x: { id: string }) => x.id === side.requestId);
+  assert.ok((await one())?.expiresAt, `an unverified 90-day answer shows its end date: ${JSON.stringify(side)}`);
+  assert.equal((await post('/feedback', { requestId: side.requestId, level: 'VERIFIED' })).status, 200);
+  assert.equal((await one()).expiresAt, null, 'verified: kept');
 });
