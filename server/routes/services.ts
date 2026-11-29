@@ -31,7 +31,7 @@ import type { ContentJob, OrchestratorRequest, PublishedApi } from '../../shared
 import { beginCall, endCall } from '../services/activeWork.ts';
 import { cancelJob, createJob, fileFor, jobFor, putFile, queuePosition, resultFile, UPLOAD_MAX_BYTES, UPLOAD_MIME } from '../services/content.ts';
 import { uid } from '../util.ts';
-import { claudeWrote, expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
+import { notForTraining, expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
 import { toTrash } from '../trash.ts';
 
 // -------------------------------------------------------------
@@ -272,7 +272,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   // Step 4 (§2.1 queued): a ticket at once; the planner runs the recipe in the next free window; the product collects
   // the answer at statusUrl (the model answers instead if the recipe can't, marked as a fallback).
   if (ans && ans.a.mode === 'queued') {
-    const rec = recipeFor(ans.a.recipeId, isLocalOnlyUseCase(id) ? id : c.deployment!);
+    const rec = recipeFor(ans.a.recipeId);
     if (typeof rec === 'string') throw new GatewayError(503, `The recipe for this use case can't run: ${rec}`, 'api_error');
     const t = createTicket({ service: id, deployment: c.deployment!, caller, product: ans.product, recipeId: ans.a.recipeId, title: ans.a.title, system, prompt, deadlineSeconds: c.deadlineSeconds,
       lane: laneOf('recipe', { recipe: { recipeId: ans.a.recipeId, useCase: isLocalOnlyUseCase(id) ? id : c.deployment } }) });
@@ -285,7 +285,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     const callerRef = typeof opts.callerRef === 'string' ? opts.callerRef : null;
     inFlight.set(id, (inFlight.get(id) ?? 0) + 1);
     try {
-      const rec = recipeFor(ans.a.recipeId, isLocalOnlyUseCase(id) ? id : c.deployment!); // a manifold.* service stays local
+      const rec = recipeFor(ans.a.recipeId);
       if (typeof rec === 'string') throw new Error(rec);
       const out = await runRecipeLive(rec.body, system ? `${system}\n\n${prompt}` : prompt, limit * 1000, id, { recipeId: ans.a.recipeId, via: 'live' });
       let json: unknown = null;
@@ -677,7 +677,7 @@ export function registerServiceRoutes(app: Express) {
           : null,
         at: new Date().toISOString(),
       };
-      const use = (what: string) => (claudeWrote(call) ? 'kept, never used for training (Claude helped write it, or who wrote it was not recorded)' : `kept for training (${what})`);
+      const use = (what: string) => (notForTraining(call) ? 'kept, never used for training (Claude or Kimi helped write it, or who wrote it was not recorded)' : `kept for training (${what})`);
       res.json({ requestId: call.id, recorded: call.feedback.level,
         keptUntil: call.feedback.level !== 'NOT_VERIFIED' ? use('verified') : keepsNegatives(call.service) ? use('negative example') : keepsForever(call.service) ? 'kept indefinitely' : call.expiresAt });
     } catch (err) {

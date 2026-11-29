@@ -78,10 +78,10 @@ test('a recipe that cannot finish: the model answers, marked as a fallback with 
   assert.equal(back.body.provenance.usedFallback, false, 'switched back: the model answers as before');
 });
 
-test('guards: not linked, not this product, Claude where data stays inside, and an exam that was not run', async () => {
+test('guards: not linked, not this product, a Claude stage, and an exam that was not run', async () => {
   const rid = await published('Claude panel', [stage('c', 'Think', { ai: 'cloud:claude' })], [], 'manifold');
   const g = await call(srv.base, 'GET', `${P}/manifold/usecases/manifold.supervisor/gate?recipeId=${rid}`);
-  assert.match(g.body.problem, /Think uses Claude, but this product's data stays inside NexusHub/);
+  assert.match(g.body.problem, /Think uses Claude, which answers only in your own chats/);
   assert.equal((await call(srv.base, 'GET', `${P}/cineforge/usecases/manifold.supervisor/gate?recipeId=${rid}`)).status, 404, 'not a CineForge use case');
   const local = await published('Local checker', [stage('l', 'Check')], [], 'manifold');
   const e = await call(srv.base, 'PUT', `${P}/manifold/usecases/manifold.supervisor/answerer`, { recipeId: local, confirm: true });

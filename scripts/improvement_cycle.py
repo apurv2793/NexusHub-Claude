@@ -27,10 +27,10 @@ def api(path):
     return json.load(urllib.request.urlopen(req, timeout=30))
 
 
-def claude_wrote(c):
-    """Owner, 29 Nov: Claude's answers never train a model (same rule as claudeWrote in server/services/retention.ts)."""
+def not_for_training(c):
+    """Owner, 29-30 Nov: Claude's and Kimi's answers never train a model (same rule as notForTraining in server/services/retention.ts)."""
     by = c.get("writtenBy") or []
-    return any(re.search("claude|anthropic", x, re.I) for x in [c.get("model") or "", *by]) or ((c.get("model") or "").startswith("recipe:") and not by)
+    return any(re.search("claude|anthropic|kimi|moonshot", x, re.I) for x in [c.get("model") or "", *by]) or ((c.get("model") or "").startswith("recipe:") and not by)
 
 
 def calls_by_service():
@@ -40,7 +40,7 @@ def calls_by_service():
         c = json.loads(d)
         s = out.setdefault(c["service"], {"kept": 0, "verified": 0, "trainable": 0})
         s["kept"] += 1
-        s["trainable"] += not claude_wrote(c)
+        s["trainable"] += not not_for_training(c)
         if (c.get("feedback") or {}).get("level") in ("VERIFIED", "BACKTESTED"):
             s["verified"] += 1
     return out

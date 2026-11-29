@@ -28,7 +28,7 @@ const text = (v: unknown, what: string, max: number) => { if (typeof v !== 'stri
 export function laneOf(kind: 'exam' | 'recipe', b: Record<string, any>): { provider: string; model: string | null } {
   if (kind === 'exam' && b.exam?.target?.kind === 'model') return { provider: String(b.exam.target.provider), model: String(b.exam.target.model) };
   const rid = kind === 'exam' ? b.exam?.target?.recipeId : b.recipe?.recipeId;
-  const r = rid ? recipeFor(String(rid), kind === 'exam' ? String(b.exam.useCase) : String(b.recipe?.useCase ?? 'planner')) : null;
+  const r = rid ? recipeFor(String(rid)) : null;
   if (r && typeof r !== 'string') for (const st of r.body.stages) {
     const s = st.ai && !st.ai.startsWith('cloud:') ? stageSlot(st) : null;
     if (s && typeof s !== 'string' && s.kind === 'local') { const [prov, ...m] = s.key.slice('local:'.length).split('/'); return { provider: prov, model: m.join('/') }; }
@@ -66,11 +66,11 @@ export function registerPlannerRoutes(app: Express) {
       if (!def || def.stale) throw new Bad(`No exam to run for "${uc}".`);
       const t = b.exam?.target ?? {};
       if (t.kind === 'model') { if (!state.providers.some((x) => x.id === t.provider) || typeof t.model !== 'string' || !t.model) throw new Bad('Pick the machine and model the exam runs on.'); exam = { useCase: uc, target: { kind: 'model', provider: t.provider, model: t.model } }; }
-      else if (t.kind === 'recipe') { const r = recipeFor(String(t.recipeId ?? ''), uc); if (typeof r === 'string') throw new Bad(r); exam = { useCase: uc, target: { kind: 'recipe', recipeId: String(t.recipeId) } }; }
+      else if (t.kind === 'recipe') { const r = recipeFor(String(t.recipeId ?? '')); if (typeof r === 'string') throw new Bad(r); exam = { useCase: uc, target: { kind: 'recipe', recipeId: String(t.recipeId) } }; }
       else throw new Bad('An exam runs on a model or a recipe.');
     } else {
       const rid = text(b.recipe?.recipeId, 'The recipe', 120), uc = b.recipe?.useCase ? String(b.recipe.useCase) : undefined;
-      const r = recipeFor(rid, uc ?? 'planner');
+      const r = recipeFor(rid);
       if (typeof r === 'string') throw new Bad(r);
       recipe = { recipeId: rid, question: text(b.recipe?.question, 'The question', 4000), ...(uc ? { useCase: uc } : {}) };
     }
