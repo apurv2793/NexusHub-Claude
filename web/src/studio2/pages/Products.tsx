@@ -92,7 +92,7 @@ function ProductRecipes({ id, name, linked, paused, onChanged }: { id: string; n
 
 type HistDecision = { at: string; what: string; why: string | null; by: string };
 type HistDay = { date: string; calls: number; errors: number; p50Ms: number | null; byRecipe: number; queued: number };
-type HistCall = { at: string; service: string; model: string | null; outcome: string; latencyMs: number; caller: string; answeredBy: string | null };
+type HistCall = { at: string; service: string; model: string | null; outcome: string; latencyMs: number; waitMs?: number | null; caller: string; answeredBy: string | null };
 const secs = (ms: number | null) => (ms == null ? '—' : ms < 10_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 1000)} s`);
 /** Product extras step 5 (§4, W1): one timeline, newest first: decisions (what, why, who) and a line per day of calls,
  *  measured from the call log (never the call text). A day opens its calls. */
@@ -113,10 +113,10 @@ function ProductHistory({ id, full }: { id: string; full: boolean }) {
         {full && open === r.c.date && <div style={{ marginLeft: 14, fontSize: 11 }}>{!calls ? '—' : calls.map((c, i) => <div key={i} className="gt" style={{ gridTemplateColumns: '48px minmax(0,1fr) 90px 60px' }}>
           <span className="dim">{new Date(c.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' })}</span>
           <span>{c.service} <span className="dim">· {c.answeredBy === 'recipe' ? 'recipe' : c.model ?? '—'} · {c.caller}</span></span>
-          <span className={c.outcome === 'ok' ? 'ok' : 'dim'}>{c.outcome === 'ok' ? 'answered' : c.outcome}</span><span className="dim">{secs(c.latencyMs)}</span></div>)}
+          <span className={c.outcome === 'ok' ? 'ok' : 'dim'}>{c.outcome === 'ok' ? 'answered' : c.outcome}</span><span className="dim" title={c.waitMs ? `after waiting ${secs(c.waitMs)} for its slot` : undefined}>{c.outcome === 'queued' ? '—' : secs(c.latencyMs)}</span></div>)}
           {calls?.length === 500 && <div className="dim">first 500 shown</div>}</div>}
       </div> : null)}
-    {full && <span className="dim">source: your changes here, and the call log (times only, never what was asked)</span>}
+    {full && <span className="dim">source: changes recorded here (NexusHub can't tell people from tools, so it says "admin access") and the call log (times only; queue wait not counted)</span>}
   </div>;
 }
 
@@ -172,7 +172,7 @@ function ProductPipeline({ id, full, paused }: { id: string; full: boolean; paus
       {!runs ? <div>—</div> : !runs.length ? <div className="dim">{open.stage ? 'No runs in the last 7 days.' : 'No calls today.'}</div> : runs.map((r, j) => <div key={j} className="gt" style={{ gridTemplateColumns: '90px minmax(0,1fr) 80px 60px' }}>
         <span className="dim">{new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' })}</span>
         {'via' in r ? <><span>{r.by ?? '—'} <span className="dim">· {r.via}</span>{r.error && <span className="dim"> · {r.error}</span>}</span><span className={r.ok ? 'ok' : 'dim'}>{r.ok ? 'answered' : 'failed'}</span><span className="dim">{secs(r.ms)}</span></>
-          : <><span>{r.answeredBy === 'recipe' ? 'recipe' : r.model ?? '—'} <span className="dim">· {r.caller}</span></span><span className={r.outcome === 'ok' ? 'ok' : 'dim'}>{r.outcome === 'ok' ? 'answered' : r.outcome}</span><span className="dim">{secs(r.latencyMs)}</span></>}
+          : <><span>{r.answeredBy === 'recipe' ? 'recipe' : r.model ?? '—'} <span className="dim">· {r.caller}</span></span><span className={r.outcome === 'ok' ? 'ok' : 'dim'}>{r.outcome === 'ok' ? 'answered' : r.outcome}</span><span className="dim">{r.outcome === 'queued' ? '—' : secs(r.latencyMs)}</span></>}
       </div>)}</div>}
     {full && <span className="dim">source: the call log and each recipe stage's runs today (times only) · your own steps are labels</span>}
   </div>;

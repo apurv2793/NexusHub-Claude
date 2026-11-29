@@ -17,6 +17,7 @@ import type { RecipeBody } from '../../shared/recipes.ts';
 import { judgingOf, scoredRounds, type Judging } from '../../shared/judging.ts';
 import { LOCAL_ONLY_PRODUCTS, staysInside } from '../../shared/runPlan.ts';
 import { archivedTrack } from '../services/archive.ts';
+import { recordDecision } from '../services/productHistory.ts';
 import { isPaused } from '../services/productState.ts';
 import { pausedWords, productOf } from '../../shared/products.ts';
 
@@ -128,6 +129,8 @@ function findChat(s: Store, id: string) { const c = s.chats.find((x) => x.id ===
 // Phase 9 (PR-3 B): a paused product (Greyspace) is read-only. Its chats and projects stay readable; nothing new starts.
 const paused = (prod: string | null | undefined) => { if (prod && isPaused(prod)) throw new Bad(pausedWords(productOf(prod)?.name ?? prod), 409); };
 function openChat(s: Store, id: string) { const c = findChat(s, id); paused(s.projects.find((p) => p.id === c.projectId)?.product); return c; }
+/** A product project's rules and toolbelt changes go in that product's History. */
+const inHistory = (p: Project, what: string) => recordDecision(productOf(p.product)?.id ?? null, `Project ${p.name}: ${what}`);
 function findProject(s: Store, id: string) { const p = s.projects.find((x) => x.id === id); if (!p) throw new Bad('No such project.', 404); return p; }
 const firstRunning = (c: Chat) => { for (const [n, e] of c.entries.entries()) { const i = e.answers.findIndex((x) => x.state === 'running'); if (i >= 0) return `${n}:${i}`; } return null; };
 const summary = (c: Chat) => ({ ...c, entries: undefined, running: firstRunning(c), asked: c.entries.length, waiting: c.entries.flatMap((e) => e.answers).filter((a) => a.state === 'paste' && a.prompt).length, kept: c.entries.flatMap((e) => e.answers).filter((a) => a.kept).length });
@@ -483,6 +486,7 @@ export function registerWorkspaceRoutes(app: Express) {
   app.post('/api/v1/workspace/projects', route((req, s) => {
     const p = newProject(s, (req.body ?? {}) as Record<string, unknown>);
     save(s);
+    if (p.rules.length || p.staysInside) inHistory(p, `created with ${p.rules.length} rule${p.rules.length === 1 ? '' : 's'}${p.staysInside ? ', stays inside NexusHub' : ''}`);
     return { project: p };
   }, 201));
 
@@ -497,6 +501,7 @@ export function registerWorkspaceRoutes(app: Express) {
     p.staysInside = b.staysInside;
     p.updatedAt = now();
     save(s, ...threads); // their run folders record the new tier
+    inHistory(p, p.staysInside ? 'rule on, stays inside NexusHub' : 'rule off, stays inside NexusHub');
     return { project: p };
   }));
 
@@ -509,6 +514,7 @@ export function registerWorkspaceRoutes(app: Express) {
     p.toolbeltItems = addonIds(b.toolbeltItems);
     p.updatedAt = now();
     save(s);
+    inHistory(p, p.toolbelt === 'all' ? 'toolbelt, every add-on' : `toolbelt, ${p.toolbeltItems.length} picked`);
     return { project: p };
   }));
 

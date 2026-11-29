@@ -48,6 +48,8 @@ def main():
                 e = json.loads(line)
             except ValueError:
                 continue
+            if e.get("outcome") == "queued":
+                continue  # a ticket was taken; its answer has its own line (counting both would show a false failure)
             if ":test:" in (e.get("callerRef") or ""):
                 continue  # callers' live checks (e.g. manifold-claude:test:think-option-check) aren't real work
             if e.get("service") == a.service and e.get("at", "") >= since:
