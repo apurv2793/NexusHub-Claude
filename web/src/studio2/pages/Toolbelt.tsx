@@ -145,7 +145,7 @@ export function Toolbelt() {
             <b style={{ fontSize: 13 }}>{a.name}</b> <span className="dim">{dash(a.kind)}</span><div className="meta">added by you · {a.addedAt.slice(11, 16)} · {trustTag(a.trust)}</div>
             {ck([['Signed', a.signed === null ? '—' : a.signed ? 'yes' : 'no'], ['Says it reaches', dash(a.reaches)], ['Cost', a.cost === 'paid' ? <span style={{ color: R }}>paid per use</span> : a.cost === 'key' ? 'needs a key' : dash(a.cost)],
               ...(a.keyPath ? [['Key goes in', <code key="k">{a.keyPath}</code>] as [string, ReactNode]] : []),
-              ...(a.kind === 'connector' ? [['Starts with', a.launch ? <code key="l">{showLaunch(a.launch)}</code> : '— (add it after approving)'] as [string, ReactNode]] : []),
+              ...(!a.kind || a.kind === 'connector' ? [['Starts with', a.launch ? <code key="l">{showLaunch(a.launch)}</code> : '— (add it after approving)'] as [string, ReactNode]] : []),
               ...(a.keyEnv ? [['Key passed as', <code key="e">{a.keyEnv}</code>] as [string, ReactNode]] : []), ['Works with', 'Claude ✓ · others not checked']])}
             {a.drafted && <div className="dim" style={{ fontSize: 11 }}>Checklist drafted by {a.drafted} from its description</div>}
             <div className="acts">
