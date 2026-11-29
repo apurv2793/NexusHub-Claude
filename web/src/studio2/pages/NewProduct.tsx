@@ -71,7 +71,7 @@ export function NewProduct({ project, onClose, onMade }: { project: string | nul
   return <div data-guide="np">
     <h3>{p ? `Formalize “${p.name}” as a product` : 'Making a new product'}</h3>
     {p?.inside && <div className="warn">This project is already inside {p.inside}.</div>}
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '6px 0' }}>{STEPS.map((s, i) => <button key={s} className={i === step ? 'btn pri' : 'btn gh'} style={{ fontSize: 11, marginTop: 0 }} aria-current={i === step ? 'step' : undefined} onClick={() => setStep(i)}>{i + 1} · {s}</button>)}</div>
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '6px 0' }}>{STEPS.map((s, i) => <button key={s} className="btn gh" style={{ fontSize: 11, marginTop: 0, ...(i === step ? { borderColor: 'var(--cy)', color: 'var(--cy)' } : {}) }} aria-current={i === step ? 'step' : undefined} onClick={() => setStep(i)}>{i + 1} · {s}</button>)}</div>
     {step === 0 && <div style={{ display: 'grid', gap: 8 }}>
       <label>Name <input className="inp" aria-label="Product name" value={f.name} maxLength={40} onChange={(e) => set({ name: e.target.value, id: f.id === slugOf(f.name, '') ? slugOf(e.target.value, '') : f.id })} /></label>
       <label>Short name <input className="inp" aria-label="Product short name" value={f.id} maxLength={24} onChange={(e) => set({ id: e.target.value })} /> <span className="dim">lowercase letters and digits; its use cases start with it ({f.id || 'ink'}.story_ideas). It can’t be changed later.</span></label>

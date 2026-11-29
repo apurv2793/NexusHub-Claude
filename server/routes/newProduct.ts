@@ -8,7 +8,8 @@ import { requestsOf } from '../services/productRequests.ts';
 import { dropProductSettings, productSettings, recipeOwner, saveProductSettings } from '../services/productSettings.ts';
 import { isPaused } from '../services/productState.ts';
 import { liveSession } from '../services/productSession.ts';
-import { CORE, dropLayout, firstLayout, layoutProblem, MODULES, packLayout } from './products.ts';
+import { CORE, MODULES, packLayout } from '../../shared/productGrid.ts';
+import { dropLayout, firstLayout, layoutProblem } from './products.ts';
 import { loopbackOnly } from './cli.ts';
 import { formalizeProblem, setProjectProduct, workspaceChats, workspaceProjects } from './workspace.ts';
 

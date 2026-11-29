@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { call, openAiStub, sleep, testServer, type Stub } from './helpers.ts';
+import { COLS, CORE, MODULES, packLayout, ROWS } from '../shared/productGrid.ts';
 import { PRODUCT_LIST, productOf, setCustomProducts } from '../shared/products.ts';
 import { LOCAL_ONLY_PRODUCTS } from '../shared/runPlan.ts';
 
@@ -140,6 +141,14 @@ test('keeps nothing when told to', async () => {
   const k = (await call(srv.base, 'POST', '/api/v1/services/quiet.story_ideas/keys', { caller: 'q' })).body.apiKey;
   { const g = await ask('quiet.story_ideas', 'QUIET-WORDS', k); assert.equal(g.status, 200, JSON.stringify(g.body)); }
   assert.equal((await call(srv.base, 'GET', `${P}/quiet/gallery`)).body.answers.length, 0);
+});
+
+test('any picked boxes fill the grid exactly', () => {
+  for (const n of [0, 1, 2, 3, 5, 8]) {
+    const t = packLayout(MODULES.filter((m) => !CORE.includes(m)).slice(0, n)), cells = new Set(t.flatMap((x) => Array.from({ length: x.w * x.h }, (_, i) => `${x.x + (i % x.w)},${x.y + Math.floor(i / x.w)}`)));
+    assert.deepEqual([t.length, cells.size, t.reduce((a, x) => a + x.w * x.h, 0)], [CORE.length + n, COLS * ROWS, COLS * ROWS], `${n}: no gap, no overlap`);
+    assert.ok(t.every((x) => x.x + x.w <= COLS && x.y + x.h <= ROWS));
+  }
 });
 
 test('the one list: made products after the five built in, found by short name only, gone when taken out', () => {
