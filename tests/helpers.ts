@@ -96,10 +96,9 @@ export function testServer(port: number): TestServer {
           ALLOWED_PROVIDER_HOSTS: '',
           ...extraEnv,
         },
-        // Not verbose: the server's error output goes to <db>.stderr.log, so a crash can be read afterwards.
+        // Not verbose: the server's output goes to <db>.stderr.log, so a dead test server can be read afterwards.
         stdio: process.env.NX_TEST_VERBOSE ? 'inherit' : ['ignore', fs.openSync(`${db}.stderr.log`, 'a'), fs.openSync(`${db}.stderr.log`, 'a')],
       });
-      child.once('exit', (code, sig) => fs.appendFileSync(`${db}.stderr.log`, `\n[npx wrapper exited: code ${code} signal ${sig} at ${new Date().toISOString()}]\n`));
       for (let i = 0; i < 100; i++) {
         try {
           const res = await fetch(`${base}/api/v1/system/health`);
