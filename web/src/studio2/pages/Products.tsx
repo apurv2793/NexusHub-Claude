@@ -90,6 +90,48 @@ function ProductRecipes({ id, name, linked, paused, onChanged }: { id: string; n
   );
 }
 
+type Gate = { problem: string | null; exam: { title: string } | null; recipe: { runId: string; value: number | null } | null; model: { label: string; runId?: string; value?: number | null } | null };
+/** Product extras step 2 (§2.1): switch a use case to one of the product's recipes (live), after its exam — or a try
+ *  when the use case has none — and back to the model. Queued answers come with the planner. */
+function UseCaseSwitch({ product, uc, main, answerer, onChanged }: { product: string; uc: string; main: { provider: string; model: string } | null; answerer?: { recipeId: string; title: string; limitSec: number } | null; onChanged: () => void }) {
+  const [open, setOpen] = useState(false), [rows, setRows] = useState<RecipeRow[]>([]), [rid, setRid] = useState(''), [g, setG] = useState<Gate | null>(null);
+  const [q, setQ] = useState(''), [tried, setTried] = useState<string | null>(null), [good, setGood] = useState(false), [limit, setLimit] = useState(90), [busy, setBusy] = useState(''), [err, setErr] = useState('');
+  const base = `/api/v1/products/${product}/usecases/${encodeURIComponent(uc)}`;
+  useEffect(() => { if (!open) return; let live = true; Promise.all([recipesApi.list(), productsApi.list()]).then(([r, p]) => { const mine = p.products.find((x) => x.id === product)?.settings?.recipes ?? []; if (live) setRows(r.recipes.filter((x) => mine.includes(x.id) && x.status === 'published')); }, (e) => setErr(errOf(e))); return () => { live = false; }; }, [open, product]);
+  const gate = useCallback(async (id: string) => { if (!id) return setG(null); try { setG(await req<Gate>(`${base}/gate?recipeId=${id}`)); } catch (e) { setErr(errOf(e)); } }, [base]);
+  const examRun = async (target: Record<string, unknown>) => { setBusy('exam'); setErr(''); try { await req(`/api/v1/exams/${encodeURIComponent(uc)}/runs`, { method: 'POST', body: JSON.stringify({ target }) }); } catch (e) { setErr(errOf(e)); } setBusy(''); };
+  const act = async (method: string, body?: unknown) => { setErr(''); try { await req(`${base}/answerer`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }); setOpen(false); onChanged(); } catch (e) { setErr(errOf(e)); } };
+  const ok = !!g && !g.problem && (g.exam ? g.recipe?.value != null && g.model?.value != null && g.recipe.value >= g.model.value : !!tried && good);
+  if (!open) return <span className="btn gh" data-guide="uc-change" style={{ fontSize: 11, marginTop: 0 }} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>{answerer ? 'Change…' : 'Use a recipe…'}</span>;
+  return (
+    <div className="cardx" style={{ fontSize: 12, marginTop: 4 }} onClick={(e) => e.stopPropagation()}>
+      {err && <div className="warn" role="alert">⚠ {err}</div>}
+      {answerer && <div style={{ marginBottom: 6 }}>Now answered by <b>⛓ {answerer.title}</b> (live, {answerer.limitSec} s limit). <span className="btn gh" style={{ fontSize: 11, marginTop: 0 }} onClick={() => void act('DELETE')}>Back to the model</span></div>}
+      <div><b>Recipe</b> <select className="inp" aria-label="Recipe to answer this use case" value={rid} onChange={(e) => { setRid(e.target.value); setTried(null); setGood(false); void gate(e.target.value); }}>
+        <option value="">{rows.length ? 'Pick one of this product’s published recipes…' : 'No published recipes linked to this product yet'}</option>{rows.map((r) => <option key={r.id} value={r.id}>{r.title} · {r.label}</option>)}</select></div>
+      {g?.problem && <div className="warn">{g.problem}</div>}
+      {g && !g.problem && (g.exam ? <div style={{ marginTop: 6 }}>
+        <b>Exam: {g.exam.title}</b> — recipe <b>{g.recipe?.value ?? '—'}</b> vs model ({g.model?.label ?? '—'}) <b>{g.model?.value ?? '—'}</b>. It must score at least as well.<br />
+        <span className="btn gh" style={{ fontSize: 11 }} onClick={() => void examRun({ kind: 'recipe', recipeId: rid })}>▶ Run the exam on the recipe</span>{' '}
+        {main && <span className="btn gh" style={{ fontSize: 11 }} onClick={() => void examRun({ kind: 'model', provider: main.provider, model: main.model })}>▶ Run it on the model</span>}{' '}
+        <span className="btn gh" style={{ fontSize: 11 }} onClick={() => void gate(rid)}>↻ Refresh scores</span> {busy && <span className="dim">starting…</span>}
+        <div className="dim" style={{ fontSize: 11 }}>Exams run in the background (Models › Exams shows progress); press ↻ when they finish.</div>
+      </div> : <div style={{ marginTop: 6 }}>
+        <b>No exam for this use case:</b> try it once on a sample question, then decide.
+        <div style={{ display: 'flex', gap: 6, marginTop: 4 }}><input className="inp" style={{ flex: 1 }} aria-label="Sample question" value={q} placeholder="A question the product would send" onChange={(e) => setQ(e.target.value)} />
+          <span className="btn gh" style={{ fontSize: 11, marginTop: 0 }} onClick={async () => { if (!q.trim()) return; setBusy('try'); setErr(''); try { const r = await req<{ text: string; ms: number }>(`${base}/try`, { method: 'POST', body: JSON.stringify({ recipeId: rid, question: q }) }); setTried(`${r.text}\n\n(${Math.round(r.ms / 1000)} s)`); } catch (e) { setErr(errOf(e)); } setBusy(''); }}>{busy === 'try' ? 'Running…' : '▶ Try once'}</span></div>
+        {tried && <><pre style={{ whiteSpace: 'pre-wrap', maxHeight: 160, overflow: 'auto', fontSize: 11 }}>{tried}</pre><label><input type="checkbox" checked={good} onChange={(e) => setGood(e.target.checked)} /> The answer is good enough for {product}'s calls</label></>}
+      </div>)}
+      {g && !g.problem && <div style={{ marginTop: 6, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span className="opt on">Live</span><span className="opt" style={{ opacity: 0.45 }} title="Comes with the planner">Queued</span>
+        <span className="dim">time limit</span><input className="inp" type="number" min={10} max={600} style={{ width: 70 }} aria-label="Time limit in seconds" value={limit} onChange={(e) => setLimit(Number(e.target.value))} /><span className="dim">s, then the model answers</span>
+        <span className="btn gh" style={ok ? { borderColor: '#5affc0', color: '#5affc0', marginTop: 0 } : { opacity: 0.45, marginTop: 0 }} onClick={() => ok && void act('PUT', { recipeId: rid, limitSec: limit, triedOk: !g.exam && good, confirm: true })}>✓ Switch to the recipe</span>
+      </div>}
+      <span className="lnk" style={{ cursor: 'pointer', fontSize: 11 }} onClick={() => setOpen(false)}>close</span>
+    </div>
+  );
+}
+
 export function Products() {
   const { pathname, search } = useLocation();
   const askKey = new URLSearchParams(search).get('keys'); // Home's "Make key ↗": open SERVICE KEYS with the mint panel
@@ -149,7 +191,10 @@ export function Products() {
       case 'over': return <><b>{P.n}</b> · {P.what}<br /><span className="dim">Status: {svc.length ? `${live} service${live === 1 ? '' : 's'} live${planned ? ` · ${planned} planned` : ''}` : '—'}</span>
         {full && svc.map((s) => <div key={s.id} className="gt" style={{ gridTemplateColumns: '1fr auto' }}><span>{s.label}</span><span className={s.available ? 'ok' : 'dim'}>{s.problem ? `⚠ ${s.problem}` : s.available ? '● available' : '○ not available'}</span></div>)}</>;
       case 'uses': return <table><tbody>
-        {deps.map((x) => <tr key={x.key}><td>{x.key}</td><td className="dim">{label(x.primary?.model)}{x.fallbacks?.[0] ? ` · ${label(x.fallbacks[0].model)} fallback` : ''}</td><td><span className="pill" style={{ color: x.stage === 'live' ? '#5affc0' : '#ffd15a' }}>{x.stage}</span></td></tr>)}
+        {deps.map((x) => { const an = st?.settings?.answers?.[x.key]; return <tr key={x.key}><td>{x.key}</td>
+          <td className="dim">{an ? <span style={{ color: 'var(--tx)' }}>⛓ {an.title} <span className="dim">· live · {an.limitSec} s, then {label(x.primary?.model)}</span></span> : <>{label(x.primary?.model)}{x.fallbacks?.[0] ? ` · ${label(x.fallbacks[0].model)} fallback` : ''}</>}
+            {full && !st?.paused && <div><UseCaseSwitch product={p} uc={x.key} main={x.primary ? { provider: x.primary.provider, model: x.primary.model } : null} answerer={an} onChanged={() => void load()} /></div>}</td>
+          <td><span className="pill" style={{ color: x.stage === 'live' ? '#5affc0' : '#ffd15a' }}>{x.stage}</span></td></tr>; })}
         {svc.filter((s) => s.kind !== 'model').map((s) => <tr key={s.id}><td>{s.id}</td><td className="dim">{s.label}</td><td><span className="pill" style={{ color: s.stage === 'live' ? '#5affc0' : '#ffd15a' }}>{s.stage}</span></td></tr>)}
         {!deps.length && !svc.length && <tr><td className="dim">—</td></tr>}
       </tbody></table>;
