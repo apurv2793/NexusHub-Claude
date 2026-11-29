@@ -9,7 +9,7 @@ import { toTrash } from '../trash.ts';
 import { checkHttp, checkStdio, type Result } from '../services/addonHealth.ts';
 import { setHandOff } from '../services/cliTools.ts';
 import { workspaceChat, workspaceProjects } from './workspace.ts';
-import { docUrl, draftPrompt, isLink, keyEnvOk, serverName, matchSource, norm, parseLaunch, readDraft, showLaunch, slug, START_SOURCES, type AddOn, type Level, type Perm, type Source, type ToolbeltFile, type Trust } from '../../shared/toolbelt.ts';
+import { docUrl, allowedFor, draftPrompt, isLink, keyEnvOk, serverName, matchSource, norm, parseLaunch, readDraft, showLaunch, slug, START_SOURCES, type AddOn, type AddonState, type Level, type Perm, type Source, type ToolbeltFile, type Trust } from '../../shared/toolbelt.ts';
 import { drafter, drafterOpts, localComplete, stripThinking } from '../services/brain.ts';
 import { enqueue } from '../services/machineQueue.ts';
 import { quietUntil } from './machines.ts';
@@ -144,11 +144,12 @@ export function handOff(chatId: string, folder: string): { args: string[]; env: 
   const none = { args: [], env: {} };
   const chat = workspaceChat(chatId);
   if (!chat) return none;
-  if (chat.projectId && workspaceProjects().find((p) => p.id === chat.projectId)?.staysInside) return none;
+  const project = chat.projectId ? workspaceProjects().find((p) => p.id === chat.projectId) ?? null : null;
   const s = read(), servers: Record<string, unknown> = {}, env: Record<string, string> = {}, names: string[] = [];
+  // Step 4: the project allows or blocks, a recipe stage picks; the seat is the run folder's name (seats/<seat>).
+  const ok = new Set(allowedFor(s.addons, chat, project, path.basename(folder)));
   for (const a of s.addons) {
-    if (a.state !== 'library' || (a.kind && a.kind !== 'connector') || !a.launch || a.health.light !== 'green') continue;
-    if (!(a.permission === 'auto' || (a.permission === 'ask' && (chat.addons ?? []).includes(a.id)))) continue;
+    if (!ok.has(a.id) || !a.launch) continue;
     let key: string | null = null;
     if (a.keyFile) { try { key = fs.readFileSync(path.join(KEYS_DIR(), a.keyFile), 'utf8').trim(); } catch { continue; } }
     let n = serverName(a.name);
@@ -168,6 +169,16 @@ export function handOff(chatId: string, folder: string): { args: string[]; env: 
   const file = path.join(folder, 'nexushub-mcp.json');
   fs.writeFileSync(file, JSON.stringify({ mcpServers: servers }, null, 2));
   return { args: ['--mcp-config', file, '--allowedTools', names.map((n) => `mcp__${n}`).join(',')], env };
+}
+
+/** Step 4: what the recipe check needs about each approved add-on (ready = green, key file there, start command). */
+export function addonStates(): AddonState[] {
+  const s = read();
+  return s.addons.filter((a) => a.state === 'library').map((a) => {
+    const v = view(s, a);
+    const why = v.keyPresent === false ? 'key file missing' : !a.launch && (!a.kind || a.kind === 'connector') ? 'no start command' : a.health.light !== 'green' ? a.health.why ?? 'not checked yet' : null;
+    return { id: a.id, name: a.name, ready: why === null, why };
+  });
 }
 
 export function registerToolbeltRoutes(app: Express) {

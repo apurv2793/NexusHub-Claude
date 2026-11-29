@@ -34,7 +34,7 @@ type Answer = { lessons?: Array<{ id: string; text: string }>; seat?: string; ro
 type Entry = { q: string; at: string; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
 type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string; stage?: string };
 type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; /** Toolbelt step 3: the "Ask me" add-ons given to this chat. */ addons?: string[]; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
-type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; staysInside?: boolean; movedAt: string | null; createdAt: string; updatedAt: string };
+type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; /** Toolbelt step 4: exceptions under "all", the picked ones under "pick". */ toolbeltItems?: string[]; folder: string; rules: string[]; product: string | null; staysInside?: boolean; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
 
@@ -132,12 +132,18 @@ function findProject(s: Store, id: string) { const p = s.projects.find((x) => x.
 const firstRunning = (c: Chat) => { for (const [n, e] of c.entries.entries()) { const i = e.answers.findIndex((x) => x.state === 'running'); if (i >= 0) return `${n}:${i}`; } return null; };
 const summary = (c: Chat) => ({ ...c, entries: undefined, running: firstRunning(c), asked: c.entries.length, waiting: c.entries.flatMap((e) => e.answers).filter((a) => a.state === 'paste' && a.prompt).length, kept: c.entries.flatMap((e) => e.answers).filter((a) => a.kept).length });
 const listing = (s: Store) => ({ chats: s.chats.map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), projects: [...s.projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), undo: s.undo && Date.now() - Date.parse(s.undo.at) < UNDO_MS ? { at: s.undo.at, label: s.undo.label } : null });
+/** Toolbelt add-on ids from a request (none when absent); anything else is refused. */
+function addonIds(v: unknown): string[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > 50 || !v.every((x) => typeof x === 'string' && /^ad-[a-z0-9]{8}$/.test(x))) throw new Bad('Add-ons are given by their ids.');
+  return v as string[];
+}
 function newProject(s: Store, b: Record<string, unknown>, from?: Chat): Project {
   paused(typeof b.product === 'string' ? b.product : null);
   const p: Project = {
     id: uid('proj'), name: str(b.name, 'A project name', 80), goal: str(b.goal, 'A goal', 400, !from), done: str(b.done, '"Done looks like"', 400, false), deadline: str(b.deadline, 'The deadline', 40, false),
     team: from ? from.slots : slots(b.team ?? [], 0, 8), runType: from ? from.mode : b.runType === undefined ? 'single' : mode(b.runType),
-    machines: Array.isArray(b.machines) ? b.machines.filter((m): m is string => m === 'Mac' || m === '419c') : [], toolbelt: b.toolbelt === 'pick' ? 'pick' : 'all',
+    machines: Array.isArray(b.machines) ? b.machines.filter((m): m is string => m === 'Mac' || m === '419c') : [], toolbelt: b.toolbelt === 'pick' ? 'pick' : 'all', ...(addonIds(b.toolbeltItems).length ? { toolbeltItems: addonIds(b.toolbeltItems) } : {}),
     folder: str(b.folder, 'A folder', 300, !from), rules: Array.isArray(b.rules) ? b.rules.slice(0, 20).map((r) => str(r, 'A rule', 300)).filter(Boolean) : [],
     product: b.product ? product(b.product) : null, ...(b.staysInside === true && !from ? { staysInside: true } : {}), movedAt: null, createdAt: now(), updatedAt: now(),
   };
@@ -491,6 +497,18 @@ export function registerWorkspaceRoutes(app: Express) {
     p.staysInside = b.staysInside;
     p.updatedAt = now();
     save(s, ...threads); // their run folders record the new tier
+    return { project: p };
+  }));
+
+  // Toolbelt step 4 (design §7.2): "Everything on" with exceptions, or "Pick for this project"; permissions stay in the Library.
+  app.patch('/api/v1/workspace/projects/:id/toolbelt', route((req, s) => {
+    const p = findProject(s, req.params.id), b = (req.body ?? {}) as Record<string, unknown>;
+    paused(p.product);
+    if (b.toolbelt !== 'all' && b.toolbelt !== 'pick') throw new Bad('A project toolbelt is "all" or "pick".');
+    p.toolbelt = b.toolbelt;
+    p.toolbeltItems = addonIds(b.toolbeltItems);
+    p.updatedAt = now();
+    save(s);
     return { project: p };
   }));
 
