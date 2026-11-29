@@ -6,7 +6,8 @@ export interface ProductLayout { tiles: Tile[] | null; versions: Array<{ at: str
 export interface Layouts { cols: number; rows: number; core: string[]; layouts: Record<string, ProductLayout> }
 
 /** Phase 9 (PR-1, PR-3): each product's lock, pause state and exams. */
-export interface ProductState { id: string; name: string; locked: boolean; paused: boolean; pausable: boolean; exams: Array<{ useCase: string; title: string; stale: string | null }> }
+export interface ProductSettings { recipes: string[]; toolbelt: 'all' | 'pick'; toolbeltItems: string[] }
+export interface ProductState { id: string; name: string; locked: boolean; paused: boolean; pausable: boolean; settings?: ProductSettings; exams: Array<{ useCase: string; title: string; stale: string | null }> }
 export const productsApi = {
   list: () => req<{ products: ProductState[] }>('/api/v1/products'),
   setPaused: (p: string, on: boolean) => req<{ paused: boolean }>(`/api/v1/products/${p}/${on ? 'pause' : 'resume'}`, { method: 'POST' }),
