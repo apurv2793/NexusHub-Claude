@@ -6,7 +6,12 @@ import { writeJsonAtomic } from '../modelRegistry.ts';
 import { loadExams } from '../exams/runner.ts';
 import { isPaused, setPaused } from '../services/productState.ts';
 import { PRODUCT_LIST, pausedWords } from '../../shared/products.ts';
-import { productSettings, recipeOwner, saveProductSettings } from '../services/productSettings.ts';
+import { productSettings, recipeOwner, saveProductSettings, type Answerer } from '../services/productSettings.ts';
+import { deployments, modelRegistry } from '../modelRegistry.ts';
+import { leaderboard } from '../exams/runner.ts';
+import { headlineFor } from '../exams/headline.ts';
+import { recipeFor, runRecipeLive } from '../services/recipeExec.ts';
+import type { ExamRun } from '../exams/runner.ts';
 import { state } from '../state.ts';
 
 // Products › template grid (spec: Product template FINAL, PT2 free Mondrian grid). One layout per product; every
@@ -42,6 +47,24 @@ export function layoutProblem(tiles: unknown): string | null {
   if (has.size !== tiles.length) return 'a module is on the grid twice';
   const missing = CORE.filter((m) => !has.has(m));
   return missing.length ? `core modules can be moved, not removed (missing: ${missing.join(', ')})` : null;
+}
+
+// ---- Product extras step 2 (design §2.1): a recipe answers one of the product's use cases, live, after its exam.
+/** Does the product own this use case (the register names its product), and is it served by a deployment? */
+const owns = (p: (typeof PRODUCT_LIST)[number], key: string) => !/yuga/i.test(key) && !!deployments()[key] && (p.match.test(modelRegistry().useCases?.[key]?.product ?? '') || key.split('.')[0] === p.id);
+const newest = (runs: ExamRun[]) => [...runs].sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? ''))[0];
+/** The exam gate: the recipe's newest score on the use case's exam against the current main model's. */
+export function gateFor(key: string, recipeId: string) {
+  const def = loadExams().find((e) => e.useCase === key && !e.stale);
+  if (!def) return { exam: null, recipe: null, model: null };
+  const main = deployments()[key]?.primary;
+  const rows = leaderboard().filter((r) => r.useCase === key);
+  const score = (r: ExamRun | undefined) => (r ? { runId: r.id, value: headlineFor(def.kind, r.summary).value } : null);
+  return {
+    exam: { title: def.title, kind: def.kind },
+    recipe: score(newest(rows.filter((r) => r.target.kind === 'recipe' && r.target.recipeId === recipeId))),
+    model: main ? { label: main.model, ...score(newest(rows.filter((r) => r.target.kind === 'model' && r.target.model === main.model && r.target.provider === main.provider))) } : null,
+  };
 }
 
 export function registerProductRoutes(app: Express) {
@@ -85,6 +108,58 @@ export function registerProductRoutes(app: Express) {
     const s = productSettings(p.id);
     saveProductSettings(p.id, { ...s, recipes: [...new Set([...s.recipes, rid])] });
     res.json({ settings: productSettings(p.id) });
+  });
+  const useCase = (req: Request, res: Response) => {
+    const p = editable(req, res); if (!p) return null;
+    const key = String(req.params.uc);
+    if (!owns(p, key)) { res.status(404).json({ error: `${p.name} has no use case "${key}".` }); return null; }
+    return { p, key };
+  };
+  // What switching this use case to a recipe needs: the recipe can run on its own, and its exam score vs the model's.
+  app.get('/api/v1/products/:id/usecases/:uc/gate', (req: Request, res: Response) => {
+    const u = useCase(req, res); if (!u) return;
+    const rid = String(req.query.recipeId ?? '');
+    const r = recipeFor(rid, u.key);
+    res.json({ problem: typeof r === 'string' ? r : null, ...gateFor(u.key, rid), answerer: productSettings(u.p.id).answers?.[u.key] ?? null });
+  });
+  // Try once (for a use case with no exam): runs the published recipe live on a sample question; nothing is switched.
+  app.post('/api/v1/products/:id/usecases/:uc/try', async (req: Request, res: Response) => {
+    const u = useCase(req, res); if (!u) return;
+    const q = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+    if (!q || q.length > 4000) return void res.status(400).json({ error: 'A sample question of 1 to 4000 characters is needed.' });
+    const r = recipeFor(String(req.body?.recipeId ?? ''), u.key);
+    if (typeof r === 'string') return void res.status(409).json({ error: r });
+    try { res.json(await runRecipeLive(r.body, q, 600_000, u.key)); } catch (e) { res.status(502).json({ error: `The recipe did not answer: ${e instanceof Error ? e.message : String(e)}` }); }
+  });
+  // Switch on: only the product's own published recipe, live, after its exam (or your OK after a try when there is none).
+  app.put('/api/v1/products/:id/usecases/:uc/answerer', (req: Request, res: Response) => {
+    const u = useCase(req, res); if (!u) return;
+    const b = req.body ?? {}, rid = String(b.recipeId ?? '');
+    if (b.mode === 'queued') return void res.status(409).json({ error: 'Queued answers come with the planner (a later step). Use live for now.' });
+    const limitSec = b.limitSec === undefined ? 90 : Number(b.limitSec);
+    if (!Number.isInteger(limitSec) || limitSec < 10 || limitSec > 600) return void res.status(400).json({ error: 'The time limit is 10 to 600 seconds.' });
+    const s = productSettings(u.p.id);
+    if (!s.recipes.includes(rid)) return void res.status(409).json({ error: `Link the recipe to ${u.p.name} first (its Recipes box).` });
+    const r = recipeFor(rid, u.key);
+    if (typeof r === 'string') return void res.status(409).json({ error: r });
+    const g = gateFor(u.key, rid);
+    let exam: Answerer['exam'] = null;
+    if (g.exam) {
+      if (g.recipe?.value == null) return void res.status(409).json({ error: `Run the ${g.exam.title} exam on ${r.title} first.` });
+      if (g.model?.value == null) return void res.status(409).json({ error: `Run the ${g.exam.title} exam on the current model (${g.model?.label ?? '—'}) first, so the two can be compared.` });
+      if (g.recipe.value < g.model.value) return void res.status(409).json({ error: `${r.title} scored ${g.recipe.value} against the model's ${g.model.value}: it must score at least as well.` });
+      exam = { runId: g.recipe.runId, score: g.recipe.value, modelScore: g.model.value };
+    } else if (b.triedOk !== true) return void res.status(409).json({ error: 'This use case has no exam: try the recipe once, then confirm.' });
+    if (b.confirm !== true) return void res.status(400).json({ error: 'Confirm the switch.' });
+    const a: Answerer = { recipeId: rid, title: `${r.title} · ${r.label}`, mode: 'live', limitSec, approvedAt: new Date().toISOString(), exam };
+    saveProductSettings(u.p.id, { ...s, answers: { ...(s.answers ?? {}), [u.key]: a } });
+    res.json({ answerer: a });
+  });
+  app.delete('/api/v1/products/:id/usecases/:uc/answerer', (req: Request, res: Response) => {
+    const u = useCase(req, res); if (!u) return;
+    const s = productSettings(u.p.id), { [u.key]: _gone, ...rest } = s.answers ?? {};
+    saveProductSettings(u.p.id, { ...s, answers: rest });
+    res.json({ ok: true });
   });
   app.delete('/api/v1/products/:id/recipes/:rid', (req: Request, res: Response) => {
     const p = editable(req, res); if (!p) return;

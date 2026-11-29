@@ -11,6 +11,7 @@ import { compileGreyspace } from '../greyspace/compile.ts';
 import { checkAshbound, type AshCase } from './ashbound.ts';
 import { playCheck } from '../greyspace/playcheck.ts';
 import { liveCallsInFlight } from '../routes/services.ts';
+import { recipeAnswer, recipeFor } from '../services/recipeExec.ts';
 import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, scoreRecipe, summariseHeartbeat, scoreStrategy, scoreSupervisor, scoreUnity, summariseChecker, summariseConverge, summariseLabels, summariseRecipe, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
 
 // Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
@@ -22,7 +23,9 @@ export type ExamTarget =
   | { kind: 'model'; provider: string; model: string; modeTag?: string; think?: string }
   | { kind: 'laya' }
   | { kind: 'laya-head' }
-  | { kind: 'service' };
+  | { kind: 'service' }
+  /** Product extras step 2: a published recipe sits the exam, so it can answer the use case only if it scores as well. */
+  | { kind: 'recipe'; recipeId: string; title?: string };
 
 export interface ExamDef {
   useCase: string;
@@ -82,18 +85,19 @@ export function targetLabel(t: ExamTarget): string {
   if (t.kind === 'model') return `${t.model} @ ${t.provider}${t.modeTag ? ` · mode ${t.modeTag}` : ''}${t.think ? ` · thinking ${t.think}` : ''}`;
   if (t.kind === 'laya') return 'laya-english@7b928d82 (stock referee)';
   if (t.kind === 'laya-head') return 'Laya head (newest passed version)';
+  if (t.kind === 'recipe') return `⛓ ${t.title ?? t.recipeId}`;
   return 'Think Tank service';
 }
 
 const ALLOWED: Record<ExamDef['kind'], ExamTarget['kind'][]> = {
-  'strategy-format': ['model'],
-  'recipe-format': ['model'],
+  'strategy-format': ['model', 'recipe'],
+  'recipe-format': ['model', 'recipe'],
   'yes-no': ['model', 'laya', 'laya-head'],
   converge: ['service'],
-  'code-static': ['model'],
-  'code-ts': ['model'],
-  'manifold-supervisor': ['model'],
-  label: ['model'],
+  'code-static': ['model', 'recipe'],
+  'code-ts': ['model', 'recipe'],
+  'manifold-supervisor': ['model', 'recipe'],
+  label: ['model', 'recipe'],
   checker: ['model'],
   heartbeat: ['model'],
 };
@@ -113,6 +117,11 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
     if (target.modeTag !== undefined && !hasMode(target.model, target.modeTag)) throw new Error(`"${target.modeTag}" is not one of ${target.model}'s prompt modes (models.modes in config/model-registry.json).`);
     const levels = (modelRegistry().models[target.model] ?? modelRegistry().models[target.model.replace(/:latest$/, '')])?.thinkLevels ?? [];
     if (target.think !== undefined && !levels.includes(target.think)) throw new Error(`"${target.think}" is not one of ${target.model}'s thinking levels (${levels.join(', ') || 'none'}).`);
+  }
+  if (target.kind === 'recipe') {
+    const r = recipeFor(target.recipeId, useCase);
+    if (typeof r === 'string') throw new Error(r);
+    target.title = `${r.title} · ${r.label}`; // the version it sat the exam with
   }
   const cases = examCases(def);
   if (!cases.length) throw new Error(`Exam "${useCase}" has no cases on this machine (${def.rowsFile ?? 'cases'} missing).`);
@@ -221,14 +230,19 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
   const mode = target.kind === 'model' ? target.modeTag : undefined;
   // Phase 8a (MD-2): a level is sent with every call of the run, as the job would send it.
   const think = target.kind === 'model' ? target.think : undefined;
-  const localComplete: typeof complete = (p, m, s, u, o = {}) => complete(p, m, s, u, think ? { ...o, think } : o);
+  // Product extras step 2: a recipe target answers through the recipe (its own stages; json/schema options don't apply).
+  const localComplete: typeof complete = (p, m, s, u, o = {}) => (target.kind === 'recipe'
+    ? recipeAnswer(target.recipeId, s ? `${s}\n\n${u}` : u, o.timeoutMs ?? 300_000, def.useCase)
+    : complete(p, m, s, u, think ? { ...o, think } : o));
+  const providerOf = () => (target.kind === 'model' ? state.providers.find((p) => p.id === target.provider)! : (null as unknown as Parameters<typeof complete>[0]));
+  const modelOf = () => (target.kind === 'model' ? target.model : '');
   if (mode && target.kind === 'model') c = { ...c, prompt: withMode(target.model, mode, c.prompt) }; // the same mode the deployment would send
-  if ((def.kind === 'strategy-format' || def.kind === 'recipe-format') && target.kind === 'model') {
-    const provider = state.providers.find((p) => p.id === target.provider)!;
+  if ((def.kind === 'strategy-format' || def.kind === 'recipe-format') && (target.kind === 'model' || target.kind === 'recipe')) {
+    const provider = providerOf();
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
       const schema = def.options?.schemaFile ? loadSchema(def.options.schemaFile) : undefined;
-      const text = await localComplete(provider, target.model, c.system, c.prompt, { useCase: def.useCase,
+      const text = await localComplete(provider, modelOf(), c.system, c.prompt, { useCase: def.useCase,
         timeoutMs: (def.options?.timeoutSeconds ?? 300) * 1000, json: def.options?.json, temperature: def.options?.temperature, meta, schema,
       });
       const s = def.kind === 'recipe-format' ? scoreRecipe(text, c.pools, schema) : scoreStrategy(text);
@@ -264,11 +278,11 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
       return { id: c.id, ok: false, expected: c.expected?.verdict, got: null, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
     }
   }
-  if ((def.kind === 'manifold-supervisor' || def.kind === 'label') && target.kind === 'model') {
-    const provider = state.providers.find((p) => p.id === target.provider)!;
+  if ((def.kind === 'manifold-supervisor' || def.kind === 'label') && (target.kind === 'model' || target.kind === 'recipe')) {
+    const provider = providerOf();
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
-      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 300_000, temperature: def.options?.temperature, meta });
+      const text = await localComplete(provider, modelOf(), c.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 300_000, temperature: def.options?.temperature, meta });
       const base = { id: c.id, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, output: text.slice(0, 4000) };
       if (def.kind === 'label') {
         const got = pickLabel(text, c.labels);
@@ -282,11 +296,11 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     }
   }
   // Ashbound engine exam (owner, 24 Nov 2026: the game baseline moved to the Ashbound modular engine).
-  if (def.kind === 'code-ts' && target.kind === 'model') {
-    const provider = state.providers.find((p) => p.id === target.provider)!;
+  if (def.kind === 'code-ts' && (target.kind === 'model' || target.kind === 'recipe')) {
+    const provider = providerOf();
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
-      const text = await localComplete(provider, target.model, def.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 600_000, temperature: def.options?.temperature, meta });
+      const text = await localComplete(provider, modelOf(), def.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 600_000, temperature: def.options?.temperature, meta });
       const r = await checkAshbound(text, c as AshCase, def);
       const ok = r.codeBlock && r.rulesClean && r.specComplete && r.compiles !== false && (r.behaviour === null || r.behaviour === 4);
       return { id: c.id, ok, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: r, output: text.slice(0, 8000) } satisfies CaseResult;
@@ -294,12 +308,12 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
       return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
     }
   }
-  if (def.kind === 'code-static' && target.kind === 'model') {
-    const provider = state.providers.find((p) => p.id === target.provider)!;
+  if (def.kind === 'code-static' && (target.kind === 'model' || target.kind === 'recipe')) {
+    const provider = providerOf();
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
       // 10 min: a whole C# file from a slow model (Gemma ~6 tokens/s) ran past 5 min (gap GM-1).
-      const text = await localComplete(provider, target.model, def.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 600_000, temperature: def.options?.temperature, meta });
+      const text = await localComplete(provider, modelOf(), def.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 600_000, temperature: def.options?.temperature, meta });
       const { code, ...s } = scoreUnity(text, c);
       // Compile gate: the draft must compile inside the real project (fail = not a pass, whatever else it does).
       const cr = s.codeBlock && c.className ? await compileGreyspace([{ name: `${c.className}.cs`, code }]) : null;

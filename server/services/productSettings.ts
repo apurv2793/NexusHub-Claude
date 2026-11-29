@@ -6,9 +6,11 @@ import { writeJsonAtomic } from '../modelRegistry.ts';
 // Product extras step 1 (owner-approved design 29 Nov, §2.2 §2.3): each product's own recipes and its toolbelt limit
 // ("all" = everything on minus the exceptions, "pick" = only these). Its projects can only narrow it.
 // ponytail: the product list itself stays in shared/products.ts until "making a new product" (step 10) needs data.
-export type ProductSettings = { recipes: string[]; toolbelt: 'all' | 'pick'; toolbeltItems: string[] };
+/** Step 2 (§2.1): a recipe answering one of the product's use cases, approved by the owner after its exam. */
+export type Answerer = { recipeId: string; title: string; mode: 'live'; limitSec: number; approvedAt: string; exam: { runId: string; score: number | null; modelScore: number | null } | null };
+export type ProductSettings = { recipes: string[]; toolbelt: 'all' | 'pick'; toolbeltItems: string[]; answers?: Record<string, Answerer> };
 const FILE = () => process.env.NEXUSHUB_PRODUCT_SETTINGS_FILE || path.join(ROOT_DIR, 'data', 'product-setup.json');
-const EMPTY: ProductSettings = { recipes: [], toolbelt: 'all', toolbeltItems: [] };
+const EMPTY: ProductSettings = { recipes: [], toolbelt: 'all', toolbeltItems: [], answers: {} };
 const readAll = (): Record<string, ProductSettings> => { try { return (JSON.parse(fs.readFileSync(FILE(), 'utf8')) as { products: Record<string, ProductSettings> }).products ?? {}; } catch { return {}; } };
 export const productSettings = (id: string): ProductSettings => ({ ...EMPTY, ...readAll()[id] });
 /** Which product a recipe belongs to, or null. */
@@ -17,4 +19,11 @@ export function saveProductSettings(id: string, next: ProductSettings) {
   const all = readAll();
   all[id] = next;
   writeJsonAtomic(FILE(), { products: all, at: new Date().toISOString() });
+}
+
+/** The recipe answering a deployment (use case) key, if the owner switched one on, and which product owns it. */
+export function answererFor(key: string | undefined): { product: string; a: Answerer } | null {
+  if (!key) return null;
+  for (const [id, s] of Object.entries(readAll())) { const a = s.answers?.[key]; if (a) return { product: id, a }; }
+  return null;
 }
