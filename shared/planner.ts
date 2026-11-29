@@ -24,6 +24,8 @@ export interface PlanJob {
   neededBy: string | null;
   runs: Measure[];
   createdAt: string;
+  /** Step 4: a queued product call this job answers (approved by the owner's switch of the use case to the recipe). */
+  ticket?: string;
 }
 export type SlotStatus = 'pattern' | 'new' | 'learning';
 export interface Slot { jobId: string; provider: string; start: number; end: number; status: SlotStatus; note: string | null }
@@ -48,7 +50,7 @@ export function sizeOf(j: Pick<PlanJob, 'runs'>): { ms: number; learning: boolea
 
 /** Is the job due on this UAE day? Once-jobs are due until they have run. */
 export function dueOn(j: PlanJob, day: number): boolean {
-  if (!j.pattern) return !j.runs.length;
+  if (!j.pattern) return j.ticket ? true : !j.runs.length; // a ticket's job carries its recipe's past runs (sizing) and is due until answered
   if (j.pattern.every === 'day') return true;
   return new Date(dayStart(day) + UAE_MS).getUTCDay() === j.pattern.weekday;
 }
@@ -99,7 +101,7 @@ export function planDay(jobs: PlanJob[], day: number, blocked: (provider: string
  *  the day's plan, or started by you with "Run now"); a chain waits until its job finished well. */
 export function mayStart(s: Slot, j: PlanJob, approvedIds: string[], doneOk: (jobId: string) => boolean, now: number): { ok: boolean; why: string | null } {
   if (s.start > now) return { ok: false, why: `planned for ${clock(s.start)}` };
-  if (!((j.pattern && j.approved && s.status === 'pattern') || approvedIds.includes(j.id))) return { ok: false, why: 'waits for your OK' };
+  if (!((j.pattern && j.approved && s.status === 'pattern') || j.ticket || approvedIds.includes(j.id))) return { ok: false, why: 'waits for your OK' };
   if (j.after && !doneOk(j.after)) return { ok: false, why: 'waits for the job before it to finish well' };
   return { ok: true, why: null };
 }

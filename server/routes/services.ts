@@ -22,6 +22,8 @@ import { localComplete } from '../services/brain.ts';
 import { assertLocalOnly, assertModelAllowed, deployments, isLocalOnlyUseCase, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
 import { answererFor } from '../services/productSettings.ts';
 import { recipeFor, runRecipeLive } from '../services/recipeExec.ts';
+import { createTicket, ticketOf } from '../services/planner.ts';
+import { laneOf } from './planner.ts';
 import { compileGreyspace, projectScripts } from '../greyspace/compile.ts';
 import { unityRulesBroken } from '../exams/scoring.ts';
 import type { ContentJob, OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
@@ -263,6 +265,17 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   // time limit; if it fails or runs late, the use case's model answers and the reply says so (a fallback).
   const ans = pin ? null : answererFor(c.deployment);
   let recipeMiss: string | null = null;
+  // Step 4 (§2.1 queued): a ticket at once; the planner runs the recipe in the next free window; the product collects
+  // the answer at statusUrl (the model answers instead if the recipe can't, marked as a fallback).
+  if (ans && ans.a.mode === 'queued') {
+    const rec = recipeFor(ans.a.recipeId, isLocalOnlyUseCase(id) ? id : c.deployment!);
+    if (typeof rec === 'string') throw new GatewayError(503, `The recipe for this use case can't run: ${rec}`, 'api_error');
+    const t = createTicket({ service: id, deployment: c.deployment!, caller, product: ans.product, recipeId: ans.a.recipeId, title: ans.a.title, system, prompt, deadlineSeconds: c.deadlineSeconds,
+      lane: laneOf('recipe', { recipe: { recipeId: ans.a.recipeId, useCase: isLocalOnlyUseCase(id) ? id : c.deployment } }) });
+    logTiming({ service: id, model: `recipe:${ans.a.recipeId}`, provider: 'recipe', caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: false, outcome: 'queued', latencyMs: 0, deadlineSeconds: c.deadlineSeconds, answeredBy: 'recipe' });
+    return void res.status(202).json({ service: id, requestId: t.id, status: 'queued', result: null, confidence: null, error: null, statusUrl: `/v1/services/${id}/jobs/${t.id}`,
+      provenance: { model: `⛓ ${ans.a.title}`, provider: 'recipe', answeredBy: 'recipe', queued: true } });
+  }
   if (ans) {
     const t0 = Date.now(), limit = Math.min(ans.a.limitSec, Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
     const callerRef = typeof opts.callerRef === 'string' ? opts.callerRef : null;
@@ -457,7 +470,7 @@ export function rotateTimingLog(file = TIMINGS_FILE(), maxBytes = TIMING_LOG_MAX
 /** Token counts a provider reported (OpenAI `usage`), numbers only; null when it sent none. */
 export interface TimingUsage { promptTokens: number | null; completionTokens: number | null; totalTokens: number | null }
 export function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean;
-  outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error' | 'refused' | 'cancelled'; latencyMs: number; reason?: string; think?: boolean | string | null; deadlineSeconds: number;
+  outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error' | 'refused' | 'cancelled' | 'queued'; latencyMs: number; reason?: string; think?: boolean | string | null; deadlineSeconds: number;
   stream?: boolean; usage?: TimingUsage | null; /** Product extras step 2: 'recipe' when a recipe answered (or tried to). */ answeredBy?: 'recipe' }) {
   // NH-3: async (one small O_APPEND write per call stays whole), never blocks the reply.
   fs.promises.appendFile(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n')
@@ -564,6 +577,15 @@ export function registerServiceRoutes(app: Express) {
       const c = cardOf(req.params.id);
       if (c.kind === 'content') {
         res.json(contentEnvelope(contentJobOr404(req)));
+        return;
+      }
+      if (c.kind === 'model') {
+        // Step 4: a queued ticket, for the caller that asked.
+        const caller = authorise(req, req.params.id), t = ticketOf(req.params.jobId);
+        if (!t || t.service !== req.params.id || t.caller !== caller) throw new GatewayError(404, 'No such ticket for this service.', 'not_found_error');
+        res.json({ service: t.service, requestId: t.id, status: t.status === 'done' ? 'ok' : t.status, result: t.status === 'done' ? { text: t.text ?? '', json: null } : null, confidence: null,
+          error: t.status === 'failed' ? t.error ?? 'failed' : null, createdAt: t.createdAt, startedAt: t.startedAt ?? null, finishedAt: t.finishedAt ?? null,
+          provenance: { model: t.model ?? `⛓ ${t.title}`, provider: t.usedFallback ? 'model' : 'recipe', answeredBy: t.usedFallback ? 'model' : 'recipe', queued: true, usedFallback: !!t.usedFallback, reason: t.reason ?? null } });
         return;
       }
       if (c.kind !== 'workflow') throw new GatewayError(404, 'Only workflow and content services have jobs.', 'not_found_error');
