@@ -7,7 +7,7 @@ import { writeJsonAtomic } from '../modelRegistry.ts';
 // ("all" = everything on minus the exceptions, "pick" = only these). Its projects can only narrow it.
 // ponytail: the product list itself stays in shared/products.ts until "making a new product" (step 10) needs data.
 export type ProductSettings = { recipes: string[]; toolbelt: 'all' | 'pick'; toolbeltItems: string[] };
-const FILE = () => process.env.NEXUSHUB_PRODUCT_SETTINGS_FILE || path.join(ROOT_DIR, 'data', 'product-settings.json');
+const FILE = () => process.env.NEXUSHUB_PRODUCT_SETTINGS_FILE || path.join(ROOT_DIR, 'data', 'product-setup.json');
 const EMPTY: ProductSettings = { recipes: [], toolbelt: 'all', toolbeltItems: [] };
 const readAll = (): Record<string, ProductSettings> => { try { return (JSON.parse(fs.readFileSync(FILE(), 'utf8')) as { products: Record<string, ProductSettings> }).products ?? {}; } catch { return {}; } };
 export const productSettings = (id: string): ProductSettings => ({ ...EMPTY, ...readAll()[id] });
