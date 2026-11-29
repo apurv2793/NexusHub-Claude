@@ -1,3 +1,4 @@
+process.env.NX_TEST_VERBOSE = '1'; // TEMP: CI diagnosis, remove before merge
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { docUrl, isLink, matchSource, norm, readDraft, slug, START_SOURCES, type AddOn, type Source } from '../shared/toolbelt.ts';
