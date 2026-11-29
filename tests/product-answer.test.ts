@@ -7,11 +7,12 @@ import { call, openAiStub, testServer, type Stub } from './helpers.ts';
 // the reply says so. Stub models only; nothing real is reached.
 const srv = testServer(3945);
 let stub: Stub;
+let gateSays = 'yes'; // a Gate stage's answer: "yes" lets a try finish; anything else stops the recipe
 const P = '/api/v1/products';
 before(async () => {
   stub = await openAiStub({
     ps: [{ name: 'qwen3.8:27b', size_vram: 1e9 }, { name: 'ornith-1.5:35b', size_vram: 1e9 }, { name: 'poolside/laguna-s-2.1', size_vram: 1e9 }],
-    reply: (b) => (b.includes('Decide by this rule') ? 'perhaps' : b.includes('[Recipe · Polish') ? 'POLISHED ANSWER' : b.includes('[Recipe · Draft') ? 'a rough draft' : 'model answer'),
+    reply: (b) => (b.includes('Decide by this rule') ? gateSays : b.includes('[Recipe · Polish') ? 'POLISHED ANSWER' : b.includes('[Recipe · Draft') ? 'a rough draft' : 'model answer'),
   });
   await srv.start();
   for (const p of ['ollama-419c', 'ollama-macbook', 'lmstudio-macbook']) await call(srv.base, 'PUT', `/api/v1/providers/${p}`, { baseUrl: stub.origin });
@@ -33,6 +34,7 @@ async function ask(service: string, prompt: string) {
   return { status: r.status, body: await r.json() };
 }
 const UC = `${P}/cineforge/usecases/nexushub.screenplay`;
+const tryIt = async (rid: string) => { const t = await call(srv.base, 'POST', `${UC}/try`, { recipeId: rid, question: 'A sample' }); assert.equal(t.status, 200, t.text); };
 
 test('no exam for the use case: try once, then confirm; the product call is answered by the recipe', async () => {
   const rid = await published('Screenplay panel', [stage('d', 'Draft'), stage('p', 'Polish')], [{ from: 'd', to: 'p', kind: 'hands on' }], 'cineforge');
@@ -41,6 +43,7 @@ test('no exam for the use case: try once, then confirm; the product call is answ
   assert.equal(g.body.exam, null);
   assert.equal(g.body.problem, null);
   assert.equal((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: rid, confirm: true })).status, 409, 'not before a try');
+  assert.equal((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: rid, triedOk: true, confirm: true })).status, 409, 'saying it was tried is not a try');
   const t = await call(srv.base, 'POST', `${UC}/try`, { recipeId: rid, question: 'Write scene 1' });
   assert.equal(t.status, 200, t.text);
   assert.equal(t.body.text, 'POLISHED ANSWER');
@@ -57,7 +60,13 @@ test('no exam for the use case: try once, then confirm; the product call is answ
 
 test('a recipe that cannot finish: the model answers, marked as a fallback with the reason', async () => {
   const rid = await published('Gated panel', [stage('g', 'Gate', { kind: 'decision', rule: 'Is it good?' }), stage('p', 'Polish')], [{ from: 'g', to: 'p', kind: 'yes' }], 'cineforge');
+  gateSays = 'perhaps';
+  assert.equal((await call(srv.base, 'POST', `${UC}/try`, { recipeId: rid, question: 'A sample' })).status, 502);
+  assert.equal((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: rid, triedOk: true, confirm: true })).status, 409, 'a try that failed does not count');
+  gateSays = 'yes';
+  await tryIt(rid);
   assert.equal((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: rid, triedOk: true, confirm: true })).status, 200);
+  gateSays = 'perhaps';
   const r = await ask('nexushub.screenplay', 'Write scene 3');
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.result.text, 'model answer');
@@ -123,6 +132,8 @@ async function collect(url: string, key: string) {
 
 test('queued: the product gets a ticket at once and collects the recipe\'s answer later', async () => {
   const rid = await published('Queued panel', [mac('d', 'Draft'), mac('p', 'Polish')], [{ from: 'd', to: 'p', kind: 'hands on' }], 'cineforge');
+  gateSays = 'yes';
+  await tryIt(rid);
   assert.equal((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: rid, mode: 'queued', triedOk: true, confirm: true })).status, 200);
   const t = await ticket('nexushub.screenplay', 'Write scene 5');
   assert.equal(t.status, 202, JSON.stringify(t.body));
@@ -140,7 +151,10 @@ test('queued: the product gets a ticket at once and collects the recipe\'s answe
 
 test('queued: a recipe that cannot finish is answered by the model, marked as a fallback', async () => {
   const rid = await published('Queued gate', [mac('g', 'Gate', { kind: 'decision', rule: 'Good?' }), mac('p', 'Polish')], [{ from: 'g', to: 'p', kind: 'yes' }], 'cineforge');
+  gateSays = 'yes';
+  await tryIt(rid);
   assert.equal((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: rid, mode: 'queued', triedOk: true, confirm: true })).status, 200);
+  gateSays = 'perhaps';
   const t = await ticket('nexushub.screenplay', 'Write scene 6');
   const done = await collect(t.body.statusUrl, t.key);
   assert.equal(done.status, 'ok', JSON.stringify(done));

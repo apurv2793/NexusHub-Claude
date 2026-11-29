@@ -262,10 +262,13 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   const pin = typeof opts.model === 'string' && opts.model.trim() ? opts.model.trim() : null;
   // A caller's own answer shape (e.g. Manifold's heartbeat schema); the card's schema is the default.
   const callerSchema = opts.schema && typeof opts.schema === 'object' && !Array.isArray(opts.schema) ? (opts.schema as Record<string, unknown>) : null;
+  if (opts.schema !== undefined && (!callerSchema || JSON.stringify(callerSchema).length > 20_000)) {
+    throw new GatewayError(400, 'options.schema must be a JSON-schema object under 20 KB.');
+  }
   // Product extras step 2 (design §2.1): a use case the owner switched to a recipe tries the recipe first, inside its
   // time limit; if it fails or runs late, the use case's model answers and the reply says so (a fallback).
   const ans = pin ? null : answererFor(c.deployment);
-  let recipeMiss: string | null = null;
+  let recipeMiss: string | null = null, missed: { beforeMs?: number } = {};
   // Step 4 (§2.1 queued): a ticket at once; the planner runs the recipe in the next free window; the product collects
   // the answer at statusUrl (the model answers instead if the recipe can't, marked as a fallback).
   if (ans && ans.a.mode === 'queued') {
@@ -299,11 +302,9 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
         provenance: { model: `⛓ ${ans.a.title}`, provider: 'recipe', layer: null, usedFallback: false, reason: null, latencyMs, loadMs: null, tokens: null, queueMs, think: null, answeredBy: 'recipe', stages: out.stages } });
     } catch (e) {
       recipeMiss = `the recipe ${ans.a.title} did not answer (${(e instanceof Error ? e.message : String(e)).slice(0, 160)}), so the use case's model answered`;
-      logTiming({ service: id, model: `recipe:${ans.a.recipeId}`, provider: 'recipe', caller, callerRef, pinned: false, outcome: /limit|time/i.test(recipeMiss) ? 'timeout' : 'error', latencyMs: Date.now() - t0, deadlineSeconds: limit, reason: recipeMiss.slice(0, 200), answeredBy: 'recipe' });
+      logTiming({ service: id, model: `recipe:${ans.a.recipeId}`, provider: 'recipe', caller, callerRef, pinned: false, outcome: /limit|time/i.test(recipeMiss) ? 'timeout' : 'error', latencyMs: Date.now() - t0, deadlineSeconds: limit, reason: recipeMiss.slice(0, 200), answeredBy: 'recipe', attempt: true });
+      missed = { beforeMs: Date.now() - t0 };
     } finally { inFlight.set(id, Math.max(0, (inFlight.get(id) ?? 1) - 1)); }
-  }
-  if (opts.schema !== undefined && (!callerSchema || JSON.stringify(callerSchema).length > 20_000)) {
-    throw new GatewayError(400, 'options.schema must be a JSON-schema object under 20 KB.');
   }
   let r;
   try {
@@ -311,16 +312,18 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     r = pin ? pinDeployment(c.deployment!, pin, state.providers, id) : resolveDeployment(c.deployment!, state.providers, id);
   } catch (e) {
     // Logged too: an unreachable machine is part of a model's real availability (the benchmark counts it).
-    logTiming({ service: id, model: pin, provider: null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: 'unavailable', latencyMs: 0, deadlineSeconds: c.deadlineSeconds ?? null });
+    logTiming({ service: id, model: pin, provider: null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: 'unavailable', latencyMs: 0, deadlineSeconds: c.deadlineSeconds ?? null, ...missed });
     throw new GatewayError(503, e instanceof Error ? e.message : String(e), 'api_error');
   }
   if (!r) throw new GatewayError(400, `options.model "${pin}" is not one of this service's models.`);
-  assertModelAllowed(r.model, id); // role locks: e.g. koinon can never serve this
+  const refusedAfterMiss = () => { if (recipeMiss) logTiming({ service: id, model: r!.model, provider: r!.provider, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: false, outcome: 'refused', latencyMs: 0, deadlineSeconds: c.deadlineSeconds, ...missed }); };
+  try { assertModelAllowed(r.model, id); } catch (e) { refusedAfterMiss(); throw e; } // role locks: e.g. koinon can never serve this
   const provider = state.providers.find((p) => p.id === r.provider)!;
   try {
     assertLocalOnly(id, provider); // W6: Manifold data never reaches a cloud provider (resolution already skips them)
     assertLocalOnly(c.deployment, provider);
   } catch (e) {
+    refusedAfterMiss();
     throw new GatewayError(403, e instanceof Error ? e.message : String(e), 'permission_error');
   }
   const deadlineSeconds = Math.min(Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
@@ -378,7 +381,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
         output: text, latencyMs: Date.now() - started,
       });
     }
-    logTiming({ service: id, model: r.model, provider: r.provider, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: badJson ? 'bad_json' : inconsistent ? 'inconsistent' : 'ok', latencyMs: Date.now() - started, deadlineSeconds, think: think ?? null });
+    logTiming({ service: id, model: r.model, provider: r.provider, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), ...missed, outcome: badJson ? 'bad_json' : inconsistent ? 'inconsistent' : 'ok', latencyMs: Date.now() - started, deadlineSeconds, think: think ?? null });
     res.json({
       service: id, requestId,
       status: badJson || inconsistent ? 'failed' : 'ok',
@@ -390,7 +393,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     });
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    logTiming({ service: id, model: r?.model ?? null, provider: r?.provider ?? null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: timedOut ? 'timeout' : 'error', latencyMs: Date.now() - started, deadlineSeconds, think: think ?? null,
+    logTiming({ service: id, model: r?.model ?? null, provider: r?.provider ?? null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), ...missed, outcome: timedOut ? 'timeout' : 'error', latencyMs: Date.now() - started, deadlineSeconds, think: think ?? null,
       ...(timedOut ? {} : { reason: (e instanceof Error ? e.message : String(e)).slice(0, 200) }) }); // why it failed (never the call text)
     res.status(timedOut ? 504 : 502).json({
       service: id, requestId, status: 'failed', result: null, confidence: null, provenance: provenance(),
@@ -472,7 +475,8 @@ export function rotateTimingLog(file = TIMINGS_FILE(), maxBytes = TIMING_LOG_MAX
 export interface TimingUsage { promptTokens: number | null; completionTokens: number | null; totalTokens: number | null }
 export function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean;
   outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error' | 'refused' | 'cancelled' | 'queued'; latencyMs: number; reason?: string; think?: boolean | string | null; deadlineSeconds: number;
-  stream?: boolean; usage?: TimingUsage | null; /** Product extras step 2: 'recipe' when a recipe answered (or tried to). */ answeredBy?: 'recipe' }) {
+  stream?: boolean; usage?: TimingUsage | null; /** Product extras step 2: 'recipe' when a recipe answered (or tried to). */ answeredBy?: 'recipe';
+  /** The recipe's failed try (the model's own line follows) */ attempt?: boolean; /** how long that try took */ beforeMs?: number; /** a ticket's wait for its planner slot (not in latencyMs) */ waitMs?: number }) {
   // NH-3: async (one small O_APPEND write per call stays whole), never blocks the reply.
   fs.promises.appendFile(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n')
     .then(() => { if (++timingWrites % 200 === 0) rotateTimingLog(); })

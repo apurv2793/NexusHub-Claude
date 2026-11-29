@@ -7,6 +7,14 @@ import { busyIn } from './machines.ts';
 const LANES = ['ollama-419c', 'ollama-macbook', 'lmstudio-macbook'];
 import { dayOf, newJobId, planFor, readPlanner, retireJob, savePlanner, tick } from '../services/planner.ts';
 import { dayStart, sizeOf, uaeDay, validHm, validPattern, type PlanJob } from '../../shared/planner.ts';
+import { productFor, recordDecision } from '../services/productHistory.ts';
+import { recipeOwner } from '../services/productSettings.ts';
+
+/** A plan approval goes in the History of each product whose jobs it covers. */
+const jobProduct = (j: PlanJob) => (j.exam ? productFor(j.exam.useCase) : j.recipe ? productFor(j.recipe.useCase) ?? recipeOwner(j.recipe.recipeId) : null);
+function recordPlan(jobs: PlanJob[], what: string) {
+  for (const prod of new Set(jobs.map(jobProduct))) recordDecision(prod, `${what}: ${jobs.filter((j) => jobProduct(j) === prod).map((j) => j.name).join(', ')}`);
+}
 
 // Product extras step 3 (owner-approved design 29 Nov, §3): Machines › Planner. Jobs (exams and recipe runs, once or
 // daily/weekly), today's and tomorrow's plan, approving it, and "Run now" for on-demand work in the next free gap.
@@ -100,6 +108,7 @@ export function registerPlannerRoutes(app: Express) {
     d.snapshot = slots;
     for (const j of p.jobs) if (ids.includes(j.id) && j.pattern) j.approved = true;
     savePlanner(p, `Approved ${ids.length} job${ids.length === 1 ? '' : 's'} for ${which}`);
+    recordPlan(p.jobs.filter((j) => ids.includes(j.id) && !j.ticket), `Plan approved for ${which}`);
     return view(day);
   }));
 
@@ -113,6 +122,7 @@ export function registerPlannerRoutes(app: Express) {
     d.approved = [...new Set([...d.approved, j.id])];
     d.now = [...new Set([...(d.now ?? []), j.id])];
     savePlanner(p, `Run now: ${j.name}`);
+    recordPlan([j], 'Run now');
     tick();
     return view(day);
   }));
