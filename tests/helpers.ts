@@ -35,6 +35,8 @@ export function testServer(port: number): TestServer {
     base,
     db,
     async start(extraEnv = {}) {
+      // A leftover server on this port (e.g. from a killed CI run) would answer instead of ours: refuse, loudly.
+      if (await fetch(`${base}/api/v1/system/health`).then(() => true, () => false)) throw new Error(`port ${port} is already in use by another process (a leftover test server?)`);
       // Own process group (detached), so stop() can signal the real server and
       // not just the `npx` wrapper — otherwise a "stopped" server can keep
       // answering on its port and a restart test talks to the old process.
