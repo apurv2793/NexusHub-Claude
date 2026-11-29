@@ -36,7 +36,10 @@ export function testServer(port: number): TestServer {
     db,
     async start(extraEnv = {}) {
       // A leftover server on this port (e.g. from a killed CI run) would answer instead of ours: refuse, loudly.
-      if (await fetch(`${base}/api/v1/system/health`).then(() => true, () => false)) {
+      // A port can be held for a moment by another test's short-lived server; wait up to 20 s before calling it taken.
+      const busy = () => fetch(`${base}/api/v1/system/health`).then(() => true, () => false);
+      for (let i = 0; i < 40 && (await busy()); i++) await sleep(500);
+      if (await busy()) {
         // Say who holds it (read-only listings; whichever this machine has).
         let who = '';
         for (const cmd of [`ss -ltnpH 'sport = :${port}'`, `lsof -nP -iTCP:${port} -sTCP:LISTEN`]) { try { who = execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); if (who) break; } catch { /* not on this machine */ } }
@@ -46,7 +49,9 @@ export function testServer(port: number): TestServer {
           try { cmdline = execSync(`ps -o pid=,ppid=,etime=,args= -p ${pid}`, { encoding: 'utf8' }).trim(); } catch { /* no ps */ }
           try { cmdline ||= `${fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ')} (cwd ${fs.readlinkSync(`/proc/${pid}/cwd`)}, started ${fs.statSync(`/proc/${pid}`).mtime.toISOString()})`; } catch { /* not Linux, or gone */ }
         }
-        throw new Error(`port ${port} is already in use by another process: ${who || 'unknown'} ${cmdline}`);
+        let range = '';
+        try { range = fs.readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf8').trim(); } catch { /* not Linux */ }
+        throw new Error(`port ${port} is already in use by another process: ${who || 'unknown'} ${cmdline}${range ? ` (this machine's random-port range: ${range})` : ''}`);
       }
       // Own process group (detached), so stop() can signal the real server and
       // not just the `npx` wrapper — otherwise a "stopped" server can keep
