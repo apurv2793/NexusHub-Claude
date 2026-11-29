@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from '../http.ts';
 import { CLI_TOOLS, type CliTool, getRun, listTools, startRun, stopRun } from '../services/cliTools.ts';
-import { answerFile, answerName, closeTerminal, deliverTurn, toolRunning, getTerminal, keys, openTerminal, resize, TERM_TOOLS, type TermTool, terminalInfo, typeInto } from '../services/terminals.ts';
+import { answerFile, answerName, closeTerminal, deliverTurn, toolRunning, getTerminal, keys, openTerminal, NEVER_TYPES, resize, TERM_TOOLS, type TermTool, terminalInfo, typeInto } from '../services/terminals.ts';
 import { qwenUsageFor } from '../services/qwenUsage.ts';
 import { isSeat } from '../services/runs.ts';
 import { chatLocalOnly, workspaceChat } from './workspace.ts';
@@ -94,6 +94,7 @@ export function registerCliRoutes(app: Express) {
     const t = term(req, res);
     if (!t) return;
     if (typeof req.body?.text !== 'string' || !req.body.text.trim() || req.body.text.length > 9000) return void res.status(400).json({ error: 'Send { text } to type (it is not sent; you press Enter).' });
+    if (t.tool === 'claude') return void res.status(403).json({ error: NEVER_TYPES });
     typeInto(t, req.body.text);
     res.json({ ok: true, sent: false });
   });
@@ -121,6 +122,7 @@ export function registerCliRoutes(app: Express) {
   app.get('/api/v1/cli/terminals/:id/answer', async (req: Request, res: Response) => {
     const t = term(req, res);
     if (!t) return;
+    if (t.tool === 'claude') return void res.status(404).json({ error: "A product's own session has no answer file." });
     const label = typeof req.query.label === 'string' ? req.query.label : 'turn';
     const text = answerFile(t, label), since = Number(req.query.since);
     // Phase 2: Qwen's own log, matched to this seat's folder and the turn's time window ("attributed by time").

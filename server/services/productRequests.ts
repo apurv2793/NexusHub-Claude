@@ -44,6 +44,8 @@ export function addRequest(x: { product: string; source: ProductRequest['source'
 }
 export const requestOf = (product: string, id: string) => read().find((r) => r.product === product && r.id === id);
 export const openRequests = (product: string) => read().filter((r) => r.product === product && r.status === 'new');
+/** Notes waiting for the product's own session: accepted that way and not done. */
+export const notesFor = (product: string) => requestsOf(product).filter((r) => r.status === 'accepted' && r.route?.kind === 'session');
 export const requestsOf = (product: string) => read().filter((r) => r.product === product).sort((a, b) => b.at.localeCompare(a.at));
 
 const short = (s: string) => { const one = s.replace(/\s+/g, ' ').trim(); return one.length > 80 ? `${one.slice(0, 80)}…` : one; };

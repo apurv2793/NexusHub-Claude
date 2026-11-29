@@ -11,6 +11,7 @@ import { req } from '@/lib/api';
 import { recipesApi, type RecipeRow } from '../api/recipes';
 import { ToolbeltTicks } from './ws/Projects';
 import { ProductRequests } from './ProductRequests';
+import { ProductSession } from './ProductSession';
 import { pausedWords } from '../../../../shared/products.ts';
 
 // Products (spec: Product template FINAL; mockup docs/superpowers/specs/mockups/product-template.html).
@@ -344,7 +345,7 @@ export function Products() {
         return <div key={e.useCase} title={e.stale ?? undefined}>{e.title}: <b>{r ? `${r.headline.name} ${pct(r.headline.value)}` : '—'}</b> <span className="dim">{r ? `· ${r.label} · ${when(r.finishedAt)}` : '· not run'}</span>{e.stale && <span className="pill" style={{ color: '#ffd15a', marginLeft: 6 }}>stale, not run</span>}</div>;
       }) : '—'}<span className="dim">source: NexusHub exams · "—" if not run</span></>;
       case 'req': return <ProductRequests key={p} id={p} name={P.n} full={full} paused={!!st?.paused} linked={st?.settings?.recipes ?? []} />;
-      case 'code': return <>Code changes happen only in {P.n}'s own session.<br />{dimBtn(`⌨ Open ${P.n} session ↗`)} <NotBuilt what="opening the session" /></>;
+      case 'code': return <ProductSession key={p} id={p} name={P.n} full={full} paused={!!st?.paused} locked={!!st?.locked} />;
       case 'mach': return <>{hosts.length ? hosts.map((h) => { const f = d.fleet?.machines.find((x) => x.providerId === h); return <div key={h}>{machine(h)} <span className={f?.online ? 'ok' : 'dim'}>{f ? (f.online ? '● online' : '○ not answering') : '—'}</span></div>; }) : '—'}
         <span className="dim">priority on 419c — <NotBuilt what="tenancy" /> · floor 24 GB · quiet hours</span></>;
       case 'keys': return <>{keys.length ? `${keys.length} key${keys.length === 1 ? '' : 's'} · stored hashed` : <span style={{ color: 'var(--am)' }}>⧗ no key yet: you mint it</span>}<br />

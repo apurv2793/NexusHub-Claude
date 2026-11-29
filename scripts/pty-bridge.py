@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run one interactive shell in a real terminal (pty) for NexusHub's CLI windows (piece 3).
+Options after the shell replace its "-l" (step 9 starts a program through the login shell).
 stdin -> terminal keys, terminal output -> stdout. Resize: "\x00R<cols>x<rows>\n" on fd 3.
 Standard library only, so nothing native has to be built (the 419c CI runner can't install tools)."""
 import fcntl, os, pty, select, signal, struct, sys, termios
@@ -7,7 +8,7 @@ import fcntl, os, pty, select, signal, struct, sys, termios
 shell = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("SHELL", "/bin/zsh")
 pid, fd = pty.fork()
 if pid == 0:
-    os.execvp(shell, [shell, "-l"])
+    os.execvp(shell, [shell, *(sys.argv[2:] or ["-l"])])
 
 def resize(cols, rows):
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
