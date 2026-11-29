@@ -47,6 +47,30 @@ export function planFor(p: PlannerFile, day: number, now = Date.now()) {
   return planDay(p.jobs, day, busyIn, now, day === uaeDay(now) ? fixedSlots(p, day, now) : []);
 }
 
+// A queued call's text is in ONE place, its ticket: the question until it is answered, the answer until HOLD_MS after
+// that (so the product can collect it). Jobs, day records and the Trash never hold it. A ticket nobody answered in a week fails.
+export const HOLD_MS = DAY_MS;
+/** Drop every piece of queued text that is no longer needed. True when something changed. */
+export function sweepTickets(p: PlannerFile, now = Date.now()): boolean {
+  const before = JSON.stringify(p);
+  for (const t of Object.values(p.tickets ?? {})) {
+    if ((t.status === 'waiting' || t.status === 'running') && now - Date.parse(t.createdAt) >= 7 * DAY_MS) Object.assign(t, { status: 'failed', error: 'not answered within 7 days', finishedAt: new Date(now).toISOString() });
+    if (t.finishedAt) { t.system = ''; t.prompt = ''; p.jobs = p.jobs.filter((j) => j.ticket !== t.id); }
+    if (t.text !== undefined && t.finishedAt && now - Date.parse(t.finishedAt) >= HOLD_MS) delete t.text;
+  }
+  p.jobs = p.jobs.filter((j) => !j.ticket || p.tickets?.[j.ticket]); // a job whose ticket is gone has nothing to answer
+  for (const j of p.jobs) if (j.ticket && j.recipe) j.recipe.question = '';
+  const ours = new Set(Object.values(p.tickets ?? {}).map((t) => t.jobId));
+  for (const d of Object.values(p.days)) for (const [id, r] of Object.entries(d.runs)) if (r.result !== undefined && ours.has(id)) delete r.result; // never a result of your own jobs
+  return JSON.stringify(p) !== before;
+}
+/** After a restart: a ticket that was being answered goes back in the queue (its run record is cleared). */
+export function recoverTickets(p: PlannerFile): boolean {
+  let any = false;
+  for (const t of Object.values(p.tickets ?? {})) if (t.status === 'running') { t.status = 'waiting'; delete t.startedAt; for (const d of Object.values(p.days)) if (d.runs[t.jobId]?.end === undefined) delete d.runs[t.jobId]; any = true; }
+  return any;
+}
+
 const running = new Set<string>();
 /** Start one job and record how it went. Exams wait for their run to finish; recipe runs answer their question. */
 async function start(jobId: string, slot: Slot) {
@@ -70,7 +94,9 @@ async function start(jobId: string, slot: Slot) {
       if (j.ticket) setTicket(j.ticket, { status: 'running', startedAt: new Date().toISOString() });
       const rec = recipeFor(j.recipe.recipeId, j.recipe.useCase ?? 'planner');
       if (typeof rec === 'string') throw new Error(rec);
-      result = (await runRecipeLive(rec.body, j.recipe.question, 2 * 3600_000, j.recipe.useCase ?? 'planner', { recipeId: j.recipe.recipeId, via: j.ticket ? 'ticket' : 'planner' })).text.slice(0, j.ticket ? 200_000 : 4000);
+      const tk = j.ticket ? readPlanner().tickets?.[j.ticket] : null;
+      if (j.ticket && !tk) throw new Error('its ticket is gone');
+      result = (await runRecipeLive(rec.body, tk ? (tk.system ? `${tk.system}\n\n${tk.prompt}` : tk.prompt) : j.recipe.question, 2 * 3600_000, j.recipe.useCase ?? 'planner', { recipeId: j.recipe.recipeId, via: j.ticket ? 'ticket' : 'planner' })).text.slice(0, j.ticket ? 200_000 : 4000);
       ok = true;
     } else throw new Error('the job has nothing to run');
   } catch (e) { error = e instanceof Error ? e.message : String(e); }
@@ -78,7 +104,7 @@ async function start(jobId: string, slot: Slot) {
   running.delete(jobId);
   p = readPlanner(); // read again: the owner may have changed things meanwhile
   const end = Date.now(), r = dayOf(p, day).runs[jobId];
-  if (r) Object.assign(r, { end, ok, ...(error ? { error: error.slice(0, 300) } : {}), ...(result ? { result } : {}) });
+  if (r) Object.assign(r, { end, ok, ...(error ? { error: error.slice(0, 300) } : {}), ...(result && !j.ticket ? { result } : {}) });
   const jj = p.jobs.find((x) => x.id === jobId), m: Measure = { at: new Date(now).toISOString(), ms: end - now, ok, model: jj?.model ?? null };
   if (jj?.ticket && jj.recipe) {
     // A ticket's job is done once answered: its measure goes to the recipe (so the next ticket is sized), the job goes.
@@ -90,7 +116,9 @@ async function start(jobId: string, slot: Slot) {
 
 /** One pass: start every slot that may start now. Exported for tests (they call it through "Run now"). */
 export function tick(now = Date.now()) {
-  const p = readPlanner(), day = uaeDay(now), d = dayOf(p, day);
+  const p = readPlanner();
+  if (sweepTickets(p, now)) savePlanner(p);
+  const day = uaeDay(now), d = dayOf(p, day);
   const { slots } = planFor(p, day, now);
   const doneOk = (id: string) => d.runs[id]?.ok === true;
   // "Run now" (on demand): as soon as its machine has a free gap — not in quiet hours, a booking or another job.
@@ -108,6 +136,7 @@ export function tick(now = Date.now()) {
   }
 }
 export function startPlanner() {
+  try { const p = readPlanner(), back = recoverTickets(p); if (sweepTickets(p) || back) savePlanner(p, back ? 'Restarted: queued answers in progress go again' : undefined); } catch { /* the loop tries again */ }
   if (process.env.NEXUSHUB_PLANNER_TICK === 'off') return;
   setInterval(() => { try { tick(); } catch { /* a bad read never stops the loop */ } }, 30_000).unref();
 }
@@ -116,7 +145,9 @@ export const newJobId = () => uid('job');
 export function retireJob(id: string) {
   const p = readPlanner(), j = p.jobs.find((x) => x.id === id);
   if (!j) return false;
-  toTrash('planner-job', id, j);
+  const t = j.ticket ? p.tickets?.[j.ticket] : undefined;
+  if (t && (t.status === 'waiting' || t.status === 'running')) { Object.assign(t, { status: 'failed', error: 'its planner job was removed', finishedAt: new Date().toISOString() }); t.system = ''; t.prompt = ''; }
+  toTrash('planner-job', id, j.ticket && j.recipe ? { ...j, recipe: { ...j.recipe, question: '' } } : j);
   p.jobs = p.jobs.filter((x) => x.id !== id);
   for (const x of p.jobs) if (x.after === id) x.after = null; // its chain now starts on its own time
   savePlanner(p, `Removed ${j.name} (copy in the Trash)`);
@@ -127,7 +158,9 @@ export function retireJob(id: string) {
 function setTicket(id: string, patch: Partial<Ticket>) {
   const p = readPlanner(), t = p.tickets?.[id];
   if (!t) return;
+  if (t.status === 'failed') return; // removed or timed out meanwhile: nothing is stored for it any more
   Object.assign(t, patch);
+  if (patch.finishedAt) { t.system = ''; t.prompt = ''; } // answered: the question is no longer needed
   savePlanner(p);
   // A finished ticket is the call's real outcome: the call log gets how long the answer took, and apart from that how
   // long it waited for its slot. When the model stood in, the recipe's failed try is `beforeMs` (not the model's time).
@@ -160,7 +193,7 @@ export function createTicket(x: { service: string; deployment: string; caller: s
   const p = readPlanner(), id = uid('ticket'), jobId = newJobId(), now = new Date().toISOString();
   const t: Ticket = { id, service: x.service, deployment: x.deployment, caller: x.caller, product: x.product, recipeId: x.recipeId, title: x.title, system: x.system, prompt: x.prompt, createdAt: now, deadlineSeconds: x.deadlineSeconds, status: 'waiting', jobId };
   p.tickets = { ...(p.tickets ?? {}), [id]: t };
-  p.jobs.push({ id: jobId, name: `⧗ ${x.product} ticket · ${x.service}`, kind: 'recipe', recipe: { recipeId: x.recipeId, question: x.system ? `${x.system}\n\n${x.prompt}` : x.prompt, useCase: x.service },
+  p.jobs.push({ id: jobId, name: `⧗ ${x.product} ticket · ${x.service}`, kind: 'recipe', recipe: { recipeId: x.recipeId, question: '', useCase: x.service },
     ...x.lane, pattern: null, approved: true, after: null, neededBy: null, runs: [...(p.ticketRuns?.[x.recipeId] ?? [])], createdAt: now, ticket: id });
   savePlanner(p, `Ticket for ${x.product} (${x.service}) queued`);
   try { tick(); } catch { /* the 30-second loop will try again */ }

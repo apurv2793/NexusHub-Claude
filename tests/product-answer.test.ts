@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { after, before, test } from 'node:test';
 import { call, openAiStub, testServer, type Stub } from './helpers.ts';
 
@@ -147,6 +148,9 @@ test('queued: the product gets a ticket at once and collects the recipe\'s answe
   assert.equal((await fetch(`${srv.base}${t.body.statusUrl}`, { headers: { 'x-api-key': other } })).status, 404, 'only the caller that asked can collect it');
   const plan = (await call(srv.base, 'GET', '/api/v1/planner')).body;
   assert.ok(!plan.jobs.some((j: { ticket?: string }) => j.ticket), 'an answered ticket leaves the job list');
+  const file = fs.readFileSync(`${srv.db}.planner.json`, 'utf8');
+  assert.equal(file.includes('Write scene 5'), false, 'the question is gone once answered');
+  assert.equal(file.split('POLISHED ANSWER').length - 1, 1, 'the answer is held once, in its ticket');
 });
 
 test('queued: a recipe that cannot finish is answered by the model, marked as a fallback', async () => {

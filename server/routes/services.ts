@@ -588,9 +588,10 @@ export function registerServiceRoutes(app: Express) {
         // Step 4: a queued ticket, for the caller that asked.
         const caller = authorise(req, req.params.id), t = ticketOf(req.params.jobId);
         if (!t || t.service !== req.params.id || t.caller !== caller) throw new GatewayError(404, 'No such ticket for this service.', 'not_found_error');
+        if (t.status === 'done' && t.text === undefined) throw new GatewayError(410, 'This answer is no longer held: queued answers are kept 24 hours after they are ready. Ask again.', 'gone_error');
         res.json({ service: t.service, requestId: t.id, status: t.status === 'done' ? 'ok' : t.status, result: t.status === 'done' ? { text: t.text ?? '', json: null } : null, confidence: null,
           error: t.status === 'failed' ? t.error ?? 'failed' : null, createdAt: t.createdAt, startedAt: t.startedAt ?? null, finishedAt: t.finishedAt ?? null,
-          provenance: { model: t.model ?? `⛓ ${t.title}`, provider: t.usedFallback ? 'model' : 'recipe', answeredBy: t.usedFallback ? 'model' : 'recipe', queued: true, usedFallback: !!t.usedFallback, reason: t.reason ?? null } });
+          provenance: { model: t.model ?? `⛓ ${t.title}`, provider: t.usedFallback ? t.provider ?? null : 'recipe', answeredBy: t.usedFallback ? 'model' : 'recipe', queued: true, usedFallback: !!t.usedFallback, reason: t.reason ?? null } });
         return;
       }
       if (c.kind !== 'workflow') throw new GatewayError(404, 'Only workflow and content services have jobs.', 'not_found_error');
