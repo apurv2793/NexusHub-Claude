@@ -29,6 +29,7 @@ export interface ServiceCall {
   options: { json: boolean; temperature: number | null; think?: boolean | string | null };
   output: string;
   latencyMs: number;
+  writtenBy?: string[]; // a recipe's answer: every AI that wrote a stage of it (e.g. "Claude · sonnet")
   feedback?: { level: FeedbackLevel; failedCheck: string | null; runId: string | null; outOfSample: unknown; paper?: PaperResult | null; at: string };
 }
 
@@ -66,16 +67,23 @@ export function expired(calls: ServiceCall[], now: Date, keepNegatives: (service
   return calls.filter((c) => !keptForTraining(c, keepNegatives) && Date.parse(c.expiresAt) <= now.getTime());
 }
 
-/** Training rows: a level exports every call at that level or above. Quality rows carry only out-of-sample
+/** Owner, 29 Nov: "keep Claude answers out of training" (Anthropic's terms restrict training models on its answers).
+ *  A recipe answer counts as Claude's if any stage was Claude's, or if who wrote it was not recorded. */
+export const isClaude = (by: string) => /claude|anthropic/i.test(by);
+export const claudeWrote = (c: Pick<ServiceCall, 'model' | 'writtenBy'>) =>
+  isClaude(c.model) || (c.writtenBy ?? []).some(isClaude) || (c.model.startsWith('recipe:') && !c.writtenBy?.length);
+
+/** Training rows (never Claude's): a level exports every call at that level or above. Quality rows carry only out-of-sample
  *  backtest results and paper results; in-sample numbers never leave. */
 export function trainingRows(calls: ServiceCall[], level: FeedbackLevel) {
   return calls
-    .filter((c) => (level === 'NOT_VERIFIED' ? c.feedback?.level === 'NOT_VERIFIED' : rank(c.feedback?.level) >= rank(level)))
+    .filter((c) => !claudeWrote(c) && (level === 'NOT_VERIFIED' ? c.feedback?.level === 'NOT_VERIFIED' : rank(c.feedback?.level) >= rank(level)))
     .map((c) => ({
       requestId: c.id,
       service: c.service,
       model: c.model,
       usedFallback: c.usedFallback,
+      ...(c.writtenBy ? { writtenBy: c.writtenBy } : {}),
       system: c.input.system,
       prompt: c.input.prompt,
       output: c.output,
