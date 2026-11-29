@@ -17,7 +17,7 @@ before(async () => {
 });
 after(async () => { await srv.stop(); stub.close(); });
 const P = '/api/v1/products/cineforge', SC = 'nexushub.screenplay', UC = `${P}/usecases/${SC}`;
-const body = (title: string, role: string) => ({ title, stages: [{ id: 's', kind: 'ai', name: 'Only', ai: 'qwen3.8:27b', role, gets: 'q', handsOn: 'a', tools: [], timeLimitMin: 10, x: 0, y: 0 }], links: [], chatView: { turn: 'one answer', view: 'Stages', result: 'the answer', terminal: 'none' } });
+const body = (title: string, role: string) => ({ title, stages: [{ id: 's', kind: 'ai', name: 'Only', ai: 'poolside/laguna-s-2.1', role, gets: 'q', handsOn: 'a', tools: [], timeLimitMin: 10, x: 0, y: 0 }], links: [], chatView: { turn: 'one answer', view: 'Stages', result: 'the answer', terminal: 'none' } });
 const publish = async (id: string) => { await call(srv.base, 'POST', `/api/v1/recipes/${id}/rating`, { rating: 'good' }); const r = await call(srv.base, 'POST', `/api/v1/recipes/${id}/publish`); assert.equal(r.status, 200, r.text); };
 const gate = async () => (await call(srv.base, 'GET', `${UC}/gate?recipeId=${rid}`)).body;
 const tryIt = async () => { const r = await call(srv.base, 'POST', `${UC}/try`, { recipeId: rid, question: 'x' }); assert.equal(r.status, 200, r.text); return r.body.text as string; };
@@ -59,6 +59,22 @@ test('a newer version waits: the approved one keeps answering, live and queued, 
   const g = (await call(srv.base, 'GET', `${P}/gallery`)).body.answers.find((x: { id: string }) => x.id === q.id);
   assert.equal(g.by, '⛓ v2 · published', 'and the Gallery says which version answered');
   await call(srv.base, 'PUT', `/api/v1/recipes/${rid}`, body('Scene', 'VERSION-TWO')); await publish(rid);
+  await tryIt(); assert.equal((await approve()).status, 200);
+});
+
+test('switched off while its ticket waits: the use case’s model answers it, marked as a fallback', async () => {
+  assert.equal((await approve({ mode: 'queued' })).status, 200);
+  const plan = () => JSON.parse(fs.readFileSync(`${srv.db}.planner.json`, 'utf8'));
+  const book = (bookings: unknown[]) => fs.writeFileSync(`${srv.db}.bookings.json`, JSON.stringify({ bookings }));
+  book([{ id: 'b', provider: 'lmstudio-macbook', start: new Date(Date.now() - 60_000).toISOString(), end: new Date(Date.now() + 3600_000).toISOString(), what: 'busy' }]);
+  const t = await (await fetch(`${srv.base}/v1/services/${SC}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key }, body: JSON.stringify({ input: { prompt: 'waits' } }) })).json();
+  assert.equal(plan().tickets[t.requestId].status, 'waiting', 'its machine is booked');
+  assert.equal((await call(srv.base, 'DELETE', `${UC}/answerer`)).status, 200);
+  book([]);
+  await call(srv.base, 'POST', `/api/v1/planner/jobs/${plan().jobs.find((j: { ticket?: string }) => j.ticket === t.requestId).id}/run-now`);
+  let r = t; for (let i = 0; i < 60 && r.status !== 'ok' && r.status !== 'failed'; i++) { await sleep(100); r = await (await fetch(`${srv.base}/v1/services/${SC}/jobs/${t.requestId}`, { headers: { 'x-api-key': key } })).json(); }
+  assert.deepEqual([r.status, r.result?.text, r.provenance?.usedFallback], ['ok', 'model answer', true], JSON.stringify(r));
+  assert.match(r.provenance.reason, /switched off meanwhile/);
   await tryIt(); assert.equal((await approve()).status, 200);
 });
 
