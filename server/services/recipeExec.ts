@@ -4,7 +4,7 @@ import { ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
 import { uid } from '../util.ts';
 import { localComplete } from './brain.ts';
-import { getRun, startRun, stopRun } from './cliTools.ts';
+import { startRun, stopRun } from './cliTools.ts';
 import { recipeForRun, stageSlot } from '../routes/recipes.ts';
 import { isLocalOnlyUseCase } from '../modelRegistry.ts';
 import { unattendedProblems } from '../../shared/recipeExec.ts';
@@ -13,20 +13,18 @@ import type { RecipeBody } from '../../shared/recipes.ts';
 
 // Product extras step 2 (design §2.1): the real AI calls behind shared/recipeExec.ts. Local stages answer on their
 // machine (as product calls do: straight to the model, inside the call's time limit); a Claude stage runs
-// `claude -p` like a chat turn, in its own task folder. Nothing waits for a person.
+// `claude -p` and leaves nothing on disk (no files, session or add-ons). Nothing waits for a person.
 // ponytail: Claude stages get no add-ons here yet (the product's Auto add-ons need a hand-off keyed by product, not chat).
 const CLAUDE_MODEL = () => process.env.NEXUSHUB_RECIPE_CLAUDE_MODEL || 'sonnet';
 
 export function liveAsk(useCase: string): AskStage {
   return async (ai, prompt, deadlineMs) => {
     if (ai === 'cloud:claude') {
-      const r = startRun('claude', CLAUDE_MODEL(), prompt, `recipe-${useCase}-${uid('run')}`, 'stage');
+      const r = startRun('claude', CLAUDE_MODEL(), prompt, `recipe-${useCase}-${uid('run')}`, 'stage', undefined, true);
       const until = Date.now() + deadlineMs;
       for (;;) {
-        const now = getRun(r.id);
-        if (!now) throw new Error('the Claude run went missing');
-        if (now.state === 'done' && now.answer) return { text: now.answer, by: `Claude · ${CLAUDE_MODEL()}` };
-        if (now.state === 'error') throw new Error(now.error ?? 'Claude failed');
+        if (r.state === 'done' && r.answer) return { text: r.answer, by: `Claude · ${CLAUDE_MODEL()}` };
+        if (r.state === 'error') throw new Error(r.error ?? 'Claude failed');
         if (Date.now() > until) { stopRun(r.id); throw new Error('Claude ran past the time limit'); }
         await new Promise((ok) => setTimeout(ok, 300));
       }
@@ -38,7 +36,8 @@ export function liveAsk(useCase: string): AskStage {
     const provider = state.providers.find((p) => p.id === prov);
     if (!provider) throw new Error(`no machine "${prov}"`);
     const model = rest.join('/');
-    const text = await localComplete(provider, model, '', prompt, { useCase, timeoutMs: deadlineMs, maxTokens: 1500 });
+    const text = await localComplete(provider, model, '', prompt, { useCase, timeoutMs: deadlineMs, maxTokens: 1500 })
+      .catch((e) => { throw e instanceof SyntaxError ? new Error(`${provider.name} sent a reply NexusHub couldn't read`) : e; }); // a parse error quotes the reply
     return { text, by: `${slot.label} @ ${prov}` };
   };
 }
