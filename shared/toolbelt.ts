@@ -89,3 +89,25 @@ export const START_SOURCES: Array<Omit<Source, 'id' | 'addedAt'>> = [
   { match: 'modelscope.cn', label: 'ModelScope MCP hub (community)', level: 'known', provider: 'Alibaba · Qwen' },
   { match: 'github.com/MoonshotAI', label: 'Kimi CLI (official)', level: 'trusted', provider: 'Moonshot · Kimi' },
 ];
+
+// ---- Step 4 (design §7.2, §7.3): projects allow or block, recipe stages pick.
+/** The tools every chat has, which recipes may name without the Library. */
+export const BUILTIN_TOOLS = ['read files', 'search'];
+export interface HandChat { addons?: string[]; recipe?: { body: { stages: Array<{ id: string; tools: string[] | null }> } }; slots: Array<{ seat?: string; stage?: string }> }
+export interface HandProject { toolbelt: 'all' | 'pick'; toolbeltItems?: string[]; staysInside?: boolean }
+/** Which add-ons a seat gets: approved, green connectors with a start command; Auto, or Ask me given to this chat;
+ *  allowed by its project ("Everything on" minus exceptions, or only the picked ones); in a recipe chat, only the
+ *  ones its own stage picked. "Stays inside NexusHub" projects get none. Key files are checked by the caller. */
+export function allowedFor(addons: Array<Pick<AddOn, 'id' | 'state' | 'kind' | 'launch' | 'health' | 'permission'>>, chat: HandChat, project: HandProject | null, seat: string | null): string[] {
+  if (project?.staysInside) return [];
+  const items = project?.toolbeltItems ?? [];
+  const stageId = chat.recipe ? chat.slots.find((x) => x.seat === seat)?.stage : undefined;
+  const picked = chat.recipe ? chat.recipe.body.stages.find((x) => x.id === stageId)?.tools ?? [] : null;
+  return addons.filter((a) => a.state === 'library' && (!a.kind || a.kind === 'connector') && !!a.launch && a.health.light === 'green')
+    .filter((a) => a.permission === 'auto' || (a.permission === 'ask' && (chat.addons ?? []).includes(a.id)))
+    .filter((a) => !project || (project.toolbelt === 'pick' ? items.includes(a.id) : !items.includes(a.id)))
+    .filter((a) => picked === null || picked.includes(a.id))
+    .map((a) => a.id);
+}
+/** What the recipe check needs to know about each Library add-on. */
+export interface AddonState { id: string; name: string; ready: boolean; why: string | null }

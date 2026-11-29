@@ -6,6 +6,8 @@ import { starsText, timeText } from '../../../../shared/history.ts';
 import { NotBuilt, Top } from '../frame';
 import { ws } from '../api/workspace';
 import { recipesApi, type FullRecipe, type RecipeRow, type Run } from '../api/recipes';
+import { req } from '@/lib/api';
+import { BUILTIN_TOOLS, type AddonState } from '../../../../shared/toolbelt.ts';
 
 // Recipe studio (spec: "Recipe studio" FINAL + features, 19 Nov; mockups recipe-studio-guide.html and
 // models-machines-settings-recipes.html: rframe, startv, rc2, rc3, canvas2, testv, side). Same markup and classes.
@@ -29,7 +31,7 @@ type Mode = 'start' | 'describe' | 'stages' | 'canvas' | 'test' | 'track';
 export function Recipes() {
   const nav = useNavigate();
   // Phase 6a (RC-4): ⚡ Run now asks only the question; ▶ Run with checks opens the New chat launcher pre-filled.
-  const [runQ, setRunQ] = useState<string | null>(null);
+  const [runQ, setRunQ] = useState<string | null>(null), [giveRun, setGiveRun] = useState(false);
   const [d, setD] = useState<{ rows: RecipeRow[]; ais: RecipeAi[]; err: string }>({ rows: [], ais: [], err: '' });
   const [selId, setSelId] = useState<string | null>(null); // '' = a new recipe, not saved yet
   const [cur, setCur] = useState<FullRecipe | null>(null);
@@ -95,7 +97,17 @@ export function Recipes() {
     return () => { live = false; };
   }, [mode, selId]);
   const { ais } = d;
-  const lines = useMemo(() => checkRecipe(draft, ais), [draft, ais]);
+  // Toolbelt step 4 (design §7.3): stage tools are picked from the Library; the live check knows which are ready.
+  const [lib, setLib] = useState<Array<AddonState & { permission: string }>>([]);
+  useEffect(() => { let live = true; req<{ addons: Array<{ id: string; name: string; state: string; kind: string | null; permission: string; launch?: unknown; keyPresent: boolean | null; health: { light: string; why: string | null } }> }>('/api/v1/toolbelt').then((r) => {
+    if (live) setLib(r.addons.filter((a) => a.state === 'library' && (!a.kind || a.kind === 'connector')).map((a) => {
+      const why = a.keyPresent === false ? 'key file missing' : !a.launch ? 'no start command' : a.health.light !== 'green' ? a.health.why ?? 'not checked yet' : null;
+      return { id: a.id, name: a.name, ready: why === null, why, permission: a.permission };
+    }));
+  }, () => undefined); return () => { live = false; }; }, []);
+  const lines = useMemo(() => checkRecipe(draft, ais, lib), [draft, ais, lib]);
+  // "Ask me" add-ons the recipe's stages use: Run now asks once, for that run only (design §7.3).
+  const askRun = lib.filter((a) => a.permission === 'ask' && a.ready && draft.stages.some((s) => s.tools?.includes(a.id)));
   const shown = chk ?? lines, nFix = shown.filter((l) => l.s === 'n').length;
   const issues = useMemo(() => { const m: Record<string, CheckLine[]> = {}; for (const l of lines) if (l.s === 'n' && l.fix?.stage) (m[l.fix.stage] ??= []).push(l); return m; }, [lines]);
   const label = selId === '' ? 'not saved yet' : cur ? versionLabel(cur) + (dirty ? ' · unsaved' : '') : '—';
@@ -234,8 +246,17 @@ export function Recipes() {
     {s.kind !== 'note' && row('Gets', <input className="inp" style={IN} value={s.gets} onChange={(e) => setStage(s.id, { gets: e.target.value })} />)}
     {s.kind !== 'note' && row('Hands on', <input className="inp" style={IN} value={s.handsOn} onChange={(e) => setStage(s.id, { handsOn: e.target.value })} />)}
     {(s.kind === 'ai' || s.kind === 'tool') && row('Tools', <>
-      <input className="inp" style={hs(s, 'tools')} value={s.tools?.join(',') ?? ''} placeholder={s.tools ? 'none needed' : 'not set: name them, comma between'} onChange={(e) => setStage(s.id, { tools: e.target.value ? e.target.value.split(',') : null })} />
-      {s.tools === null && <span className="tbtn" style={{ fontSize: 11, display: 'inline-block', marginTop: 4 }} onClick={() => setStage(s.id, { tools: [] })}>No tools needed</span>}</>)}
+      <div style={{ ...hs(s, 'tools'), display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }} data-guide="rc-tools">
+        {[...BUILTIN_TOOLS.map((t) => ({ id: t, name: t, ready: true, why: null })), ...(s.kind === 'ai' && s.ai !== 'cloud:claude' ? [] : lib)].map((t) => {
+          const on = s.tools?.includes(t.id) ?? false;
+          return <span key={t.id} className="tbtn" role="button" aria-pressed={on} title={t.ready ? undefined : t.why ?? ''} style={{ fontSize: 11, ...(on ? { borderColor: 'var(--cy)', color: 'var(--cy)' } : {}), ...(t.ready ? {} : { opacity: 0.5 }) }}
+            onClick={() => setStage(s.id, { tools: on ? (s.tools ?? []).filter((x) => x !== t.id) : [...(s.tools ?? []), t.id] })}>{on ? '✓ ' : '＋ '}{t.name}{t.ready ? '' : ` ● ${t.why}`}</span>;
+        })}
+        {s.tools?.filter((x) => !BUILTIN_TOOLS.includes(x) && !lib.some((t) => t.id === x)).map((x) => <span key={x} className="tbtn" style={{ fontSize: 11, color: '#ff5a7a', borderColor: '#ff5a7a' }} title="Not in your Toolbelt Library" onClick={() => setStage(s.id, { tools: (s.tools ?? []).filter((y) => y !== x) })}>✕ {x} (not in the Library)</span>)}
+        <span className="tbtn" style={{ fontSize: 11 }} onClick={() => setStage(s.id, { tools: [] })}>No tools needed</span>
+      </div>
+      {s.kind === 'ai' && s.ai && s.ai !== 'cloud:claude' && <div style={{ fontSize: 11, opacity: 0.6 }}>{!s.ai.startsWith('cloud:') ? 'Local models take no add-ons: built-in tools only.' : 'Only Claude takes add-ons for now: built-in tools only.'}</div>}
+      <div style={{ fontSize: 11, opacity: 0.6 }}>{s.tools === null ? 'Not set yet.' : s.tools.length ? '' : 'No tools needed.'} A recipe runs on its own, so "Ask me" add-ons are asked once when you press Run.</div></>)}
     {s.kind === 'decision' && row('Rule', <><input className="inp" style={hs(s, 'rule')} value={s.rule ?? ''} placeholder="If … then yes" onChange={(e) => setStage(s.id, { rule: e.target.value })} /><span style={{ opacity: 0.5 }}>✦ Claude checks it is clear</span><NotBuilt what="Claude's check of the rule" /></>)}
     {hasPrompt(s) && promptBox(s)}
     {s.kind !== 'note' && row('Time limit', <><input type="number" min={1} className="inp" style={{ ...IN, width: 70 }} value={s.timeLimitMin} onChange={(e) => setStage(s.id, { timeLimitMin: Number(e.target.value) || 1 })} /> min</>)}
@@ -536,7 +557,8 @@ export function Recipes() {
               <span className="tbtn" data-guide="rc-run-checks" title="Opens New chat with this recipe's seats; check them, then Start" onClick={() => nav(`/chats/new?recipe=${selId}`)}>▶ Run with checks</span>
               {runQ === null ? <span className="tbtn" data-guide="rc-run-now" title="Asks only the question, then starts" onClick={() => setRunQ('')}>⚡ Run now</span>
                 : <span style={{ display: 'inline-flex', gap: 4 }}><input className="inp" autoFocus style={{ ...IN, width: 220, padding: '1px 8px' }} placeholder="Your question…" aria-label="Question for this recipe" value={runQ} onChange={(e) => setRunQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setRunQ(null); }} />
-                  <span className="tbtn p" onClick={async () => { const q = (runQ ?? '').trim(); if (!q) return; try { const c = (await ws.createChat({ title: q.slice(0, 80), mode: 'recipe', recipeId: selId })).chat; await ws.ask(c.id, q); nav(`/chats/c/${c.id}`); } catch (e) { flash(`Not started: ${msg(e)}`); } }}>Go ▸</span>
+                  {askRun.length > 0 && <span className="tbtn" data-guide="rc-run-give" aria-pressed={giveRun} title='"Ask me" add-ons this recipe uses: asked once, for this run only' style={giveRun ? { borderColor: 'var(--cy)', color: 'var(--cy)' } : { borderColor: 'var(--am)', color: 'var(--am)' }} onClick={() => setGiveRun(!giveRun)}>{giveRun ? '✓ Given' : '🔧 Give'} {askRun.map((a) => a.name).join(', ')} for this run?</span>}
+                  <span className="tbtn p" onClick={async () => { const q = (runQ ?? '').trim(); if (!q) return; try { const c = (await ws.createChat({ title: q.slice(0, 80), mode: 'recipe', recipeId: selId, addons: giveRun ? askRun.map((a) => a.id) : [] })).chat; await ws.ask(c.id, q); nav(`/chats/c/${c.id}`); } catch (e) { flash(`Not started: ${msg(e)}`); } }}>Go ▸</span>
                   <span className="tbtn" onClick={() => setRunQ(null)}>✕</span></span>}</>}
             <span className="tbtn" data-guide="check" onClick={runCheck}>✓ Check</span>
             <span className={`tbtn ${mode === 'test' ? 'mch on' : ''}`} data-guide="test" aria-current={mode === 'test' ? 'page' : undefined} onClick={() => { setMode('test'); setOv(''); }}>▶ Test run</span>

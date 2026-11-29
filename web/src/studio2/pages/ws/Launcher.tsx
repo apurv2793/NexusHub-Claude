@@ -217,9 +217,11 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
   );
   // Toolbelt step 3 (design §7.1): each seat gets what it can take. Only healthy add-ons are offered; a red one says why.
   const hasClaude = seats.some((s) => s.key === 'cloud:claude'), inside = staysInside(project);
-  const ready = tb.filter((a) => a.health.light === 'green' && a.keyPresent !== false && a.launch);
+  // Step 4: a project allows ("Everything on" minus its exceptions) or picks; outside a project, all.
+  const allowed = (id: string) => !project || (project.toolbelt === 'pick' ? (project.toolbeltItems ?? []).includes(id) : !(project.toolbeltItems ?? []).includes(id));
+  const ready = tb.filter((a) => allowed(a.id) && a.health.light === 'green' && a.keyPresent !== false && a.launch);
   const autoA = ready.filter((a) => a.permission === 'auto'), askA = ready.filter((a) => a.permission === 'ask');
-  const notReady = tb.filter((a) => a.permission !== 'off' && !ready.includes(a));
+  const notReady = tb.filter((a) => allowed(a.id) && a.permission !== 'off' && !ready.includes(a));
   const toClaude = [...autoA, ...askA.filter((a) => gives.includes(a.id))].map((a) => a.name);
   const seatNote = [...new Set(seats.map((s) => s.key))].map((k) => { const a = by(k); return k === 'cloud:claude' ? `Claude: ${inside ? 'none (stays inside NexusHub)' : toClaude.join(', ') || 'none'}` : a.k === 'local' ? `${a.n}: none (local models take no add-ons)` : k === 'you' ? null : `${a.n}: its own add-ons only (not checked yet)`; }).filter(Boolean).join(' · ');
   const toolsCell = (

@@ -11,6 +11,7 @@ import { ownerStage } from '../../shared/recipeRun.ts';
 import { drafter, drafterOpts, localComplete } from '../services/brain.ts';
 import { enqueue } from '../services/machineQueue.ts';
 import { quietUntil } from './machines.ts';
+import { addonStates } from './toolbelt.ts';
 
 // Studio v2 › Recipe studio (spec 2026-11-18 "Recipe studio", owner 19 Nov). A recipe is a template's `recipe` part,
 // so the old debate panels keep working untouched. ✓ Check gates Publish; a ★ rating is needed too; the "⚠ needs
@@ -53,7 +54,7 @@ function derive(t: WorkflowTemplate): Recipe {
 const recipeOf = (t: WorkflowTemplate) => t.recipe ?? derive(t);
 const fpNow = (ais: RecipeAi[], r: RecipeBody) => Object.fromEntries(r.stages.filter((s) => s.ai).map((s) => [s.ai, ais.find((a) => a.key === s.ai)?.fp ?? 'gone']));
 const needsRecheck = (r: Recipe, ais: RecipeAi[]) => !!r.checked && Object.entries(fpNow(ais, r)).some(([k, v]) => r.checked!.fp[k] !== v);
-const clean = (r: RecipeBody, ais: RecipeAi[]) => !checkRecipe(r, ais).some((l) => l.s === 'n');
+const clean = (r: RecipeBody, ais: RecipeAi[]) => !checkRecipe(r, ais, addonStates()).some((l) => l.s === 'n');
 
 /** An arrow's own fields; a condition is "score ≥ / < N" (0–100) and "sees" is full / summary / none (phase 6a). */
 function arrow(l: any): Link {
@@ -177,7 +178,7 @@ export function registerRecipeRoutes(app: Express) {
   app.post('/api/v1/recipes/check', (req: Request, res: Response) => {
     const r = body(req.body, { title: '', stages: [], links: [], chatView: { turn: '', view: '', result: '', terminal: '' } });
     if (typeof r === 'string') return void res.json({ lines: [{ s: 'n', t: r }] });
-    res.json({ lines: checkRecipe(r, recipeAis()) });
+    res.json({ lines: checkRecipe(r, recipeAis(), addonStates()) });
   });
 
   // ★ Good / ↩ Send back, on the saved draft. A ★ after a clean check also clears "needs re-check".

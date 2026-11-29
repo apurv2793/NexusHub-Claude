@@ -1,3 +1,4 @@
+import { BUILTIN_TOOLS, type AddonState } from './toolbelt.ts';
 // Recipe studio (spec 2026-11-18 "Recipe studio"): a recipe is a template's `recipe` part. One shape for Stages and
 // Canvas (they edit the same recipe), and one ✓ Check used by the server (Publish gate) and the screen (live red dots).
 
@@ -67,7 +68,8 @@ const needsAi = (s: Stage) => s.kind === 'ai';
 const needsTools = (s: Stage) => s.kind === 'ai' || s.kind === 'tool';
 
 /** ✓ Check: ✗ must be fixed before Publish, ⚠ is for the owner to know. Guardrail lines are always there. */
-export function checkRecipe(r: RecipeBody, ais: RecipeAi[]): CheckLine[] {
+/** `addons` (Toolbelt step 4): the Library's add-ons, so stage tools are checked against it; left out = not checked. */
+export function checkRecipe(r: RecipeBody, ais: RecipeAi[], addons?: AddonState[]): CheckLine[] {
   const L: CheckLine[] = [], ok = (n: number, t: string) => n === L.length && L.push({ s: 'y', t });
   const st = r.stages.filter((s) => s.kind !== 'note');
   const nm = (s: Stage) => `${s.kind === 'decision' ? 'Decision' : 'Stage'} ${r.stages.indexOf(s) + 1} (${s.name || 'no name'})`;
@@ -89,6 +91,14 @@ export function checkRecipe(r: RecipeBody, ais: RecipeAi[]): CheckLine[] {
   ok(n, 'Nothing is a dead end: each stage gets something and hands something on');
   n = L.length;
   for (const s of st.filter(needsTools)) if (s.tools === null) L.push({ s: 'n', t: `${nm(s)} has no tools set`, fix: { stage: s.id, field: 'tools' } });
+  // Toolbelt step 4 (design §7.3): a stage's tools come from the Library; only Claude takes add-ons for now.
+  if (addons) for (const s of st.filter(needsTools)) for (const t of s.tools ?? []) {
+    if (BUILTIN_TOOLS.includes(t)) continue;
+    const a = addons.find((x) => x.id === t), fix = { stage: s.id, field: 'tools' };
+    if (!a) L.push({ s: 'n', t: `${nm(s)} names a tool that isn't in your Toolbelt Library ("${t}"): pick it from the Library, or "No tools needed"`, fix });
+    else if (!a.ready) L.push({ s: 'n', t: `${nm(s)} uses ${a.name}, which can't be used now (${a.why ?? 'not checked yet'})`, fix });
+    else if (s.kind === 'ai' && s.ai && s.ai !== 'cloud:claude') L.push({ s: 'n', t: `${nm(s)} gives ${a.name} to ${ai(s)?.label ?? s.ai}: only Claude takes add-ons for now (local models never)`, fix });
+  }
   for (const s of st.filter((x) => x.kind === 'decision')) if (!s.rule?.trim()) L.push({ s: 'n', t: `${nm(s)} has no rule in plain words`, fix: { stage: s.id, field: 'rule' } });
   for (const s of st.filter(hasPrompt)) {
     const u = unknownBlanks(s.prompt);
