@@ -82,6 +82,9 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_SETTINGS_FILE: `${db}.studio-prefs.json`, // Settings changes in tests never touch the real data/
           NEXUSHUB_CHAT_TEMPLATES_FILE: `${db}.chat-templates.json`, // New chat templates saved in tests never touch the real data/
           NEXUSHUB_WORKSPACE_FILE: `${db}.workspace.json`, // chats and projects made in tests never touch the real data/
+          NEXUSHUB_TOOLBELT_FILE: `${db}.toolbelt.json`, // add-ons and sources made in tests never touch the real data/
+          NEXUSHUB_ADDON_KEYS_DIR: `${db}.addon-keys`, // ...nor look at the owner's real key files
+          NEXUSHUB_CLAUDE_HOME: `${db}.claude-home`, // ...nor read the owner's real ~/.claude
           NEXUSHUB_TRASH_DIR: `${db}.trash`, // ...nor list the owner's real Trash
           NEXUSHUB_BOOKINGS_FILE: `${db}.bookings.json`, // windows booked in tests never reach the real calendar
           NEXUSHUB_PRODUCT_LAYOUTS_FILE: `${db}.product-layouts.json`, // product templates saved in tests never touch the real data/
