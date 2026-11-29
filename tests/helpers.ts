@@ -112,6 +112,8 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_PRODUCT_LAYOUTS_FILE: `${db}.product-layouts.json`, // product templates saved in tests never touch the real data/
           NEXUSHUB_PRODUCT_HISTORY_FILE: `${db}.product-history.jsonl`,
           NEXUSHUB_STAGE_RUNS_FILE: `${db}.stage-runs.jsonl`,
+          NEXUSHUB_GALLERY_RATINGS_FILE: `${db}.gallery-ratings.jsonl`,
+          NEXUSHUB_PRODUCT_WORK_FILE: `${db}.product-work.json`,
           NEXUSHUB_PRODUCT_SETTINGS_FILE: `${db}.product-setup.json`, // product recipes and toolbelts made in tests never touch the real data/
           LOCAL_BRAIN_PROVIDER: 'ollama-macbook',
           LOCAL_BRAIN_MODEL: 'stub-model',

@@ -14,6 +14,7 @@ import { recipeFor, runRecipeLive } from '../services/recipeExec.ts';
 import type { ExamRun } from '../exams/runner.ts';
 import { state } from '../state.ts';
 import { callDays, callsOn, decisions, recordDecision } from '../services/productHistory.ts';
+import { galleryOf, rate, removeWork } from '../services/productGallery.ts';
 import { chipRuns, OWN_STEP, pipelineOf, pipelineOrder, stepCalls } from '../services/productPipeline.ts';
 
 // Products › template grid (spec: Product template FINAL, PT2 free Mondrian grid). One layout per product; every
@@ -222,6 +223,29 @@ export function registerProductRoutes(app: Express) {
     saveProductSettings(p.id, { ...productSettings(p.id), pipeline: order });
     recordDecision(p.id, `Pipeline: ${own.length} own step${own.length === 1 ? '' : 's'}${own.length !== before ? ` (was ${before})` : ', reordered'}`, typeof req.body?.why === 'string' ? req.body.why : null);
     res.json({ steps: pipelineOf(p.id, keys) });
+  });
+
+  // Product extras step 7 (design §4, W3): the Gallery — kept answers (under their data rule) and finished work, rated ★.
+  app.get('/api/v1/products/:id/gallery', (req: Request, res: Response) => {
+    const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
+    if (!p) return void res.status(404).json({ error: `No product "${req.params.id}"` });
+    res.json(galleryOf(p.id));
+  });
+  app.put('/api/v1/products/:id/gallery/:kind/:itemId/rating', (req: Request, res: Response) => {
+    const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
+    if (!p) return void res.status(404).json({ error: `No product "${req.params.id}"` });
+    const kind = req.params.kind, stars = Number(req.body?.stars);
+    if (kind !== 'answer' && kind !== 'work') return void res.status(404).json({ error: 'Rate an answer or a finished work.' });
+    if (!Number.isInteger(stars) || stars < 1 || stars > 5) return void res.status(400).json({ error: 'stars is 1 to 5.' });
+    const bad = rate(p.id, kind, String(req.params.itemId), stars);
+    if (bad) return void res.status(404).json({ error: bad });
+    res.json({ stars });
+  });
+  app.delete('/api/v1/products/:id/gallery/work/:itemId', (req: Request, res: Response) => {
+    const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
+    if (!p) return void res.status(404).json({ error: `No product "${req.params.id}"` });
+    if (!removeWork(p.id, String(req.params.itemId))) return void res.status(404).json({ error: 'No such finished work.' });
+    res.json({ removed: req.params.itemId, note: 'A copy is in the Trash.' });
   });
 
   const view = (s: Store, p: string) => {

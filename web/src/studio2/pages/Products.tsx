@@ -179,6 +179,46 @@ function ProductPipeline({ id, full, paused }: { id: string; full: boolean; paus
 }
 const P_OWN = 'your step';
 
+type GAnswer = { id: string; at: string; service: string; caller: string; expiresAt: string | null; latencyMs: number; by: string; answeredBy: string; question: string; answer: string; stars: number | null };
+type GWork = { id: string; at: string; caller: string; title: string; text: string | null; url: string | null; ref: string | null; stars: number | null };
+/** Product extras step 7 (§4, W3): the answers NexusHub gave the product (kept only as its data rule allows) and the
+ *  product's finished work (sent back with its own key), both rated ★ by you. Ratings feed the recipe's track record. */
+function ProductGallery({ id, name, full }: { id: string; name: string; full: boolean }) {
+  const [g, setG] = useState<{ answers: GAnswer[]; work: GWork[]; answersHidden: boolean } | null>(null), [err, setErr] = useState(''), [open, setOpen] = useState<string | null>(null);
+  const load = useCallback(() => req<{ answers: GAnswer[]; work: GWork[]; answersHidden: boolean }>(`/api/v1/products/${id}/gallery`).then(setG, (e) => setErr(errOf(e))), [id]);
+  useEffect(() => { void load(); }, [load]);
+  const rate = async (kind: 'answer' | 'work', item: string, stars: number) => { try { await req(`/api/v1/products/${id}/gallery/${kind}/${item}/rating`, { method: 'PUT', body: JSON.stringify({ stars }) }); setErr(''); void load(); } catch (e) { setErr(errOf(e)); } };
+  const starsOf = (kind: 'answer' | 'work', item: string, n: number | null) => full
+    ? <span role="radiogroup" aria-label="Your rating">{[1, 2, 3, 4, 5].map((k) => <span key={k} role="radio" aria-checked={n === k} aria-label={`${k} star${k === 1 ? '' : 's'}`} style={{ cursor: 'pointer', color: n && k <= n ? 'var(--am)' : undefined }} className={n && k <= n ? undefined : 'dim'} onClick={() => void rate(kind, item, k)}>{n && k <= n ? '★' : '☆'}</span>)}</span>
+    : <span className="dim">{n ? `★${n}` : 'not rated'}</span>;
+  if (err && !g) return <div className="warn" role="alert">⚠ {err}</div>;
+  if (!g) return <>—</>;
+  const t = (iso: string) => when(iso);
+  if (!full) return <div data-guide="pr-gallery">
+    <div>{g.answersHidden ? 'answers hidden' : `${g.answers.length} answer${g.answers.length === 1 ? '' : 's'} kept`} · {g.work.length} finished work{g.work.length === 1 ? '' : 's'}</div>
+    {[...g.work.slice(0, 1).map((w) => <div key={w.id}>▣ {w.title} {starsOf('work', w.id, w.stars)}</div>), ...g.answers.slice(0, 2).map((a) => <div key={a.id}>✉ {a.service} · {a.by} {starsOf('answer', a.id, a.stars)}</div>)]}
+    {!g.answersHidden && !g.answers.length && !g.work.length && <span className="dim">Nothing yet: answers show here when a service keeps them (its data rule).</span>}
+  </div>;
+  return <div data-guide="pr-gallery" onClick={(e) => e.stopPropagation()}>
+    {err && <div className="warn" role="alert">⚠ {err}</div>}
+    <b>Finished work from {name}</b>
+    {!g.work.length ? <div className="dim">None yet. {name} sends it with one of its caller keys: POST /v1/products/{id}/work (once its own session adds that).</div> : g.work.map((w) => <div key={w.id} className="cardx" style={{ fontSize: 11, padding: '4px 8px', marginTop: 4 }}>
+      <div><b>{w.title}</b> <span className="dim">· {t(w.at)} · from {w.caller}{w.ref ? ` · built on ${w.ref}` : ''}</span> {starsOf('work', w.id, w.stars)} <span className="lnk" style={{ cursor: 'pointer' }} title="Remove (a copy goes to the Trash)" onClick={async () => { try { await req(`/api/v1/products/${id}/gallery/work/${w.id}`, { method: 'DELETE' }); void load(); } catch (e) { setErr(errOf(e)); } }}>✕</span></div>
+      {w.url && <a className="lnk" href={w.url} target="_blank" rel="noreferrer noopener">{w.url}</a>}
+      {w.text && <div style={{ whiteSpace: 'pre-wrap', maxHeight: open === w.id ? undefined : 60, overflow: 'hidden' }}>{w.text}</div>}
+      {w.text && w.text.length > 200 && <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => setOpen(open === w.id ? null : w.id)}>{open === w.id ? 'less' : 'more'}</span>}
+    </div>)}
+    <div style={{ marginTop: 8 }}><b>Answers NexusHub gave</b> <span className="dim">· kept only as each service's data rule allows</span></div>
+    {g.answersHidden ? <div className="dim">Hidden: {name}'s questions and answers are never shown here.</div> : !g.answers.length ? <div className="dim">None kept right now.</div> : g.answers.map((a) => <div key={a.id} className="cardx" style={{ fontSize: 11, padding: '4px 8px', marginTop: 4 }}>
+      <div>{t(a.at)} · <b>{a.service}</b> <span className="dim">· {a.by} · {a.caller} · {secs(a.latencyMs)} · {a.expiresAt ? `kept until ${t(a.expiresAt)}` : 'kept, no end date'}</span> {starsOf('answer', a.id, a.stars)}</div>
+      <div className="dim" title={a.question}>Q: {a.question.slice(0, 160)}</div>
+      <div style={{ whiteSpace: 'pre-wrap', maxHeight: open === a.id ? undefined : 60, overflow: 'hidden' }}>{a.answer}</div>
+      {a.answer.length > 200 && <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => setOpen(open === a.id ? null : a.id)}>{open === a.id ? 'less' : 'more'}</span>}
+    </div>)}
+    <span className="dim">source: the kept calls and {name}'s own sends · your ★ also counts in a recipe's track record</span>
+  </div>;
+}
+
 type Gate = { problem: string | null; exam: { title: string } | null; recipe: { runId: string; value: number | null } | null; model: { label: string; runId?: string; value?: number | null } | null };
 /** Product extras step 2 (§2.1): switch a use case to one of the product's recipes (live), after its exam — or a try
  *  when the use case has none — and back to the model. Queued answers come with the planner. */
@@ -311,7 +351,7 @@ export function Products() {
         <span className="dim">never shown; minted by you</span><br />
         <span className="btn gh" data-guide="mint" style={{ fontSize: 11 }} onClick={(e) => { e.stopPropagation(); setMint({ service: svc.find((s) => s.kind === 'model')?.id ?? '', caller: '', shown: '' }); setOv('mint'); }}>＋ Mint a key…</span></>;
       case 'pipe': return <ProductPipeline id={p} full={full} paused={!!st?.paused} />;
-      case 'gal': return <>— <NotBuilt what="gallery" /></>;
+      case 'gal': return <ProductGallery id={p} name={P.n} full={full} />;
       case 'rec': return <ProductRecipes id={p} name={P.n} linked={st?.settings?.recipes ?? []} paused={!!st?.paused} onChanged={() => void load()} />;
       default: return null;
     }

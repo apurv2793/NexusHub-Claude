@@ -132,7 +132,7 @@ async function collect(url: string, key: string) {
 }
 
 test('queued: the product gets a ticket at once and collects the recipe\'s answer later', async () => {
-  const rid = await published('Queued panel', [mac('d', 'Draft'), mac('p', 'Polish')], [{ from: 'd', to: 'p', kind: 'hands on' }], 'cineforge');
+  const rid = await published('Queued · panel', [mac('d', 'Draft'), mac('p', 'Polish')], [{ from: 'd', to: 'p', kind: 'hands on' }], 'cineforge');
   gateSays = 'yes';
   await tryIt(rid);
   assert.equal((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: rid, mode: 'queued', triedOk: true, confirm: true })).status, 200);
@@ -151,6 +151,11 @@ test('queued: the product gets a ticket at once and collects the recipe\'s answe
   const file = fs.readFileSync(`${srv.db}.planner.json`, 'utf8');
   assert.equal(file.includes('Write scene 5'), false, 'the question is gone once answered');
   assert.equal(file.split('POLISHED ANSWER').length - 1, 1, 'the answer is held once, in its ticket');
+  // Step 7: kept like a live call (the service keeps calls 30 days), so it shows in CineForge's Gallery.
+  const kept = (await call(srv.base, 'GET', '/api/v1/products/cineforge/gallery')).body.answers.find((x: { id: string }) => x.id === t.body.requestId);
+  assert.deepEqual([kept?.question, kept?.answer, kept?.answeredBy, kept?.by], ['Write scene 5', 'POLISHED ANSWER', 'recipe', '⛓ v1 · published']);
+  const fb = await fetch(`${srv.base}/v1/services/nexushub.screenplay/feedback`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': t.key }, body: JSON.stringify({ requestId: t.body.requestId, level: 'VERIFIED' }) });
+  assert.equal((await fb.json()).keptUntil, 'kept for training (verified)', 'who wrote a queued answer is recorded too');
 });
 
 test('queued: a recipe that cannot finish is answered by the model, marked as a fallback', async () => {
@@ -165,5 +170,6 @@ test('queued: a recipe that cannot finish is answered by the model, marked as a 
   assert.equal(done.result.text, 'model answer');
   assert.equal(done.provenance.usedFallback, true);
   assert.match(done.provenance.reason, /Queued gate .* did not answer/);
+  assert.equal((await call(srv.base, 'GET', '/api/v1/products/cineforge/gallery')).body.answers.find((x: { id: string }) => x.id === t.body.requestId)?.answeredBy, 'fallback');
   await call(srv.base, 'DELETE', `${UC}/answerer`);
 });

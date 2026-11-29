@@ -9,7 +9,7 @@ import { busyIn } from '../routes/machines.ts';
 import { enqueueExam, type ExamTarget } from '../exams/runner.ts';
 import { recipeFor, runRecipeLive } from './recipeExec.ts';
 import { mayStart, planDay, sizeOf, uaeDay, type Measure, type PlanJob, type Slot } from '../../shared/planner.ts';
-import { assertLocalOnly, resolveDeployment, withMode } from '../modelRegistry.ts';
+import { assertLocalOnly, modelRegistry, resolveDeployment, withMode } from '../modelRegistry.ts';
 import { localComplete } from './brain.ts';
 import { logTiming } from '../routes/services.ts';
 
@@ -21,7 +21,7 @@ type DayRun = { start: number; slotEnd: number; end?: number; ok?: boolean; erro
 type Day = { approved: string[]; approvedAt: string | null; snapshot: Slot[] | null; runs: Record<string, DayRun>; /** "Run now": started by you, in the next free gap. */ now?: string[] };
 /** Step 4 (§2.1 queued): a product call answered later. The product collects it at /v1/services/<id>/jobs/<ticket>. */
 export type Ticket = { id: string; service: string; deployment: string; caller: string; product: string; recipeId: string; title: string; system: string; prompt: string; createdAt: string; deadlineSeconds?: number;
-  status: 'waiting' | 'running' | 'done' | 'failed'; startedAt?: string; finishedAt?: string; text?: string; error?: string; usedFallback?: boolean; reason?: string | null; model?: string; /** when the model stood in: its machine and its own time */ provider?: string; modelMs?: number; jobId: string };
+  status: 'waiting' | 'running' | 'done' | 'failed'; startedAt?: string; finishedAt?: string; text?: string; error?: string; usedFallback?: boolean; reason?: string | null; model?: string; writtenBy?: string[]; recipeLabel?: string; /** when the model stood in: its machine and its own time */ provider?: string; modelMs?: number; jobId: string };
 export type PlannerFile = { jobs: PlanJob[]; days: Record<string, Day>; log: Array<{ at: string; what: string }>; tickets?: Record<string, Ticket>; /** per recipe: how long its tickets took (sizing) */ ticketRuns?: Record<string, Measure[]> };
 const DAY_MS = 86_400_000;
 const FILE = () => process.env.NEXUSHUB_PLANNER_FILE || path.join(ROOT_DIR, 'data', 'planner.json');
@@ -81,7 +81,7 @@ async function start(jobId: string, slot: Slot) {
   running.add(jobId);
   dayOf(p, day).runs[jobId] = { start: now, slotEnd: slot.end };
   savePlanner(p, `Started ${j.name}`);
-  let ok = false, error: string | undefined, result: string | undefined;
+  let ok = false, error: string | undefined, result: string | undefined, made: Pick<Ticket, 'writtenBy' | 'recipeLabel'> | undefined;
   try {
     if (j.kind === 'exam' && j.exam) {
       const run = enqueueExam(j.exam.useCase, j.exam.target as ExamTarget);
@@ -96,11 +96,13 @@ async function start(jobId: string, slot: Slot) {
       if (typeof rec === 'string') throw new Error(rec);
       const tk = j.ticket ? readPlanner().tickets?.[j.ticket] : null;
       if (j.ticket && !tk) throw new Error('its ticket is gone');
-      result = (await runRecipeLive(rec.body, tk ? (tk.system ? `${tk.system}\n\n${tk.prompt}` : tk.prompt) : j.recipe.question, 2 * 3600_000, j.recipe.useCase ?? 'planner', { recipeId: j.recipe.recipeId, via: j.ticket ? 'ticket' : 'planner' })).text.slice(0, j.ticket ? 200_000 : 4000);
+      const out = await runRecipeLive(rec.body, tk ? (tk.system ? `${tk.system}\n\n${tk.prompt}` : tk.prompt) : j.recipe.question, 2 * 3600_000, j.recipe.useCase ?? 'planner', { recipeId: j.recipe.recipeId, via: j.ticket ? 'ticket' : 'planner' });
+      result = out.text.slice(0, j.ticket ? 200_000 : 4000);
+      made = { writtenBy: [...new Set(out.stages.map((s) => s.by ?? 'unknown'))], recipeLabel: rec.label };
       ok = true;
     } else throw new Error('the job has nothing to run');
   } catch (e) { error = e instanceof Error ? e.message : String(e); }
-  if (j.ticket) await finishTicket(j, ok, result, error);
+  if (j.ticket) await finishTicket(j, ok, result, error, made);
   running.delete(jobId);
   p = readPlanner(); // read again: the owner may have changed things meanwhile
   const end = Date.now(), r = dayOf(p, day).runs[jobId];
@@ -160,6 +162,7 @@ function setTicket(id: string, patch: Partial<Ticket>) {
   if (!t) return;
   if (t.status === 'failed') return; // removed or timed out meanwhile: nothing is stored for it any more
   Object.assign(t, patch);
+  if (patch.finishedAt && t.status === 'done' && t.text) keepTicketAnswer(t); // before the question is dropped
   if (patch.finishedAt) { t.system = ''; t.prompt = ''; } // answered: the question is no longer needed
   savePlanner(p);
   // A finished ticket is the call's real outcome: the call log gets how long the answer took, and apart from that how
@@ -171,11 +174,20 @@ function setTicket(id: string, patch: Partial<Ticket>) {
       ...(t.usedFallback ? { reason: t.reason ?? undefined } : {}), answeredBy: 'recipe' });
   }
 }
+/** Step 7: a finished ticket's answer is kept like a live call's: only if the service keeps calls, for its retainDays. */
+function keepTicketAnswer(t: Ticket) {
+  const days = modelRegistry().services?.[t.service]?.retainDays;
+  if (!days || state.serviceCalls.some((c) => c.id === t.id)) return;
+  const at = new Date(t.finishedAt ?? Date.now());
+  state.serviceCalls.push({ id: t.id, service: t.service, caller: t.caller, callerRef: null, at: at.toISOString(), expiresAt: new Date(at.getTime() + days * 86_400_000).toISOString(),
+    model: t.usedFallback ? t.model ?? 'model' : `recipe:${t.recipeId}`, provider: t.usedFallback ? t.provider ?? '—' : 'recipe', usedFallback: !!t.usedFallback, input: { system: t.system, prompt: t.prompt },
+    options: { json: false, temperature: null, think: null }, output: t.text ?? '', latencyMs: t.modelMs ?? at.getTime() - Date.parse(t.startedAt ?? t.createdAt), ...(t.usedFallback ? {} : { recipeLabel: t.recipeLabel, writtenBy: t.writtenBy }) });
+}
 /** The recipe answered, or the use case's model answers instead (marked as a fallback); else the ticket failed. */
-async function finishTicket(j: PlanJob, ok: boolean, text: string | undefined, error: string | undefined) {
+async function finishTicket(j: PlanJob, ok: boolean, text: string | undefined, error: string | undefined, made?: Pick<Ticket, 'writtenBy' | 'recipeLabel'>) {
   const t = readPlanner().tickets?.[j.ticket!];
   if (!t) return;
-  if (ok && text) return setTicket(t.id, { status: 'done', text, finishedAt: new Date().toISOString(), usedFallback: false, reason: null, model: `⛓ ${t.title}` });
+  if (ok && text) return setTicket(t.id, { status: 'done', text, finishedAt: new Date().toISOString(), usedFallback: false, reason: null, model: `⛓ ${t.title}`, ...made });
   const reason = `the recipe ${t.title} did not answer (${(error ?? 'no answer').slice(0, 160)}), so the use case's model answered`;
   try {
     const r = resolveDeployment(t.deployment, state.providers, t.service);

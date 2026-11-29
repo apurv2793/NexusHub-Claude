@@ -17,6 +17,7 @@ import type { RecipeBody } from '../../shared/recipes.ts';
 import { judgingOf, scoredRounds, type Judging } from '../../shared/judging.ts';
 import { LOCAL_ONLY_PRODUCTS, staysInside } from '../../shared/runPlan.ts';
 import { archivedTrack } from '../services/archive.ts';
+import { ratedProductRuns } from '../services/productGallery.ts';
 import { recordDecision } from '../services/productHistory.ts';
 import { isPaused } from '../services/productState.ts';
 import { pausedWords, productOf } from '../../shared/products.ts';
@@ -219,7 +220,7 @@ export function sentAnswers(): Array<{ chatId: string; n: number; i: number }> {
 
 export function registerWorkspaceRoutes(app: Express) {
   // Phase 6c (RC-3): one recipe's runs, read from the chats that ran it (the Recipes page builds the stats from them).
-  app.get('/api/v1/workspace/recipes/:id/track', (req: Request, res: Response) => { res.json({ runs: [...trackRuns(read().chats, req.params.id), ...archivedTrack(req.params.id)].sort((a, b) => b.at.localeCompare(a.at)) }); });
+  app.get('/api/v1/workspace/recipes/:id/track', (req: Request, res: Response) => { res.json({ runs: [...trackRuns(read().chats, req.params.id), ...archivedTrack(req.params.id), ...ratedProductRuns(req.params.id)].sort((a, b) => b.at.localeCompare(a.at)) }); });
 
   // Phase 1: older chats get their run folder once; answers without a seat get one (by slot order).
   try {

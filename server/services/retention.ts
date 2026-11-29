@@ -29,6 +29,8 @@ export interface ServiceCall {
   options: { json: boolean; temperature: number | null; think?: boolean | string | null };
   output: string;
   latencyMs: number;
+  /** Product extras step 7: the recipe version that answered ("v2 · published"), for its track record. */
+  recipeLabel?: string;
   writtenBy?: string[]; // a recipe's answer: every AI that wrote a stage of it (e.g. "Claude · sonnet")
   feedback?: { level: FeedbackLevel; failedCheck: string | null; runId: string | null; outOfSample: unknown; paper?: PaperResult | null; at: string };
 }
