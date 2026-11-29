@@ -16,6 +16,8 @@ import { offerDue } from '../../shared/archive.ts';
 import { chatNeeds, sortNeeds, type Area, type Need } from '../../shared/needs.ts';
 import { toolbeltInbox } from './toolbelt.ts';
 import { plannerMoved, plannerWaiting } from './planner.ts';
+import { openRequests, sweepSometimes } from '../services/productRequests.ts';
+import { PRODUCT_LIST } from '../../shared/products.ts';
 
 // Today page (docs/UI-AUDIT-2026-11.md, redesign item 2). Admin, read-only apart from "seen":
 //   GET  /api/v1/today            machines now (loaded models + running work), needs you, recent results
@@ -60,6 +62,13 @@ function otherNeeds(): Need[] {
   const pw = plannerWaiting(), pm = plannerMoved();
   if (pw) out.push({ key: 'plan_waits', stops: false, area: 'settings', at: null, title: `Tomorrow's plan: ${pw} new job${pw === 1 ? '' : 's'} wait${pw === 1 ? 's' : ''} for your OK`, why: 'Approved patterns run by themselves; new or changed jobs wait · Machines › Planner', link: '/machines/planner' });
   if (pm) out.push({ key: 'plan_moved', stops: false, area: 'settings', at: null, title: `${pm} planned job${pm === 1 ? '' : 's'} moved later today`, why: 'A job ran long, so the ones after it shifted · Machines › Planner', link: '/machines/planner' });
+  // Product extras step 8: new requests, one line per product (a request put off with Later is not counted).
+  sweepSometimes();
+  for (const p of PRODUCT_LIST) {
+    const rs = openRequests(p.id), from = (s: string) => rs.filter((r) => r.source === s).length;
+    if (rs.length) out.push({ key: `requests:${p.id}`, stops: false, area: 'projects', at: rs.map((r) => r.at).sort()[0], title: `${p.name}: ${rs.length} request${rs.length === 1 ? '' : 's'} wait${rs.length === 1 ? 's' : ''} for your answer`,
+      why: [[from('sent'), `sent by ${p.name}`], [from('noticed'), 'noticed by NexusHub'], [from('written'), 'written here']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(' · '), link: `/products/${p.id}` });
+  }
   const tb = toolbeltInbox();
   if (tb.n) out.push({ key: 'toolbelt_inbox', stops: false, area: 'settings', at: tb.oldest, title: `${tb.n} add-on${tb.n === 1 ? '' : 's'} wait${tb.n === 1 ? 's' : ''} in the Toolbelt Inbox`, why: 'Approve, Decline or Later · nothing runs before you approve', link: '/toolbelt/inbox' });
   return out;

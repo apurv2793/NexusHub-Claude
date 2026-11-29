@@ -10,6 +10,7 @@ import type { ProductState, ProductSettings } from '../api/products';
 import { req } from '@/lib/api';
 import { recipesApi, type RecipeRow } from '../api/recipes';
 import { ToolbeltTicks } from './ws/Projects';
+import { ProductRequests } from './ProductRequests';
 import { pausedWords } from '../../../../shared/products.ts';
 
 // Products (spec: Product template FINAL; mockup docs/superpowers/specs/mockups/product-template.html).
@@ -45,7 +46,7 @@ const M: Record<string, [string, string, string]> = {
   rules: ['RULES & TOOLBELT', '#00fff0', 'Product rules and toolbelt'],
   hist: ['HISTORY', '#00fff0', 'What changed, newest first'],
   exams: ['EXAMS & SCORES', '#6fb6ff', 'Test scores per use case, each with its source'],
-  req: ['REQUESTS FROM THE PRODUCT', '#ffd15a', 'What the product has asked NexusHub for'],
+  req: ['REQUESTS FROM THE PRODUCT', '#ffd15a', 'What the product asks for, what NexusHub notices, and what you write down'],
   code: ["CODE · PRODUCT'S OWN SESSION", '#ff3df2', "Opens the product's own session; NexusHub never edits product code"],
   mach: ['MACHINES & TENANCY', '#9be7ff', 'Where it runs and its memory rules'],
   keys: ['SERVICE KEYS', '#ff5a7a', 'Minted by you, stored hashed, never shown'],
@@ -342,7 +343,7 @@ export function Products() {
         const r = [...e.results].filter((x) => x.finishedAt).sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt)))[0];
         return <div key={e.useCase} title={e.stale ?? undefined}>{e.title}: <b>{r ? `${r.headline.name} ${pct(r.headline.value)}` : '—'}</b> <span className="dim">{r ? `· ${r.label} · ${when(r.finishedAt)}` : '· not run'}</span>{e.stale && <span className="pill" style={{ color: '#ffd15a', marginLeft: 6 }}>stale, not run</span>}</div>;
       }) : '—'}<span className="dim">source: NexusHub exams · "—" if not run</span></>;
-      case 'req': return <>— <NotBuilt what="requests from the product" /></>;
+      case 'req': return <ProductRequests key={p} id={p} name={P.n} full={full} paused={!!st?.paused} linked={st?.settings?.recipes ?? []} />;
       case 'code': return <>Code changes happen only in {P.n}'s own session.<br />{dimBtn(`⌨ Open ${P.n} session ↗`)} <NotBuilt what="opening the session" /></>;
       case 'mach': return <>{hosts.length ? hosts.map((h) => { const f = d.fleet?.machines.find((x) => x.providerId === h); return <div key={h}>{machine(h)} <span className={f?.online ? 'ok' : 'dim'}>{f ? (f.online ? '● online' : '○ not answering') : '—'}</span></div>; }) : '—'}
         <span className="dim">priority on 419c — <NotBuilt what="tenancy" /> · floor 24 GB · quiet hours</span></>;

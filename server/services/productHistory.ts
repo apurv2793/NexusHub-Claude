@@ -31,11 +31,11 @@ export function decisions(product: string, sinceMs: number): Decision[] {
   return lines.flatMap((l) => { try { const d = JSON.parse(l) as Decision; return d.product === product && Date.parse(d.at) >= sinceMs ? [{ ...d, by: d.by === 'admin access' || d.by === 'NexusHub' ? d.by : 'not verified' as const }] : []; /* early entries said "you" without knowing */ } catch { return []; } }).reverse();
 }
 
-type Timing = { at: string; service: string; model: string | null; outcome: string; latencyMs: number; caller: string; answeredBy?: string; attempt?: boolean; beforeMs?: number; waitMs?: number };
+export type Timing = { at: string; service: string; model: string | null; outcome: string; latencyMs: number; caller: string; answeredBy?: string; attempt?: boolean; beforeMs?: number; waitMs?: number };
 /** What the product waited for the answer itself: the recipe's failed try and the model that then answered; never the planner wait. */
-const answerMs = (t: Timing) => t.latencyMs + (t.beforeMs ?? 0);
+export const answerMs = (t: Timing) => t.latencyMs + (t.beforeMs ?? 0);
 /** The call log, including files rotated out of it (service-timings-<date>.jsonl), newer than `sinceMs`. */
-function timings(sinceMs: number): Timing[] {
+export function timings(sinceMs: number): Timing[] {
   const main = path.join(path.dirname(config.dbPath), 'service-timings.jsonl'), dir = path.dirname(main);
   let files = [main];
   try { files = [...fs.readdirSync(dir).filter((f) => /^service-timings-\d{4}-\d{2}-\d{2}(-\d+)?\.jsonl$/.test(f) && f.slice(16, 26) >= new Date(sinceMs).toISOString().slice(0, 10)).map((f) => path.join(dir, f)), main]; } catch { /* only the main file */ }
