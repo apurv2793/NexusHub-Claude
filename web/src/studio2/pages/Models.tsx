@@ -205,13 +205,14 @@ export function Models() {
         <span className="btn gh" style={{ fontSize: 12 }} onClick={close}>Cancel</span></div></>);
     }
     const c = candidates[0];
-    if (ov === 'dl') return (<><div className="shade" onClick={close} /><div className="ov dlg"><h3>Download {c?.label ?? 'a candidate'}?</h3>
-      <div className="gt"><span>⇣</span><span>From the model catalog · size — GB until the catalog lists it</span></div>
-      <div className="gt"><span>▦</span><span>Goes to 419c. Checked first: 419c keeps its 24 GB floor free, and it runs outside quiet hours.</span></div>
-      <div className="gt"><span>🔒</span><span>Asks you every time. Nothing downloads on its own.</span></div>
+    // Open item 14 (owner, 29 Nov): say the size, the source and the machine; "—" where the register doesn't know them.
+    if (ov === 'dl') return (<><div className="shade" onClick={close} /><div className="ov dlg"><h3>Download {c?.label ?? 'a candidate'} to 419c?</h3>
+      <div className="gt"><span>⇣</span><span>About {c?.where[0]?.sizeGb ?? '—'} GB, from {c?.notes?.match(/https?:\/\/\S+/)?.[0] ?? '—'}.</span></div>
+      <div className="gt"><span>▦</span><span>Checked first: 419c keeps its 24 GB floor free, and it runs outside quiet hours.</span></div>
+      <div className="gt"><span>🔒</span><span>Nothing downloads without this click; you can remove it later from Models.</span></div>
       <div className="gt"><span>ℹ</span><span>{c?.label ?? 'This model'} has no download source in the register{/kolibri/i.test(c?.id ?? '') ? ' (it runs on vLLM, not Ollama, and was set up by hand on 419c)' : ''}, so it can't be downloaded from here.</span></div>
-      <div style={{ marginTop: 12 }}><span className="btn pri" data-guide="dl-ok" style={{ fontSize: 12, marginRight: 6, opacity: 0.5 }} title="No download source for this model">Yes, download</span> <span className="tag">no download source for this model</span>{' '}
-        <span className="btn gh" style={{ fontSize: 12 }} onClick={close}>Cancel</span></div></div></>);
+      <div style={{ marginTop: 12 }}><span className="btn pri" data-guide="dl-ok" style={{ fontSize: 12, marginRight: 6, opacity: 0.5 }} title="No download source for this model">Download to 419c</span> <span className="tag">no download source for this model</span>{' '}
+        <span className="btn gh" style={{ fontSize: 12 }} onClick={close}>Not now</span></div></div></>);
     if (ov === 'gate') return (<div className="ov dr">{X}<h3>{c?.label} · candidate</h3><div className="dim">Steps to go live. Each one needs the one before.</div>
       <div className="gt"><span className={c?.where.length ? 'y' : 'n'}>{c?.where.length ? '✓' : '✗'}</span><span>Downloaded</span></div>
       <div className="gt"><span className={c?.exams.length ? 'y' : 'n'}>{c?.exams.length ? '✓' : '✗'}</span><span>Exams run · {c?.exams.length ? c.exams.map((e) => `${e.useCase} ${pct(e.value)}`).join(' · ') : '—'}</span></div>

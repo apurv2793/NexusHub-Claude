@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { call, openAiStub, testServer, type Stub } from './helpers.ts';
-import { ciStatus, clearReadingCaches, gpu419c, NO_ACCESS, parseNvidiaSmi, type Exec } from '../server/services/machineReadings.ts';
+import { ciStatus, clearReadingCaches, gpu419c, NO_ACCESS, parseNvidiaSmi, read419cGpu, type Exec } from '../server/services/machineReadings.ts';
+process.env.NEXUSHUB_419C_SSH = ''; // tests never reach the real 419c
 
 // Machines › 419c temperature/power and the CI runner tile; Models › Try in a chat (Send through the machine's line,
 // Open as full chat) and Retire's ↶ Undo. Offline: gh and 419c are never called (commands are injected stubs).
@@ -13,21 +14,31 @@ test('gpu: nvidia-smi lines are read; "[N/A]" stays unknown, never 0', () => {
   assert.deepEqual(parseNvidiaSmi(''), { tempC: null, watts: null });
 });
 
-test('gpu: with no approved way to ask 419c, both numbers are unknown and say why', async () => {
+test('gpu: one read-only ssh command (owner OK 29 Nov); none when no login is set', async () => {
+  const seen: string[][] = [];
+  process.env.NEXUSHUB_419C_SSH = '419c';
+  const r = await read419cGpu(async (bin, args) => { seen.push([bin, ...args]); return '39, 4.72\n'; });
+  process.env.NEXUSHUB_419C_SSH = '';
+  assert.deepEqual(r, { tempC: 39, watts: 4.72 });
+  assert.deepEqual(seen[0], ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '419c', 'nvidia-smi --query-gpu=temperature.gpu,power.draw --format=csv,noheader,nounits']);
+  assert.equal(await read419cGpu(async () => { throw new Error('must not run'); }), null, 'no login set: nothing runs');
+});
+
+test('gpu: with no ssh login set, both numbers are unknown and say why', async () => {
   const g = await gpu419c();
   assert.deepEqual([g.tempC, g.watts, g.at], [null, null, null]);
   assert.equal(g.why, NO_ACCESS);
 });
 
-test('gpu: a reading carries its time and is reused for a minute', async () => {
+test('gpu: a reading carries its time and is reused for 5 minutes', async () => {
   let reads = 0;
   const read = async () => { reads += 1; return { tempC: 58, watts: 40 }; };
   const t0 = Date.parse('2026-11-28T10:00:00Z');
   const a = await gpu419c(read, t0);
   assert.equal(a.at, '2026-11-28T10:00:00.000Z');
-  assert.equal((await gpu419c(read, t0 + 30_000)).tempC, 58);
+  assert.equal((await gpu419c(read, t0 + 4 * 60_000)).tempC, 58);
   assert.equal(reads, 1);
-  await gpu419c(read, t0 + 61_000);
+  await gpu419c(read, t0 + 5 * 60_000 + 1);
   assert.equal(reads, 2);
   clearReadingCaches();
   const bad = await gpu419c(async () => { throw new Error('timeout'); }, t0);

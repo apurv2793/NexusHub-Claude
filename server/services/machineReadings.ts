@@ -16,13 +16,18 @@ export function parseNvidiaSmi(text: string): GpuReading {
   return { tempC: Number.isFinite(t) ? t : null, watts: Number.isFinite(w) ? w : null };
 }
 
-export const NO_ACCESS = 'Not read yet: NexusHub has no approved read-only way to ask 419c (it only talks to its model apps). Needs your OK on how.';
-/** ponytail: NexusHub has no read-only way to run a command on 419c (no ssh, no agent there), and inventing one needs
- *  the owner's OK. Until then this returns null; once approved, run the nvidia-smi line above and parseNvidiaSmi it. */
-export const read419cGpu = async (): Promise<GpuReading | null> => null;
+export const NO_ACCESS = 'Not read: no ssh login to 419c is set for NexusHub (NEXUSHUB_419C_SSH).';
+/** Owner, 29 Nov (open item 5): one read-only command over the Mac's existing ssh login to 419c (host alias "419c"),
+ *  at most every 5 minutes. Nothing is installed or changed on 419c. Tests and SIT may set NEXUSHUB_419C_SSH="" (off). */
+const SSH_HOST = () => process.env.NEXUSHUB_419C_SSH ?? '419c';
+const sshRun: Exec = (bin, args) => new Promise((ok, no) => execFile(bin, args, { timeout: 15_000 }, (e, out) => (e ? no(new Error(e.message.split('\n')[0])) : ok(out))));
+export async function read419cGpu(exec: Exec = sshRun): Promise<GpuReading | null> {
+  if (!SSH_HOST()) return null;
+  return parseNvidiaSmi(await exec('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', SSH_HOST(), 'nvidia-smi --query-gpu=temperature.gpu,power.draw --format=csv,noheader,nounits']));
+}
 
 let gpuCache: { until: number; v: Gpu } | null = null;
-/** 419c's GPU numbers, read at most once a minute. */
+/** 419c's GPU numbers, read at most once every 5 minutes. */
 export async function gpu419c(read: () => Promise<GpuReading | null> = read419cGpu, now = Date.now()): Promise<Gpu> {
   if (gpuCache && now < gpuCache.until) return gpuCache.v;
   let v: Gpu;
@@ -32,7 +37,7 @@ export async function gpu419c(read: () => Promise<GpuReading | null> = read419cG
   } catch (e) {
     v = { tempC: null, watts: null, at: null, why: `419c did not answer: ${e instanceof Error ? e.message : String(e)}` };
   }
-  gpuCache = { until: now + 60_000, v };
+  gpuCache = { until: now + 5 * 60_000, v };
   return v;
 }
 
