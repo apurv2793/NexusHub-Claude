@@ -13,6 +13,7 @@
  */
 import fs from 'fs';
 import { parseReview } from '../server/engine/converge.ts';
+import { isClaude } from '../server/services/retention.ts';
 
 const BASE = process.env.NEXUSHUB_URL || `http://localhost:${process.env.PORT || 3200}`;
 const out = process.argv[2] || 'data/laya-evals.jsonl';
@@ -24,7 +25,9 @@ const POINT_Q = 'Do all reviewers accept this point without objection?';
 
 const { workflows } = await (await fetch(`${BASE}/api/v1/workflows`, { headers })).json();
 const rows: string[] = [];
-for (const w of workflows.filter((x: any) => x.protocol === 'converge' && x.draft && !x.dryRun)) {
+// Owner, 29 Nov: Claude's answers never train a model; every row quotes the draft or all seats, so the whole debate is skipped.
+const claudeSeat = (w: any) => (w.agents ?? []).some((a: any) => isClaude(`${a.modelId ?? ''} ${a.providerId ?? ''}`));
+for (const w of workflows.filter((x: any) => x.protocol === 'converge' && x.draft && !x.dryRun && !claudeSeat(x))) {
   for (const r of w.rounds.filter((x: any) => x.ratification)) {
     for (const t of r.turns) {
       const { vote } = parseReview(t.content);
