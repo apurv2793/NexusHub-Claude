@@ -33,6 +33,8 @@ import { cancelJob, createJob, fileFor, jobFor, putFile, queuePosition, resultFi
 import { uid } from '../util.ts';
 import { expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
 import { toTrash } from '../trash.ts';
+import { addWork } from '../services/productGallery.ts';
+import { PRODUCT_LIST } from '../../shared/products.ts';
 
 // -------------------------------------------------------------
 // Use-case services (docs/SERVICES.md): one card per use case in
@@ -292,7 +294,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       if (c.retainDays) {
         const at = new Date();
         state.serviceCalls.push({ id: requestId, service: id, caller, callerRef, at: at.toISOString(), expiresAt: new Date(at.getTime() + c.retainDays * 86_400_000).toISOString(),
-          model: `recipe:${ans.a.recipeId}`, provider: 'recipe', usedFallback: false, input: { system, prompt }, options: { json: opts.json === true, temperature: null, think: null }, output: out.text, latencyMs });
+          model: `recipe:${ans.a.recipeId}`, provider: 'recipe', usedFallback: false, input: { system, prompt }, options: { json: opts.json === true, temperature: null, think: null }, output: out.text, latencyMs, recipeLabel: rec.label });
       }
       logTiming({ service: id, model: `recipe:${ans.a.recipeId}`, provider: 'recipe', caller, callerRef, pinned: false, outcome: 'ok', latencyMs, deadlineSeconds: limit, answeredBy: 'recipe' });
       return void res.json({ service: id, requestId, status: 'ok', result: { text: out.text, json }, confidence: null, error: null,
@@ -646,6 +648,30 @@ export function registerServiceRoutes(app: Express) {
   });
 
   // ---- caller feedback: the caller's own verification of a call (e.g. Manifold's spec v1) ----
+  // Product extras step 7 (design §4, W3): a product sends back its finished work for its Gallery, with any caller key
+  // of one of its own services. Text up to 20 000 characters and/or an http(s) link; `ref` names the requestId it built on.
+  app.post('/v1/products/:id/work', (req: Request, res: Response) => {
+    try {
+      const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
+      if (!p) throw new GatewayError(404, `No product "${req.params.id}".`, 'not_found_error');
+      const presented = presentedKey(req);
+      const k = presented ? state.serviceKeys.find((x) => productFor(x.service) === p.id && safeEqual(sha256(presented), x.keyHash)) : undefined;
+      if (!k) { assertNotThrottled(req); noteAuthFailure(req); throw new GatewayError(401, `Send one of ${p.name}'s caller keys as "x-api-key".`, 'authentication_error'); }
+      assertNotThrottled(req);
+      const b = req.body ?? {}, title = typeof b.title === 'string' ? b.title.trim() : '', text = typeof b.text === 'string' ? b.text : null, url = typeof b.url === 'string' ? b.url.trim() : null;
+      if (!title || title.length > 200) throw new GatewayError(400, 'title (1 to 200 characters) is required.');
+      if (!text && !url) throw new GatewayError(400, 'Send text, url, or both.');
+      if (text && text.length > 20_000) throw new GatewayError(400, 'text is at most 20 000 characters.');
+      if (url && (!/^https?:\/\/\S+$/.test(url) || url.length > 2000)) throw new GatewayError(400, 'url must be an http(s) link.');
+      const ref = typeof b.ref === 'string' ? b.ref.slice(0, 100) : null;
+      k.lastUsedAt = new Date().toISOString();
+      const w = addWork(p.id, { caller: k.caller, service: k.service, title, text, url, ref });
+      res.status(201).json({ id: w.id, at: w.at, product: p.id });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
   app.post('/v1/services/:id/feedback', (req: Request, res: Response) => {
     try {
       cardOf(req.params.id);

@@ -9,7 +9,7 @@ import { busyIn } from '../routes/machines.ts';
 import { enqueueExam, type ExamTarget } from '../exams/runner.ts';
 import { recipeFor, runRecipeLive } from './recipeExec.ts';
 import { mayStart, planDay, sizeOf, uaeDay, type Measure, type PlanJob, type Slot } from '../../shared/planner.ts';
-import { assertLocalOnly, resolveDeployment, withMode } from '../modelRegistry.ts';
+import { assertLocalOnly, modelRegistry, resolveDeployment, withMode } from '../modelRegistry.ts';
 import { localComplete } from './brain.ts';
 import { logTiming } from '../routes/services.ts';
 
@@ -130,8 +130,18 @@ function setTicket(id: string, patch: Partial<Ticket>) {
   Object.assign(t, patch);
   savePlanner(p);
   // A finished ticket is the call's real outcome: it goes in the call log (times only), like a live call.
+  if (patch.finishedAt && t.status === 'done' && t.text) keepTicketAnswer(t);
   if (patch.finishedAt) logTiming({ service: t.service, model: t.usedFallback ? t.model ?? null : `recipe:${t.recipeId}`, provider: t.usedFallback ? 'model' : 'recipe', caller: t.caller, callerRef: null, pinned: false,
     outcome: t.status === 'done' ? 'ok' : 'error', latencyMs: Date.parse(patch.finishedAt) - Date.parse(t.createdAt), deadlineSeconds: t.deadlineSeconds ?? 0, ...(t.usedFallback ? { reason: t.reason ?? undefined } : {}), answeredBy: 'recipe' });
+}
+/** Step 7: a finished ticket's answer is kept like a live call's: only if the service keeps calls, for its retainDays. */
+function keepTicketAnswer(t: Ticket) {
+  const days = modelRegistry().services?.[t.service]?.retainDays;
+  if (!days || state.serviceCalls.some((c) => c.id === t.id)) return;
+  const at = new Date(t.finishedAt ?? Date.now());
+  state.serviceCalls.push({ id: t.id, service: t.service, caller: t.caller, callerRef: null, at: at.toISOString(), expiresAt: new Date(at.getTime() + days * 86_400_000).toISOString(),
+    model: t.usedFallback ? t.model ?? 'model' : `recipe:${t.recipeId}`, provider: t.usedFallback ? 'model' : 'recipe', usedFallback: !!t.usedFallback, input: { system: t.system, prompt: t.prompt },
+    options: { json: false, temperature: null, think: null }, output: t.text ?? '', latencyMs: at.getTime() - Date.parse(t.createdAt), ...(t.usedFallback ? {} : { recipeLabel: t.title.split(' · ').slice(1).join(' · ') || undefined }) });
 }
 /** The recipe answered, or the use case's model answers instead (marked as a fallback); else the ticket failed. */
 async function finishTicket(j: PlanJob, ok: boolean, text: string | undefined, error: string | undefined) {

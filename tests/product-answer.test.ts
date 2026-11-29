@@ -136,6 +136,9 @@ test('queued: the product gets a ticket at once and collects the recipe\'s answe
   assert.equal((await fetch(`${srv.base}${t.body.statusUrl}`, { headers: { 'x-api-key': other } })).status, 404, 'only the caller that asked can collect it');
   const plan = (await call(srv.base, 'GET', '/api/v1/planner')).body;
   assert.ok(!plan.jobs.some((j: { ticket?: string }) => j.ticket), 'an answered ticket leaves the job list');
+  // Step 7: kept like a live call (the service keeps calls 30 days), so it shows in CineForge's Gallery.
+  const kept = (await call(srv.base, 'GET', '/api/v1/products/cineforge/gallery')).body.answers.find((x: { id: string }) => x.id === t.body.requestId);
+  assert.deepEqual([kept?.answer, kept?.answeredBy, kept?.by], ['POLISHED ANSWER', 'recipe', '⛓ v1 · published']);
 });
 
 test('queued: a recipe that cannot finish is answered by the model, marked as a fallback', async () => {
@@ -147,5 +150,6 @@ test('queued: a recipe that cannot finish is answered by the model, marked as a 
   assert.equal(done.result.text, 'model answer');
   assert.equal(done.provenance.usedFallback, true);
   assert.match(done.provenance.reason, /Queued gate .* did not answer/);
+  assert.equal((await call(srv.base, 'GET', '/api/v1/products/cineforge/gallery')).body.answers.find((x: { id: string }) => x.id === t.body.requestId)?.answeredBy, 'fallback');
   await call(srv.base, 'DELETE', `${UC}/answerer`);
 });
