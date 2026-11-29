@@ -11,7 +11,7 @@ const product = async (id: string) => (await call(srv.base, 'GET', P)).body.prod
 
 test('every product starts with no recipes and "Everything on"', async () => {
   const a = await product('ashbound');
-  assert.deepEqual(a.settings, { recipes: [], toolbelt: 'all', toolbeltItems: [] });
+  assert.deepEqual(a.settings, { recipes: [], toolbelt: 'all', toolbeltItems: [], answers: {} });
 });
 
 test('recipes: link, refuse unknown or one that belongs to another product, unlink', async () => {
@@ -28,7 +28,7 @@ test('recipes: link, refuse unknown or one that belongs to another product, unli
 
 test('toolbelt: "all" with exceptions or "pick"; ids checked; a paused product refuses changes', async () => {
   assert.equal((await call(srv.base, 'PUT', `${P}/ashbound/toolbelt`, { toolbelt: 'pick', toolbeltItems: ['ad-abcdef12'] })).status, 200);
-  assert.deepEqual((await product('ashbound')).settings, { recipes: [], toolbelt: 'pick', toolbeltItems: ['ad-abcdef12'] });
+  assert.deepEqual((await product('ashbound')).settings, { recipes: [], toolbelt: 'pick', toolbeltItems: ['ad-abcdef12'], answers: {} });
   assert.equal((await call(srv.base, 'PUT', `${P}/ashbound/toolbelt`, { toolbelt: 'some' })).status, 400);
   assert.equal((await call(srv.base, 'PUT', `${P}/ashbound/toolbelt`, { toolbelt: 'all', toolbeltItems: ['../x'] })).status, 400);
   assert.equal((await call(srv.base, 'PUT', `${P}/greyspace/toolbelt`, { toolbelt: 'all', toolbeltItems: [] })).status, 409, 'Greyspace is paused');
