@@ -67,38 +67,23 @@ function strip(s: string) { return s.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').rep
 const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 80);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
 
-// A product's question answered by a recipe's Claude stage (owner, 29 Nov: "fix the Claude-stage files"): the text is
-// kept only where the product's data rule says. So this turn writes no prompt or answer file, hands the question over
-// on stdin (arguments show in the process list), saves no Claude session, and loads none of the owner's own Claude
-// setup (hooks, plugins, memory, connectors), which could write it down elsewhere. No tools: it only answers.
-const PRIVATE_ARGS = ['--safe-mode', '--restricted', '--strict-mcp-config', '--no-session-persistence', '--tools', ''];
-/** Why a private turn failed, in fixed words: what Claude printed may hold the question or the answer. */
-const plainReason = (said: string, code: number | null) => (/usage limit|rate.?limit|hit your limit|out of .*usage/i.test(said) ? 'Claude has used up its allowance for now'
-  : /\/login|log ?in|authenticat|oauth|api key/i.test(said) ? 'Claude is not signed in'
-    : /unknown option/i.test(said) ? 'this Claude Code version lacks an option NexusHub needs: update Claude Code'
-      : code ? `Claude ended with an error (code ${code})` : 'Claude gave no answer');
-
 /** Start one turn. Resolves when the CLI has started; poll getRun() for live output and the answer. */
-export function startRun(tool: CliTool, model: string, prompt: string, chatId: string, label: string, seat?: string, leaveNothing = false): CliRun {
+export function startRun(tool: CliTool, model: string, prompt: string, chatId: string, label: string, seat?: string): CliRun {
   // Phase 1: a seat's own run folder; no seat = the old shared task folder (turns started before phase 1).
-  const folder = leaveNothing ? path.join(TASKS_DIR(), 'private') : seat ? seatFolder(chatId, seat) : path.join(TASKS_DIR(), safe(chatId));
+  const folder = seat ? seatFolder(chatId, seat) : path.join(TASKS_DIR(), safe(chatId));
   fs.mkdirSync(folder, { recursive: true });
   const id = uid('cli');
   const base = path.join(folder, `${safe(label)}-${tool}`);
-  if (!leaveNothing) fs.writeFileSync(`${base}.prompt.md`, prompt);
+  fs.writeFileSync(`${base}.prompt.md`, prompt);
   // A prompt that starts with "-" would be read as a flag.
   const p = prompt.startsWith('-') ? ` ${prompt}` : prompt;
   const t0 = Date.now();
   const r: CliRun & { kill?: () => void } = { id, tool, model, chatId, state: 'running', output: '', answer: null, error: null, startedAt: new Date(t0).toISOString(), ms: null, usage: null, folder };
   runs.set(id, r);
   let h: ReturnType<HandOff> = { args: [], env: {} };
-  if (leaveNothing) h = { args: PRIVATE_ARGS, env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } };
-  else if (tool === 'claude' && handOff) { try { h = handOff(chatId, folder); } catch { h = { args: [], env: {} }; } }
+  if (tool === 'claude' && handOff) { try { h = handOff(chatId, folder); } catch { h = { args: [], env: {} }; } }
   // Its options go before -p, so --allowedTools never swallows the prompt.
-  const args = ARGS[tool](model, p);
-  const child = spawn(binOf(tool), [...h.args, ...(leaveNothing ? args.slice(0, -1) : args)], { cwd: folder, stdio: [leaveNothing ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...h.env } });
-  child.stdin?.on('error', () => { /* it ended before reading: its exit says why */ });
-  if (leaveNothing) child.stdin?.end(prompt);
+  const child = spawn(binOf(tool), [...h.args, ...ARGS[tool](model, p)], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...h.env } });
   // stdout: stream-json events (Claude) or plain text (older CLIs, stand-ins). Live output shows text, never raw JSON.
   let stdout = '', buf = '', json = false, result: string | null = null, failed = false;
   const show = (s: string) => { r.output = (r.output + s).slice(-200_000); };
@@ -121,29 +106,26 @@ export function startRun(tool: CliTool, model: string, prompt: string, chatId: s
     stdout += s; buf += s;
     for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) { onLine(buf.slice(0, i)); buf = buf.slice(i + 1); }
   };
-  child.stdout!.on('data', (c: Buffer) => add(c, true));
-  child.stderr!.on('data', (c: Buffer) => add(c, false));
+  child.stdout.on('data', (c: Buffer) => add(c, true));
+  child.stderr.on('data', (c: Buffer) => add(c, false));
   const timer = setTimeout(() => { r.error = `stopped after ${Math.round(TIMEOUT_MS() / 60_000)} min with no end`; child.kill('SIGTERM'); }, TIMEOUT_MS());
   r.kill = () => { r.error = 'stopped by you'; child.kill('SIGTERM'); };
   const finish = (code: number | null, err?: Error) => {
     clearTimeout(timer);
     if (r.state !== 'running') return;
     r.ms = Date.now() - t0;
-    const ours = r.error; // set by us (stopped, time limit), never by what it printed
     if (buf) { onLine(buf); buf = ''; }
     if (json && failed && !r.error) r.error = (result ?? '').slice(0, 300) || `${tool} reported an error`;
     const answer = (json ? result ?? '' : stdout).trim();
     if (!err && code === 0 && answer && !r.error) {
       r.state = 'done';
       r.answer = tool === 'kimi' ? answer.replace(/^•\s+/, '') : answer; // Kimi marks its reply with a bullet
-      if (!leaveNothing) fs.writeFileSync(`${base}.answer.md`, answer);
+      fs.writeFileSync(`${base}.answer.md`, answer);
     } else {
       r.usage = null;
       r.state = 'error';
       r.error = r.error ?? (err ? `${tool} could not start: ${err.message}` : (r.output.trim().split('\n').slice(-3).join(' ').slice(-300) || `${tool} ended with code ${code} and no answer`));
-      if (leaveNothing && !err) r.error = ours ?? plainReason(`${result ?? ''}\n${r.output}`, code);
     }
-    if (leaveNothing) { runs.delete(id); r.output = ''; } // its caller holds the answer; nothing stays in memory here
   };
   child.on('error', (e) => finish(null, e));
   child.on('close', (code) => finish(code));

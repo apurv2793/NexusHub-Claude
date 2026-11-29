@@ -52,12 +52,11 @@ test('it never waits: a missing score, a failing stage or the time limit stops i
   await assert.rejects(runUnattended(two, 'q', 60_000, slow, () => t), /ran past its 60 s limit/);
 });
 
-test('what can run unattended: no You or tool stages, no hand-driven tools; Claude only where data may leave', () => {
-  const ok = body([st('A'), st('B', { ai: 'cloud:claude' })], []);
-  assert.deepEqual(unattendedProblems(ok, true), []);
-  assert.match(unattendedProblems(ok, false).join(), /B uses Claude, but this product's data stays inside NexusHub/);
+test('what can run unattended: no You or tool stages, no hand-driven tools, never Claude', () => {
+  assert.deepEqual(unattendedProblems(body([st('A'), st('B')], [])), []);
+  assert.match(unattendedProblems(body([st('A'), st('B', { ai: 'cloud:claude' })], [])).join(), /B uses Claude, which answers only in your own chats/);
   const bad = body([st('Me', { kind: 'you', ai: 'you' }), st('Q', { ai: 'cloud:alibaba' }), st('T', { kind: 'tool' })], []);
-  const p = unattendedProblems(bad, true).join(' | ');
+  const p = unattendedProblems(bad).join(' | ');
   assert.match(p, /Me is your own turn/);
   assert.match(p, /Q uses alibaba, which you drive by hand/);
   assert.match(p, /tool stage/);

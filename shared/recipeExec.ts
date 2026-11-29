@@ -5,11 +5,12 @@ import { answerLayout, fillPrompt, type RecipeBody } from './recipes.ts';
 import { firstStage, nextSpots, ownerStage, runnable } from './recipeRun.ts';
 
 export type HAnswer = { stage: string; state: 'pending' | 'done' | 'error'; text: string | null; from: number | null; via: number | null; ms?: number; by?: string };
-/** Calls one stage's AI; `ai` is the stage's AI key ('cloud:claude' or a local model name). Throws on failure. */
+/** Calls one stage's AI; `ai` is a local model's name. Throws on failure. */
 export type AskStage = (ai: string, prompt: string, deadlineMs: number) => Promise<{ text: string; by: string }>;
 
-/** Why a recipe can't answer on its own (empty = it can). Claude only where the product's data may leave the machine. */
-export function unattendedProblems(b: RecipeBody, allowCloud: boolean): string[] {
+/** Why a recipe can't answer on its own (empty = it can). Never Claude (owner, 30 Nov): the Claude plan is for the owner's
+ *  own use, not for answering products, tickets, exams or planned jobs by itself. Claude stages run in chats only. */
+export function unattendedProblems(b: RecipeBody): string[] {
   const out: string[] = [];
   if (!firstStage(b)) out.push('it has no stages');
   if (b.stages.some((s) => s.kind === 'tool')) out.push('it has a tool stage, which can only run in a chat');
@@ -18,7 +19,7 @@ export function unattendedProblems(b: RecipeBody, allowCloud: boolean): string[]
     if (ownerStage(s)) out.push(`${nm} is your own turn, and nobody is there to answer it`);
     else if (!s.ai) out.push(`${nm} has no AI`);
     else if (s.ai.startsWith('cloud:') && s.ai !== 'cloud:claude') out.push(`${nm} uses ${s.ai.slice(6)}, which you drive by hand`);
-    else if (s.ai === 'cloud:claude' && !allowCloud) out.push(`${nm} uses Claude, but this product's data stays inside NexusHub`);
+    else if (s.ai === 'cloud:claude') out.push(`${nm} uses Claude, which answers only in your own chats`);
   }
   return out;
 }

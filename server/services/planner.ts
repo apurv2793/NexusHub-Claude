@@ -92,7 +92,7 @@ async function start(jobId: string, slot: Slot) {
       }
     } else if (j.kind === 'recipe' && j.recipe) {
       if (j.ticket) setTicket(j.ticket, { status: 'running', startedAt: new Date().toISOString() });
-      const rec = recipeFor(j.recipe.recipeId, j.recipe.useCase ?? 'planner');
+      const rec = recipeFor(j.recipe.recipeId);
       if (typeof rec === 'string') throw new Error(rec);
       const tk = j.ticket ? readPlanner().tickets?.[j.ticket] : null;
       if (j.ticket && !tk) throw new Error('its ticket is gone');
