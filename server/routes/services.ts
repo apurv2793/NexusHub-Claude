@@ -34,6 +34,9 @@ import { uid } from '../util.ts';
 import { notForTraining, expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
 import { toTrash } from '../trash.ts';
 import { addWork } from '../services/productGallery.ts';
+import { addRequest, noticeUnknown } from '../services/productRequests.ts';
+import { requestFields } from './requests.ts';
+import { isPaused } from '../services/productState.ts';
 import { PRODUCT_LIST } from '../../shared/products.ts';
 
 // -------------------------------------------------------------
@@ -57,6 +60,13 @@ function cardOf(id: string): ServiceCard {
   const c = modelRegistry().services?.[id];
   if (!c) throw new GatewayError(404, `No service "${id}". GET /v1/services lists them.`, 'not_found_error');
   return c;
+}
+
+/** Step 8: a product's own key asking for a use case that doesn't exist is noticed (only with a valid key). */
+function noteUnknownUse(req: Request) {
+  if (modelRegistry().services?.[req.params.id]) return;
+  const presented = presentedKey(req), k = presented ? state.serviceKeys.find((x) => safeEqual(sha256(presented), x.keyHash)) : undefined;
+  if (k) noticeUnknown(productFor(k.service), req.params.id, k.caller);
 }
 
 function workflowApi(id: string, c: ServiceCard): PublishedApi {
@@ -569,6 +579,7 @@ export function registerServiceRoutes(app: Express) {
       return;
     }
     try {
+      noteUnknownUse(req);
       const c = cardOf(req.params.id);
       if (c.kind === 'workflow') return await runWorkflow(req, res, req.params.id, c);
       if (c.kind === 'model' && c.deployment) return await runModel(req, res, req.params.id, c);
@@ -654,16 +665,36 @@ export function registerServiceRoutes(app: Express) {
   });
 
   // ---- caller feedback: the caller's own verification of a call (e.g. Manifold's spec v1) ----
+  /** A product speaking for itself: any caller key of one of its own services. */
+  const productCaller = (req: Request) => {
+    const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
+    if (!p) throw new GatewayError(404, `No product "${req.params.id}".`, 'not_found_error');
+    const presented = presentedKey(req);
+    const k = presented ? state.serviceKeys.find((x) => productFor(x.service) === p.id && safeEqual(sha256(presented), x.keyHash)) : undefined;
+    if (!k) { assertNotThrottled(req); noteAuthFailure(req); throw new GatewayError(401, `Send one of ${p.name}'s caller keys as "x-api-key".`, 'authentication_error'); }
+    assertNotThrottled(req);
+    return { p, k };
+  };
+  // Product extras step 8 (§5 T1): the product's ask address. A request waits for the owner; nothing starts by itself.
+  app.post('/v1/products/:id/requests', (req: Request, res: Response) => {
+    try {
+      const { p, k } = productCaller(req);
+      if (isPaused(p.id)) throw new GatewayError(409, `${p.name} is paused in NexusHub: requests are not taken now.`, 'conflict_error');
+      const f = requestFields({ ...(req.body ?? {}), from: k.caller });
+      if (typeof f === 'string') throw new GatewayError(400, f);
+      k.lastUsedAt = new Date().toISOString();
+      const r = addRequest({ product: p.id, source: 'sent', ...f, from: k.caller });
+      if (typeof r === 'string') throw new GatewayError(429, r, 'rate_limit_error');
+      res.status(201).json({ id: r.id, at: r.at, product: p.id, status: r.status });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
   // Product extras step 7 (design §4, W3): a product sends back its finished work for its Gallery, with any caller key
   // of one of its own services. Text up to 20 000 characters and/or an http(s) link; `ref` names the requestId it built on.
   app.post('/v1/products/:id/work', (req: Request, res: Response) => {
     try {
-      const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
-      if (!p) throw new GatewayError(404, `No product "${req.params.id}".`, 'not_found_error');
-      const presented = presentedKey(req);
-      const k = presented ? state.serviceKeys.find((x) => productFor(x.service) === p.id && safeEqual(sha256(presented), x.keyHash)) : undefined;
-      if (!k) { assertNotThrottled(req); noteAuthFailure(req); throw new GatewayError(401, `Send one of ${p.name}'s caller keys as "x-api-key".`, 'authentication_error'); }
-      assertNotThrottled(req);
+      const { p, k } = productCaller(req);
       const b = req.body ?? {}, title = typeof b.title === 'string' ? b.title.trim() : '', text = typeof b.text === 'string' ? b.text : null, url = typeof b.url === 'string' ? b.url.trim() : null;
       if (!title || title.length > 200) throw new GatewayError(400, 'title (1 to 200 characters) is required.');
       if (!text && !url) throw new GatewayError(400, 'Send text, url, or both.');

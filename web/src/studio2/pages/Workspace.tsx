@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { api, type FleetLoad, type Health, type RegisterModel, type ServiceOverview } from '@/lib/api';
+import { api, req, type FleetLoad, type Health, type RegisterModel, type ServiceOverview } from '@/lib/api';
 import { cli, ws, type Chat, type CliTool, type LineupLane, type Listing, type MoveBody } from '../api/workspace';
 import { NotBuilt, Top } from '../frame';
 import { aiList, ago, HOUSE_RULES, MODES, productsOf, threadsOf, type Project } from './ws/shared';
 import { Launcher } from './ws/Launcher';
-import { productRules } from '../../../../shared/products.ts';
+import { productOf, productRules } from '../../../../shared/products.ts';
 import { ChatView } from './ws/ChatView';
 import { NewProject, ProjectHome } from './ws/Projects';
 import '../mockup-css/new-chat-final.css';
@@ -282,13 +282,18 @@ export function Workspace() {
 
   // ---------- screens
   const project = kind === 'p' ? projById(id) : undefined;
-  const sp = new URLSearchParams(search), preProject = projById(sp.get('project')), spin = sp.get('q');
+  const sp = new URLSearchParams(search), preProject = projById(sp.get('project'));
+  // Product extras step 8: New chat opened from an accepted request: its text fills the question (never in the address).
+  const reqId = sp.get('request'), reqProduct = productOf(preProject?.product)?.id, [asked, setAsked] = useState<{ id: string; what: string } | null>(null);
+  useEffect(() => { if (reqId && reqProduct) void req<{ requests: Array<{ id: string; what: string }> }>(`/api/v1/products/${reqProduct}/requests`).then((r) => setAsked(r.requests.find((x) => x.id === reqId) ?? null), () => setAsked(null)); }, [reqId, reqProduct]);
+  const fromReq = reqId && asked?.id === reqId ? asked : null, spin = fromReq?.what ?? sp.get('q');
+  const started = (c: Chat) => { if (fromReq) void req(`/api/v1/products/${reqProduct}/requests/${fromReq.id}/route`, { method: 'PUT', body: JSON.stringify({ chatId: c.id }) }).catch(() => { /* its progress stays "chat not started" */ }); load(); nav(`/chats/c/${c.id}`); run(c.id, 0); };
   const screen = kind === 'c' && id ? (chat && chat.id === id
     ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} lanes={lanes} started={!!chat.started} sendCli={sendCli} startAuto={startAuto} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
     : <Msg text={list.chats.some((c) => c.id === id) || !now ? 'Opening the chat…' : 'This chat is not here (it may have been moved or the address is wrong).'} />)
     : kind === 'p' ? (project ? <ProjectHome project={project} list={list} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} onChanged={load} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
       : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p) => { await load(); nav(`/chats/new?project=${p.id}`); }} />
-        : <Launcher key={(preProject?.id ?? 'new') + String(ais.some((a) => a.k === 'local')) + (spin ?? '') + (sp.get('recipe') ?? '')} ais={ais} fleet={fleet} project={preProject} initialQ={spin ?? undefined} initialRecipe={sp.get('recipe') ? { id: sp.get('recipe') as string, draft: sp.get('draft') === '1' } : undefined} onStart={(c) => { load(); nav(`/chats/c/${c.id}`); run(c.id, 0); }} />;
+        : <Launcher key={(preProject?.id ?? 'new') + String(ais.some((a) => a.k === 'local')) + (spin ?? '') + (sp.get('recipe') ?? '')} ais={ais} fleet={fleet} project={preProject} initialQ={spin ?? undefined} initialRecipe={sp.get('recipe') ? { id: sp.get('recipe') as string, draft: sp.get('draft') === '1' } : undefined} onStart={started} />;
 
   return (
     <div style={{ gridRow: 'span 2', display: 'grid', gridTemplateColumns: '250px minmax(0,1fr)', minHeight: 0, minWidth: 0 }}>
