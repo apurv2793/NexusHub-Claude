@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { api, req, type ExamBoard, type FleetLoad, type Health, type ModelPlatform, type RegisterModel } from '@/lib/api';
-import { NotBuilt, Top } from '../frame';
+import { Top } from '../frame';
 import { useFrame } from '../frameCtx';
-import { cli } from '../api/workspace';
+import { cli, ws } from '../api/workspace';
 import { agyFamilies } from '../../../../shared/runPlan.ts';
 import { canPromote, VERDICT_WORDS, type Verdict } from '../../../../shared/trial.ts';
 
@@ -225,7 +226,7 @@ export function Models() {
       <div style={{ marginTop: 12 }}><span className="btn pri" data-guide="r-ok" style={{ fontSize: 12, marginRight: 6, opacity: mainsAll.length ? 0.5 : 1 }} onClick={async () => {
           if (mainsAll.length) return;
           const id = s!.id;
-          try { await req(`/api/v1/models/${encodeURIComponent(id)}/retire`, { method: 'POST' }); flash(`✓ ${s!.label} retired · nothing deleted`, undefined, { label: '↶ Bring back', run: () => req(`/api/v1/models/${encodeURIComponent(id)}/restore`, { method: 'POST' }) }); }
+          try { await req(`/api/v1/models/${encodeURIComponent(id)}/retire`, { method: 'POST' }); flash(`✓ ${s!.label} retired · nothing deleted`, undefined, { label: '↶ Undo', run: () => req(`/api/v1/models/${encodeURIComponent(id)}/restore`, { method: 'POST' }) }); }
           catch (e) { flash(`Not retired: ${e instanceof Error ? e.message : e}`); }
           close(); await load();
         }}>Retire</span>{' '}
@@ -238,14 +239,31 @@ type Ctx = { board: ExamBoard | null; deps: Dep[]; live: RegisterModel[]; mainFo
 
 function ChatDrawer({ m, close }: { m: RegisterModel; close: () => void }) {
   const [q, setQ] = useState('');
-  const [log, setLog] = useState<Array<{ q: string; a: string; meta: string }>>([]);
+  const [log, setLog] = useState<Array<{ q: string; a: string; meta: string; r?: { machine: string; ms: number; tokens: number | null } }>>([]);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const nav = useNavigate();
+  const { provider, model } = m.where[0];
   const send = async () => {
     if (!q.trim() || busy) return;
     setBusy(true);
-    try { const r = await api.tryModel(m.where[0].provider, m.where[0].model, q); setLog((l) => [...l, { q, a: r.answer, meta: `answered by ${m.label} · ${r.machine} · ${(r.ms / 1000).toFixed(1)} s · tokens ${r.tokens ?? '—'}` }]); }
+    try { const r = await api.tryModel(provider, model, q); setLog((l) => [...l, { q, a: r.answer, meta: `answered by ${m.label} · ${r.machine} · ${(r.ms / 1000).toFixed(1)} s · tokens ${r.tokens ?? '—'}`, r }]); }
     catch (e) { setLog((l) => [...l, { q, a: '', meta: `No answer: ${e instanceof Error ? e.message : e}` }]); }
     setQ(''); setBusy(false);
+  };
+  // A Workspace chat (Single, this model) carrying the side chat's answered questions, then opened.
+  const openFull = async () => {
+    if (busy) return;
+    setBusy(true); setErr('');
+    try {
+      const done = log.filter((x) => x.r && x.a);
+      const { chat } = await ws.createChat({ title: `Try ${m.label}: ${(done[0]?.q ?? 'side chat').slice(0, 80)}`, mode: 'single', slots: [{ role: 'AI', key: `local:${provider}/${model}`, label: m.label, kind: 'local' }] });
+      for (const [n, x] of done.entries()) {
+        await ws.ask(chat.id, x.q);
+        await ws.answer(chat.id, n, 0, { state: 'done', text: x.a, by: 'model', machine: x.r!.machine, ms: x.r!.ms, tokens: x.r!.tokens });
+      }
+      void nav(`/chats/c/${chat.id}`);
+    } catch (e) { setErr(`Not opened: ${e instanceof Error ? e.message : e}`); setBusy(false); }
   };
   return (
     <div className="ov dr" style={{ display: 'flex', flexDirection: 'column' }}><div><span className="tbtn" style={{ float: 'right' }} onClick={close}>✕</span><h3>💬 Try {m.label}</h3><div className="dim">A side chat, fixed to this model. Nothing here goes into a project.</div></div>
@@ -255,7 +273,7 @@ function ChatDrawer({ m, close }: { m: RegisterModel; close: () => void }) {
       </div>
       <div style={{ display: 'flex', gap: 6 }}><input className="inp" style={{ flex: 1, color: 'var(--tx)' }} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder="Ask something… (Enter sends)" />
         <span className="btn pri" data-guide="ch-send" style={{ fontSize: 12, margin: 0, opacity: q.trim() && !busy ? 1 : 0.5 }} onClick={send}>Send</span></div>
-      <div style={{ marginTop: 10 }}><span className="btn gh" style={{ fontSize: 12, opacity: 0.5 }}>Open as full chat ↗</span> <NotBuilt what="full chat (Workspace)" /></div>
+      <div style={{ marginTop: 10 }}><span className="btn gh" data-guide="ch-full" style={{ fontSize: 12, opacity: busy ? 0.5 : 1 }} onClick={openFull}>Open as full chat ↗</span> <span className="dim" style={{ fontSize: 11 }}>a Workspace chat with this model and the answers above</span>{err && <div className="n" style={{ fontSize: 12 }}>{err}</div>}</div>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { cli, ws, type Chat, type CliTool, type LineupLane, type Listing, type M
 import { NotBuilt, Top } from '../frame';
 import { aiList, ago, HOUSE_RULES, MODES, productsOf, threadsOf, type Project } from './ws/shared';
 import { Launcher } from './ws/Launcher';
+import { productRules } from '../../../../shared/products.ts';
 import { ChatView } from './ws/ChatView';
 import { NewProject, ProjectHome } from './ws/Projects';
 import '../mockup-css/new-chat-final.css';
@@ -231,7 +232,7 @@ export function Workspace() {
     const target = projById(dlg.proj), ps = list.projects.filter((p) => p.product === dlg.prod);
     const rules = (prod: string) => (
       <div className="rulebox"><b style={{ color: '#cbb8ff' }}>{prod}'s rules apply from now on:</b><br />· {HOUSE_RULES.join(' · ')}<br />· code changes only through {prod}'s own session<br />
-        <span className="dim">{prod}'s own rules </span><NotBuilt what="product rules list" /><br />
+        {(() => { const own = productRules(prod, services); return own.length ? own.map((r) => <span key={r}>· {r}<br /></span>) : <><span className="dim">{prod} has no rules of its own yet</span><br /></>; })()}
         <label style={{ display: 'block', marginTop: 6 }}><input type="checkbox" data-guide="mv-ack" checked={dlg.ack} onChange={(e) => set({ ack: e.target.checked })} /> I understand these rules apply</label></div>
     );
     let L = null, R = null;

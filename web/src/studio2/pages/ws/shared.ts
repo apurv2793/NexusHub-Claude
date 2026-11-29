@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { defaultsApi } from '../../api/workspace';
 import { RECOMMENDED, type Defaults } from '../../../../../shared/defaults.ts';
-import { PRODUCT_LIST } from '../../../../../shared/products.ts';
+import { PRODUCT_LIST, servesProduct } from '../../../../../shared/products.ts';
 import type { FleetLoad, RegisterModel, ServiceOverview } from '@/lib/api';
 import type { Answer, Chat, ChatSummary, CliTool, Listing, Mode, Project, Slot } from '../../api/workspace';
 
@@ -49,7 +49,7 @@ export const slotOf = (a: AI, role: string, model?: string): Slot => ({ role, ke
 /** Phase 9: every product on the one list (shared/products.ts), with how many NexusHub services it uses (0 for a new
  *  one like Ashbound). YUGA is never a product. */
 export function productsOf(services: ServiceOverview[]): Array<{ name: string; services: number }> {
-  return PRODUCT_LIST.map((p) => ({ name: p.name, services: services.filter((s) => !/yuga/i.test(s.id) && (p.id === 'cineforge' ? /cineforge/i.test(s.notes ?? '') : s.id.split('.')[0] === p.id)).length }));
+  return PRODUCT_LIST.map((p) => ({ name: p.name, services: services.filter((s) => servesProduct(p, s)).length }));
 }
 
 export const ago = (iso: string, now: number) => {

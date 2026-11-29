@@ -51,6 +51,7 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_BACKUP_LOG: `${db}.backup.log`,
           NEXUSHUB_DEPLOYMENT_OVERRIDES: `${db}.deployment-overrides.json`,
           NEXUSHUB_LMS_BIN: "/nonexistent/lms", // tests never ask the real LM Studio
+          NEXUSHUB_GH_BIN: '/nonexistent/gh', // ...nor GitHub (the Machines CI tile)
           NEXUSHUB_MODEL_STATUS: `${db}.model-status.json`, // retiring a model in a test never touches the real data/ // promotions never touch the real data/
           NEXUSHUB_PROVIDER_KEYS_DIR: `${db}.keys`, // a test never reads a real provider key file (W6)
           NEXUSHUB_CLOUD_USAGE: `${db}.cloud-usage.json`, // ...nor writes the real cloud token ledger
@@ -79,6 +80,7 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_SIT: 'false', // a developer's .env must not switch tests into SIT mode
           NEXUSHUB_POC_FILE: `${db}.poc-tests.json`, // POC results never touch the real data/
           NEXUSHUB_SETTINGS_FILE: `${db}.studio-prefs.json`, // Settings changes in tests never touch the real data/
+          NEXUSHUB_CHAT_TEMPLATES_FILE: `${db}.chat-templates.json`, // New chat templates saved in tests never touch the real data/
           NEXUSHUB_WORKSPACE_FILE: `${db}.workspace.json`, // chats and projects made in tests never touch the real data/
           NEXUSHUB_TRASH_DIR: `${db}.trash`, // ...nor list the owner's real Trash
           NEXUSHUB_BOOKINGS_FILE: `${db}.bookings.json`, // windows booked in tests never reach the real calendar
