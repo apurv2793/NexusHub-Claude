@@ -70,7 +70,7 @@ async function start(jobId: string, slot: Slot) {
       if (j.ticket) setTicket(j.ticket, { status: 'running', startedAt: new Date().toISOString() });
       const rec = recipeFor(j.recipe.recipeId, j.recipe.useCase ?? 'planner');
       if (typeof rec === 'string') throw new Error(rec);
-      result = (await runRecipeLive(rec.body, j.recipe.question, 2 * 3600_000, j.recipe.useCase ?? 'planner')).text.slice(0, j.ticket ? 200_000 : 4000);
+      result = (await runRecipeLive(rec.body, j.recipe.question, 2 * 3600_000, j.recipe.useCase ?? 'planner', { recipeId: j.recipe.recipeId, via: j.ticket ? 'ticket' : 'planner' })).text.slice(0, j.ticket ? 200_000 : 4000);
       ok = true;
     } else throw new Error('the job has nothing to run');
   } catch (e) { error = e instanceof Error ? e.message : String(e); }

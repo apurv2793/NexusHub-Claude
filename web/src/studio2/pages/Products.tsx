@@ -120,6 +120,65 @@ function ProductHistory({ id, full }: { id: string; full: boolean }) {
   </div>;
 }
 
+type PChip = { stage: string; name: string; ai: string; runs: number; failed: number; p50Ms: number | null };
+type PStep = { id: string; kind: 'own'; name: string } | { id: string; kind: 'nexushub'; useCase: string; what: string | null; answerer: { recipeId: string; title: string; mode: string } | null; model: string | null;
+  today: { calls: number; errors: number; p50Ms: number | null }; waiting: number; chips: PChip[] | null };
+type PRun = { at: string; ms: number; ok: boolean; by: string | null; error?: string; via: string };
+/** Product extras step 6 (§4, W2 "Flow with stages inside"): the product's flow, left to right. NexusHub's steps are its
+ *  use cases; a recipe's stages show as chips with today's runs; a chip opens its runs. Your own steps sit around them. */
+function ProductPipeline({ id, full, paused }: { id: string; full: boolean; paused: boolean }) {
+  const [steps, setSteps] = useState<PStep[] | null>(null), [err, setErr] = useState(''), [name, setName] = useState('');
+  const [open, setOpen] = useState<{ key: string; stage: string | null; label: string } | null>(null), [runs, setRuns] = useState<Array<PRun | HistCall> | null>(null);
+  useEffect(() => { let live = true; req<{ steps: PStep[] }>(`/api/v1/products/${id}/pipeline`).then((r) => { if (live) setSteps(r.steps); }, (e) => { if (live) setErr(errOf(e)); }); return () => { live = false; }; }, [id]);
+  const save = async (order: string[]) => { try { setSteps((await req<{ steps: PStep[] }>(`/api/v1/products/${id}/pipeline`, { method: 'PUT', body: JSON.stringify({ order }) })).steps); setErr(''); } catch (e) { setErr(errOf(e)); } };
+  const show = (key: string, stage: string | null, label: string) => {
+    if (open?.key === key && open.stage === stage) return setOpen(null);
+    setOpen({ key, stage, label }); setRuns(null);
+    req<{ runs?: PRun[]; calls?: HistCall[] }>(`/api/v1/products/${id}/pipeline/runs?useCase=${encodeURIComponent(key)}${stage ? `&stage=${encodeURIComponent(stage)}` : ''}`).then((r) => setRuns(r.runs ?? r.calls ?? []), (e) => setErr(errOf(e)));
+  };
+  if (err && !steps) return <div className="warn" role="alert">⚠ {err}</div>;
+  if (!steps) return <>—</>;
+  const order = steps.map((x) => x.id), edit = full && !paused;
+  const move = (i: number, d: number) => { const o = [...order]; [o[i], o[i + d]] = [o[i + d], o[i]]; void save(o); };
+  const nums = (n: number, failed: number, p50: number | null, word: string) => <span className="dim">{n} {word}{n === 1 ? '' : 's'}{failed ? <span style={{ color: 'var(--am)' }}> · {failed} failed</span> : ''} · median {secs(p50)}</span>;
+  return <div data-guide="pr-pipeline" onClick={full ? (e) => e.stopPropagation() : undefined}>
+    {err && <div className="warn" role="alert">⚠ {err}</div>}
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'stretch' }}>
+      {!steps.length && <span className="dim">No use cases or steps yet.</span>}
+      {steps.map((st, i) => <div key={st.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        {i > 0 && <span className="dim">→</span>}
+        <div className="cardx" style={{ padding: '4px 8px', fontSize: 11, minWidth: 90, ...(st.kind === 'own' ? { borderStyle: 'dashed' } : {}) }}>
+          {st.kind === 'own' ? <><b>{st.name}</b><div className="dim">{P_OWN}</div></> : <>
+            <b title={st.what ?? undefined}>{st.useCase}</b>
+            <div className="dim">{st.answerer ? `⛓ ${st.answerer.title} · ${st.answerer.mode}` : st.model ?? '—'}</div>
+            {st.chips ? <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 3 }}>{st.chips.map((c) => <span key={c.stage} className="btn gh" title={`${c.ai} · today: ${c.runs} runs, ${c.failed} failed, median ${secs(c.p50Ms)}`}
+              style={{ fontSize: 10, marginTop: 0, padding: '1px 6px', ...(open?.key === st.useCase && open.stage === c.stage ? { outline: '1px solid var(--ac, #9be7ff)' } : {}) }}
+              onClick={full ? () => show(st.useCase, c.stage, `${st.useCase} › ${c.name}`) : undefined}>{c.name} <span className="dim">{c.runs}{c.failed ? <span style={{ color: 'var(--am)' }}>·{c.failed}✕</span> : ''}</span></span>)}</div>
+              : <span className={full ? 'lnk' : undefined} style={full ? { cursor: 'pointer' } : undefined} onClick={full ? () => show(st.useCase, null, `${st.useCase} · calls today`) : undefined}>one model</span>}
+            <div>{nums(st.today.calls, st.today.errors, st.today.p50Ms, 'call')}{st.waiting ? <span style={{ color: 'var(--am)' }}> · {st.waiting} queued</span> : ''}</div>
+          </>}
+          {edit && <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
+            {i > 0 && <span className="lnk" style={{ cursor: 'pointer' }} title="Move left" onClick={() => move(i, -1)}>‹</span>}
+            {i < steps.length - 1 && <span className="lnk" style={{ cursor: 'pointer' }} title="Move right" onClick={() => move(i, 1)}>›</span>}
+            {st.kind === 'own' && <span className="lnk" style={{ cursor: 'pointer' }} title="Remove this step" onClick={() => void save(order.filter((x) => x !== st.id))}>✕</span>}
+          </div>}
+        </div></div>)}
+    </div>
+    {edit && <div style={{ marginTop: 6, display: 'flex', gap: 6, alignItems: 'center' }}>
+      <input className="inp" aria-label="Name of your own step" placeholder="Your own step, e.g. Shoot" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} style={{ fontSize: 11 }} />
+      {name.trim() && <span className="btn gh" style={{ fontSize: 11, marginTop: 0 }} onClick={() => { if (order.includes(`own:${name.trim()}`)) return setErr('That step is already there.'); void save([...order, `own:${name.trim()}`]).then(() => setName('')); }}>＋ Add step</span>}
+    </div>}
+    {full && open && <div style={{ marginTop: 8, fontSize: 11 }}><b>{open.label}</b> <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => setOpen(null)}>✕</span>
+      {!runs ? <div>—</div> : !runs.length ? <div className="dim">{open.stage ? 'No runs in the last 7 days.' : 'No calls today.'}</div> : runs.map((r, j) => <div key={j} className="gt" style={{ gridTemplateColumns: '90px minmax(0,1fr) 80px 60px' }}>
+        <span className="dim">{new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' })}</span>
+        {'via' in r ? <><span>{r.by ?? '—'} <span className="dim">· {r.via}</span>{r.error && <span className="dim"> · {r.error}</span>}</span><span className={r.ok ? 'ok' : 'dim'}>{r.ok ? 'answered' : 'failed'}</span><span className="dim">{secs(r.ms)}</span></>
+          : <><span>{r.answeredBy === 'recipe' ? 'recipe' : r.model ?? '—'} <span className="dim">· {r.caller}</span></span><span className={r.outcome === 'ok' ? 'ok' : 'dim'}>{r.outcome === 'ok' ? 'answered' : r.outcome}</span><span className="dim">{secs(r.latencyMs)}</span></>}
+      </div>)}</div>}
+    {full && <span className="dim">source: the call log and each recipe stage's runs today (times only) · your own steps are labels</span>}
+  </div>;
+}
+const P_OWN = 'your step';
+
 type Gate = { problem: string | null; exam: { title: string } | null; recipe: { runId: string; value: number | null } | null; model: { label: string; runId?: string; value?: number | null } | null };
 /** Product extras step 2 (§2.1): switch a use case to one of the product's recipes (live), after its exam — or a try
  *  when the use case has none — and back to the model. Queued answers come with the planner. */
@@ -251,7 +310,7 @@ export function Products() {
         {full && keys.map((k) => <div key={k.id} className="gt" style={{ gridTemplateColumns: '1fr auto' }}><span>{k.caller} <span className="dim">· {k.label}</span></span><span className="dim">made {when(k.createdAt)} · last used {when(k.lastUsedAt)}</span></div>)}
         <span className="dim">never shown; minted by you</span><br />
         <span className="btn gh" data-guide="mint" style={{ fontSize: 11 }} onClick={(e) => { e.stopPropagation(); setMint({ service: svc.find((s) => s.kind === 'model')?.id ?? '', caller: '', shown: '' }); setOv('mint'); }}>＋ Mint a key…</span></>;
-      case 'pipe': return <>— <NotBuilt what="pipeline (comes from the product's recipe)" /></>;
+      case 'pipe': return <ProductPipeline id={p} full={full} paused={!!st?.paused} />;
       case 'gal': return <>— <NotBuilt what="gallery" /></>;
       case 'rec': return <ProductRecipes id={p} name={P.n} linked={st?.settings?.recipes ?? []} paused={!!st?.paused} onChanged={() => void load()} />;
       default: return null;

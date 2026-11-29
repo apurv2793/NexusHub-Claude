@@ -8,7 +8,8 @@ import { writeJsonAtomic } from '../modelRegistry.ts';
 // ponytail: the product list itself stays in shared/products.ts until "making a new product" (step 10) needs data.
 /** Step 2 (§2.1): a recipe answering one of the product's use cases, approved by the owner after its exam. */
 export type Answerer = { recipeId: string; title: string; mode: 'live' | 'queued'; limitSec: number; approvedAt: string; exam: { runId: string; score: number | null; modelScore: number | null } | null };
-export type ProductSettings = { recipes: string[]; toolbelt: 'all' | 'pick'; toolbeltItems: string[]; answers?: Record<string, Answerer> };
+export type ProductSettings = { recipes: string[]; toolbelt: 'all' | 'pick'; toolbeltItems: string[]; answers?: Record<string, Answerer>;
+  /** Step 6: the Pipeline's order: "uc:<use case>" (NexusHub's steps) and "own:<name>" (the product's own steps). */ pipeline?: string[] };
 const FILE = () => process.env.NEXUSHUB_PRODUCT_SETTINGS_FILE || path.join(ROOT_DIR, 'data', 'product-setup.json');
 const EMPTY: ProductSettings = { recipes: [], toolbelt: 'all', toolbeltItems: [], answers: {} };
 const readAll = (): Record<string, ProductSettings> => { try { return (JSON.parse(fs.readFileSync(FILE(), 'utf8')) as { products: Record<string, ProductSettings> }).products ?? {}; } catch { return {}; } };

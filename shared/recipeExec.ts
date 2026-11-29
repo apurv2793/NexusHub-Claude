@@ -48,7 +48,9 @@ export function finalText(b: RecipeBody, answers: HAnswer[]): string | null {
 
 /** Run the recipe once, stage by stage, inside `deadlineMs` overall. Throws (with the reason) if a stage fails, the
  *  run must wait for someone, or time runs out; the caller then falls back to the use case's model. */
-export async function runUnattended(b: RecipeBody, question: string, deadlineMs: number, ask: AskStage, now = () => Date.now()) {
+/** One stage's outcome, for the product Pipeline's chips (step 6). */
+export type StageDone = { stage: string; name: string; ms: number; ok: boolean; by: string | null; error?: string };
+export async function runUnattended(b: RecipeBody, question: string, deadlineMs: number, ask: AskStage, now = () => Date.now(), onStage?: (s: StageDone) => void) {
   const start = now(), first = firstStage(b);
   if (!first) throw new Error('the recipe has no stages');
   const answers: HAnswer[] = [{ stage: first.id, state: 'pending', text: null, from: null, via: null }];
@@ -60,7 +62,9 @@ export async function runUnattended(b: RecipeBody, question: string, deadlineMs:
     try {
       const r = await ask(st.ai, stagePrompt(b, answers, i, question), left);
       answers[i] = { ...answers[i], state: 'done', text: r.text, by: r.by, ms: now() - t0 };
+      onStage?.({ stage: st.id, name: st.name, ms: now() - t0, ok: true, by: r.by });
     } catch (e) {
+      onStage?.({ stage: st.id, name: st.name, ms: now() - t0, ok: false, by: null, error: (e instanceof Error ? e.message : String(e)).slice(0, 200) });
       throw new Error(`${st.name || 'a stage'} failed: ${e instanceof Error ? e.message : String(e)}`);
     }
     const next = nextSpots(b, answers);

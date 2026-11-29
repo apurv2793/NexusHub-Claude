@@ -284,7 +284,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     try {
       const rec = recipeFor(ans.a.recipeId, isLocalOnlyUseCase(id) ? id : c.deployment!); // a manifold.* service stays local
       if (typeof rec === 'string') throw new Error(rec);
-      const out = await runRecipeLive(rec.body, system ? `${system}\n\n${prompt}` : prompt, limit * 1000, id);
+      const out = await runRecipeLive(rec.body, system ? `${system}\n\n${prompt}` : prompt, limit * 1000, id, { recipeId: ans.a.recipeId, via: 'live' });
       let json: unknown = null;
       if (opts.json === true) { try { json = JSON.parse(out.text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { json = null; } }
       if (opts.json === true && json === null) throw new Error('JSON was asked for, but the recipe did not return valid JSON');

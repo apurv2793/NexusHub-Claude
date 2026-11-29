@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
 import { uid } from '../util.ts';
 import { localComplete } from './brain.ts';
@@ -5,7 +8,7 @@ import { getRun, startRun, stopRun } from './cliTools.ts';
 import { recipeForRun, stageSlot } from '../routes/recipes.ts';
 import { isLocalOnlyUseCase } from '../modelRegistry.ts';
 import { unattendedProblems } from '../../shared/recipeExec.ts';
-import { runUnattended, type AskStage } from '../../shared/recipeExec.ts';
+import { runUnattended, type AskStage, type StageDone } from '../../shared/recipeExec.ts';
 import type { RecipeBody } from '../../shared/recipes.ts';
 
 // Product extras step 2 (design §2.1): the real AI calls behind shared/recipeExec.ts. Local stages answer on their
@@ -40,8 +43,24 @@ export function liveAsk(useCase: string): AskStage {
   };
 }
 
-/** Run a recipe body for one question, live. */
-export const runRecipeLive = (body: RecipeBody, question: string, deadlineMs: number, useCase: string) => runUnattended(body, question, deadlineMs, liveAsk(useCase));
+// Product extras step 6 (design §4, W2): every stage a recipe runs unattended is logged (time, ok, who answered; never
+// the text), so a product's Pipeline shows each stage's runs today. ponytail: one append-only file read whole; rotate
+// like the call log if it passes a few MB.
+export type StageRun = StageDone & { at: string; recipeId: string; useCase: string; via: RunVia };
+export type RunVia = 'live' | 'ticket' | 'planner' | 'try' | 'exam';
+const STAGE_FILE = () => process.env.NEXUSHUB_STAGE_RUNS_FILE || path.join(ROOT_DIR, 'data', 'recipe-stage-runs.jsonl');
+const logStage = (recipeId: string, useCase: string, via: RunVia) => (s: StageDone) => {
+  try { fs.appendFileSync(STAGE_FILE(), `${JSON.stringify({ at: new Date().toISOString(), recipeId, useCase, via, ...s })}\n`); } catch { /* never blocks the answer */ }
+};
+export function stageRuns(sinceMs: number, keep: (r: StageRun) => boolean): StageRun[] {
+  let lines: string[] = [];
+  try { lines = fs.readFileSync(STAGE_FILE(), 'utf8').split('\n'); } catch { return []; }
+  return lines.flatMap((l) => { try { const r = JSON.parse(l) as StageRun; return Date.parse(r.at) >= sinceMs && keep(r) ? [r] : []; } catch { return []; } });
+}
+
+/** Run a recipe body for one question, live. With `tag`, each stage's outcome goes to the stage log. */
+export const runRecipeLive = (body: RecipeBody, question: string, deadlineMs: number, useCase: string, tag?: { recipeId: string; via: RunVia }) =>
+  runUnattended(body, question, deadlineMs, liveAsk(useCase), undefined, tag ? logStage(tag.recipeId, useCase, tag.via) : undefined);
 
 /** The published recipe, ready to run unattended for this use case, or the reason it can't. Claude only where the use
  *  case's data may leave the machine (never a manifold.* or other local-only use case). */
@@ -55,5 +74,5 @@ export function recipeFor(recipeId: string, useCase: string): { body: RecipeBody
 export async function recipeAnswer(recipeId: string, question: string, deadlineMs: number, useCase: string): Promise<string> {
   const r = recipeFor(recipeId, useCase);
   if (typeof r === 'string') throw new Error(r);
-  return (await runRecipeLive(r.body, question, deadlineMs, useCase)).text;
+  return (await runRecipeLive(r.body, question, deadlineMs, useCase, { recipeId, via: 'exam' })).text;
 }
