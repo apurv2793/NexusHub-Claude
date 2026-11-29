@@ -6,7 +6,11 @@ import { productsApi, type Layouts, type Tile } from '../api/products';
 import '../mockup-css/product-template.css';
 import './products.css';
 import { PRODUCT_LIST } from '../../../../shared/products.ts';
-import type { ProductState } from '../api/products';
+import type { ProductState, ProductSettings } from '../api/products';
+import { req } from '@/lib/api';
+import { recipesApi, type RecipeRow } from '../api/recipes';
+import { ToolbeltTicks } from './ws/Projects';
+import { pausedWords } from '../../../../shared/products.ts';
 
 // Products (spec: Product template FINAL; mockup docs/superpowers/specs/mockups/product-template.html).
 // A product's control room: the mockup's Mondrian modules, filled from the services, registry, exams and call log.
@@ -19,10 +23,10 @@ const IDS = Object.keys(PR);
 // The approved mockup's layout per product (6 rows), with a top row for the core modules it left out.
 const W = (m: string, n: number) => Array(n).fill(m).join(' ');
 const START: Record<string, string[]> = {
-  cineforge: [`${W('over', 8)} ${W('hist', 4)}`, 'pipe pipe pipe pipe pipe pipe pipe pipe gal gal gal gal', 'pipe pipe pipe pipe pipe pipe pipe pipe gal gal gal gal', 'uses uses uses uses req req req req gal gal gal gal', 'uses uses uses uses req req req req health health health health', 'proj proj proj proj proj proj rules rules health health health health', 'proj proj proj proj proj proj rules rules code code code code'],
+  cineforge: [`${W('over', 8)} ${W('hist', 4)}`, 'pipe pipe pipe pipe pipe pipe pipe pipe gal gal gal gal', 'pipe pipe pipe pipe pipe pipe pipe pipe gal gal gal gal', 'uses uses uses uses req req req req gal gal gal gal', 'uses uses uses uses req req req req health health health health', 'proj proj proj rec rec rec rules rules health health health health', 'proj proj proj rec rec rec rules rules code code code code'],
   ashbound: [`${W('over', 8)} ${W('hist', 4)}`, 'uses uses uses uses uses uses rules rules rules rules rules rules', 'uses uses uses uses uses uses rules rules rules rules rules rules', 'exams exams exams exams rec rec rec rec code code code code', 'exams exams exams exams rec rec rec rec code code code code', 'proj proj proj proj proj proj health health health health health health', 'proj proj proj proj proj proj health health health health health health'],
   greyspace: [`${W('over', 8)} ${W('hist', 4)}`, 'uses uses uses uses uses uses rules rules rules rules rules rules', 'uses uses uses uses uses uses rules rules rules rules rules rules', 'exams exams exams exams rec rec rec rec code code code code', 'exams exams exams exams rec rec rec rec code code code code', 'proj proj proj proj proj proj health health health health health health', 'proj proj proj proj proj proj health health health health health health'],
-  manifold: [`${W('over', 8)} ${W('hist', 4)}`, 'uses uses uses uses uses uses health health health health health health', 'uses uses uses uses uses uses health health health health health health', 'req req req req mach mach mach mach exams exams exams exams', 'req req req req mach mach mach mach exams exams exams exams', 'proj proj proj proj proj proj rules rules rules rules rules rules', 'proj proj proj proj proj proj rules rules rules rules rules rules'],
+  manifold: [`${W('over', 8)} ${W('hist', 4)}`, 'uses uses uses uses uses uses health health health health health health', 'uses uses uses uses uses uses health health health health health health', 'req req req req mach mach mach mach exams exams exams exams', 'req req req req mach mach mach mach exams exams exams exams', 'proj proj proj rec rec rec rules rules rules rules rules rules', 'proj proj proj rec rec rec rules rules rules rules rules rules'],
   sideshow: [`${W('over', 6)} ${W('rules', 3)} ${W('hist', 3)}`, 'uses uses uses uses uses uses uses keys keys keys keys keys', 'uses uses uses uses uses uses uses keys keys keys keys keys', 'rec rec rec rec rec rec code code code code code code', 'rec rec rec rec rec rec code code code code code code', 'proj proj proj proj proj proj health health health health health health', 'proj proj proj proj proj proj health health health health health health'],
 };
 const fromAreas = (rows: string[]): Tile[] => {
@@ -59,6 +63,32 @@ const dimBtn = (t: string) => <span className="btn gh" style={{ fontSize: 11, op
 
 type Data = { prod: ProductState[]; projs: Array<{ id: string; name: string; product: string | null }>; svc: ServiceOverview[]; plat: ModelPlatform | null; board: ExamBoard | null; live: LiveMetrics | null; fleet: FleetLoad | null; lay: Layouts | null; err: string };
 type Drag = { m: string; mode: 'move' | 'size' | 'add'; sx: number; sy: number; orig: Tile | null; moved: boolean };
+
+const errOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Product extras step 1 (§2.2): the product's own recipes — new, link, unlink; each opens in the Recipe studio. */
+function ProductRecipes({ id, name, linked, paused, onChanged }: { id: string; name: string; linked: string[]; paused: boolean; onChanged: () => void }) {
+  const nav = useNavigate();
+  const [rows, setRows] = useState<RecipeRow[] | null>(null), [owned, setOwned] = useState<string[]>([]), [pick, setPick] = useState(''), [err, setErr] = useState('');
+  const key = linked.join(',');
+  useEffect(() => { let live = true; Promise.all([recipesApi.list(), productsApi.list()]).then(([r, p]) => { if (live) { setRows(r.recipes); setOwned(p.products.flatMap((x) => x.settings?.recipes ?? [])); } }, (e) => { if (live) { setRows([]); setErr(errOf(e)); } }); return () => { live = false; }; }, [key]);
+  const act = async (path: string, method: string, body?: unknown) => { try { await req(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) }); setErr(''); onChanged(); return true; } catch (e) { setErr(errOf(e)); return false; } };
+  const mine = (rows ?? []).filter((r) => linked.includes(r.id)), free = (rows ?? []).filter((r) => !owned.includes(r.id));
+  return (
+    <div data-guide="pr-recipes" onClick={(e) => e.stopPropagation()}>
+      {err && <div className="warn" role="alert">⚠ {err}</div>}
+      {!rows ? '—' : mine.length ? mine.map((r) => (
+        <div key={r.id} className="gt" style={{ gridTemplateColumns: 'minmax(0,1fr) 120px auto auto' }}><b>⛓ {r.title}</b><span className="dim">{r.label}</span>
+          <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => nav(`/recipes?id=${r.id}`)}>open ↗</span>
+          {!paused && <span className="lnk" style={{ cursor: 'pointer' }} title={`Unlink from ${name} (the recipe stays)`} onClick={() => void act(`/api/v1/products/${id}/recipes/${r.id}`, 'DELETE')}>✕</span>}</div>
+      )) : <div className="dim">No recipes yet. ＋ New recipe for {name} starts one here.</div>}
+      {paused ? <div className="dim" style={{ fontSize: 11 }}>{pausedWords(name)}</div> : <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        <span className="btn gh" style={{ fontSize: 11, marginTop: 0 }} onClick={async () => { try { const r = await recipesApi.create({ title: `New ${name} recipe`, stages: [], links: [], chatView: { turn: '', view: '', result: '', terminal: '' } }); if (await act(`/api/v1/products/${id}/recipes`, 'POST', { recipeId: r.recipe.id })) nav(`/recipes?id=${r.recipe.id}`); } catch (e) { setErr(errOf(e)); } }}>＋ New recipe for {name}</span>
+        <select className="inp" aria-label={`Link a recipe to ${name}`} value={pick} onChange={(e) => setPick(e.target.value)} style={{ fontSize: 11 }}><option value="">Link an existing recipe…</option>{free.map((r) => <option key={r.id} value={r.id}>{r.title} · {r.label}</option>)}</select>
+        {pick && <span className="btn gh" style={{ fontSize: 11, marginTop: 0 }} onClick={() => void act(`/api/v1/products/${id}/recipes`, 'POST', { recipeId: pick }).then(() => setPick(''))}>✓ Link</span>}
+      </div>}
+    </div>
+  );
+}
 
 export function Products() {
   const { pathname, search } = useLocation();
@@ -104,6 +134,16 @@ export function Products() {
   const rules = [...new Set(svc.map((s) => s.dataRule.split('. ')[0].replace(/\.$/, '')))].filter((r) => !/^No model/.test(r));
   const hosts = [...new Set(deps.map((x) => x.primary?.provider).filter((x): x is string => !!x))];
 
+  // Product extras step 1 (§2.3): the product's toolbelt limit; its projects can only narrow it.
+  const ps: ProductSettings = st?.settings ?? { recipes: [], toolbelt: 'all', toolbeltItems: [] };
+  const setTools = async (toolbelt: 'all' | 'pick', toolbeltItems: string[]) => { try { await req(`/api/v1/products/${p}/toolbelt`, { method: 'PUT', body: JSON.stringify({ toolbelt, toolbeltItems }) }); await load(); } catch (e) { flash(`Not saved: ${errOf(e)}`); } };
+  const tools = (
+    <div data-guide="pr-tools" style={{ marginTop: 4 }} onClick={(e) => e.stopPropagation()}><b>Toolbelt</b>{' '}
+      {(['all', 'pick'] as const).map((x) => <span key={x} className={`opt${ps.toolbelt === x ? ' on' : ''}`} style={{ cursor: st?.paused ? 'default' : 'pointer' }} onClick={() => !st?.paused && ps.toolbelt !== x && void setTools(x, [])}>{x === 'all' ? 'Everything on' : `Pick for ${P.n}`}</span>)}
+      <ToolbeltTicks tm={ps.toolbelt} items={ps.toolbeltItems} onChange={(x) => void setTools(ps.toolbelt, x)} disabled={!!st?.paused} scope="product" />
+      <div className="dim" style={{ fontSize: 11 }}>The limit for every {P.n} project (they can only narrow it). Recipes answering {P.n}'s calls will get its Auto add-ons only.{st?.paused ? ` ${pausedWords(P.n)}` : ''}</div>
+    </div>
+  );
   const body = (m: string, full: boolean): ReactNode => {
     switch (m) {
       case 'over': return <><b>{P.n}</b> · {P.what}<br /><span className="dim">Status: {svc.length ? `${live} service${live === 1 ? '' : 's'} live${planned ? ` · ${planned} planned` : ''}` : '—'}</span>
@@ -119,7 +159,7 @@ export function Products() {
         {full && svc.filter((s) => s.usage?.keptCalls != null).map((s) => <div key={s.id} className="dim" style={{ fontSize: 12 }}>{s.label}: {String(s.usage?.keptCalls)} calls kept</div>)}</>;
       case 'proj': return <>{myProjects.length ? myProjects.slice(0, full ? 50 : 4).map((x) => <div key={x.id} className="lnk" style={{ cursor: 'pointer' }} onClick={(ev) => { ev.stopPropagation(); nav(`/chats/p/${x.id}`); }}>{st?.locked ? '🔒 ' : ''}{x.name}</div>) : '—'}<br />
         <span className="dim">{st?.paused ? `paused: no new projects in ${P.n}` : `＋ New project from Chats → Move to product (takes ${P.n}'s rules)`}</span></>;
-      case 'rules': return <>{full ? svc.map((s) => <div key={s.id} className="gt" style={{ gridTemplateColumns: '220px 1fr' }}><b>{s.label}</b><span>{s.dataRule}</span></div>) : rules.length ? rules.map((r) => <div key={r}>{r}</div>) : '—'}<span className="dim">Toolbelt: — <NotBuilt what="product toolbelt" /></span></>;
+      case 'rules': return <>{full ? svc.map((s) => <div key={s.id} className="gt" style={{ gridTemplateColumns: '220px 1fr' }}><b>{s.label}</b><span>{s.dataRule}</span></div>) : rules.length ? rules.map((r) => <div key={r}>{r}</div>) : '—'}{tools}</>;
       case 'hist': return <>{(lay?.versions ?? []).slice(0, full ? 20 : 2).map((v) => <div key={v.at}>Template saved {when(v.at)} <span className="dim">· {v.modules} modules</span></div>)}
         {!lay?.versions.length && <span className="dim">Starting template (the approved mockup's), not changed yet<br /></span>}
         <span className="dim">Decisions and calls: — <NotBuilt what="full history" /></span></>;
@@ -137,7 +177,7 @@ export function Products() {
         <span className="btn gh" data-guide="mint" style={{ fontSize: 11 }} onClick={(e) => { e.stopPropagation(); setMint({ service: svc.find((s) => s.kind === 'model')?.id ?? '', caller: '', shown: '' }); setOv('mint'); }}>＋ Mint a key…</span></>;
       case 'pipe': return <>— <NotBuilt what="pipeline (comes from the product's recipe)" /></>;
       case 'gal': return <>— <NotBuilt what="gallery" /></>;
-      case 'rec': return <>— <NotBuilt what="product recipes" /></>;
+      case 'rec': return <ProductRecipes id={p} name={P.n} linked={st?.settings?.recipes ?? []} paused={!!st?.paused} onChanged={() => void load()} />;
       default: return null;
     }
   };

@@ -89,6 +89,9 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
   useEffect(() => { let live = true; ws.templates().then((r) => { if (live) setTpls(r.templates); }, () => undefined); return () => { live = false; }; }, []);
   // Toolbelt step 3: approved connectors; "Ask me" ones are given to this chat here (Give it / Not this time).
   const [tb, setTb] = useState<TbRow[]>([]), [gives, setGives] = useState<string[]>([]);
+  // Product extras step 1: the project's product sets the toolbelt limit and puts its recipes first.
+  const [prods, setProds] = useState<Array<{ id: string; name: string; settings?: { recipes: string[]; toolbelt: 'all' | 'pick'; toolbeltItems: string[] } }>>([]);
+  useEffect(() => { let live = true; req<{ products: typeof prods }>('/api/v1/products').then((r) => { if (live) setProds(r.products); }, () => undefined); return () => { live = false; }; }, []);
   useEffect(() => { let live = true; req<{ addons: TbRow[] }>('/api/v1/toolbelt').then((r) => { if (live) setTb(r.addons.filter((a) => a.state === 'library' && (!a.kind || a.kind === 'connector'))); }, () => undefined); return () => { live = false; }; }, []);
   const [viewO, setView] = useState<'sentences' | 'track' | null>(null);
   const [judgingO, setJudging] = useState<'standard' | 'thorough' | null>(null);
@@ -218,7 +221,9 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
   // Toolbelt step 3 (design §7.1): each seat gets what it can take. Only healthy add-ons are offered; a red one says why.
   const hasClaude = seats.some((s) => s.key === 'cloud:claude'), inside = staysInside(project);
   // Step 4: a project allows ("Everything on" minus its exceptions) or picks; outside a project, all.
-  const allowed = (id: string) => !project || (project.toolbelt === 'pick' ? (project.toolbeltItems ?? []).includes(id) : !(project.toolbeltItems ?? []).includes(id));
+  const prod = project?.product ? prods.find((x) => x.id === project.product!.toLowerCase() || x.name.toLowerCase() === project.product!.toLowerCase()) : undefined;
+  const inLimit = (id: string, l?: { toolbelt: 'all' | 'pick'; toolbeltItems?: string[] }) => !l || (l.toolbelt === 'pick' ? (l.toolbeltItems ?? []).includes(id) : !(l.toolbeltItems ?? []).includes(id));
+  const allowed = (id: string) => inLimit(id, project ?? undefined) && inLimit(id, prod?.settings);
   const ready = tb.filter((a) => allowed(a.id) && a.health.light === 'green' && a.keyPresent !== false && a.launch);
   const autoA = ready.filter((a) => a.permission === 'auto'), askA = ready.filter((a) => a.permission === 'ask');
   const notReady = tb.filter((a) => allowed(a.id) && a.permission !== 'off' && !ready.includes(a));
@@ -358,7 +363,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
       <select className="sel" aria-label="Recipe to run" value={rcp?.id ?? ''} onChange={(e) => { if (e.target.value) void pickRecipe(e.target.value); }}>
         <option value="">{rows === null ? 'Loading recipes…' : rows.length ? 'Pick a published recipe…' : 'No published recipes yet'}</option>
         {rcp && !(rows ?? []).some((r) => r.id === rcp.id) && <option value={rcp.id}>{rcp.title} · {rcp.label}</option>}
-        {(rows ?? []).map((r) => <option key={r.id} value={r.id}>{r.title} · {r.label}</option>)}</select>
+        {[...(rows ?? [])].sort((a, b) => Number(!!prod?.settings?.recipes.includes(b.id)) - Number(!!prod?.settings?.recipes.includes(a.id))).map((r) => <option key={r.id} value={r.id}>{prod?.settings?.recipes.includes(r.id) ? `◆ ${prod.name} · ` : ''}{r.title} · {r.label}</option>)}</select>
       {rcp ? <span className="dim">{rcp.stages.map((x) => x.name).join(' → ')}</span> : <span className="dim">or keep your own Draft → Review chain</span>}</div>
   );
   const body = step === 1 ? <>{savedRow}{staysLine}{mondrian(820)}{typeChips}{recipePicker}{mixRow}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{rcp ? recipeSeats : roles}{extras}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}{card}</>;

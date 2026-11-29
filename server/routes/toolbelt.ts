@@ -8,6 +8,8 @@ import { writeJsonAtomic } from '../modelRegistry.ts';
 import { toTrash } from '../trash.ts';
 import { checkHttp, checkStdio, type Result } from '../services/addonHealth.ts';
 import { setHandOff } from '../services/cliTools.ts';
+import { productSettings } from '../services/productSettings.ts';
+import { productOf } from '../../shared/products.ts';
 import { workspaceChat, workspaceProjects } from './workspace.ts';
 import { docUrl, allowedFor, draftPrompt, isLink, keyEnvOk, serverName, matchSource, norm, parseLaunch, readDraft, showLaunch, slug, START_SOURCES, type AddOn, type AddonState, type Level, type Perm, type Source, type ToolbeltFile, type Trust } from '../../shared/toolbelt.ts';
 import { drafter, drafterOpts, localComplete, stripThinking } from '../services/brain.ts';
@@ -144,7 +146,9 @@ export function handOff(chatId: string, folder: string): { args: string[]; env: 
   const none = { args: [], env: {} };
   const chat = workspaceChat(chatId);
   if (!chat) return none;
-  const project = chat.projectId ? workspaceProjects().find((p) => p.id === chat.projectId) ?? null : null;
+  const proj = chat.projectId ? workspaceProjects().find((p) => p.id === chat.projectId) ?? null : null;
+  const prod = proj?.product ? productOf(proj.product) : undefined;
+  const project = proj ? { ...proj, productLimit: prod ? productSettings(prod.id) : null } : null;
   const s = read(), servers: Record<string, unknown> = {}, env: Record<string, string> = {}, names: string[] = [];
   // Step 4: the project allows or blocks, a recipe stage picks; the seat is the run folder's name (seats/<seat>).
   const ok = new Set(allowedFor(s.addons, chat, project, path.basename(folder)));

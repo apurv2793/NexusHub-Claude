@@ -85,7 +85,9 @@ export function Recipes() {
     try {
       const r = await recipesApi.list();
       setD({ rows: r.recipes, ais: r.ais, err: '' });
-      if (first.current && r.recipes[0]) { first.current = false; await openId(r.recipes[0].id); }
+      // A link from a product's Recipes box opens that recipe (?id=…).
+      const want = new URLSearchParams(location.search).get('id'), pick = want && r.recipes.some((x) => x.id === want) ? want : r.recipes[0]?.id;
+      if (first.current && pick) { first.current = false; await openId(pick); }
     } catch (e) { setD((p) => ({ ...p, err: `Recipes could not be read: ${msg(e)}` })); }
   }, [openId]);
   useEffect(() => { const t = setTimeout(load, 0); return () => clearTimeout(t); }, [load]);

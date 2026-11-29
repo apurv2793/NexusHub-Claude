@@ -15,8 +15,13 @@ const P = ['Brief', 'Team', 'Toolbelt', 'Space & rules', 'Start'];
 // Toolbelt step 4 (design §7.2): the Library's connectors as tick boxes. "Everything on": untick the exceptions.
 // "Pick": tick what is allowed. Permissions (Ask me / Auto / Off) stay in the Library.
 type TbItem = { id: string; name: string; kind: string | null; state: string; permission: string; health: { light: string; why: string | null }; keyPresent: boolean | null };
-function ToolbeltTicks({ tm, items, onChange, inside }: { tm: 'all' | 'pick'; items: string[]; onChange: (x: string[]) => void; inside?: boolean }) {
-  const [tb, setTb] = useState<TbItem[] | null>(null);
+/** `product` (Product extras step 1): the project's product, whose limit it can only narrow; `disabled` = read-only. */
+export function ToolbeltTicks({ tm, items, onChange, inside, product, disabled, scope = 'project' }: { tm: 'all' | 'pick'; items: string[]; onChange: (x: string[]) => void; inside?: boolean; product?: string | null; disabled?: boolean; scope?: string }) {
+  const [tb, setTb] = useState<TbItem[] | null>(null), [limit, setLimit] = useState<{ name: string; toolbelt: 'all' | 'pick'; toolbeltItems: string[] } | null>(null);
+  useEffect(() => { if (!product) return; let live = true; req<{ products: Array<{ id: string; name: string; settings: { toolbelt: 'all' | 'pick'; toolbeltItems: string[] } }> }>('/api/v1/products').then((r) => {
+    const p = r.products.find((x) => x.id === product.toLowerCase() || x.name.toLowerCase() === product.toLowerCase());
+    if (live && p) setLimit({ name: p.name, ...p.settings });
+  }, () => undefined); return () => { live = false; }; }, [product]);
   useEffect(() => { let live = true; req<{ addons: TbItem[] }>('/api/v1/toolbelt').then((r) => { if (live) setTb(r.addons.filter((a) => a.state === 'library' && (!a.kind || a.kind === 'connector'))); }, () => { if (live) setTb([]); }); return () => { live = false; }; }, []);
   if (inside) return <span className="dim">This project stays inside NexusHub: local models only, so no add-ons.</span>;
   if (!tb) return <span className="dim">—</span>;
@@ -27,10 +32,11 @@ function ToolbeltTicks({ tm, items, onChange, inside }: { tm: 'all' | 'pick'; it
     <div style={{ lineHeight: 1.8 }} data-guide="np-tools">
       {tb.map((a) => {
         const red = a.keyPresent === false || a.health.light === 'red', c = red ? '#ff5a7a' : a.health.light === 'green' ? '#5affc0' : '#7fa9b2';
-        return <div key={a.id}><label><input type="checkbox" checked={on(a.id)} onChange={() => flip(a.id)} /> <span style={{ color: c }}>●</span> {a.name}</label>
-          <span className="dim"> · {a.permission === 'ask' ? 'Ask me' : a.permission === 'auto' ? 'Auto' : 'Off'}{red ? ` · ${a.keyPresent === false ? 'key file missing' : a.health.why ?? 'red'}: fix it in the Library` : ''}</span></div>;
+        const blocked = !!limit && (limit.toolbelt === 'pick' ? !limit.toolbeltItems.includes(a.id) : limit.toolbeltItems.includes(a.id));
+        return <div key={a.id} style={blocked ? { opacity: 0.55 } : undefined}><label><input type="checkbox" checked={!blocked && on(a.id)} disabled={blocked || disabled} onChange={() => flip(a.id)} /> <span style={{ color: c }}>●</span> {a.name}</label>
+          <span className="dim"> · {a.permission === 'ask' ? 'Ask me' : a.permission === 'auto' ? 'Auto' : 'Off'}{blocked ? ` · blocked by ${limit!.name}` : ''}{red ? ` · ${a.keyPresent === false ? 'key file missing' : a.health.why ?? 'red'}: fix it in the Library` : ''}</span></div>;
       })}
-      <span className="dim">{tm === 'all' ? 'Untick to keep an item out of this project.' : "Only ticked items are handed to this project's chats."} Permission (Ask me / Auto / Off) is set in the Library.</span>
+      <span className="dim">{tm === 'all' ? `Untick to keep an item out of this ${scope}.` : `Only ticked items are handed to this ${scope}'s chats.`} Permission (Ask me / Auto / Off) is set in the Library.{limit ? ` ${limit.name}'s own limit applies first.` : ''}</span>
     </div>
   );
 }
@@ -248,7 +254,7 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
         {!shownRuns.length && !shownArch.length && <div className="dim" style={{ padding: 8 }}>{runs.length || shownArch.length ? 'No runs match these filters.' : showArch ? 'No runs yet, archived or not.' : 'No runs yet.'}</div>}</div></>, `${runs.length} run${runs.length === 1 ? '' : 's'}${kept ? ` · ${kept} ★` : ''}`],
     ['WORKSPACE', () => <div style={{ lineHeight: 1.6 }}><b style={{ color: 'var(--cy)' }}>Folder:</b> {project.folder || '—'}<br /><span className="dim">Its files and the terminals working in it show here. </span><NotBuilt what="folder files and terminals" /></div>, project.folder || '—'],
     ['TOOLBELT & RULES', () => <div style={{ fontSize: 12, lineHeight: 1.6 }}><b style={{ color: 'var(--cy)' }}>Toolbelt:</b> <span onClick={stop}>{(['all', 'pick'] as const).map((x) => <span key={x} className={`opt${project.toolbelt === x ? ' on' : ''}`} style={{ cursor: 'pointer' }} onClick={() => project.toolbelt !== x && void setTb(x, [])}>{x === 'all' ? 'Everything on' : 'Pick for this project'}</span>)}</span>
-      <div onClick={stop} data-guide="pj-tools"><ToolbeltTicks tm={project.toolbelt} items={project.toolbeltItems ?? []} onChange={(x) => void setTb(project.toolbelt, x)} inside={staysInside(project)} /></div>
+      <div onClick={stop} data-guide="pj-tools"><ToolbeltTicks product={project.product} tm={project.toolbelt} items={project.toolbeltItems ?? []} onChange={(x) => void setTb(project.toolbelt, x)} inside={staysInside(project)} /></div>
       <b style={{ color: 'var(--cy)' }}>Team:</b> {project.team.length ? project.team.map((t) => `${icn(t.kind)} ${t.label}`).join(' · ') : '—'} · {MODES[project.runType].l}{project.machines.length ? ` · ${project.machines.join(', ')}` : ''}<br />
       <b style={{ color: 'var(--cy)' }}>Rules:</b> 🔒 always-on ({HOUSE_RULES.join(' · ')}){project.rules.length ? ` · ${project.rules.join(' · ')}` : ''}{project.product ? ` · ◆ ${project.product}'s rules` : ''}<br />
       <span data-guide="pj-stays" onClick={stop}>{locked ? <span className="ok">🔒 Stays inside NexusHub · locked: this project is in {project.product}</span>
