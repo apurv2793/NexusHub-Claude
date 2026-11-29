@@ -162,6 +162,8 @@ test('from 5 examples: a recipe or model may not take over unless it does no wor
   const pr = await call(srv.base, 'POST', `/api/v1/deployments/${UC}/promote`, other);
   assert.equal(pr.status, 400); assert.ok(pr.body.error.startsWith(`Run the "Rated by you: nexushub.screenplay" exam on ${other.model} first`), pr.body.error);
   judge = () => JSON.stringify({ pass: true, why: 'w' }); await exam(R);
+  assert.equal((await put()).status, 409, 'tried with other lessons: try it again');
+  says = 'GOOD-ANSWER'; assert.equal((await call(srv.base, 'POST', `${P}/usecases/${UC}/try`, { recipeId: rid, question: 'New scene' })).status, 200);
   assert.equal((await put()).status, 200);
   assert.equal((await call(srv.base, 'DELETE', `${P}/usecases/${UC}/answerer`)).status, 200);
 });

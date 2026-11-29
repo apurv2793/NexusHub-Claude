@@ -7,7 +7,8 @@ import { toTrash } from '../trash.ts';
 import { uid } from '../util.ts';
 import { busyIn } from '../routes/machines.ts';
 import { enqueueExam, type ExamTarget } from '../exams/runner.ts';
-import { recipeFor, runRecipeLive } from './recipeExec.ts';
+import { answererFor } from './productSettings.ts';
+import { answering, recipeFor, runRecipeLive } from './recipeExec.ts';
 import { mayStart, planDay, sizeOf, uaeDay, type Measure, type PlanJob, type Slot } from '../../shared/planner.ts';
 import { assertLocalOnly, modelRegistry, resolveDeployment, withMode } from '../modelRegistry.ts';
 import { localComplete } from './brain.ts';
@@ -92,11 +93,14 @@ async function start(jobId: string, slot: Slot) {
       }
     } else if (j.kind === 'recipe' && j.recipe) {
       if (j.ticket) setTicket(j.ticket, { status: 'running', startedAt: new Date().toISOString() });
-      const rec = recipeFor(j.recipe.recipeId);
-      if (typeof rec === 'string') throw new Error(rec);
       const tk = j.ticket ? readPlanner().tickets?.[j.ticket] : null;
       if (j.ticket && !tk) throw new Error('its ticket is gone');
-      const out = await runRecipeLive(rec.body, tk ? (tk.system ? `${tk.system}\n\n${tk.prompt}` : tk.prompt) : j.recipe.question, 2 * 3600_000, j.recipe.useCase ?? 'planner', { recipeId: j.recipe.recipeId, via: j.ticket ? 'ticket' : 'planner' });
+      // A product's ticket: what is approved for its use case now, never a newer version. Your own job: the recipe as published.
+      const ans = tk ? answererFor(tk.deployment)?.a : undefined;
+      if (tk && ans?.recipeId !== tk.recipeId) throw new Error('the recipe was switched off meanwhile');
+      const rec = ans ? answering(ans, tk!.deployment) : recipeFor(j.recipe.recipeId);
+      if (typeof rec === 'string') throw new Error(rec);
+      const out = await runRecipeLive(rec.body, tk ? (tk.system ? `${tk.system}\n\n${tk.prompt}` : tk.prompt) : j.recipe.question, 2 * 3600_000, j.recipe.useCase ?? 'planner', { recipeId: j.recipe.recipeId, via: j.ticket ? 'ticket' : 'planner' }, 'lessons' in rec ? rec.lessons : undefined);
       result = out.text.slice(0, j.ticket ? 200_000 : 4000);
       made = { writtenBy: [...new Set(out.stages.map((s) => s.by ?? 'unknown'))], recipeLabel: rec.label };
       ok = true;

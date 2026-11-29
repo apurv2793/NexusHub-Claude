@@ -224,10 +224,12 @@ function ProductGallery({ id, name, full, paused }: { id: string; name: string; 
   </div>;
 }
 
-type Gate = { problem: string | null; rated?: string | null; exam: { title: string } | null; recipe: { runId: string; value: number | null } | null; model: { label: string; runId?: string; value?: number | null } | null };
+type Waiting = { version: string | null; lessons: number };
+const waits = (w: Waiting) => [w.version ?? '', w.lessons ? `${w.lessons} new lesson${w.lessons === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');
+type Gate = { lessons?: number; problem: string | null; rated?: string | null; exam: { title: string } | null; recipe: { runId: string; value: number | null } | null; model: { label: string; runId?: string; value?: number | null } | null };
 /** Product extras step 2 (§2.1): switch a use case to one of the product's recipes (live), after its exam — or a try
  *  when the use case has none — and back to the model. Queued answers come with the planner. */
-function UseCaseSwitch({ product, uc, main, answerer, onChanged }: { product: string; uc: string; main: { provider: string; model: string } | null; answerer?: { recipeId: string; title: string; limitSec: number; mode: 'live' | 'queued' } | null; onChanged: () => void }) {
+function UseCaseSwitch({ product, uc, main, answerer, waiting, onChanged }: { waiting?: Waiting | null; product: string; uc: string; main: { provider: string; model: string } | null; answerer?: { recipeId: string; title: string; limitSec: number; mode: 'live' | 'queued' } | null; onChanged: () => void }) {
   const [open, setOpen] = useState(false), [rows, setRows] = useState<RecipeRow[]>([]), [rid, setRid] = useState(''), [g, setG] = useState<Gate | null>(null);
   const [q, setQ] = useState(''), [tried, setTried] = useState<string | null>(null), [good, setGood] = useState(false), [limit, setLimit] = useState(90), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [mode, setMode] = useState<'live' | 'queued'>('live');
   const base = `/api/v1/products/${product}/usecases/${encodeURIComponent(uc)}`;
@@ -240,13 +242,13 @@ function UseCaseSwitch({ product, uc, main, answerer, onChanged }: { product: st
   return (
     <div className="cardx" style={{ fontSize: 12, marginTop: 4 }} onClick={(e) => e.stopPropagation()}>
       {err && <div className="warn" role="alert">⚠ {err}</div>}
-      {answerer && <div style={{ marginBottom: 6 }}>Now answered by <b>⛓ {answerer.title}</b> ({answerer.mode === 'queued' ? 'queued: a ticket now, the planner runs it' : `live, ${answerer.limitSec} s limit`}). <span className="btn gh" style={{ fontSize: 11, marginTop: 0 }} onClick={() => void act('DELETE')}>Back to the model</span></div>}
+      {answerer && <div style={{ marginBottom: 6 }}>{waiting && <div className="warn">⧗ {waits(waiting)} wait{waiting.version ? (waiting.lessons ? '' : 's') : waiting.lessons === 1 ? 's' : ''}: the approved version keeps answering until you examine it and press ✓ below.</div>}Now answered by <b>⛓ {answerer.title}</b> ({answerer.mode === 'queued' ? 'queued: a ticket now, the planner runs it' : `live, ${answerer.limitSec} s limit`}). <span className="btn gh" style={{ fontSize: 11, marginTop: 0 }} onClick={() => void act('DELETE')}>Back to the model</span></div>}
       <div><b>Recipe</b> <select className="inp" aria-label="Recipe to answer this use case" value={rid} onChange={(e) => { setRid(e.target.value); setTried(null); setGood(false); void gate(e.target.value); }}>
         <option value="">{rows.length ? 'Pick one of this product’s published recipes…' : 'No published recipes linked to this product yet'}</option>{rows.map((r) => <option key={r.id} value={r.id}>{r.title} · {r.label}</option>)}</select></div>
       {g?.problem && <div className="warn">{g.problem}</div>}
       {g?.rated && <div className="warn">⚠ {g.rated} (Gallery › What your ratings teach)</div>}
       {g && !g.problem && (g.exam ? <div style={{ marginTop: 6 }}>
-        <b>Exam: {g.exam.title}</b> — recipe <b>{g.recipe?.value ?? '—'}</b> vs model ({g.model?.label ?? '—'}) <b>{g.model?.value ?? '—'}</b>. It must score at least as well.<br />
+        <b>Exam: {g.exam.title}</b> — recipe <b>{g.recipe?.value ?? '—'}</b> vs model ({g.model?.label ?? '—'}) <b>{g.model?.value ?? '—'}</b>. It must score at least as well{g.lessons ? ` (with its ${g.lessons} lesson${g.lessons === 1 ? '' : 's'})` : ''}.<br />
         <span className="btn gh" style={{ fontSize: 11 }} onClick={() => void examRun({ kind: 'recipe', recipeId: rid })}>▶ Run the exam on the recipe</span>{' '}
         {main && <span className="btn gh" style={{ fontSize: 11 }} onClick={() => void examRun({ kind: 'model', provider: main.provider, model: main.model })}>▶ Run it on the model</span>}{' '}
         <span className="btn gh" style={{ fontSize: 11 }} onClick={() => void gate(rid)}>↻ Refresh scores</span> {busy && <span className="dim">starting…</span>}
@@ -328,8 +330,8 @@ export function Products() {
         {full && svc.map((s) => <div key={s.id} className="gt" style={{ gridTemplateColumns: '1fr auto' }}><span>{s.label}</span><span className={s.available ? 'ok' : 'dim'}>{s.problem ? `⚠ ${s.problem}` : s.available ? '● available' : '○ not available'}</span></div>)}</>;
       case 'uses': return <table><tbody>
         {deps.map((x) => { const an = st?.settings?.answers?.[x.key]; return <tr key={x.key}><td>{x.key}</td>
-          <td className="dim">{an ? <span style={{ color: 'var(--tx)' }}>⛓ {an.title} <span className="dim">· {an.mode === 'queued' ? 'queued (ticket, then the planner)' : `live · ${an.limitSec} s`}, then {label(x.primary?.model)}</span></span> : <>{label(x.primary?.model)}{x.fallbacks?.[0] ? ` · ${label(x.fallbacks[0].model)} fallback` : ''}</>}
-            {full && !st?.paused && <div><UseCaseSwitch product={p} uc={x.key} main={x.primary ? { provider: x.primary.provider, model: x.primary.model } : null} answerer={an} onChanged={() => void load()} /></div>}</td>
+          <td className="dim">{an ? <span style={{ color: 'var(--tx)' }}>⛓ {an.title} <span className="dim">· {an.mode === 'queued' ? 'queued (ticket, then the planner)' : `live · ${an.limitSec} s`}, then {label(x.primary?.model)}</span>{st?.waiting?.[x.key] && <span style={{ color: 'var(--am)' }}> · ⧗ {waits(st.waiting[x.key])} to examine</span>}</span> : <>{label(x.primary?.model)}{x.fallbacks?.[0] ? ` · ${label(x.fallbacks[0].model)} fallback` : ''}</>}
+            {full && !st?.paused && <div><UseCaseSwitch product={p} uc={x.key} main={x.primary ? { provider: x.primary.provider, model: x.primary.model } : null} answerer={an} waiting={st?.waiting?.[x.key] ?? null} onChanged={() => void load()} /></div>}</td>
           <td><span className="pill" style={{ color: x.stage === 'live' ? '#5affc0' : '#ffd15a' }}>{x.stage}</span></td></tr>; })}
         {svc.filter((s) => s.kind !== 'model').map((s) => <tr key={s.id}><td>{s.id}</td><td className="dim">{s.label}</td><td><span className="pill" style={{ color: s.stage === 'live' ? '#5affc0' : '#ffd15a' }}>{s.stage}</span></td></tr>)}
         {!deps.length && !svc.length && <tr><td className="dim">—</td></tr>}

@@ -1,5 +1,4 @@
 import { deployments, modelRegistry } from '../modelRegistry.ts';
-import { recipeForRun } from '../routes/recipes.ts';
 import { productSettings } from './productSettings.ts';
 import { callsOn } from './productHistory.ts';
 import { readPlanner } from './planner.ts';
@@ -32,8 +31,8 @@ export function pipelineOf(productId: string, keys: string[]) {
     const mine = calls.filter((c) => keyOf(c.service) === key);
     let chips: Array<{ stage: string; name: string; ai: string; runs: number; failed: number; p50Ms: number | null }> | null = null;
     if (a) {
-      const r = recipeForRun(a.recipeId, false), runs = stageRuns(since, (x) => x.recipeId === a.recipeId && keyOf(x.useCase) === key);
-      chips = typeof r === 'string' ? [] : r.body.stages.map((st) => {
+      const runs = stageRuns(since, (x) => x.recipeId === a.recipeId && keyOf(x.useCase) === key);
+      chips = (a.body?.stages ?? []).map((st) => {
         const its = runs.filter((x) => x.stage === st.id);
         return { stage: st.id, name: st.name || st.id, ai: st.ai ?? '', runs: its.length, failed: its.filter((x) => !x.ok).length, p50Ms: median(its.filter((x) => x.ok).map((x) => x.ms)) };
       });

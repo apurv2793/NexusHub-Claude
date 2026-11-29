@@ -86,7 +86,7 @@ test('guards: not linked, not this product, a Claude stage, and an exam that was
   const local = await published('Local checker', [stage('l', 'Check')], [], 'manifold');
   const e = await call(srv.base, 'PUT', `${P}/manifold/usecases/manifold.supervisor/answerer`, { recipeId: local, confirm: true });
   assert.equal(e.status, 409);
-  assert.match(e.body.error, /Run the .* exam on Local checker first/);
+  assert.match(e.body.error, /Run the .* exam on Local checker \(v1 · published.*\) first/);
   const other = await published('Other', [stage('o', 'Only')], [], 'ashbound');
   assert.match((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: other, triedOk: true, confirm: true })).body.error, /Link the recipe to CineForge first/);
 });

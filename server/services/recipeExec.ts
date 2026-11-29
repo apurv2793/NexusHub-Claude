@@ -1,9 +1,11 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT_DIR } from '../config.ts';
 import { state } from '../state.ts';
 import { localComplete } from './brain.ts';
 import { lessonsFor } from './memory.ts';
+import type { Answerer } from './productSettings.ts';
 import { useCaseLessons } from './ratedExamples.ts';
 import { recipeForRun, stageSlot } from '../routes/recipes.ts';
 import { unattendedProblems } from '../../shared/recipeExec.ts';
@@ -43,9 +45,14 @@ export function stageRuns(sinceMs: number, keep: (r: StageRun) => boolean): Stag
   return lines.flatMap((l) => { try { const r = JSON.parse(l) as StageRun; return Date.parse(r.at) >= sinceMs && keep(r) ? [r] : []; } catch { return []; } });
 }
 
-/** Run a recipe body for one question, live, with the owner's kept lessons for that recipe and that use case. With `tag`, each stage's outcome goes to the stage log. */
-export const runRecipeLive = (body: RecipeBody, question: string, deadlineMs: number, useCase: string, tag?: { recipeId: string; via: RunVia }) =>
-  runUnattended(body, question, deadlineMs, liveAsk(useCase), undefined, tag ? logStage(tag.recipeId, useCase, tag.via) : undefined, [...(tag ? lessonsFor(`recipe:${tag.recipeId}`) : []), ...useCaseLessons(useCase)]);
+/** The lessons a run of this recipe for this use case would carry now: the recipe's own kept ones, then the use case's. */
+export const lessonTexts = (recipeId: string | undefined, useCase: string): string[] => [...new Set([...(recipeId ? lessonsFor(`recipe:${recipeId}`) : []), ...useCaseLessons(useCase)].map((l) => l.text))];
+/** Names a set of lessons, so an exam or a try says which ones it was run with. */
+export const lessonSet = (texts: string[]) => crypto.createHash('sha1').update(JSON.stringify([...texts].sort())).digest('hex').slice(0, 12);
+
+/** Run a recipe body for one question, live, with those lessons (by default, the ones it would carry now). With `tag`, each stage's outcome goes to the stage log. */
+export const runRecipeLive = (body: RecipeBody, question: string, deadlineMs: number, useCase: string, tag?: { recipeId: string; via: RunVia }, lessons = lessonTexts(tag?.recipeId, useCase)) =>
+  runUnattended(body, question, deadlineMs, liveAsk(useCase), undefined, tag ? logStage(tag.recipeId, useCase, tag.via) : undefined, lessons.map((text) => ({ text })));
 
 /** The published recipe, ready to run unattended, or the reason it can't. */
 export function recipeFor(recipeId: string): { body: RecipeBody; title: string; label: string } | string {
@@ -54,9 +61,26 @@ export function recipeFor(recipeId: string): { body: RecipeBody; title: string; 
   const problems = unattendedProblems(r.body);
   return problems.length ? `${r.title} can't answer on its own: ${problems.join('; ')}.` : { body: r.body, title: r.title, label: r.label };
 }
-/** An exam case or a product call answered by the recipe: its final text. */
-export async function recipeAnswer(recipeId: string, question: string, deadlineMs: number, useCase: string): Promise<string> {
-  const r = recipeFor(recipeId);
-  if (typeof r === 'string') throw new Error(r);
-  return (await runRecipeLive(r.body, question, deadlineMs, useCase, { recipeId, via: 'exam' })).text;
+/** What answers a use case: the version that was examined and approved, with the lessons approved with it. A newer version
+ *  or a new lesson waits; a lesson switched off, removed or no longer backed by its rating stops at once. */
+export function answering(a: Answerer, useCase: string): { body: RecipeBody; label: string; lessons: string[] } | string {
+  const now = recipeForRun(a.recipeId, false);
+  if (typeof now === 'string') return now; // retired or gone
+  if (!a.body || !a.version) return `${a.title} was approved before NexusHub kept the approved version: approve it again.`;
+  const problems = unattendedProblems(a.body), have = new Set(lessonTexts(a.recipeId, useCase));
+  return problems.length ? `${a.title} can't answer on its own: ${problems.join('; ')}.` : { body: a.body, label: a.version, lessons: (a.lessons ?? []).filter((l) => have.has(l)) };
 }
+/** What waits for approval on an answering recipe: a newer published version, and lessons it doesn't carry yet. */
+export function waitingFor(a: Answerer, useCase: string): { version: string | null; lessons: number } | null {
+  const now = recipeForRun(a.recipeId, false);
+  if (typeof now === 'string') return null;
+  const version = now.label !== a.version ? now.label : null, lessons = lessonTexts(a.recipeId, useCase).filter((l) => !(a.lessons ?? []).includes(l)).length;
+  return version || lessons ? { version, lessons } : null;
+}
+/** An exam holds one version and one set of lessons from its first case to its last, whatever changes meanwhile. */
+export type Pinned = { recipeId: string; body: RecipeBody; title: string; label: string; lessons: string[] };
+export function pinRecipe(recipeId: string, useCase: string): Pinned | string {
+  const r = recipeFor(recipeId);
+  return typeof r === 'string' ? r : { recipeId, ...r, lessons: lessonTexts(recipeId, useCase) };
+}
+export const pinnedAnswer = async (p: Pinned, question: string, deadlineMs: number, useCase: string) => (await runRecipeLive(p.body, question, deadlineMs, useCase, { recipeId: p.recipeId, via: 'exam' }, p.lessons)).text;

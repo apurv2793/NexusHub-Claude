@@ -2,6 +2,7 @@ import type { Express, Request, Response } from '../http.ts';
 import { state } from '../state.ts';
 import { loadExams } from '../exams/runner.ts';
 import { recipeFor } from '../services/recipeExec.ts';
+import type { RecipeBody } from '../../shared/recipes.ts';
 import { stageSlot } from './recipes.ts';
 import { busyIn } from './machines.ts';
 const LANES = ['ollama-419c', 'ollama-macbook', 'lmstudio-macbook'];
@@ -28,7 +29,7 @@ const text = (v: unknown, what: string, max: number) => { if (typeof v !== 'stri
 export function laneOf(kind: 'exam' | 'recipe', b: Record<string, any>): { provider: string; model: string | null } {
   if (kind === 'exam' && b.exam?.target?.kind === 'model') return { provider: String(b.exam.target.provider), model: String(b.exam.target.model) };
   const rid = kind === 'exam' ? b.exam?.target?.recipeId : b.recipe?.recipeId;
-  const r = rid ? recipeFor(String(rid)) : null;
+  const r = b.body ? { body: b.body as RecipeBody } : rid ? recipeFor(String(rid)) : null; // an approved version, or the recipe as published
   if (r && typeof r !== 'string') for (const st of r.body.stages) {
     const s = st.ai && !st.ai.startsWith('cloud:') ? stageSlot(st) : null;
     if (s && typeof s !== 'string' && s.kind === 'local') { const [prov, ...m] = s.key.slice('local:'.length).split('/'); return { provider: prov, model: m.join('/') }; }

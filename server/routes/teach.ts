@@ -4,7 +4,7 @@ import { deployments, modelRegistry } from '../modelRegistry.ts';
 import { overrule } from '../exams/runner.ts';
 import { addExample, examplesOf, GATE_FROM, ratedExamFor, REASONS, removeExample, setLesson, skip } from '../services/ratedExamples.ts';
 import { isModel, isRecipe, ratedResult } from '../services/ratedGate.ts';
-import { recipeFor } from '../services/recipeExec.ts';
+import { lessonSet, lessonTexts, recipeFor } from '../services/recipeExec.ts';
 import { productFor, recordDecision } from '../services/productHistory.ts';
 import { productSettings } from '../services/productSettings.ts';
 import { isPaused } from '../services/productState.ts';
@@ -50,7 +50,7 @@ export function registerTeachRoutes(app: Express) {
       return { key, exam: def ? { useCase: def.useCase, n: def.cases!.length } : null,
         examples: all.filter((e) => e.useCase === key).map((e) => ({ id: e.id, kind: e.kind, used: e.used, at: e.at, by: e.by, question: e.prompt.slice(0, 600), answer: e.answer.slice(0, 6000), reasons: e.reasons ?? [], note: e.note ?? null, lesson: e.lesson ?? null, lessonOn: e.lessonOn ?? false })),
         main: main ? { ...main, label: modelRegistry().models[main.model]?.label ?? main.model, result: ratedResult(key, isModel(main)) } : null,
-        recipes: productSettings(p.id).recipes.flatMap((id) => { const r = recipeFor(id); return typeof r === 'string' ? [] : [{ id, title: r.title, label: r.label, result: ratedResult(key, isRecipe(id, `${r.title} · ${r.label}`)) }]; }),
+        recipes: productSettings(p.id).recipes.flatMap((id) => { const r = recipeFor(id); return typeof r === 'string' ? [] : [{ id, title: r.title, label: r.label, result: ratedResult(key, isRecipe(id, `${r.title} · ${r.label}`, lessonSet(lessonTexts(id, key)))) }]; }),
         runs: def ? state.examRuns.filter((r) => r.useCase === def.useCase).slice(0, 6).map((r) => ({ id: r.id, label: r.label, status: r.status, done: r.cases.length, total: r.total, error: r.error ?? null, at: r.finishedAt ?? r.startedAt ?? r.queuedAt })) : [] };
     }) });
   });
