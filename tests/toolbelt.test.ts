@@ -78,6 +78,10 @@ test('the list starts with the starting sources and nothing invented', async () 
   assert.deepEqual(r.body.addons, []);
   assert.deepEqual(r.body.counts, { connectors: 0, skills: 0, fix: 0, inbox: 0 });
   assert.equal(fs.existsSync(FILE), false, 'reading never writes');
+  const first = r.body.sources[0];
+  assert.equal((await call(srv.base, 'GET', '/api/v1/toolbelt')).body.sources[0].id, first.id, 'a starting source keeps its id between reads');
+  assert.equal((await call(srv.base, 'PUT', `/api/v1/toolbelt/sources/${first.id}`, { level: 'known' })).status, 200, 'and can be changed before anything was saved');
+  assert.equal((await call(srv.base, 'PUT', `/api/v1/toolbelt/sources/${first.id}`, { level: first.level })).status, 200);
 });
 
 test('sources: add, change level, remove (to the Trash); a repeated address is refused', async () => {

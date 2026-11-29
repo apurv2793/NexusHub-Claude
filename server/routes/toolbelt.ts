@@ -18,7 +18,8 @@ const FILE = () => process.env.NEXUSHUB_TOOLBELT_FILE || path.join(ROOT_DIR, 'da
 export const KEYS_DIR = () => process.env.NEXUSHUB_ADDON_KEYS_DIR || path.join(os.homedir(), '.nexushub', 'keys');
 const now = () => new Date().toISOString();
 const id = (p: string) => `${p}-${randomUUID().slice(0, 8)}`;
-const seed = (): ToolbeltFile => ({ sources: START_SOURCES.map((s) => ({ ...s, match: norm(s.match), id: id('src'), addedAt: now() })), addons: [], log: [] });
+// Fixed ids, so a starting source can be changed before anything was ever saved.
+const seed = (): ToolbeltFile => ({ sources: START_SOURCES.map((s) => ({ ...s, match: norm(s.match), id: `src-${norm(s.match).replace(/[^a-z0-9]+/g, '-')}`, addedAt: '2026-11-29T00:00:00.000Z' })), addons: [], log: [] });
 export const read = (): ToolbeltFile => { try { return { ...seed(), ...JSON.parse(fs.readFileSync(FILE(), 'utf8')) }; } catch { return seed(); } };
 const save = (s: ToolbeltFile, what: string, addon?: string) => { s.log = [...s.log, { at: now(), what, ...(addon ? { addon } : {}) }].slice(-500); writeJsonAtomic(FILE(), s); };
 
