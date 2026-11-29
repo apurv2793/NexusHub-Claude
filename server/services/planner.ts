@@ -8,7 +8,9 @@ import { uid } from '../util.ts';
 import { busyIn } from '../routes/machines.ts';
 import { enqueueExam, type ExamTarget } from '../exams/runner.ts';
 import { recipeFor, runRecipeLive } from './recipeExec.ts';
-import { mayStart, planDay, sizeOf, uaeDay, type PlanJob, type Slot } from '../../shared/planner.ts';
+import { mayStart, planDay, sizeOf, uaeDay, type Measure, type PlanJob, type Slot } from '../../shared/planner.ts';
+import { assertLocalOnly, resolveDeployment, withMode } from '../modelRegistry.ts';
+import { localComplete } from './brain.ts';
 
 // Product extras step 3 (owner-approved design 29 Nov, §3): the execution planner. It keeps the jobs (exams and recipe
 // runs, scheduled or on demand), plans each UAE day around quiet hours and bookings, and starts what may start:
@@ -16,12 +18,18 @@ import { mayStart, planDay, sizeOf, uaeDay, type PlanJob, type Slot } from '../.
 // model) so a new job learns its size. Live product calls and open chats are never planned.
 type DayRun = { start: number; slotEnd: number; end?: number; ok?: boolean; error?: string; result?: string };
 type Day = { approved: string[]; approvedAt: string | null; snapshot: Slot[] | null; runs: Record<string, DayRun>; /** "Run now": started by you, in the next free gap. */ now?: string[] };
-export type PlannerFile = { jobs: PlanJob[]; days: Record<string, Day>; log: Array<{ at: string; what: string }> };
+/** Step 4 (§2.1 queued): a product call answered later. The product collects it at /v1/services/<id>/jobs/<ticket>. */
+export type Ticket = { id: string; service: string; deployment: string; caller: string; product: string; recipeId: string; title: string; system: string; prompt: string; createdAt: string;
+  status: 'waiting' | 'running' | 'done' | 'failed'; startedAt?: string; finishedAt?: string; text?: string; error?: string; usedFallback?: boolean; reason?: string | null; model?: string; jobId: string };
+export type PlannerFile = { jobs: PlanJob[]; days: Record<string, Day>; log: Array<{ at: string; what: string }>; tickets?: Record<string, Ticket>; /** per recipe: how long its tickets took (sizing) */ ticketRuns?: Record<string, Measure[]> };
+const DAY_MS = 86_400_000;
 const FILE = () => process.env.NEXUSHUB_PLANNER_FILE || path.join(ROOT_DIR, 'data', 'planner.json');
 export const readPlanner = (): PlannerFile => { try { return { jobs: [], days: {}, log: [], ...JSON.parse(fs.readFileSync(FILE(), 'utf8')) }; } catch { return { jobs: [], days: {}, log: [] }; } };
 export const savePlanner = (p: PlannerFile, what?: string) => {
   if (what) p.log = [...p.log, { at: new Date().toISOString(), what }].slice(-300);
   const keep = String(uaeDay(Date.now()) - 14); // two weeks of days
+  const week = new Date(Date.now() - 7 * DAY_MS).toISOString();
+  if (p.tickets) p.tickets = Object.fromEntries(Object.entries(p.tickets).filter(([, t]) => t.createdAt >= week)); // tickets are kept a week
   p.days = Object.fromEntries(Object.entries(p.days).filter(([d]) => d >= keep));
   writeJsonAtomic(FILE(), p);
 };
@@ -58,18 +66,24 @@ async function start(jobId: string, slot: Slot) {
         if (!r || r.status === 'done' || r.status === 'failed' || r.status === 'stopped') { ok = r?.status === 'done'; error = r?.error ?? (r ? undefined : 'the exam run went missing'); break; }
       }
     } else if (j.kind === 'recipe' && j.recipe) {
+      if (j.ticket) setTicket(j.ticket, { status: 'running', startedAt: new Date().toISOString() });
       const rec = recipeFor(j.recipe.recipeId, j.recipe.useCase ?? 'planner');
       if (typeof rec === 'string') throw new Error(rec);
-      result = (await runRecipeLive(rec.body, j.recipe.question, 2 * 3600_000, j.recipe.useCase ?? 'planner')).text.slice(0, 4000);
+      result = (await runRecipeLive(rec.body, j.recipe.question, 2 * 3600_000, j.recipe.useCase ?? 'planner')).text.slice(0, j.ticket ? 200_000 : 4000);
       ok = true;
     } else throw new Error('the job has nothing to run');
   } catch (e) { error = e instanceof Error ? e.message : String(e); }
+  if (j.ticket) await finishTicket(j, ok, result, error);
   running.delete(jobId);
   p = readPlanner(); // read again: the owner may have changed things meanwhile
   const end = Date.now(), r = dayOf(p, day).runs[jobId];
   if (r) Object.assign(r, { end, ok, ...(error ? { error: error.slice(0, 300) } : {}), ...(result ? { result } : {}) });
-  const jj = p.jobs.find((x) => x.id === jobId);
-  if (jj) jj.runs = [...jj.runs, { at: new Date(now).toISOString(), ms: end - now, ok, model: jj.model }].slice(-10);
+  const jj = p.jobs.find((x) => x.id === jobId), m: Measure = { at: new Date(now).toISOString(), ms: end - now, ok, model: jj?.model ?? null };
+  if (jj?.ticket && jj.recipe) {
+    // A ticket's job is done once answered: its measure goes to the recipe (so the next ticket is sized), the job goes.
+    p.ticketRuns = { ...(p.ticketRuns ?? {}), [jj.recipe.recipeId]: [...(p.ticketRuns?.[jj.recipe.recipeId] ?? []), m].slice(-10) };
+    p.jobs = p.jobs.filter((x) => x.id !== jobId);
+  } else if (jj) jj.runs = [...jj.runs, m].slice(-10);
   savePlanner(p, `${ok ? 'Finished' : 'Failed'} ${j.name}${error ? `: ${error.slice(0, 120)}` : ''}`);
 }
 
@@ -107,3 +121,39 @@ export function retireJob(id: string) {
   savePlanner(p, `Removed ${j.name} (copy in the Trash)`);
   return true;
 }
+
+// ---- Step 4 (design §2.1, queued): tickets for product calls that a recipe answers later.
+function setTicket(id: string, patch: Partial<Ticket>) {
+  const p = readPlanner(), t = p.tickets?.[id];
+  if (!t) return;
+  Object.assign(t, patch);
+  savePlanner(p);
+}
+/** The recipe answered, or the use case's model answers instead (marked as a fallback); else the ticket failed. */
+async function finishTicket(j: PlanJob, ok: boolean, text: string | undefined, error: string | undefined) {
+  const t = readPlanner().tickets?.[j.ticket!];
+  if (!t) return;
+  if (ok && text) return setTicket(t.id, { status: 'done', text, finishedAt: new Date().toISOString(), usedFallback: false, reason: null, model: `⛓ ${t.title}` });
+  const reason = `the recipe ${t.title} did not answer (${(error ?? 'no answer').slice(0, 160)}), so the use case's model answered`;
+  try {
+    const r = resolveDeployment(t.deployment, state.providers, t.service);
+    const provider = state.providers.find((x) => x.id === r.provider)!;
+    assertLocalOnly(t.service, provider);
+    const answer = await localComplete(provider, r.model, t.system || 'You are a helpful assistant.', withMode(r.model, r.modeTag, t.prompt), { useCase: t.service, timeoutMs: 600_000 });
+    setTicket(t.id, { status: 'done', text: answer, finishedAt: new Date().toISOString(), usedFallback: true, reason, model: r.model });
+  } catch (e) {
+    setTicket(t.id, { status: 'failed', error: `${reason.replace(/, so .*$/, '')}; the model failed too: ${e instanceof Error ? e.message : String(e)}`, finishedAt: new Date().toISOString() });
+  }
+}
+/** A queued product call: a ticket now, and a one-off planner job for the next free window on its recipe's machine. */
+export function createTicket(x: { service: string; deployment: string; caller: string; product: string; recipeId: string; title: string; system: string; prompt: string; lane: { provider: string; model: string | null } }): Ticket {
+  const p = readPlanner(), id = uid('ticket'), jobId = newJobId(), now = new Date().toISOString();
+  const t: Ticket = { id, service: x.service, deployment: x.deployment, caller: x.caller, product: x.product, recipeId: x.recipeId, title: x.title, system: x.system, prompt: x.prompt, createdAt: now, status: 'waiting', jobId };
+  p.tickets = { ...(p.tickets ?? {}), [id]: t };
+  p.jobs.push({ id: jobId, name: `⧗ ${x.product} ticket · ${x.service}`, kind: 'recipe', recipe: { recipeId: x.recipeId, question: x.system ? `${x.system}\n\n${x.prompt}` : x.prompt, useCase: x.service },
+    ...x.lane, pattern: null, approved: true, after: null, neededBy: null, runs: [...(p.ticketRuns?.[x.recipeId] ?? [])], createdAt: now, ticket: id });
+  savePlanner(p, `Ticket for ${x.product} (${x.service}) queued`);
+  try { tick(); } catch { /* the 30-second loop will try again */ }
+  return t;
+}
+export const ticketOf = (id: string) => readPlanner().tickets?.[id];

@@ -6,7 +6,7 @@ export interface ProductLayout { tiles: Tile[] | null; versions: Array<{ at: str
 export interface Layouts { cols: number; rows: number; core: string[]; layouts: Record<string, ProductLayout> }
 
 /** Phase 9 (PR-1, PR-3): each product's lock, pause state and exams. */
-export type Answerer = { recipeId: string; title: string; mode: 'live'; limitSec: number; approvedAt: string; exam: { runId: string; score: number | null; modelScore: number | null } | null };
+export type Answerer = { recipeId: string; title: string; mode: 'live' | 'queued'; limitSec: number; approvedAt: string; exam: { runId: string; score: number | null; modelScore: number | null } | null };
 export interface ProductSettings { recipes: string[]; toolbelt: 'all' | 'pick'; toolbeltItems: string[]; answers?: Record<string, Answerer> }
 export interface ProductState { id: string; name: string; locked: boolean; paused: boolean; pausable: boolean; settings?: ProductSettings; exams: Array<{ useCase: string; title: string; stale: string | null }> }
 export const productsApi = {

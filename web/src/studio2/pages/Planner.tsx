@@ -67,10 +67,11 @@ export function Planner({ tabs }: { tabs: ReactNode }) {
             </div>
             <div className="cardx" style={{ fontSize: 12, lineHeight: 1.6 }}>
               <b style={{ color: 'var(--cy)' }}>Jobs</b>
-              {d.jobs.map((j) => <div key={j.id} style={{ borderTop: '1px solid var(--ln)', padding: '4px 0' }}><b>{j.name}</b> <span className="dim">· {j.kind} · {repeatText(j)}{j.approved ? ' · approved pattern' : ''}</span>
+              {d.jobs.some((j) => j.ticket) && <div className="dim" style={{ fontSize: 11 }}>⧗ {d.jobs.filter((j) => j.ticket).length} product ticket{d.jobs.filter((j) => j.ticket).length === 1 ? '' : 's'} waiting (queued answers; they run in the next free window and leave this list when answered)</div>}
+              {d.jobs.filter((j) => !j.ticket).map((j) => <div key={j.id} style={{ borderTop: '1px solid var(--ln)', padding: '4px 0' }}><b>{j.name}</b> <span className="dim">· {j.kind} · {repeatText(j)}{j.approved ? ' · approved pattern' : ''}</span>
                 <div className="dim" style={{ fontSize: 11 }}>{j.size.from} · last runs: {j.runs.length ? j.runs.slice(-3).map((r) => `${r.ms < 60_000 ? `${Math.round(r.ms / 1000)} s` : `${Math.round(r.ms / 60_000)} min`}${r.ok ? '' : ' ✗'}`).join(', ') : '—'}{' '}
                   <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => { if (confirm(`Remove "${j.name}"? A copy goes to the Trash.`)) void act(`/api/v1/planner/jobs/${j.id}`, 'DELETE'); }}>remove</span></div></div>)}
-              {!d.jobs.length && <div className="dim">No jobs yet.</div>}
+              {!d.jobs.filter((j) => !j.ticket).length && <div className="dim">No jobs yet.</div>}
               <div className="dim" style={{ fontSize: 11, marginTop: 6 }}>How it works: a new job runs in free gaps for 3 measured runs, then gets windows sized to its slowest run +25% (+50% if its times vary). Approved patterns repeat by themselves; new or changed jobs wait for your OK. A job that overruns finishes; the rest shift later. Live product calls and open chats are not planned.</div>
             </div>
           </div>

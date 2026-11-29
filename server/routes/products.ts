@@ -135,7 +135,7 @@ export function registerProductRoutes(app: Express) {
   app.put('/api/v1/products/:id/usecases/:uc/answerer', (req: Request, res: Response) => {
     const u = useCase(req, res); if (!u) return;
     const b = req.body ?? {}, rid = String(b.recipeId ?? '');
-    if (b.mode === 'queued') return void res.status(409).json({ error: 'Queued answers come with the planner (a later step). Use live for now.' });
+    const mode: Answerer['mode'] = b.mode === 'queued' ? 'queued' : 'live';
     const limitSec = b.limitSec === undefined ? 90 : Number(b.limitSec);
     if (!Number.isInteger(limitSec) || limitSec < 10 || limitSec > 600) return void res.status(400).json({ error: 'The time limit is 10 to 600 seconds.' });
     const s = productSettings(u.p.id);
@@ -151,7 +151,7 @@ export function registerProductRoutes(app: Express) {
       exam = { runId: g.recipe.runId, score: g.recipe.value, modelScore: g.model.value };
     } else if (b.triedOk !== true) return void res.status(409).json({ error: 'This use case has no exam: try the recipe once, then confirm.' });
     if (b.confirm !== true) return void res.status(400).json({ error: 'Confirm the switch.' });
-    const a: Answerer = { recipeId: rid, title: `${r.title} · ${r.label}`, mode: 'live', limitSec, approvedAt: new Date().toISOString(), exam };
+    const a: Answerer = { recipeId: rid, title: `${r.title} · ${r.label}`, mode, limitSec, approvedAt: new Date().toISOString(), exam };
     saveProductSettings(u.p.id, { ...s, answers: { ...(s.answers ?? {}), [u.key]: a } });
     res.json({ answerer: a });
   });

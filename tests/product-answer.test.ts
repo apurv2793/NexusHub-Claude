@@ -44,7 +44,6 @@ test('no exam for the use case: try once, then confirm; the product call is answ
   const t = await call(srv.base, 'POST', `${UC}/try`, { recipeId: rid, question: 'Write scene 1' });
   assert.equal(t.status, 200, t.text);
   assert.equal(t.body.text, 'POLISHED ANSWER');
-  assert.equal((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: rid, mode: 'queued', triedOk: true, confirm: true })).status, 409, 'queued needs the planner');
   const on = await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: rid, triedOk: true, confirm: true, limitSec: 60 });
   assert.equal(on.status, 200, on.text);
   const r = await ask('nexushub.screenplay', 'Write scene 2');
@@ -103,4 +102,50 @@ test('with an exam: the recipe sits it, the model sits it, and the switch follow
   const on = await call(srv.base, 'PUT', `${P}/manifold/usecases/manifold.supervisor/answerer`, { recipeId: rid, confirm: true });
   if (g.recipe.value >= g.model.value) assert.equal(on.status, 200, on.text);
   else assert.match(on.body.error, /must score at least as well/);
+});
+
+// ---- Step 4 (§2.1 queued): a ticket now; the planner runs the recipe in the next free window (the Mac's LM Studio
+// lane here: no quiet hours, so the test doesn't depend on the clock).
+const mac = (id: string, name: string, x: Record<string, unknown> = {}) => stage(id, name, { ai: 'poolside/laguna-s-2.1', ...x });
+async function ticket(service: string, prompt: string, key?: string) {
+  const k = key ?? (await call(srv.base, 'POST', `/api/v1/services/${service}/keys`, { caller: 'test' })).body.apiKey;
+  const r = await fetch(`${srv.base}/v1/services/${service}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': k }, body: JSON.stringify({ input: { prompt } }) });
+  return { status: r.status, body: await r.json(), key: k };
+}
+async function collect(url: string, key: string) {
+  for (let i = 0; i < 80; i++) {
+    const r = await (await fetch(`${srv.base}${url}`, { headers: { 'x-api-key': key } })).json();
+    if (r.status === 'ok' || r.status === 'failed') return r;
+    await new Promise((ok) => setTimeout(ok, 150));
+  }
+  throw new Error('ticket not answered');
+}
+
+test('queued: the product gets a ticket at once and collects the recipe\'s answer later', async () => {
+  const rid = await published('Queued panel', [mac('d', 'Draft'), mac('p', 'Polish')], [{ from: 'd', to: 'p', kind: 'hands on' }], 'cineforge');
+  assert.equal((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: rid, mode: 'queued', triedOk: true, confirm: true })).status, 200);
+  const t = await ticket('nexushub.screenplay', 'Write scene 5');
+  assert.equal(t.status, 202, JSON.stringify(t.body));
+  assert.equal(t.body.status, 'queued');
+  assert.match(t.body.statusUrl, /\/v1\/services\/nexushub\.screenplay\/jobs\/ticket-/);
+  const done = await collect(t.body.statusUrl, t.key);
+  assert.equal(done.status, 'ok', JSON.stringify(done));
+  assert.equal(done.result.text, 'POLISHED ANSWER');
+  assert.equal(done.provenance.answeredBy, 'recipe');
+  const other = (await call(srv.base, 'POST', '/api/v1/services/nexushub.screenplay/keys', { caller: 'someone-else' })).body.apiKey;
+  assert.equal((await fetch(`${srv.base}${t.body.statusUrl}`, { headers: { 'x-api-key': other } })).status, 404, 'only the caller that asked can collect it');
+  const plan = (await call(srv.base, 'GET', '/api/v1/planner')).body;
+  assert.ok(!plan.jobs.some((j: { ticket?: string }) => j.ticket), 'an answered ticket leaves the job list');
+});
+
+test('queued: a recipe that cannot finish is answered by the model, marked as a fallback', async () => {
+  const rid = await published('Queued gate', [mac('g', 'Gate', { kind: 'decision', rule: 'Good?' }), mac('p', 'Polish')], [{ from: 'g', to: 'p', kind: 'yes' }], 'cineforge');
+  assert.equal((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: rid, mode: 'queued', triedOk: true, confirm: true })).status, 200);
+  const t = await ticket('nexushub.screenplay', 'Write scene 6');
+  const done = await collect(t.body.statusUrl, t.key);
+  assert.equal(done.status, 'ok', JSON.stringify(done));
+  assert.equal(done.result.text, 'model answer');
+  assert.equal(done.provenance.usedFallback, true);
+  assert.match(done.provenance.reason, /Queued gate .* did not answer/);
+  await call(srv.base, 'DELETE', `${UC}/answerer`);
 });

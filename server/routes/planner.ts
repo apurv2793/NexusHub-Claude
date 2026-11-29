@@ -17,7 +17,7 @@ const route = (fn: (req: Request) => unknown) => (req: Request, res: Response) =
 const text = (v: unknown, what: string, max: number) => { if (typeof v !== 'string' || !v.trim() || v.length > max) throw new Bad(`${what} is needed, at most ${max} characters.`); return v.trim(); };
 
 /** Where a job runs and what it loads: an exam's model, or a recipe's first local stage. */
-function laneOf(kind: 'exam' | 'recipe', b: Record<string, any>): { provider: string; model: string | null } {
+export function laneOf(kind: 'exam' | 'recipe', b: Record<string, any>): { provider: string; model: string | null } {
   if (kind === 'exam' && b.exam?.target?.kind === 'model') return { provider: String(b.exam.target.provider), model: String(b.exam.target.model) };
   const rid = kind === 'exam' ? b.exam?.target?.recipeId : b.recipe?.recipeId;
   const r = rid ? recipeFor(String(rid), kind === 'exam' ? String(b.exam.useCase) : String(b.recipe?.useCase ?? 'planner')) : null;
