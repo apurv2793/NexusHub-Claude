@@ -127,7 +127,7 @@ export function registerProductRoutes(app: Express) {
   app.get('/api/v1/products/:id/usecases/:uc/gate', (req: Request, res: Response) => {
     const u = useCase(req, res); if (!u) return;
     const rid = String(req.query.recipeId ?? '');
-    const r = recipeFor(rid, u.key);
+    const r = recipeFor(rid);
     res.json({ problem: typeof r === 'string' ? r : null, ...gateFor(u.key, rid), answerer: productSettings(u.p.id).answers?.[u.key] ?? null });
   });
   // Try once (for a use case with no exam): runs the published recipe live on a sample question; nothing is switched.
@@ -135,7 +135,7 @@ export function registerProductRoutes(app: Express) {
     const u = useCase(req, res); if (!u) return;
     const q = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
     if (!q || q.length > 4000) return void res.status(400).json({ error: 'A sample question of 1 to 4000 characters is needed.' });
-    const r = recipeFor(String(req.body?.recipeId ?? ''), u.key);
+    const r = recipeFor(String(req.body?.recipeId ?? ''));
     if (typeof r === 'string') return void res.status(409).json({ error: r });
     try {
       const rid = String(req.body?.recipeId ?? ''), out = await runRecipeLive(r.body, q, 600_000, u.key, { recipeId: rid, via: 'try' });
@@ -153,7 +153,7 @@ export function registerProductRoutes(app: Express) {
     if (!Number.isInteger(limitSec) || limitSec < 10 || limitSec > 600) return void res.status(400).json({ error: 'The time limit is 10 to 600 seconds.' });
     const s = productSettings(u.p.id);
     if (!s.recipes.includes(rid)) return void res.status(409).json({ error: `Link the recipe to ${u.p.name} first (its Recipes box).` });
-    const r = recipeFor(rid, u.key);
+    const r = recipeFor(rid);
     if (typeof r === 'string') return void res.status(409).json({ error: r });
     const g = gateFor(u.key, rid);
     let exam: Answerer['exam'] = null;

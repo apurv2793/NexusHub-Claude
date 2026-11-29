@@ -31,6 +31,7 @@ export interface ServiceCall {
   latencyMs: number;
   /** Product extras step 7: the recipe version that answered ("v2 · published"), for its track record. */
   recipeLabel?: string;
+  writtenBy?: string[]; // a recipe's answer: every AI that wrote a stage of it (e.g. "Claude · sonnet")
   feedback?: { level: FeedbackLevel; failedCheck: string | null; runId: string | null; outOfSample: unknown; paper?: PaperResult | null; at: string };
 }
 
@@ -68,16 +69,24 @@ export function expired(calls: ServiceCall[], now: Date, keepNegatives: (service
   return calls.filter((c) => !keptForTraining(c, keepNegatives) && Date.parse(c.expiresAt) <= now.getTime());
 }
 
-/** Training rows: a level exports every call at that level or above. Quality rows carry only out-of-sample
+/** Owner, 29-30 Nov: Claude's and Kimi's answers stay out of training (both makers' terms restrict it). A recipe answer
+ *  counts as theirs if they wrote any stage, or if who wrote it was not recorded. Rows already exported are kept, for the
+ *  yes/no referees only. */
+export const barredFromTraining = (by: string) => /claude|anthropic|kimi|moonshot/i.test(by);
+export const notForTraining = (c: Pick<ServiceCall, 'model' | 'writtenBy'>) =>
+  barredFromTraining(c.model) || (c.writtenBy ?? []).some(barredFromTraining) || (c.model.startsWith('recipe:') && !c.writtenBy?.length);
+
+/** Training rows (never Claude's or Kimi's): a level exports every call at that level or above. Quality rows carry only out-of-sample
  *  backtest results and paper results; in-sample numbers never leave. */
 export function trainingRows(calls: ServiceCall[], level: FeedbackLevel) {
   return calls
-    .filter((c) => (level === 'NOT_VERIFIED' ? c.feedback?.level === 'NOT_VERIFIED' : rank(c.feedback?.level) >= rank(level)))
+    .filter((c) => !notForTraining(c) && (level === 'NOT_VERIFIED' ? c.feedback?.level === 'NOT_VERIFIED' : rank(c.feedback?.level) >= rank(level)))
     .map((c) => ({
       requestId: c.id,
       service: c.service,
       model: c.model,
       usedFallback: c.usedFallback,
+      ...(c.writtenBy ? { writtenBy: c.writtenBy } : {}),
       system: c.input.system,
       prompt: c.input.prompt,
       output: c.output,

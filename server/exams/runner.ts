@@ -119,7 +119,7 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
     if (target.think !== undefined && !levels.includes(target.think)) throw new Error(`"${target.think}" is not one of ${target.model}'s thinking levels (${levels.join(', ') || 'none'}).`);
   }
   if (target.kind === 'recipe') {
-    const r = recipeFor(target.recipeId, useCase);
+    const r = recipeFor(target.recipeId);
     if (typeof r === 'string') throw new Error(r);
     target.title = `${r.title} · ${r.label}`; // the version it sat the exam with
   }

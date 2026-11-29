@@ -58,3 +58,11 @@ test('retention: checker services also keep NOT_VERIFIED calls as negatives (own
   const rows = trainingRows([neg], 'NOT_VERIFIED');
   assert.equal(rows[0].failedCheck, 'RISK_GATE:ORDER_NOTIONAL_CAP');
 });
+
+test('training export: never a Claude or Kimi answer, nor a recipe answer whose writers are unknown (owner, 29 Nov)', () => {
+  const by = (id: string, model: string, writtenBy?: string[]) => ({ ...call(id, 'x', fb('VERIFIED')), model, writtenBy });
+  const rows = trainingRows([by('local', 'recipe:r', ['Laguna @ mac']), by('claude', 'recipe:r', ['Claude · sonnet', 'Laguna @ mac']), by('unknown', 'recipe:r'), by('direct', 'claude-sonnet-5'), by('kimi', 'kimi-code/k3'), by('kimi-stage', 'recipe:r', ['Kimi · k3']), by('model', 'qwen3.8:27b')], 'VERIFIED');
+  assert.deepEqual(rows.map((r) => r.requestId), ['local', 'model']);
+  const neg = { ...by('neg', 'recipe:r', ['Claude · sonnet']), feedback: fb('NOT_VERIFIED', { failedCheck: 'X' }) };
+  assert.deepEqual(trainingRows([neg], 'NOT_VERIFIED'), []);
+});

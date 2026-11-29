@@ -7,7 +7,7 @@ trainings; nothing is trained or promoted without the owner's yes (docs/MODEL-LI
   python3 scripts/improvement_cycle.py [--monthly]   (--monthly: only acts on the first Saturday)
 Report: docs/improvement/<YYYY-MM>.md
 """
-import argparse, datetime, json, os, sqlite3, subprocess, sys, urllib.request
+import argparse, datetime, json, os, re, sqlite3, subprocess, sys, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOKEN = next((l.split("=", 1)[1].strip() for l in open(os.path.join(ROOT, ".env")) if l.startswith("NEXUSHUB_ADMIN_TOKEN=")), "")
@@ -27,13 +27,20 @@ def api(path):
     return json.load(urllib.request.urlopen(req, timeout=30))
 
 
+def not_for_training(c):
+    """Owner, 29-30 Nov: Claude's and Kimi's answers never train a model (same rule as notForTraining in server/services/retention.ts)."""
+    by = c.get("writtenBy") or []
+    return any(re.search("claude|anthropic|kimi|moonshot", x, re.I) for x in [c.get("model") or "", *by]) or ((c.get("model") or "").startswith("recipe:") and not by)
+
+
 def calls_by_service():
     db = sqlite3.connect(os.path.join(ROOT, "data", "nexushub.db"))
     out = {}
     for (d,) in db.execute("select data from service_calls"):
         c = json.loads(d)
-        s = out.setdefault(c["service"], {"kept": 0, "verified": 0})
+        s = out.setdefault(c["service"], {"kept": 0, "verified": 0, "trainable": 0})
         s["kept"] += 1
+        s["trainable"] += not not_for_training(c)
         if (c.get("feedback") or {}).get("level") in ("VERIFIED", "BACKTESTED"):
             s["verified"] += 1
     return out
@@ -61,7 +68,7 @@ def main():
     lines += ["", "## 3. Training tracks — ready?", "", "| Track | Material so far | Needed | Ready | Data rule |", "|---|---|---|---|---|"]
     proposals = []
     for name, svc, need, rule in TRACKS:
-        have = calls.get(svc, {}).get("kept", 0)
+        have = calls.get(svc, {}).get("trainable", 0)
         if svc == "nexushub.decide":  # L1's material is real debate replies exported for labelling, not service calls
             f = os.path.join(ROOT, "trainer", "data", "endorse", "real-batch", "train.jsonl")
             have = sum(1 for _ in open(f)) if os.path.exists(f) else 0

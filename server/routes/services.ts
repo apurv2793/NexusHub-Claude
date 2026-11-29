@@ -31,7 +31,7 @@ import type { ContentJob, OrchestratorRequest, PublishedApi } from '../../shared
 import { beginCall, endCall } from '../services/activeWork.ts';
 import { cancelJob, createJob, fileFor, jobFor, putFile, queuePosition, resultFile, UPLOAD_MAX_BYTES, UPLOAD_MIME } from '../services/content.ts';
 import { uid } from '../util.ts';
-import { expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
+import { notForTraining, expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
 import { toTrash } from '../trash.ts';
 import { addWork } from '../services/productGallery.ts';
 import { PRODUCT_LIST } from '../../shared/products.ts';
@@ -274,7 +274,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   // Step 4 (§2.1 queued): a ticket at once; the planner runs the recipe in the next free window; the product collects
   // the answer at statusUrl (the model answers instead if the recipe can't, marked as a fallback).
   if (ans && ans.a.mode === 'queued') {
-    const rec = recipeFor(ans.a.recipeId, isLocalOnlyUseCase(id) ? id : c.deployment!);
+    const rec = recipeFor(ans.a.recipeId);
     if (typeof rec === 'string') throw new GatewayError(503, `The recipe for this use case can't run: ${rec}`, 'api_error');
     const t = createTicket({ service: id, deployment: c.deployment!, caller, product: ans.product, recipeId: ans.a.recipeId, title: ans.a.title, system, prompt, deadlineSeconds: c.deadlineSeconds,
       lane: laneOf('recipe', { recipe: { recipeId: ans.a.recipeId, useCase: isLocalOnlyUseCase(id) ? id : c.deployment } }) });
@@ -287,7 +287,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     const callerRef = typeof opts.callerRef === 'string' ? opts.callerRef : null;
     inFlight.set(id, (inFlight.get(id) ?? 0) + 1);
     try {
-      const rec = recipeFor(ans.a.recipeId, isLocalOnlyUseCase(id) ? id : c.deployment!); // a manifold.* service stays local
+      const rec = recipeFor(ans.a.recipeId);
       if (typeof rec === 'string') throw new Error(rec);
       const out = await runRecipeLive(rec.body, system ? `${system}\n\n${prompt}` : prompt, limit * 1000, id, { recipeId: ans.a.recipeId, via: 'live' });
       let json: unknown = null;
@@ -297,7 +297,8 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       if (c.retainDays) {
         const at = new Date();
         state.serviceCalls.push({ id: requestId, service: id, caller, callerRef, at: at.toISOString(), expiresAt: new Date(at.getTime() + c.retainDays * 86_400_000).toISOString(),
-          model: `recipe:${ans.a.recipeId}`, provider: 'recipe', usedFallback: false, input: { system, prompt }, options: { json: opts.json === true, temperature: null, think: null }, output: out.text, latencyMs, recipeLabel: rec.label });
+          model: `recipe:${ans.a.recipeId}`, provider: 'recipe', usedFallback: false, input: { system, prompt }, options: { json: opts.json === true, temperature: null, think: null }, output: out.text, latencyMs, recipeLabel: rec.label,
+          writtenBy: [...new Set(out.stages.map((s) => s.by ?? 'unknown'))] });
       }
       logTiming({ service: id, model: `recipe:${ans.a.recipeId}`, provider: 'recipe', caller, callerRef, pinned: false, outcome: 'ok', latencyMs, deadlineSeconds: limit, answeredBy: 'recipe' });
       return void res.json({ service: id, requestId, status: 'ok', result: { text: out.text, json }, confidence: null, error: null,
@@ -590,9 +591,10 @@ export function registerServiceRoutes(app: Express) {
         // Step 4: a queued ticket, for the caller that asked.
         const caller = authorise(req, req.params.id), t = ticketOf(req.params.jobId);
         if (!t || t.service !== req.params.id || t.caller !== caller) throw new GatewayError(404, 'No such ticket for this service.', 'not_found_error');
+        if (t.status === 'done' && t.text === undefined) throw new GatewayError(410, 'This answer is no longer held: queued answers are kept 24 hours after they are ready. Ask again.', 'gone_error');
         res.json({ service: t.service, requestId: t.id, status: t.status === 'done' ? 'ok' : t.status, result: t.status === 'done' ? { text: t.text ?? '', json: null } : null, confidence: null,
           error: t.status === 'failed' ? t.error ?? 'failed' : null, createdAt: t.createdAt, startedAt: t.startedAt ?? null, finishedAt: t.finishedAt ?? null,
-          provenance: { model: t.model ?? `⛓ ${t.title}`, provider: t.usedFallback ? 'model' : 'recipe', answeredBy: t.usedFallback ? 'model' : 'recipe', queued: true, usedFallback: !!t.usedFallback, reason: t.reason ?? null } });
+          provenance: { model: t.model ?? `⛓ ${t.title}`, provider: t.usedFallback ? t.provider ?? null : 'recipe', answeredBy: t.usedFallback ? 'model' : 'recipe', queued: true, usedFallback: !!t.usedFallback, reason: t.reason ?? null } });
         return;
       }
       if (c.kind !== 'workflow') throw new GatewayError(404, 'Only workflow and content services have jobs.', 'not_found_error');
@@ -701,8 +703,9 @@ export function registerServiceRoutes(app: Express) {
           : null,
         at: new Date().toISOString(),
       };
+      const use = (what: string) => (notForTraining(call) ? 'kept, never used for training (Claude or Kimi helped write it, or who wrote it was not recorded)' : `kept for training (${what})`);
       res.json({ requestId: call.id, recorded: call.feedback.level,
-        keptUntil: call.feedback.level !== 'NOT_VERIFIED' ? 'kept for training (verified)' : keepsNegatives(call.service) ? 'kept for training (negative example)' : keepsForever(call.service) ? 'kept indefinitely' : call.expiresAt });
+        keptUntil: call.feedback.level !== 'NOT_VERIFIED' ? use('verified') : keepsNegatives(call.service) ? use('negative example') : keepsForever(call.service) ? 'kept indefinitely' : call.expiresAt });
     } catch (err) {
       fail(res, err);
     }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { after, before, test } from 'node:test';
 import { call, openAiStub, testServer, type Stub } from './helpers.ts';
 
@@ -77,10 +78,10 @@ test('a recipe that cannot finish: the model answers, marked as a fallback with 
   assert.equal(back.body.provenance.usedFallback, false, 'switched back: the model answers as before');
 });
 
-test('guards: not linked, not this product, Claude where data stays inside, and an exam that was not run', async () => {
+test('guards: not linked, not this product, a Claude stage, and an exam that was not run', async () => {
   const rid = await published('Claude panel', [stage('c', 'Think', { ai: 'cloud:claude' })], [], 'manifold');
   const g = await call(srv.base, 'GET', `${P}/manifold/usecases/manifold.supervisor/gate?recipeId=${rid}`);
-  assert.match(g.body.problem, /Think uses Claude, but this product's data stays inside NexusHub/);
+  assert.match(g.body.problem, /Think uses Claude, which answers only in your own chats/);
   assert.equal((await call(srv.base, 'GET', `${P}/cineforge/usecases/manifold.supervisor/gate?recipeId=${rid}`)).status, 404, 'not a CineForge use case');
   const local = await published('Local checker', [stage('l', 'Check')], [], 'manifold');
   const e = await call(srv.base, 'PUT', `${P}/manifold/usecases/manifold.supervisor/answerer`, { recipeId: local, confirm: true });
@@ -147,9 +148,14 @@ test('queued: the product gets a ticket at once and collects the recipe\'s answe
   assert.equal((await fetch(`${srv.base}${t.body.statusUrl}`, { headers: { 'x-api-key': other } })).status, 404, 'only the caller that asked can collect it');
   const plan = (await call(srv.base, 'GET', '/api/v1/planner')).body;
   assert.ok(!plan.jobs.some((j: { ticket?: string }) => j.ticket), 'an answered ticket leaves the job list');
+  const file = fs.readFileSync(`${srv.db}.planner.json`, 'utf8');
+  assert.equal(file.includes('Write scene 5'), false, 'the question is gone once answered');
+  assert.equal(file.split('POLISHED ANSWER').length - 1, 1, 'the answer is held once, in its ticket');
   // Step 7: kept like a live call (the service keeps calls 30 days), so it shows in CineForge's Gallery.
   const kept = (await call(srv.base, 'GET', '/api/v1/products/cineforge/gallery')).body.answers.find((x: { id: string }) => x.id === t.body.requestId);
-  assert.deepEqual([kept?.answer, kept?.answeredBy, kept?.by], ['POLISHED ANSWER', 'recipe', '⛓ v1 · published']);
+  assert.deepEqual([kept?.question, kept?.answer, kept?.answeredBy, kept?.by], ['Write scene 5', 'POLISHED ANSWER', 'recipe', '⛓ v1 · published']);
+  const fb = await fetch(`${srv.base}/v1/services/nexushub.screenplay/feedback`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': t.key }, body: JSON.stringify({ requestId: t.body.requestId, level: 'VERIFIED' }) });
+  assert.equal((await fb.json()).keptUntil, 'kept for training (verified)', 'who wrote a queued answer is recorded too');
 });
 
 test('queued: a recipe that cannot finish is answered by the model, marked as a fallback', async () => {
