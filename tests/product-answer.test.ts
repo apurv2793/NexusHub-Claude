@@ -132,7 +132,7 @@ async function collect(url: string, key: string) {
 }
 
 test('queued: the product gets a ticket at once and collects the recipe\'s answer later', async () => {
-  const rid = await published('Queued panel', [mac('d', 'Draft'), mac('p', 'Polish')], [{ from: 'd', to: 'p', kind: 'hands on' }], 'cineforge');
+  const rid = await published('Queued · panel', [mac('d', 'Draft'), mac('p', 'Polish')], [{ from: 'd', to: 'p', kind: 'hands on' }], 'cineforge');
   gateSays = 'yes';
   await tryIt(rid);
   assert.equal((await call(srv.base, 'PUT', `${UC}/answerer`, { recipeId: rid, mode: 'queued', triedOk: true, confirm: true })).status, 200);
