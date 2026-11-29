@@ -15,6 +15,7 @@ import { allLessons, readDrafts, stateOf } from '../services/memory.ts';
 import { offerDue } from '../../shared/archive.ts';
 import { chatNeeds, sortNeeds, type Area, type Need } from '../../shared/needs.ts';
 import { toolbeltInbox } from './toolbelt.ts';
+import { plannerMoved, plannerWaiting } from './planner.ts';
 
 // Today page (docs/UI-AUDIT-2026-11.md, redesign item 2). Admin, read-only apart from "seen":
 //   GET  /api/v1/today            machines now (loaded models + running work), needs you, recent results
@@ -55,6 +56,10 @@ function otherNeeds(): Need[] {
   if (check.length) out.push({ key: 'lesson_check', stops: false, area: 'models', at: null, title: `${check.length} lesson${check.length === 1 ? '' : 's'} to check again`, why: 'its model changed (or 60 days passed for a cloud one): out of prompts until you re-approve', link: '/settings' });
   const o = archiveOffer();
   if (o.ready.length && offerDue(o.lastAskedAt)) out.push({ key: 'archive_offer', stops: false, area: 'projects', at: null, title: `${o.ready.length} old run${o.ready.length === 1 ? '' : 's'} can be archived`, why: `not used for ${o.days} days · Settings → Trash & backups`, link: '/settings' });
+  // Product extras step 3: the planner says when tomorrow's plan has new jobs waiting for your OK, and when today's moved.
+  const pw = plannerWaiting(), pm = plannerMoved();
+  if (pw) out.push({ key: 'plan_waits', stops: false, area: 'settings', at: null, title: `Tomorrow's plan: ${pw} new job${pw === 1 ? '' : 's'} wait${pw === 1 ? 's' : ''} for your OK`, why: 'Approved patterns run by themselves; new or changed jobs wait · Machines › Planner', link: '/machines/planner' });
+  if (pm) out.push({ key: 'plan_moved', stops: false, area: 'settings', at: null, title: `${pm} planned job${pm === 1 ? '' : 's'} moved later today`, why: 'A job ran long, so the ones after it shifted · Machines › Planner', link: '/machines/planner' });
   const tb = toolbeltInbox();
   if (tb.n) out.push({ key: 'toolbelt_inbox', stops: false, area: 'settings', at: tb.oldest, title: `${tb.n} add-on${tb.n === 1 ? '' : 's'} wait${tb.n === 1 ? 's' : ''} in the Toolbelt Inbox`, why: 'Approve, Decline or Later · nothing runs before you approve', link: '/toolbelt/inbox' });
   return out;
