@@ -11,6 +11,7 @@ import { recipeFor, runRecipeLive } from './recipeExec.ts';
 import { mayStart, planDay, sizeOf, uaeDay, type Measure, type PlanJob, type Slot } from '../../shared/planner.ts';
 import { assertLocalOnly, resolveDeployment, withMode } from '../modelRegistry.ts';
 import { localComplete } from './brain.ts';
+import { logTiming } from '../routes/services.ts';
 
 // Product extras step 3 (owner-approved design 29 Nov, §3): the execution planner. It keeps the jobs (exams and recipe
 // runs, scheduled or on demand), plans each UAE day around quiet hours and bookings, and starts what may start:
@@ -19,7 +20,7 @@ import { localComplete } from './brain.ts';
 type DayRun = { start: number; slotEnd: number; end?: number; ok?: boolean; error?: string; result?: string };
 type Day = { approved: string[]; approvedAt: string | null; snapshot: Slot[] | null; runs: Record<string, DayRun>; /** "Run now": started by you, in the next free gap. */ now?: string[] };
 /** Step 4 (§2.1 queued): a product call answered later. The product collects it at /v1/services/<id>/jobs/<ticket>. */
-export type Ticket = { id: string; service: string; deployment: string; caller: string; product: string; recipeId: string; title: string; system: string; prompt: string; createdAt: string;
+export type Ticket = { id: string; service: string; deployment: string; caller: string; product: string; recipeId: string; title: string; system: string; prompt: string; createdAt: string; deadlineSeconds?: number;
   status: 'waiting' | 'running' | 'done' | 'failed'; startedAt?: string; finishedAt?: string; text?: string; error?: string; usedFallback?: boolean; reason?: string | null; model?: string; jobId: string };
 export type PlannerFile = { jobs: PlanJob[]; days: Record<string, Day>; log: Array<{ at: string; what: string }>; tickets?: Record<string, Ticket>; /** per recipe: how long its tickets took (sizing) */ ticketRuns?: Record<string, Measure[]> };
 const DAY_MS = 86_400_000;
@@ -128,6 +129,9 @@ function setTicket(id: string, patch: Partial<Ticket>) {
   if (!t) return;
   Object.assign(t, patch);
   savePlanner(p);
+  // A finished ticket is the call's real outcome: it goes in the call log (times only), like a live call.
+  if (patch.finishedAt) logTiming({ service: t.service, model: t.usedFallback ? t.model ?? null : `recipe:${t.recipeId}`, provider: t.usedFallback ? 'model' : 'recipe', caller: t.caller, callerRef: null, pinned: false,
+    outcome: t.status === 'done' ? 'ok' : 'error', latencyMs: Date.parse(patch.finishedAt) - Date.parse(t.createdAt), deadlineSeconds: t.deadlineSeconds ?? 0, ...(t.usedFallback ? { reason: t.reason ?? undefined } : {}), answeredBy: 'recipe' });
 }
 /** The recipe answered, or the use case's model answers instead (marked as a fallback); else the ticket failed. */
 async function finishTicket(j: PlanJob, ok: boolean, text: string | undefined, error: string | undefined) {
@@ -146,9 +150,9 @@ async function finishTicket(j: PlanJob, ok: boolean, text: string | undefined, e
   }
 }
 /** A queued product call: a ticket now, and a one-off planner job for the next free window on its recipe's machine. */
-export function createTicket(x: { service: string; deployment: string; caller: string; product: string; recipeId: string; title: string; system: string; prompt: string; lane: { provider: string; model: string | null } }): Ticket {
+export function createTicket(x: { service: string; deployment: string; caller: string; product: string; recipeId: string; title: string; system: string; prompt: string; deadlineSeconds?: number; lane: { provider: string; model: string | null } }): Ticket {
   const p = readPlanner(), id = uid('ticket'), jobId = newJobId(), now = new Date().toISOString();
-  const t: Ticket = { id, service: x.service, deployment: x.deployment, caller: x.caller, product: x.product, recipeId: x.recipeId, title: x.title, system: x.system, prompt: x.prompt, createdAt: now, status: 'waiting', jobId };
+  const t: Ticket = { id, service: x.service, deployment: x.deployment, caller: x.caller, product: x.product, recipeId: x.recipeId, title: x.title, system: x.system, prompt: x.prompt, createdAt: now, deadlineSeconds: x.deadlineSeconds, status: 'waiting', jobId };
   p.tickets = { ...(p.tickets ?? {}), [id]: t };
   p.jobs.push({ id: jobId, name: `⧗ ${x.product} ticket · ${x.service}`, kind: 'recipe', recipe: { recipeId: x.recipeId, question: x.system ? `${x.system}\n\n${x.prompt}` : x.prompt, useCase: x.service },
     ...x.lane, pattern: null, approved: true, after: null, neededBy: null, runs: [...(p.ticketRuns?.[x.recipeId] ?? [])], createdAt: now, ticket: id });

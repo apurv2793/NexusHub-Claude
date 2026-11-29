@@ -270,7 +270,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   if (ans && ans.a.mode === 'queued') {
     const rec = recipeFor(ans.a.recipeId, isLocalOnlyUseCase(id) ? id : c.deployment!);
     if (typeof rec === 'string') throw new GatewayError(503, `The recipe for this use case can't run: ${rec}`, 'api_error');
-    const t = createTicket({ service: id, deployment: c.deployment!, caller, product: ans.product, recipeId: ans.a.recipeId, title: ans.a.title, system, prompt,
+    const t = createTicket({ service: id, deployment: c.deployment!, caller, product: ans.product, recipeId: ans.a.recipeId, title: ans.a.title, system, prompt, deadlineSeconds: c.deadlineSeconds,
       lane: laneOf('recipe', { recipe: { recipeId: ans.a.recipeId, useCase: isLocalOnlyUseCase(id) ? id : c.deployment } }) });
     logTiming({ service: id, model: `recipe:${ans.a.recipeId}`, provider: 'recipe', caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: false, outcome: 'queued', latencyMs: 0, deadlineSeconds: c.deadlineSeconds, answeredBy: 'recipe' });
     return void res.status(202).json({ service: id, requestId: t.id, status: 'queued', result: null, confidence: null, error: null, statusUrl: `/v1/services/${id}/jobs/${t.id}`,
