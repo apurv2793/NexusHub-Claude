@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import type { FleetLoad } from '@/lib/api';
+import { req, type FleetLoad } from '@/lib/api';
 import { ws, type Chat, type Mode } from '../../api/workspace';
 import { NotBuilt, Top } from '../../frame';
 import { archiveApi, useOpenArchived, type ArchiveItem } from '../../api/archive';
@@ -12,6 +12,28 @@ import { LOCAL_ONLY_PRODUCTS } from '../../../../../shared/runPlan.ts';
 // Existing project (spec: Existing project; mockup existing-project-walkthrough.html, X1): the board comes alive as the
 // project's home: Progress · Threads · History · Workspace · Toolbelt & rules. Click a block and it grows.
 const P = ['Brief', 'Team', 'Toolbelt', 'Space & rules', 'Start'];
+// Toolbelt step 4 (design §7.2): the Library's connectors as tick boxes. "Everything on": untick the exceptions.
+// "Pick": tick what is allowed. Permissions (Ask me / Auto / Off) stay in the Library.
+type TbItem = { id: string; name: string; kind: string | null; state: string; permission: string; health: { light: string; why: string | null }; keyPresent: boolean | null };
+function ToolbeltTicks({ tm, items, onChange, inside }: { tm: 'all' | 'pick'; items: string[]; onChange: (x: string[]) => void; inside?: boolean }) {
+  const [tb, setTb] = useState<TbItem[] | null>(null);
+  useEffect(() => { let live = true; req<{ addons: TbItem[] }>('/api/v1/toolbelt').then((r) => { if (live) setTb(r.addons.filter((a) => a.state === 'library' && (!a.kind || a.kind === 'connector'))); }, () => { if (live) setTb([]); }); return () => { live = false; }; }, []);
+  if (inside) return <span className="dim">This project stays inside NexusHub: local models only, so no add-ons.</span>;
+  if (!tb) return <span className="dim">—</span>;
+  if (!tb.length) return <span className="dim">Nothing approved in the Toolbelt Library yet.</span>;
+  const on = (id: string) => (tm === 'all' ? !items.includes(id) : items.includes(id));
+  const flip = (id: string) => onChange(items.includes(id) ? items.filter((x) => x !== id) : [...items, id]);
+  return (
+    <div style={{ lineHeight: 1.8 }} data-guide="np-tools">
+      {tb.map((a) => {
+        const red = a.keyPresent === false || a.health.light === 'red', c = red ? '#ff5a7a' : a.health.light === 'green' ? '#5affc0' : '#7fa9b2';
+        return <div key={a.id}><label><input type="checkbox" checked={on(a.id)} onChange={() => flip(a.id)} /> <span style={{ color: c }}>●</span> {a.name}</label>
+          <span className="dim"> · {a.permission === 'ask' ? 'Ask me' : a.permission === 'auto' ? 'Auto' : 'Off'}{red ? ` · ${a.keyPresent === false ? 'key file missing' : a.health.why ?? 'red'}: fix it in the Library` : ''}</span></div>;
+      })}
+      <span className="dim">{tm === 'all' ? 'Untick to keep an item out of this project.' : "Only ticked items are handed to this project's chats."} Permission (Ask me / Auto / Off) is set in the Library.</span>
+    </div>
+  );
+}
 const FIT = [{ rh: [3.2, 1], g: [3.2, 1, 1] }, { rh: [3.2, 1], g: [1, 3.2, 1] }, { rh: [4.6, 1], g: [1, 1, 4.2] }, { rh: [1, 3.4], g: [3.4, 1] }, { rh: [1, 3], g: [1, 2.6] }];
 const inp = { width: '100%', color: 'var(--tx)', font: 'inherit', outline: 'none' } as const;
 const pick = { cursor: 'pointer' } as const;
@@ -44,7 +66,8 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
   const [team, setTeam] = useState<string[]>([]);
   const [runType, setRunType] = useState<Mode>('single');
   const [machines, setMachines] = useState<string[]>(['Mac', '419c']);
-  const [tm, setTm] = useState<'all' | 'pick'>('all');
+  const [tm, setTmRaw] = useState<'all' | 'pick'>('all'), [tbItems, setTbItems] = useState<string[]>([]);
+  const setTm = (x: 'all' | 'pick') => { setTmRaw(x); setTbItems([]); }; // exceptions and picks mean opposite things
   const [rules, setRules] = useState<string[]>([]);
   const [stays, setStays] = useState(false); // PJ-1 A: stays inside NexusHub (no cloud AIs in its threads)
   const [err, setErr] = useState('');
@@ -69,7 +92,7 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
     if (!f.folder.trim()) { setCur(3); return setErr('Choose the project folder (block 4).'); }
     try {
       const fits = team.length >= MODES[runType].min && team.length <= MODES[runType].max;
-      const p = (await ws.createProject({ name: f.name, goal: f.goal, done: f.done, deadline: f.deadline, folder: f.folder, rules, machines, toolbelt: tm, runType: fits ? runType : 'single', ...(stays ? { staysInside: true } : {}),
+      const p = (await ws.createProject({ name: f.name, goal: f.goal, done: f.done, deadline: f.deadline, folder: f.folder, rules, machines, toolbelt: tm, toolbeltItems: tbItems, runType: fits ? runType : 'single', ...(stays ? { staysInside: true } : {}),
         team: team.map((k) => by(k)).filter((a): a is AI => !!a).map((a) => slotOf(a, 'AI')) })).project;
       onCreated(p);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
@@ -91,7 +114,7 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
         <div className={tm === 'all' ? 'on' : ''} aria-pressed={tm === 'all'} onClick={() => setTm('all')}><b>{tm === 'all' ? '●' : '○'} Everything on, called when needed</b><br /><span className="dim">Every approved item in the Library is available. AIs see a short menu and load an item only when the task needs it. Ask me items still pause for you; Off items stay off.</span></div>
         <div className={tm === 'pick' ? 'on' : ''} aria-pressed={tm === 'pick'} onClick={() => setTm('pick')}><b>{tm === 'pick' ? '●' : '○'} Pick for this project</b><br /><span className="dim">Only the ticked items are plugged in. Tighter and more predictable, and the right choice for risky projects.</span></div>
       </div>
-      <div className="fr"><b>{tm === 'all' ? 'Exceptions here' : 'Items'}</b><div className="dim">The Toolbelt Library's items, health and permissions show here. <NotBuilt what="Toolbelt Library" /></div></div>
+      <div className="fr"><b>{tm === 'all' ? 'Exceptions here' : 'Items'}</b><ToolbeltTicks tm={tm} items={tbItems} onChange={setTbItems} inside={stays} /></div>
       <div className="lrn" style={{ marginTop: 8 }}>✦ <b>Library is learning:</b> new tools, connectors and skills wait for your OK. <NotBuilt what="Library scout" /></div></>,
     () => <>
       <div className="fr"><b>Folder <em>*</em></b><input className="inp" style={inp} data-guide="np-folder" value={f.folder} onChange={set('folder')} placeholder="~/projects/…" aria-label="Project folder" /></div>
@@ -163,6 +186,7 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
   const openFiles = async (chat: string) => { setPerr(''); if (files?.chat === chat) return setFiles(null); try { setFiles({ chat, list: (await ws.files(chat)).files }); } catch (x) { setPerr(x instanceof Error ? x.message : String(x)); } };
   const openFile = async (path: string) => { if (!files) return; try { setFiles({ ...files, open: { path, text: (await ws.readFile(files.chat, path)).text } }); } catch (x) { setPerr(x instanceof Error ? x.message : String(x)); } };
   const locked = !!project.product && LOCAL_ONLY_PRODUCTS.includes(project.product);
+  const setTb = async (t: 'all' | 'pick', items: string[]) => { setPerr(''); try { await ws.setProjectToolbelt(project.id, t, items); onChanged?.(); } catch (x) { setPerr(x instanceof Error ? x.message : String(x)); } };
   const setStays = async (on: boolean) => { setPerr(''); try { await ws.setProjectStays(project.id, on); onChanged?.(); } catch (x) { setPerr(x instanceof Error ? x.message : String(x)); } };
   const sel = (label: string, k: 'type' | 'rate' | 'th', opts: Array<[string, string]>) => <label style={{ marginRight: 8 }}>{label} <select className="sel" aria-label={`Filter by ${label.toLowerCase()}`} value={hf[k]} onClick={stop} onChange={(e) => setHf((f) => ({ ...f, [k]: e.target.value }))}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>;
   const compare = picked2.length === 2 ? (() => {
@@ -223,7 +247,8 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
           <span className="lnk" style={pick} onClick={(x) => { x.stopPropagation(); void openArch(r.chatId); }}>Open</span></div>)}
         {!shownRuns.length && !shownArch.length && <div className="dim" style={{ padding: 8 }}>{runs.length || shownArch.length ? 'No runs match these filters.' : showArch ? 'No runs yet, archived or not.' : 'No runs yet.'}</div>}</div></>, `${runs.length} run${runs.length === 1 ? '' : 's'}${kept ? ` · ${kept} ★` : ''}`],
     ['WORKSPACE', () => <div style={{ lineHeight: 1.6 }}><b style={{ color: 'var(--cy)' }}>Folder:</b> {project.folder || '—'}<br /><span className="dim">Its files and the terminals working in it show here. </span><NotBuilt what="folder files and terminals" /></div>, project.folder || '—'],
-    ['TOOLBELT & RULES', () => <div style={{ fontSize: 12, lineHeight: 1.6 }}><b style={{ color: 'var(--cy)' }}>Toolbelt:</b> {project.toolbelt === 'all' ? 'Everything on, called when needed' : 'Picked for this project'} <NotBuilt what="Toolbelt Library" /><br />
+    ['TOOLBELT & RULES', () => <div style={{ fontSize: 12, lineHeight: 1.6 }}><b style={{ color: 'var(--cy)' }}>Toolbelt:</b> <span onClick={stop}>{(['all', 'pick'] as const).map((x) => <span key={x} className={`opt${project.toolbelt === x ? ' on' : ''}`} style={{ cursor: 'pointer' }} onClick={() => project.toolbelt !== x && void setTb(x, [])}>{x === 'all' ? 'Everything on' : 'Pick for this project'}</span>)}</span>
+      <div onClick={stop} data-guide="pj-tools"><ToolbeltTicks tm={project.toolbelt} items={project.toolbeltItems ?? []} onChange={(x) => void setTb(project.toolbelt, x)} inside={staysInside(project)} /></div>
       <b style={{ color: 'var(--cy)' }}>Team:</b> {project.team.length ? project.team.map((t) => `${icn(t.kind)} ${t.label}`).join(' · ') : '—'} · {MODES[project.runType].l}{project.machines.length ? ` · ${project.machines.join(', ')}` : ''}<br />
       <b style={{ color: 'var(--cy)' }}>Rules:</b> 🔒 always-on ({HOUSE_RULES.join(' · ')}){project.rules.length ? ` · ${project.rules.join(' · ')}` : ''}{project.product ? ` · ◆ ${project.product}'s rules` : ''}<br />
       <span data-guide="pj-stays" onClick={stop}>{locked ? <span className="ok">🔒 Stays inside NexusHub · locked: this project is in {project.product}</span>
