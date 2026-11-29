@@ -16,6 +16,7 @@ export type Actor = 'admin access' | 'NexusHub' | 'not verified';
 /** The product that owns a use case (the register names it) or a service id, or null. */
 export function productFor(key: string | null | undefined): string | null {
   if (!key || /yuga/i.test(key)) return null;
+  if (key.startsWith('rated.')) return productFor(key.slice(6)); // a use case's "rated" exam
   const named = modelRegistry().useCases?.[key]?.product ?? '';
   return PRODUCT_LIST.find((p) => (named && p.match.test(named)) || key.split('.')[0] === p.id || servesProduct(p, { id: key, notes: modelRegistry().services?.[key]?.notes }))?.id ?? null;
 }

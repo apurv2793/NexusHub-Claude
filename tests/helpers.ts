@@ -114,6 +114,7 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_STAGE_RUNS_FILE: `${db}.stage-runs.jsonl`,
           NEXUSHUB_GALLERY_RATINGS_FILE: `${db}.gallery-ratings.jsonl`,
           NEXUSHUB_PRODUCT_WORK_FILE: `${db}.product-work.json`,
+          NEXUSHUB_RATED_EXAMPLES_FILE: `${db}.rated-examples.json`,
           NEXUSHUB_PRODUCT_REQUESTS_FILE: `${db}.product-requests.json`,
           NEXUSHUB_PRODUCT_SETTINGS_FILE: `${db}.product-setup.json`, // product recipes and toolbelts made in tests never touch the real data/
           LOCAL_BRAIN_PROVIDER: 'ollama-macbook',

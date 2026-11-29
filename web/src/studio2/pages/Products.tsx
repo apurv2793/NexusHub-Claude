@@ -12,6 +12,7 @@ import { recipesApi, type RecipeRow } from '../api/recipes';
 import { ToolbeltTicks } from './ws/Projects';
 import { ProductRequests } from './ProductRequests';
 import { ProductSession } from './ProductSession';
+import { TeachPanel, TeachRow } from './ProductTeach';
 import { pausedWords } from '../../../../shared/products.ts';
 
 // Products (spec: Product template FINAL; mockup docs/superpowers/specs/mockups/product-template.html).
@@ -181,11 +182,11 @@ function ProductPipeline({ id, full, paused }: { id: string; full: boolean; paus
 }
 const P_OWN = 'your step';
 
-type GAnswer = { id: string; at: string; service: string; caller: string; expiresAt: string | null; latencyMs: number; by: string; answeredBy: string; question: string; answer: string; stars: number | null };
+type GAnswer = { id: string; at: string; service: string; caller: string; expiresAt: string | null; latencyMs: number; by: string; answeredBy: string; question: string; answer: string; stars: number | null; taught: 'good' | 'avoid' | 'skipped' | null };
 type GWork = { id: string; at: string; caller: string; title: string; text: string | null; url: string | null; ref: string | null; stars: number | null };
 /** Product extras step 7 (§4, W3): the answers NexusHub gave the product (kept only as its data rule allows) and the
  *  product's finished work (sent back with its own key), both rated ★ by you. Ratings feed the recipe's track record. */
-function ProductGallery({ id, name, full }: { id: string; name: string; full: boolean }) {
+function ProductGallery({ id, name, full, paused }: { id: string; name: string; full: boolean; paused: boolean }) {
   const [g, setG] = useState<{ answers: GAnswer[]; work: GWork[]; answersHidden: boolean } | null>(null), [err, setErr] = useState(''), [open, setOpen] = useState<string | null>(null);
   const load = useCallback(() => req<{ answers: GAnswer[]; work: GWork[]; answersHidden: boolean }>(`/api/v1/products/${id}/gallery`).then(setG, (e) => setErr(errOf(e))), [id]);
   useEffect(() => { void load(); }, [load]);
@@ -215,13 +216,15 @@ function ProductGallery({ id, name, full }: { id: string; name: string; full: bo
       <div>{t(a.at)} · <b>{a.service}</b> <span className="dim">· {a.by} · {a.caller} · {secs(a.latencyMs)} · {a.expiresAt ? `kept until ${t(a.expiresAt)}` : 'kept, no end date'}</span> {starsOf('answer', a.id, a.stars)}</div>
       <div className="dim" title={a.question}>Q: {a.question.slice(0, 160)}</div>
       <div style={{ whiteSpace: 'pre-wrap', maxHeight: open === a.id ? undefined : 60, overflow: 'hidden' }}>{a.answer}</div>
+      {!paused && <TeachRow product={id} answer={a} onDone={load} />}
       {a.answer.length > 200 && <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => setOpen(open === a.id ? null : a.id)}>{open === a.id ? 'less' : 'more'}</span>}
     </div>)}
+    {!g.answersHidden && <TeachPanel product={id} paused={paused} seen={g.answers.map((a) => `${a.stars ?? ''}${a.taught ?? ''}`).join()} onChanged={load} />}
     <span className="dim">source: the kept calls and {name}'s own sends · your ★ also counts in a recipe's track record</span>
   </div>;
 }
 
-type Gate = { problem: string | null; exam: { title: string } | null; recipe: { runId: string; value: number | null } | null; model: { label: string; runId?: string; value?: number | null } | null };
+type Gate = { problem: string | null; rated?: string | null; exam: { title: string } | null; recipe: { runId: string; value: number | null } | null; model: { label: string; runId?: string; value?: number | null } | null };
 /** Product extras step 2 (§2.1): switch a use case to one of the product's recipes (live), after its exam — or a try
  *  when the use case has none — and back to the model. Queued answers come with the planner. */
 function UseCaseSwitch({ product, uc, main, answerer, onChanged }: { product: string; uc: string; main: { provider: string; model: string } | null; answerer?: { recipeId: string; title: string; limitSec: number; mode: 'live' | 'queued' } | null; onChanged: () => void }) {
@@ -232,7 +235,7 @@ function UseCaseSwitch({ product, uc, main, answerer, onChanged }: { product: st
   const gate = useCallback(async (id: string) => { if (!id) return setG(null); try { setG(await req<Gate>(`${base}/gate?recipeId=${id}`)); } catch (e) { setErr(errOf(e)); } }, [base]);
   const examRun = async (target: Record<string, unknown>) => { setBusy('exam'); setErr(''); try { await req(`/api/v1/exams/${encodeURIComponent(uc)}/runs`, { method: 'POST', body: JSON.stringify({ target }) }); } catch (e) { setErr(errOf(e)); } setBusy(''); };
   const act = async (method: string, body?: unknown) => { setErr(''); try { await req(`${base}/answerer`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }); setOpen(false); onChanged(); } catch (e) { setErr(errOf(e)); } };
-  const ok = !!g && !g.problem && (g.exam ? g.recipe?.value != null && g.model?.value != null && g.recipe.value >= g.model.value : !!tried && good);
+  const ok = !!g && !g.problem && !g.rated && (g.exam ? g.recipe?.value != null && g.model?.value != null && g.recipe.value >= g.model.value : !!tried && good);
   if (!open) return <span className="btn gh" data-guide="uc-change" style={{ fontSize: 11, marginTop: 0 }} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>{answerer ? 'Change…' : 'Use a recipe…'}</span>;
   return (
     <div className="cardx" style={{ fontSize: 12, marginTop: 4 }} onClick={(e) => e.stopPropagation()}>
@@ -241,6 +244,7 @@ function UseCaseSwitch({ product, uc, main, answerer, onChanged }: { product: st
       <div><b>Recipe</b> <select className="inp" aria-label="Recipe to answer this use case" value={rid} onChange={(e) => { setRid(e.target.value); setTried(null); setGood(false); void gate(e.target.value); }}>
         <option value="">{rows.length ? 'Pick one of this product’s published recipes…' : 'No published recipes linked to this product yet'}</option>{rows.map((r) => <option key={r.id} value={r.id}>{r.title} · {r.label}</option>)}</select></div>
       {g?.problem && <div className="warn">{g.problem}</div>}
+      {g?.rated && <div className="warn">⚠ {g.rated} (Gallery › What your ratings teach)</div>}
       {g && !g.problem && (g.exam ? <div style={{ marginTop: 6 }}>
         <b>Exam: {g.exam.title}</b> — recipe <b>{g.recipe?.value ?? '—'}</b> vs model ({g.model?.label ?? '—'}) <b>{g.model?.value ?? '—'}</b>. It must score at least as well.<br />
         <span className="btn gh" style={{ fontSize: 11 }} onClick={() => void examRun({ kind: 'recipe', recipeId: rid })}>▶ Run the exam on the recipe</span>{' '}
@@ -299,7 +303,7 @@ export function Products() {
   const label = (model?: string) => (model ? d.svc.find((s) => s.servedBy?.model === model)?.servedBy?.modelLabel ?? model : '—');
   const calls = (d.live?.day.byService ?? []).filter((g) => svc.some((s) => s.id === g.key));
   const total = calls.reduce((n, g) => n + g.calls, 0), errs = calls.reduce((n, g) => n + Object.values(g.failures).reduce((a, b) => a + b, 0), 0);
-  const exams = (d.board?.exams ?? []).filter((e) => P.re.test(e.useCase));
+  const exams = (d.board?.exams ?? []).filter((e) => P.re.test(e.useCase) || (e.useCase.startsWith('rated.') && (ucs.includes(e.useCase.slice(6)) || deps.some((x) => x.key === e.useCase.slice(6)))));
   const st = d.prod.find((x) => x.id === p), myProjects = d.projs.filter((x) => x.product === P.n); // phase 9
   const keys = svc.flatMap((s) => s.keys.map((k) => ({ ...k, label: s.label })));
   const lay = d.lay?.layouts[p];
@@ -353,7 +357,7 @@ export function Products() {
         <span className="dim">never shown; minted by you</span><br />
         <span className="btn gh" data-guide="mint" style={{ fontSize: 11 }} onClick={(e) => { e.stopPropagation(); setMint({ service: svc.find((s) => s.kind === 'model')?.id ?? '', caller: '', shown: '' }); setOv('mint'); }}>＋ Mint a key…</span></>;
       case 'pipe': return <ProductPipeline id={p} full={full} paused={!!st?.paused} />;
-      case 'gal': return <ProductGallery id={p} name={P.n} full={full} />;
+      case 'gal': return <ProductGallery key={p} id={p} name={P.n} full={full} paused={!!st?.paused} />;
       case 'rec': return <ProductRecipes id={p} name={P.n} linked={st?.settings?.recipes ?? []} paused={!!st?.paused} onChanged={() => void load()} />;
       default: return null;
     }

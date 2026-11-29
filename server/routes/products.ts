@@ -10,6 +10,8 @@ import { productSettings, recipeOwner, saveProductSettings, type Answerer } from
 import { deployments, modelRegistry } from '../modelRegistry.ts';
 import { leaderboard } from '../exams/runner.ts';
 import { headlineFor } from '../exams/headline.ts';
+import { taught } from '../services/ratedExamples.ts';
+import { isRecipe, ratedBlock } from '../services/ratedGate.ts';
 import { recipeFor, runRecipeLive } from '../services/recipeExec.ts';
 import type { ExamRun } from '../exams/runner.ts';
 import { state } from '../state.ts';
@@ -128,7 +130,7 @@ export function registerProductRoutes(app: Express) {
     const u = useCase(req, res); if (!u) return;
     const rid = String(req.query.recipeId ?? '');
     const r = recipeFor(rid);
-    res.json({ problem: typeof r === 'string' ? r : null, ...gateFor(u.key, rid), answerer: productSettings(u.p.id).answers?.[u.key] ?? null });
+    res.json({ problem: typeof r === 'string' ? r : null, rated: typeof r === 'string' ? null : ratedBlock(u.key, r.title, isRecipe(rid, `${r.title} · ${r.label}`)), ...gateFor(u.key, rid), answerer: productSettings(u.p.id).answers?.[u.key] ?? null });
   });
   // Try once (for a use case with no exam): runs the published recipe live on a sample question; nothing is switched.
   app.post('/api/v1/products/:id/usecases/:uc/try', async (req: Request, res: Response) => {
@@ -155,7 +157,8 @@ export function registerProductRoutes(app: Express) {
     if (!s.recipes.includes(rid)) return void res.status(409).json({ error: `Link the recipe to ${u.p.name} first (its Recipes box).` });
     const r = recipeFor(rid);
     if (typeof r === 'string') return void res.status(409).json({ error: r });
-    const g = gateFor(u.key, rid);
+    const g = gateFor(u.key, rid), rated = ratedBlock(u.key, r.title, isRecipe(rid, `${r.title} · ${r.label}`));
+    if (rated) return void res.status(409).json({ error: rated });
     let exam: Answerer['exam'] = null;
     if (g.exam) {
       if (g.recipe?.value == null) return void res.status(409).json({ error: `Run the ${g.exam.title} exam on ${r.title} first.` });
@@ -229,7 +232,8 @@ export function registerProductRoutes(app: Express) {
   app.get('/api/v1/products/:id/gallery', (req: Request, res: Response) => {
     const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
     if (!p) return void res.status(404).json({ error: `No product "${req.params.id}"` });
-    res.json(galleryOf(p.id));
+    const g = galleryOf(p.id);
+    res.json({ ...g, answers: g.answers.map((a) => ({ ...a, taught: taught(a.id) })) });
   });
   app.put('/api/v1/products/:id/gallery/:kind/:itemId/rating', (req: Request, res: Response) => {
     const p = PRODUCT_LIST.find((x) => x.id === req.params.id);

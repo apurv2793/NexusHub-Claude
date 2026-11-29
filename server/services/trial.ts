@@ -1,6 +1,7 @@
 import { deployments, isExcluded, isYugaModel, modelRegistry, type DeploymentTarget } from '../modelRegistry.ts';
 import { headlineFor } from '../exams/headline.ts';
 import { leaderboard, loadExams } from '../exams/runner.ts';
+import { isModel, ratedBlock } from './ratedGate.ts';
 import { levelOf } from '../../shared/thinkLevels.ts';
 import { trialVerdict, type Verdict } from '../../shared/trial.ts';
 
@@ -36,6 +37,9 @@ export function trialJobs(t: T) {
 
 /** Why `t` may not become the main for `key` (null = it may, with the owner's Confirm): it scores lower on the job's exam. */
 export function promoteBlock(key: string, t: DeploymentTarget): string | null {
+  // Owner, 30 Nov: nor may it do worse on the answers the owner rated (good examples matched, mistakes avoided).
+  const rated = ratedBlock(key, `${t.model}${t.think ? ` at "${t.think}"` : ''}`, isModel(t));
+  if (rated) return rated;
   const exam = examForJob(key), d = deployments()[key];
   if (!exam || !d?.primary) return null;
   const main = scoreOn(exam, d.primary)?.value ?? null, cand = scoreOn(exam, t)?.value ?? null;

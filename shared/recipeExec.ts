@@ -2,6 +2,7 @@
 // with nobody watching. It walks the same stages, links, decisions and loops as a recipe chat (shared/recipeRun.ts)
 // and fills the same prompts (shared/recipes.ts); the AI calls are handed in, so this file stays pure and testable.
 import { answerLayout, fillPrompt, type RecipeBody } from './recipes.ts';
+import { lessonsBlock } from './memory.ts';
 import { firstStage, nextSpots, ownerStage, runnable } from './recipeRun.ts';
 
 export type HAnswer = { stage: string; state: 'pending' | 'done' | 'error'; text: string | null; from: number | null; via: number | null; ms?: number; by?: string };
@@ -24,8 +25,9 @@ export function unattendedProblems(b: RecipeBody): string[] {
   return out;
 }
 
-/** One stage's prompt, filled as a recipe chat would (no project brief, steer or lessons when unattended). */
-export function stagePrompt(b: RecipeBody, answers: HAnswer[], i: number, question: string): string {
+/** One stage's prompt, filled as a recipe chat would (no project brief or steer when unattended). Lessons go where the
+ *  stage's prompt has a place for them, else at its end. */
+export function stagePrompt(b: RecipeBody, answers: HAnswer[], i: number, question: string, lessons: Array<{ text: string }> = []): string {
   const a = answers[i], st = b.stages.find((s) => s.id === a.stage);
   const link = a.via !== null ? b.links[a.via] : undefined, src = a.from !== null ? answers[a.from] : undefined;
   const srcName = b.stages.find((s) => s.id === src?.stage)?.name;
@@ -34,10 +36,13 @@ export function stagePrompt(b: RecipeBody, answers: HAnswer[], i: number, questi
     ? `${link?.kind === 'send back' ? `The ${srcName ?? 'next'} stage sent this back to you` : `The ${srcName ?? 'previous'} stage wrote`}:\n${sees === 'summary' ? src.text.slice(0, 600) : src.text.slice(0, 6000)}`
     : '');
   const earlier = answers.filter((x, k) => k < i && x.state === 'done' && x.text);
-  return fillPrompt(st, {
-    question: () => question, brief: () => '', previous: prev, opponent: prev, steer: () => '', lessons: () => '',
+  const taught = lessonsBlock(lessons);
+  let placed = false;
+  const out = fillPrompt(st, {
+    question: () => question, brief: () => '', previous: prev, opponent: prev, steer: () => '', lessons: () => { placed = true; return taught; },
     summary: () => earlier.map((x) => `${b.stages.find((s) => s.id === x.stage)?.name ?? 'Stage'}: ${(x.text ?? '').slice(0, 400)}`).join('\n'),
-  }) + answerLayout(b, st);
+  });
+  return out + (taught && !placed ? `\n\n${taught}` : '') + answerLayout(b, st);
 }
 
 /** The answer of a run: the last finished stage that hands nothing on (else the last finished one). */
@@ -51,7 +56,7 @@ export function finalText(b: RecipeBody, answers: HAnswer[]): string | null {
  *  run must wait for someone, or time runs out; the caller then falls back to the use case's model. */
 /** One stage's outcome, for the product Pipeline's chips (step 6). */
 export type StageDone = { stage: string; name: string; ms: number; ok: boolean; by: string | null; error?: string };
-export async function runUnattended(b: RecipeBody, question: string, deadlineMs: number, ask: AskStage, now = () => Date.now(), onStage?: (s: StageDone) => void) {
+export async function runUnattended(b: RecipeBody, question: string, deadlineMs: number, ask: AskStage, now = () => Date.now(), onStage?: (s: StageDone) => void, lessons: Array<{ text: string }> = []) {
   const start = now(), first = firstStage(b);
   if (!first) throw new Error('the recipe has no stages');
   const answers: HAnswer[] = [{ stage: first.id, state: 'pending', text: null, from: null, via: null }];
@@ -61,7 +66,7 @@ export async function runUnattended(b: RecipeBody, question: string, deadlineMs:
     const st = b.stages.find((s) => s.id === answers[i].stage)!;
     const t0 = now();
     try {
-      const r = await ask(st.ai, stagePrompt(b, answers, i, question), left);
+      const r = await ask(st.ai, stagePrompt(b, answers, i, question, lessons), left);
       answers[i] = { ...answers[i], state: 'done', text: r.text, by: r.by, ms: now() - t0 };
       onStage?.({ stage: st.id, name: st.name, ms: now() - t0, ok: true, by: r.by });
     } catch (e) {
