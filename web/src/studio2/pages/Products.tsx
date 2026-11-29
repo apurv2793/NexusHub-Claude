@@ -12,6 +12,7 @@ import { recipesApi, type RecipeRow } from '../api/recipes';
 import { ToolbeltTicks } from './ws/Projects';
 import { ProductRequests } from './ProductRequests';
 import { ProductSession } from './ProductSession';
+import { AddUseCase, NewProduct, UndoMade } from './NewProduct';
 import { TeachPanel, TeachRow } from './ProductTeach';
 import { pausedWords } from '../../../../shared/products.ts';
 
@@ -21,8 +22,8 @@ import { pausedWords } from '../../../../shared/products.ts';
 // YUGA is never a product here; code is never changed from NexusHub; service keys are stored hashed.
 
 // Phase 9: the one product list (shared/products.ts): Ashbound added, Greyspace paused, Manifold locked.
-const PR: Record<string, { n: string; c: string; what: string; re: RegExp }> = Object.fromEntries(PRODUCT_LIST.map((x) => [x.id, { n: x.name, c: x.color, what: x.what, re: x.match }]));
-const IDS = Object.keys(PR);
+// Step 10: read on every render, as products made in NexusHub join it.
+const listed = (): Record<string, { n: string; c: string; what: string; re: RegExp; custom: boolean }> => Object.fromEntries(PRODUCT_LIST.map((x) => [x.id, { n: x.name, c: x.color, what: x.what, re: x.match, custom: !!x.custom }]));
 // The approved mockup's layout per product (6 rows), with a top row for the core modules it left out.
 const W = (m: string, n: number) => Array(n).fill(m).join(' ');
 const START: Record<string, string[]> = {
@@ -274,7 +275,7 @@ export function Products() {
   const { pathname, search } = useLocation();
   const askKey = new URLSearchParams(search).get('keys'); // Home's "Make key ↗": open SERVICE KEYS with the mint panel
   const nav = useNavigate();
-  const p = IDS.find((k) => pathname.startsWith(`/products/${k}`)) ?? 'cineforge';
+  const PR = listed(), IDS = Object.keys(PR), p = IDS.find((k) => pathname.split('/')[2] === k) ?? 'cineforge';
   const P = PR[p];
   const [d, setD] = useState<Data>({ prod: [], projs: [], svc: [], plat: null, board: null, live: null, fleet: null, lay: null, err: '' });
   const load = useCallback(async () => {
@@ -291,7 +292,7 @@ export function Products() {
   const [big, setBig] = useState<string | null>(askKey ? 'keys' : null);
   const [edit, setEdit] = useState<Tile[] | null>(null); // the draft while ✎ Edit template is open
   const [note, setNote] = useState('');
-  const [ov, setOv] = useState<null | 'mint' | 'new'>(askKey ? 'mint' : null);
+  const [ov, setOv] = useState<null | 'mint' | 'new'>(askKey ? 'mint' : new URLSearchParams(search).get('new') === '1' ? 'new' : null);
   const [mint, setMint] = useState({ service: askKey ?? '', caller: '', shown: '' });
   const [toast, setToast] = useState('');
   const [sure, setSure] = useState(false); // phase 9: Pause / Resume Confirm
@@ -309,7 +310,7 @@ export function Products() {
   const st = d.prod.find((x) => x.id === p), myProjects = d.projs.filter((x) => x.product === P.n); // phase 9
   const keys = svc.flatMap((s) => s.keys.map((k) => ({ ...k, label: s.label })));
   const lay = d.lay?.layouts[p];
-  const tiles = lay?.tiles ?? fromAreas(START[p]);
+  const tiles = lay?.tiles ?? fromAreas(START[p] ?? START.ashbound);
   const live = svc.filter((s) => s.stage === 'live').length, planned = svc.length - live;
   const rules = [...new Set(svc.map((s) => s.dataRule.split('. ')[0].replace(/\.$/, '')))].filter((r) => !/^No model/.test(r));
   const hosts = [...new Set(deps.map((x) => x.primary?.provider).filter((x): x is string => !!x))];
@@ -333,6 +334,7 @@ export function Products() {
           <td className="dim">{an ? <span style={{ color: 'var(--tx)' }}>⛓ {an.title} <span className="dim">· {an.mode === 'queued' ? 'queued (ticket, then the planner)' : `live · ${an.limitSec} s`}, then {label(x.primary?.model)}</span>{st?.waiting?.[x.key] && <span style={{ color: 'var(--am)' }}> · ⧗ {waits(st.waiting[x.key])} to examine</span>}</span> : <>{label(x.primary?.model)}{x.fallbacks?.[0] ? ` · ${label(x.fallbacks[0].model)} fallback` : ''}</>}
             {full && !st?.paused && <div><UseCaseSwitch product={p} uc={x.key} main={x.primary ? { provider: x.primary.provider, model: x.primary.model } : null} answerer={an} waiting={st?.waiting?.[x.key] ?? null} onChanged={() => void load()} /></div>}</td>
           <td><span className="pill" style={{ color: x.stage === 'live' ? '#5affc0' : '#ffd15a' }}>{x.stage}</span></td></tr>; })}
+        {full && P.custom && !st?.paused && <tr><td colSpan={3}><AddUseCase product={p} onAdded={() => void load()} /></td></tr>}
         {svc.filter((s) => s.kind !== 'model').map((s) => <tr key={s.id}><td>{s.id}</td><td className="dim">{s.label}</td><td><span className="pill" style={{ color: s.stage === 'live' ? '#5affc0' : '#ffd15a' }}>{s.stage}</span></td></tr>)}
         {!deps.length && !svc.length && <tr><td className="dim">—</td></tr>}
       </tbody></table>;
@@ -443,7 +445,7 @@ export function Products() {
     await load();
   };
   const undo = async () => {
-    try { const r = await productsApi.undoLayout(p); setEdit(r.tiles ?? fromAreas(START[p])); setNote(''); flash(`↶ ${P.n} is back on its previous template`); }
+    try { const r = await productsApi.undoLayout(p); setEdit(r.tiles ?? fromAreas(START[p] ?? START.ashbound)); setNote(''); flash(`↶ ${P.n} is back on its previous template`); }
     catch (e) { setNote(`Not undone: ${e instanceof Error ? e.message : e}`); }
     await load();
   };
@@ -494,6 +496,7 @@ export function Products() {
         {st?.paused && <span className="chip" data-guide="pr-paused" style={{ color: '#ffd15a', borderColor: '#ffd15a' }} title="Read-only: its projects, runs and exams stay; nothing new starts.">⏸ Paused · read-only</span>}
         {st?.pausable && (sure ? <span className="chip">{st.paused ? `Resume ${P.n}? New projects and runs open again.` : `Pause ${P.n}? It becomes read-only.`} <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => void productsApi.setPaused(p, !st.paused).then(() => { setSure(false); return load(); }, (e) => flash(String(e instanceof Error ? e.message : e)))}>✓ Confirm</span> <span className="lnk" style={{ cursor: 'pointer' }} onClick={() => setSure(false)}>Cancel</span></span>
           : <span className="chip mv" style={{ cursor: 'pointer' }} data-guide="pr-resume" onClick={() => setSure(true)}>{st.paused ? '▶ Resume…' : '⏸ Pause…'}</span>)}
+        {P.custom && <UndoMade key={p} product={p} name={P.n} onUndone={() => void load().then(() => nav('/products/cineforge'))} />}
         <span style={{ flex: 1 }} />
         {edit
           ? <span className="chip" data-guide="leave" style={{ cursor: 'pointer' }} onClick={() => { setEdit(null); setNote(''); }}>{JSON.stringify(edit) === JSON.stringify(tiles) ? '✓ Done' : <>Leave editing <span className="dim">(unsaved changes are dropped)</span></>}</span>
@@ -542,10 +545,6 @@ export function Products() {
         </>}
       </div>);
     }
-    return (<div className="ov dlg" style={{ width: 920, top: 60 }}>{X}<h3>Making a new product</h3>
-      <div className="dim">Two ways in: "Formalize as product" on a project, or ＋ next to PRODUCTS. <NotBuilt what="making a product" /></div>
-      <div className="steps5">{[['1 · NAME & PURPOSE', 'What the product is; its repo (code stays in its own sessions).'], ['2 · USE CASES', 'What NexusHub will serve it: each with a model and a fallback, written into the registry.'], ['3 · TEMPLATE', "Lay out its modules on the grid, or start from another product's template."], ['4 · TOOLBELT, RECIPES, RULES', 'Same blocks as a project, but for the product. Any project inside inherits them.'], ['5 · KEYS & CREATE', 'You mint its service key (never shown). The project you formalized becomes its first project.']]
-        .map(([t, s]) => <div key={t} style={{ opacity: 0.6 }}><b>{t}</b>{s}</div>)}</div>
-    </div>);
+    return (<div className="ov dlg" style={{ width: 920, top: 60, maxHeight: 'calc(100% - 80px)', overflow: 'auto' }}>{X}<NewProduct project={new URLSearchParams(search).get('project')} onClose={() => { setOv(null); if (search) nav(pathname, { replace: true }); }} onMade={(id) => { setOv(null); setBig(null); void load().then(() => nav(`/products/${id}`, { replace: true })); }} /></div>);
   }
 }

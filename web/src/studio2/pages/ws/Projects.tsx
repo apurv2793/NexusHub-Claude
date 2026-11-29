@@ -272,7 +272,7 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
     <div className="m-project" style={{ display: 'contents' }}>
       <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr)' }}>
         <Top><b>{project.name}</b><span className="chip">project · {threads.length} thread{threads.length === 1 ? '' : 's'}</span>{waiting > 0 && <span className="chip" style={{ color: 'var(--am)', borderColor: 'var(--am)' }}>⧗ {waiting} paste waiting</span>}{staysInside(project) && <span className="chip" style={{ color: '#5affc0', borderColor: '#5affc0' }}>🔒 stays inside NexusHub</span>}
-          <span style={{ flex: 1 }} />{project.product ? <span className="chip">◆ in {project.product}</span> : <button className="chip mv" data-guide="pj-move" onClick={onMove}>↗ Move to product…</button>}</Top>
+          <span style={{ flex: 1 }} />{project.product ? <span className="chip">◆ in {project.product}</span> : <><button className="chip mv" data-guide="pj-move" onClick={onMove}>↗ Move to product…</button><button className="chip mv" data-guide="pj-formalize" title="Make a new product; this project, with its chats, becomes its first project" onClick={() => nav(`/products?new=1&project=${project.id}`)}>◆ Formalize as product…</button></>}</Top>
         <div className="body" style={{ minHeight: 0, display: 'grid', gridTemplateRows: banner ? 'auto minmax(0,1fr)' : 'minmax(0,1fr)' }}>
           {banner && <div style={{ padding: '10px 10px 0' }}>{banner}</div>}
           <div className="bd"><div className="row" style={{ flex: rowTop ? 4 : 1 }}>{[0, 1, 2].map(b)}</div><div className="row" style={{ flex: rowTop ? 1 : 4 }}>{[3, 4].map(b)}</div></div>

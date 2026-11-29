@@ -163,6 +163,22 @@ export const workspaceChat = (id: string): Chat | undefined => read().chats.find
 
 /** Phase 7b: the projects as stored (the archive files a run under its project's name). */
 export const workspaceProjects = (): Project[] => read().projects;
+/** Step 10 (Formalize): why this project can't become a product's first project, or null. Nothing is changed. */
+export function formalizeProblem(id: string, name: string, locked: boolean): string | null {
+  const s = read(), p = s.projects.find((x) => x.id === id);
+  if (!p) return 'No such project.';
+  if (p.product) return `${p.name} is already inside ${p.product}.`;
+  if (locked && (cloudIn(p.team) || s.chats.some((c) => c.projectId === id && cloudIn(c.slots, c.judge)))) return `${name} ${STAYS}. ${p.name} uses cloud AIs, so it can't be its first project.`;
+  return null;
+}
+/** Step 10: the project, with all its chats, goes into the product (null = back out, when its making is undone). */
+export function setProjectProduct(id: string, name: string | null) {
+  const s = read(), p = s.projects.find((x) => x.id === id);
+  if (!p) return;
+  p.product = name; p.movedAt = name ? now() : null; p.updatedAt = now();
+  if (s.undo?.projectId === id) s.undo = null; // an older move of it can't be undone over this
+  save(s, ...s.chats.filter((c) => c.projectId === id));
+}
 /** Phase 7b: take a chat out of the live index. `pack` writes and checks its archive first; if it throws, nothing changes. */
 export function takeChat<T>(id: string, pack: (c: Chat, p: Project | null) => T): T | null {
   const s = read(), i = s.chats.findIndex((c) => c.id === id);
@@ -202,7 +218,8 @@ export function chatLocalOnly(id: string): boolean {
 /** A chat and its project, read fresh. */
 export function runnerChat(id: string): { chat: Chat; project: Project | null } | null {
   const s = read(), c = s.chats.find((x) => x.id === id);
-  return c ? { chat: c, project: s.projects.find((p) => p.id === c.projectId) ?? null } : null;
+  const p = s.projects.find((x) => x.id === c?.projectId) ?? null, rules = productOf(p?.product)?.rules ?? []; // step 10: a made product's rules hold in all its projects
+  return c ? { chat: c, project: p && rules.length ? { ...p, rules: [...rules, ...p.rules] } : p } : null;
 }
 /** Change one answer and save, unless `when` says the answer has moved on (e.g. a Stop came first). */
 export function patchAnswer(id: string, n: number, i: number, patch: Partial<Answer>, when?: (a: Answer) => boolean): Chat | null {

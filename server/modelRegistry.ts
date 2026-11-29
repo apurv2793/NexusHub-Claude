@@ -101,6 +101,10 @@ export function activeWindow(facts: HostFacts, now = new Date()) {
 const REGISTRY_PATH = process.env.NEXUSHUB_MODEL_REGISTRY || path.join(ROOT_DIR, 'config', 'model-registry.json');
 
 let cache: { mtimeMs: number; data: ModelRegistry } | null = null;
+/** Step 10: the use cases of products made in NexusHub (server/services/customProducts.ts). The git-tracked registry wins. */
+export type RegistryExtras = { services: Record<string, ServiceCard>; useCases: ModelRegistry['useCases']; deployments: Record<string, Deployment>; localOnlyUseCases: string[] };
+let extrasOf: () => RegistryExtras = () => ({ services: {}, useCases: {}, deployments: {}, localOnlyUseCases: [] });
+export const setRegistryExtras = (f: () => RegistryExtras) => { extrasOf = f; };
 
 /** Read the registry (re-read when the file changes, so edits need no restart). */
 /** A repo-relative JSON schema file (outputSchema / exam schemaFile), without its $comment. */
@@ -117,7 +121,8 @@ export function modelRegistry(): ModelRegistry {
       const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
       cache = { mtimeMs, data: { models: raw.models ?? {}, useCases: raw.useCases ?? {}, hosts: raw.hosts ?? {}, services: raw.services ?? {}, layaEndpoints: raw.layaEndpoints ?? {}, localOnlyUseCases: raw.localOnlyUseCases ?? [] } };
     }
-    return cache.data;
+    const x = extrasOf(), d = cache.data;
+    return Object.keys(x.services).length ? { ...d, useCases: { ...x.useCases, ...d.useCases }, services: { ...x.services, ...d.services }, localOnlyUseCases: [...(d.localOnlyUseCases ?? []), ...x.localOnlyUseCases] } : d;
   } catch {
     return { models: {}, useCases: {} };
   }
@@ -258,7 +263,7 @@ export function writeJsonAtomic(file: string, data: unknown): void {
 export function deployments(): Record<string, Deployment> {
   try {
     const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
-    return { ...(raw.deployments ?? {}), ...readOverrides() };
+    return { ...extrasOf().deployments, ...(raw.deployments ?? {}), ...readOverrides() };
   } catch {
     return {};
   }
