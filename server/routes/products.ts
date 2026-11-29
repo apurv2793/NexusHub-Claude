@@ -14,6 +14,7 @@ import { recipeFor, runRecipeLive } from '../services/recipeExec.ts';
 import type { ExamRun } from '../exams/runner.ts';
 import { state } from '../state.ts';
 import { callDays, callsOn, decisions, recordDecision } from '../services/productHistory.ts';
+import { chipRuns, OWN_STEP, pipelineOf, pipelineOrder, stepCalls } from '../services/productPipeline.ts';
 
 // Products › template grid (spec: Product template FINAL, PT2 free Mondrian grid). One layout per product; every
 // saved version is kept, and Undo moves the newest one aside (kept, never erased). YUGA is never a product here.
@@ -135,7 +136,7 @@ export function registerProductRoutes(app: Express) {
     if (!q || q.length > 4000) return void res.status(400).json({ error: 'A sample question of 1 to 4000 characters is needed.' });
     const r = recipeFor(String(req.body?.recipeId ?? ''), u.key);
     if (typeof r === 'string') return void res.status(409).json({ error: r });
-    try { res.json(await runRecipeLive(r.body, q, 600_000, u.key)); } catch (e) { res.status(502).json({ error: `The recipe did not answer: ${e instanceof Error ? e.message : String(e)}` }); }
+    try { res.json(await runRecipeLive(r.body, q, 600_000, u.key, { recipeId: String(req.body?.recipeId ?? ''), via: 'try' })); } catch (e) { res.status(502).json({ error: `The recipe did not answer: ${e instanceof Error ? e.message : String(e)}` }); }
   });
   // Switch on: only the product's own published recipe, live, after its exam (or your OK after a try when there is none).
   app.put('/api/v1/products/:id/usecases/:uc/answerer', (req: Request, res: Response) => {
@@ -190,6 +191,32 @@ export function registerProductRoutes(app: Express) {
     const date = String(req.query.date ?? '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return void res.status(400).json({ error: 'date is YYYY-MM-DD (UAE day).' });
     res.json({ date, calls: callsOn(p.id, date) });
+  });
+
+  // Product extras step 6 (design §4, W2): the Pipeline — NexusHub's steps (use cases) with stage chips, and your own steps.
+  const keysOf = (p: (typeof PRODUCT_LIST)[number]) => Object.keys(deployments()).filter((k) => owns(p, k));
+  app.get('/api/v1/products/:id/pipeline', (req: Request, res: Response) => {
+    const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
+    if (!p) return void res.status(404).json({ error: `No product "${req.params.id}"` });
+    res.json({ steps: pipelineOf(p.id, keysOf(p)) });
+  });
+  app.get('/api/v1/products/:id/pipeline/runs', (req: Request, res: Response) => {
+    const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
+    if (!p) return void res.status(404).json({ error: `No product "${req.params.id}"` });
+    const key = String(req.query.useCase ?? ''), stage = typeof req.query.stage === 'string' ? req.query.stage : '';
+    if (!owns(p, key)) return void res.status(404).json({ error: `${p.name} has no use case "${key}".` });
+    res.json(stage ? { runs: chipRuns(p.id, key, stage) } : { calls: stepCalls(p.id, key) });
+  });
+  app.put('/api/v1/products/:id/pipeline', (req: Request, res: Response) => {
+    const p = editable(req, res); if (!p) return;
+    const order = req.body?.order, keys = keysOf(p);
+    if (!Array.isArray(order) || order.length > 60 || !order.every((x: unknown) => typeof x === 'string' && (OWN_STEP.test(x) || (x.startsWith('uc:') && keys.includes(x.slice(3))))))
+      return void res.status(400).json({ error: 'The order lists "uc:<use case>" (this product\'s) and "own:<name>" (1 to 40 characters).' });
+    if (new Set(order).size !== order.length) return void res.status(400).json({ error: 'Each step appears once.' });
+    const before = pipelineOrder(p.id, keys).filter((x) => x.startsWith('own:')).length, own = (order as string[]).filter((x) => x.startsWith('own:'));
+    saveProductSettings(p.id, { ...productSettings(p.id), pipeline: order });
+    recordDecision(p.id, `Pipeline: ${own.length} own step${own.length === 1 ? '' : 's'}${own.length !== before ? ` (was ${before})` : ', reordered'}`, typeof req.body?.why === 'string' ? req.body.why : null);
+    res.json({ steps: pipelineOf(p.id, keys) });
   });
 
   const view = (s: Store, p: string) => {
