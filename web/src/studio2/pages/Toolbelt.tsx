@@ -2,6 +2,20 @@ import { useLocation, useNavigate } from 'react-router';
 import { NotBuilt, Top } from '../frame';
 import '../mockup-css/toolbelt-library.css';
 import './products.css';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { req } from '@/lib/api';
+import type { AddOn, Perm, Seat, Source, Trust } from '../../../../shared/toolbelt.ts';
+
+type Row = AddOn & { trust: Trust; sourceLabel: string | null; keyPath: string | null; keyPresent: boolean | null };
+type Data = { sources: Source[]; addons: Row[]; declined: number; counts: { connectors: number; skills: number; fix: number; inbox: number } };
+type Installed = Record<Seat, string[] | null>;
+const G = '#5affc0', R = '#ff5a7a';
+const PERM: Record<Perm, string> = { ask: 'Ask me', auto: 'Auto', off: 'Off' };
+const SEAT: Record<Seat, [string, string]> = { claude: ['Claude', 'claude'], qwen: ['Qwen', 'alibaba'], antigravity: ['Antigravity', 'gemini'], kimi: ['Kimi', 'kimi'] };
+const trustTag = (t: Trust) => <span style={{ color: t === 'trusted' ? G : t === 'known' ? 'var(--am)' : R, fontSize: 12 }}>{t === 'trusted' ? '✓ trusted' : t === 'known' ? '◐ known' : '⚠ unknown'}</span>;
+const lightOf = (a: Row) => a.keyPresent === false ? <span><span style={{ color: R }}>●</span> Red<div className="dim" style={{ fontSize: 11 }}>key file missing</div></span>
+  : <span><span style={{ color: a.health.light === 'green' ? G : a.health.light === 'red' ? R : '#7fa9b2' }}>●</span> {a.health.light === 'grey' ? 'Grey' : a.health.light === 'green' ? 'Green' : 'Red'}<div className="dim" style={{ fontSize: 11 }}>{a.health.why ?? '—'}</div></span>;
+const dash = (v: ReactNode) => (v === null || v === undefined || v === '' ? '—' : v);
 
 // Toolbelt Library (spec: Toolbelt Library FINAL; mockup docs/superpowers/specs/mockups/toolbelt-library.html).
 // Four screens: Library · Inbox · Scouting · Creator Lab. Nothing here has a backend yet, so every screen shows the
@@ -18,38 +32,118 @@ const SC = [
   ['kimi', '☁ Kimi', 'Kimi CLI', 'Off', 'Kimi CLI releases'],
   ['local', '⌂ Local · Qwen 3.8 on 419c', 'after every scout run', 'after each', "Doesn't search. Removes duplicates, summarises each find, drops anything that doesn't match your projects"],
 ];
-const dim = (t: string, guide?: string) => <span className="btn gh" data-guide={guide} style={{ opacity: 0.45, cursor: 'default', marginRight: 4 }}>{t}</span>;
+
+function RetireBtn({ name, onYes }: { name: string; onYes: () => void }) {
+  const [ask, setAsk] = useState(false);
+  return ask ? <span className="warn" style={{ fontSize: 12 }}>Move {name} to the Trash? It is not erased. <button className="mix" onClick={() => { setAsk(false); onYes(); }}>✓ Move it</button> <button className="mix" onClick={() => setAsk(false)}>Cancel</button></span>
+    : <span className="btn gh" data-guide="tb-retire" role="button" onClick={() => setAsk(true)}>🗑 Retire (to Trash)</span>;
+}
+function RemoveSrc({ label, onYes }: { label: string; onYes: () => void }) {
+  const [ask, setAsk] = useState(false);
+  return ask ? <span className="warn" style={{ fontSize: 12 }}>Remove {label}? A copy goes to the Trash. <button className="mix" onClick={() => { setAsk(false); onYes(); }}>✓ Remove</button> <button className="mix" onClick={() => setAsk(false)}>Cancel</button></span>
+    : <span className="btn gh" role="button" style={{ marginTop: 0 }} onClick={() => setAsk(true)}>Remove</span>;
+}
+function AddSource({ onAdd }: { onAdd: (b: { match: string; label: string; level: 'trusted' | 'known'; provider: string }) => Promise<void> }) {
+  const [open, setOpen] = useState(false), [f, setF] = useState({ match: '', label: '', provider: 'Shared', level: 'known' as 'trusted' | 'known' });
+  if (!open) return <span className="btn gh" data-guide="add-source" role="button" onClick={() => setOpen(true)}>＋ Add source</span>;
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  return <div className="cardx" style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+    <input className="inp" placeholder="github.com/owner" aria-label="Source address" value={f.match} onChange={set('match')} />
+    <input className="inp" placeholder="Name" aria-label="Source name" value={f.label} onChange={set('label')} />
+    <input className="inp" placeholder="Provider" aria-label="Provider" value={f.provider} onChange={set('provider')} />
+    <select className="inp" aria-label="Level" value={f.level} onChange={set('level')}><option value="known">Known</option><option value="trusted">Trusted</option></select>
+    <button className="mix" onClick={() => void onAdd(f).then(() => setOpen(false))}>✓ Add it</button><button className="mix" onClick={() => setOpen(false)}>Cancel</button>
+  </div>;
+}
 
 export function Toolbelt() {
   const { pathname } = useLocation();
   const nav = useNavigate();
   const pg = PG.find(([k]) => pathname.startsWith(`/toolbelt/${k}`))?.[0] ?? 'lib';
 
+  const [d, setD] = useState<Data | null>(null), [inst, setInst] = useState<Installed | null>(null), [err, setErr] = useState(''), [sel, setSel] = useState('');
+  const [from, setFrom] = useState(''), [busy, setBusy] = useState(false), [sure, setSure] = useState('');
+  const load = useCallback(async () => {
+    try { setD(await req<Data>('/api/v1/toolbelt')); setInst(await req<Installed>('/api/v1/toolbelt/installed')); setErr(''); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+  }, []);
+  useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
+  const act = async (path: string, method: string, body?: unknown) => {
+    try { await req(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) }); setErr(''); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    await load();
+  };
+  const lib = d?.addons.filter((a) => a.state === 'library') ?? [], waiting = d?.addons.filter((a) => a.state === 'inbox') ?? [];
+  const errLine = err && <div className="warn" role="alert" style={{ marginBottom: 8 }}>⚠ {err}</div>;
+  const s1 = lib.find((a) => a.id === sel) ?? lib[0];
   const library = (
     <>
+      {errLine}
       <div className="grp" style={{ gridTemplateColumns: 'repeat(4,1fr)' }}>
-        <div><b>—</b>connectors</div><div><b>—</b>tools</div><div><b>—</b>skills · made in the Lab —</div><div><b style={{ color: 'var(--mg)' }}>—</b>waiting in the Inbox</div>
+        <div><b>{d ? d.counts.connectors : '—'}</b>connectors</div><div><b>{d ? d.counts.skills : '—'}</b>skills</div>
+        <div><b style={{ color: d?.counts.fix ? R : undefined }}>{d ? d.counts.fix : '—'}</b>needs a fix</div><div><b style={{ color: 'var(--mg)' }}>{d ? d.counts.inbox : '—'}</b>waiting in the Inbox</div>
       </div>
-      <div className="dim">The full Library list (health lights, works with, permission, keys in files) is designed next. Here it is the home of the Inbox, Scouting and the Lab. <NotBuilt what="Library list and counts" /></div>
+      <div style={{ color: 'var(--cy)', fontSize: 12, letterSpacing: '.1em', margin: '12px 0 4px' }}>NEXUSHUB'S TOOLBELT <span className="dim" style={{ letterSpacing: 0 }}>· approved by you · handed to a chat or project per its permission (comes in step 3)</span></div>
+      <table className="tb2" data-guide="tb-list"><thead><tr><th>ADD-ON</th><th>SOURCE</th><th>HEALTH</th><th>PERMISSION</th><th>WORKS WITH</th><th>KEY FILE</th><th>USED IN</th></tr></thead><tbody>
+        {lib.length === 0 && <tr><td colSpan={7} className="dim">Nothing approved yet. Add one in the <span style={{ color: 'var(--cy)', cursor: 'pointer' }} onClick={() => nav('/toolbelt/inbox')}>Inbox</span>.</td></tr>}
+        {lib.map((a) => (
+          <tr key={a.id} onClick={() => setSel(a.id)} style={{ cursor: 'pointer', ...(s1?.id === a.id ? { background: 'rgba(0,255,240,.06)', boxShadow: 'inset 2px 0 0 var(--cy)' } : {}) }}>
+            <td><b>{a.name}</b> <span className="dim" style={{ fontSize: 11 }}>{dash(a.kind)}</span></td>
+            <td>{trustTag(a.trust)}<div className="dim" style={{ fontSize: 11 }}>{a.sourceLabel ?? a.from}</div></td>
+            <td>{lightOf(a)}</td>
+            <td><span className="cad" data-guide="tb-perm">{(Object.keys(PERM) as Perm[]).map((p) => <span key={p} className={a.permission === p ? 'on' : ''} role="button" aria-pressed={a.permission === p} onClick={(e) => { e.stopPropagation(); if (a.permission !== p) void act(`/api/v1/toolbelt/${a.id}/permission`, 'PUT', { permission: p }); }}>{PERM[p]}</span>)}</span></td>
+            <td>{(Object.keys(SEAT) as Seat[]).map((k) => <span key={k} style={{ marginRight: 8, whiteSpace: 'nowrap' }}><span style={{ color: C[SEAT[k][1]] }}>{SEAT[k][0]}</span> <span className={a.worksWith[k] === 'yes' ? 'ok' : 'dim'}>{a.worksWith[k] === 'yes' ? '✓' : '?'}</span></span>)}</td>
+            <td style={{ color: a.keyPresent === false ? R : undefined }} className={a.keyPresent === false ? '' : 'dim'}>{a.keyPath ? `${a.keyPath.split('/').slice(-2).join('/')} · ${a.keyPresent ? 'present' : 'missing'}` : 'no key needed'}</td>
+            <td className="dim">— <span style={{ fontSize: 11 }}>(step 4)</span></td></tr>
+        ))}
+      </tbody></table>
+      {s1 && <div className="cardx" data-guide="tb-detail" style={{ marginTop: 8, display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 14 }}>
+        <div><b style={{ color: 'var(--cy)' }}>{s1.name} · selected</b><div className="dim" style={{ fontSize: 12, marginTop: 4 }}>Says it reaches: {dash(s1.reaches)}. Last check: {s1.health.at ?? 'not checked yet'}.{s1.drafted ? ` Checklist drafted by ${s1.drafted}.` : ''}</div></div>
+        <div className="dim" style={{ fontSize: 12 }}><b style={{ color: 'var(--tx)' }}>Ask me</b> = New chat asks before giving it · <b style={{ color: 'var(--tx)' }}>Auto</b> = handed over in projects set to "everything on" · <b style={{ color: 'var(--tx)' }}>Off</b> = kept, never handed over. Moving up to Auto needs your click.</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span className="btn gh" style={{ opacity: 0.45, cursor: 'default' }}>↻ Check now <NotBuilt what="step 2" /></span>
+          <RetireBtn name={s1.name} onYes={() => void act(`/api/v1/toolbelt/${s1.id}/retire`, 'POST')} /></div>
+      </div>}
+      <div style={{ color: 'var(--cy)', fontSize: 12, letterSpacing: '.1em', margin: '14px 0 4px' }}>ALREADY INSTALLED IN EACH AI <span className="dim" style={{ letterSpacing: 0 }}>· read-only · NexusHub never changes these; change them in that tool</span></div>
+      <div className="tr" data-guide="tb-installed">
+        {(Object.keys(SEAT) as Seat[]).map((k) => <div key={k} style={{ borderTopColor: C[SEAT[k][1]] }}><h5 style={{ color: C[SEAT[k][1]] }}>☁ {SEAT[k][0]}</h5>
+          {inst?.[k] ? (inst[k]!.length ? inst[k]!.map((n) => <div key={n} className="t1">● {n}</div>) : <span className="dim">none</span>) : <span className="dim">— not read yet{k !== 'claude' ? ' (checked in your real-tools test)' : ''}</span>}</div>)}
+      </div>
       <div className="cardx" data-guide="tb-guards" style={{ marginTop: 14 }}><b style={{ color: 'var(--cy)' }}>Guards that never switch off:</b> scouts and the Lab work only in the sandbox (no keys, no project files, no access to your accounts, no 419c for unvetted items) · nothing new joins without your OK · new items start as "Ask me" · always-on rules apply · every change is logged and can be undone · the Lab keeps the 419c 24 GB floor and quiet hours.</div>
     </>
   );
+  const add = async () => { if (!from.trim() || busy) return; setBusy(true); await act('/api/v1/toolbelt/inbox', 'POST', { from: from.trim() }); setBusy(false); setFrom(''); };
+  const decide = (a: Row, action: 'approve' | 'decline' | 'later', confirmUnknown = false) => void act(`/api/v1/toolbelt/${a.id}/decide`, 'POST', { action, confirmUnknown });
+  const ck = (rows: Array<[string, ReactNode]>) => <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: '3px 10px', fontSize: 12, margin: '8px 0' }}>{rows.flatMap(([k, v]) => [<span className="dim" key={`${k}k`}>{k}</span>, <span key={`${k}v`}>{v}</span>])}</div>;
   const inbox = (
     <>
+      {errLine}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, height: 32 }}>
-        <span className="dim">— waiting · newest first ·</span><span className="opt on">All</span><span className="opt" style={{ opacity: 0.45 }}>Scout finds</span><span className="opt" style={{ opacity: 0.45 }}>Lab creations</span>
-        <NotBuilt what="Inbox" /><span className="dim" style={{ marginLeft: 'auto' }}>Approved items join every toolbelt as "Ask me" first</span>
+        <span className="dim">{waiting.length} waiting · newest first ·</span><span className="opt on">All</span><span className="opt" style={{ opacity: 0.45 }}>Scout finds</span><span className="opt" style={{ opacity: 0.45 }}>Lab creations</span>
+        <span className="dim" style={{ marginLeft: 'auto' }}>Approved items join the Library as "Ask me" · nothing runs before you approve</span>
       </div>
-      <div className="ib">
-        <div style={{ borderTopColor: 'var(--cy)', gridRow: 'span 2' }}><b style={{ fontSize: 13 }}>Nothing has arrived</b><div className="meta">scouts and the Creator Lab are not built yet</div>
-          <div>Every find or Lab creation will land here already installed and tested in the sandbox, so you decide with its results in front of you.</div>
-          <div className="chk dim">Each card will show: who found or made it · its source and trust level · why it is useful · the sandbox checks and test log.</div>
-          <div className="acts">{dim('✓ Approve', 'ib-approve')}{dim('✕ Decline')}{dim('⏸ Later')}{dim('⚗ To Lab')}<NotBuilt what="deciding" /></div></div>
-        <div style={{ borderTopColor: '#5affc0' }}><b>✓ Approve</b><div className="meta">joins the toolbelt</div>Starts as "Ask me"; can move up to Auto after clean use.</div>
-        <div style={{ borderTopColor: '#ff5a7a' }}><b>✕ Decline</b><div className="meta">never joins</div>Logged, so the scouts don't bring it back.</div>
-        <div style={{ borderTopColor: 'var(--am)' }}><b>⏸ Later</b><div className="meta">stays here</div>Waits in the Inbox until you decide.</div>
-        <div style={{ borderTopColor: '#b9a6ff' }}><b>⚗ To Lab</b><div className="meta">adapt or combine first</div>Goes to the Creator Lab, then comes back here with new results. Unused or failing items are retired to Trash only with your OK.</div>
+      <div className="cardx" style={{ marginBottom: 10 }}><b style={{ color: 'var(--cy)' }}>＋ Add one yourself</b>
+        <div style={{ display: 'flex', gap: 8, marginTop: 6 }}><input className="inp" data-guide="tb-add" style={{ flex: 1 }} maxLength={300} value={from} placeholder="github.com/brave/brave-search-mcp, or a name" aria-label="Add-on link or name" onChange={(e) => setFrom(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />
+          <button className="btn gh" style={{ marginTop: 0 }} disabled={busy || !from.trim()} onClick={() => void add()}>{busy ? 'Reading…' : 'Read it'}</button></div>
+        <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>NexusHub reads its description only; nothing is installed or run. A local model fills the checklist ("what it says"). It lands below, never straight in the Library.</div></div>
+      <div className="ib" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>
+        {waiting.length === 0 && <div style={{ borderTopColor: 'var(--cy)' }}><b>Nothing waiting</b><div className="meta">add one above; scouts come later</div></div>}
+        {[...waiting].reverse().map((a, i) => (
+          <div key={a.id} style={{ borderTopColor: a.trust === 'unknown' ? R : a.trust === 'known' ? 'var(--am)' : G }}>
+            <b style={{ fontSize: 13 }}>{a.name}</b> <span className="dim">{dash(a.kind)}</span><div className="meta">added by you · {a.addedAt.slice(11, 16)} · {trustTag(a.trust)}</div>
+            {ck([['Signed', a.signed === null ? '—' : a.signed ? 'yes' : 'no'], ['Says it reaches', dash(a.reaches)], ['Cost', a.cost === 'paid' ? <span style={{ color: R }}>paid per use</span> : a.cost === 'key' ? 'needs a key' : dash(a.cost)],
+              ...(a.keyPath ? [['Key goes in', <code key="k">{a.keyPath}</code>] as [string, ReactNode]] : []), ['Works with', 'Claude ✓ · others not checked']])}
+            {a.drafted && <div className="dim" style={{ fontSize: 11 }}>Checklist drafted by {a.drafted} from its description</div>}
+            <div className="acts">
+              <span className="btn gh" data-guide={i === 0 ? 'ib-approve' : undefined} role="button" style={a.cost === 'paid' ? { opacity: 0.35, cursor: 'not-allowed' } : { borderColor: G, color: G }}
+                onClick={() => { if (a.cost === 'paid') return; if (a.trust === 'unknown') setSure(a.id); else decide(a, 'approve'); }}>✓ Approve → Ask me</span>{' '}
+              <span className="btn gh" role="button" onClick={() => decide(a, 'decline')}>✕ Decline</span>{' '}
+              <span className="btn gh" role="button" onClick={() => decide(a, 'later')}>⏸ Later</span>{' '}
+              <span className="btn gh" style={{ opacity: 0.35, cursor: 'default' }} title="Comes with the sandbox">⚗ To Lab</span></div>
+            {a.cost === 'paid' && <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>Can't be approved: your rule is no paid pay-per-use tools. Decline, or keep it under Later.</div>}
+            {sure === a.id && <div className="cardx" style={{ borderColor: R, fontSize: 12, marginTop: 8 }}>⚠ Unknown maker, not signed, can run commands on this Mac. Approve anyway?{' '}
+              <button className="mix" onClick={() => { setSure(''); decide(a, 'approve', true); }}>✓ Approve anyway</button> <button className="mix" onClick={() => setSure('')}>Cancel</button></div>}
+          </div>
+        ))}
       </div>
+      {d && d.declined > 0 && <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>{d.declined} declined, remembered so they don't come back.</div>}
     </>
   );
   const scout = (
@@ -64,14 +158,14 @@ export function Toolbelt() {
       <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>The agreed schedule; scouts use their own subscriptions, never pay-as-you-go keys. <NotBuilt what="running scouts" /></div>
       <div className="fr" style={{ marginTop: 6 }}><b>Deep sweep</b><div><span className="opt on">Monthly · all scouts at once · 1st Saturday</span><span className="dim">compares what's new against everything already in the Library</span></div></div>
       <div className="fr"><b>What scouts may do</b><div className="dim">Read public pages · download only into the sandbox · use their own subscriptions (no pay-as-you-go keys) · never install anything outside the sandbox</div></div>
-      <div style={{ marginTop: 10, color: 'var(--cy)', fontSize: 12, letterSpacing: '.1em' }}>TRUSTED SOURCES PER PROVIDER <span className="dim" style={{ letterSpacing: 0 }}>· starting list, yours to edit · <span style={{ color: '#5affc0' }}>trusted</span> = normal checks · <span style={{ color: 'var(--am)' }}>known</span> = extra checks · anything else = strictest checks</span></div>
-      <div className="tr">
-        <div style={{ borderTopColor: C.claude }}><h5 style={{ color: C.claude }}>☁ Anthropic · Claude</h5><span className="t1">● Anthropic skills (official)</span><br /><span className="t1">● Claude Code plugin marketplace (official)</span><br /><span className="t1">● Official MCP registry</span><br /><span className="t2">● Community plugin marketplaces</span></div>
-        <div style={{ borderTopColor: C.gemini }}><h5 style={{ color: C.gemini }}>☁ Google · Gemini</h5><span className="t1">● Gemini CLI extensions (official)</span><br /><span className="t1">● Google's official MCP servers</span><br /><span className="t2">● Community Gemini CLI extensions</span></div>
-        <div style={{ borderTopColor: C.alibaba }}><h5 style={{ color: C.alibaba }}>☁ Alibaba · Qwen</h5><span className="t1">● Qwen Code releases (official)</span><br /><span className="t1">● Alibaba Cloud MCP market</span><br /><span className="t2">● ModelScope MCP hub (community)</span></div>
-        <div style={{ borderTopColor: C.kimi, opacity: 0.6 }}><h5 style={{ color: C.kimi }}>☁ Moonshot · Kimi <span className="dim">(paused)</span></h5><span className="t1">● Kimi CLI releases (official)</span><br /><span className="dim">kept on the list; not scouted while Kimi is off</span></div>
-      </div>
-      <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>Shared by all: the official MCP registry · GitHub orgs with signed releases (known) · npm and PyPI from verified publishers only (known) · <span style={{ color: 'var(--cy)', opacity: 0.45 }} data-guide="add-source">＋ add source</span> (needs your OK) <NotBuilt what="editing sources" /></div>
+      <div style={{ marginTop: 10, color: 'var(--cy)', fontSize: 12, letterSpacing: '.1em' }}>YOUR SOURCES <span className="dim" style={{ letterSpacing: 0 }}>· set the tag on every Inbox card · <span style={{ color: G }}>trusted</span> = normal checks · <span style={{ color: 'var(--am)' }}>known</span> = extra checks · not listed = ⚠ unknown, strictest</span></div>
+      {errLine}
+      <table className="tb2" data-guide="tb-sources"><thead><tr><th>PROVIDER</th><th>SOURCE</th><th>ADDRESS</th><th>LEVEL</th><th></th></tr></thead><tbody>
+        {(d?.sources ?? []).map((s) => <tr key={s.id}><td className="dim">{s.provider}</td><td>{s.label}</td><td className="dim">{s.match}</td>
+          <td><span className="cad">{(['trusted', 'known'] as const).map((l) => <span key={l} className={s.level === l ? 'on' : ''} role="button" onClick={() => s.level !== l && void act(`/api/v1/toolbelt/sources/${s.id}`, 'PUT', { level: l })}>{l === 'trusted' ? 'Trusted' : 'Known'}</span>)}</span></td>
+          <td><RemoveSrc label={s.label} onYes={() => void act(`/api/v1/toolbelt/sources/${s.id}`, 'DELETE')} /></td></tr>)}
+      </tbody></table>
+      <AddSource onAdd={(b) => act('/api/v1/toolbelt/sources', 'POST', b)} />
     </>
   );
   const lab = (
