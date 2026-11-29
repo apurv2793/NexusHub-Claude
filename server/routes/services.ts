@@ -19,7 +19,9 @@ import {
 import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 import { localComplete } from '../services/brain.ts';
-import { assertLocalOnly, assertModelAllowed, deployments, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
+import { assertLocalOnly, assertModelAllowed, deployments, isLocalOnlyUseCase, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
+import { answererFor } from '../services/productSettings.ts';
+import { recipeFor, runRecipeLive } from '../services/recipeExec.ts';
 import { compileGreyspace, projectScripts } from '../greyspace/compile.ts';
 import { unityRulesBroken } from '../exams/scoring.ts';
 import type { ContentJob, OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
@@ -257,6 +259,35 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   const pin = typeof opts.model === 'string' && opts.model.trim() ? opts.model.trim() : null;
   // A caller's own answer shape (e.g. Manifold's heartbeat schema); the card's schema is the default.
   const callerSchema = opts.schema && typeof opts.schema === 'object' && !Array.isArray(opts.schema) ? (opts.schema as Record<string, unknown>) : null;
+  // Product extras step 2 (design §2.1): a use case the owner switched to a recipe tries the recipe first, inside its
+  // time limit; if it fails or runs late, the use case's model answers and the reply says so (a fallback).
+  const ans = pin ? null : answererFor(c.deployment);
+  let recipeMiss: string | null = null;
+  if (ans) {
+    const t0 = Date.now(), limit = Math.min(ans.a.limitSec, Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
+    const callerRef = typeof opts.callerRef === 'string' ? opts.callerRef : null;
+    inFlight.set(id, (inFlight.get(id) ?? 0) + 1);
+    try {
+      const rec = recipeFor(ans.a.recipeId, isLocalOnlyUseCase(id) ? id : c.deployment!); // a manifold.* service stays local
+      if (typeof rec === 'string') throw new Error(rec);
+      const out = await runRecipeLive(rec.body, system ? `${system}\n\n${prompt}` : prompt, limit * 1000, id);
+      let json: unknown = null;
+      if (opts.json === true) { try { json = JSON.parse(out.text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { json = null; } }
+      if (opts.json === true && json === null) throw new Error('JSON was asked for, but the recipe did not return valid JSON');
+      const requestId = uid('req'), latencyMs = Date.now() - t0;
+      if (c.retainDays) {
+        const at = new Date();
+        state.serviceCalls.push({ id: requestId, service: id, caller, callerRef, at: at.toISOString(), expiresAt: new Date(at.getTime() + c.retainDays * 86_400_000).toISOString(),
+          model: `recipe:${ans.a.recipeId}`, provider: 'recipe', usedFallback: false, input: { system, prompt }, options: { json: opts.json === true, temperature: null, think: null }, output: out.text, latencyMs });
+      }
+      logTiming({ service: id, model: `recipe:${ans.a.recipeId}`, provider: 'recipe', caller, callerRef, pinned: false, outcome: 'ok', latencyMs, deadlineSeconds: limit, answeredBy: 'recipe' });
+      return void res.json({ service: id, requestId, status: 'ok', result: { text: out.text, json }, confidence: null, error: null,
+        provenance: { model: `⛓ ${ans.a.title}`, provider: 'recipe', layer: null, usedFallback: false, reason: null, latencyMs, loadMs: null, tokens: null, queueMs, think: null, answeredBy: 'recipe', stages: out.stages } });
+    } catch (e) {
+      recipeMiss = `the recipe ${ans.a.title} did not answer (${(e instanceof Error ? e.message : String(e)).slice(0, 160)}), so the use case's model answered`;
+      logTiming({ service: id, model: `recipe:${ans.a.recipeId}`, provider: 'recipe', caller, callerRef, pinned: false, outcome: /limit|time/i.test(recipeMiss) ? 'timeout' : 'error', latencyMs: Date.now() - t0, deadlineSeconds: limit, reason: recipeMiss.slice(0, 200), answeredBy: 'recipe' });
+    } finally { inFlight.set(id, Math.max(0, (inFlight.get(id) ?? 1) - 1)); }
+  }
   if (opts.schema !== undefined && (!callerSchema || JSON.stringify(callerSchema).length > 20_000)) {
     throw new GatewayError(400, 'options.schema must be a JSON-schema object under 20 KB.');
   }
@@ -289,7 +320,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   const started = Date.now();
   const meta: { loadMs?: number; tokens?: number } = {};
   const provenance = () => ({
-    model: r.model, provider: r.provider, layer: null, usedFallback: r.usedFallback, reason: r.reason ?? null,
+    model: r.model, provider: r.provider, layer: null, usedFallback: r.usedFallback || !!recipeMiss, reason: recipeMiss ?? r.reason ?? null,
     latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, queueMs, think: think ?? null,
   });
 
@@ -427,7 +458,7 @@ export function rotateTimingLog(file = TIMINGS_FILE(), maxBytes = TIMING_LOG_MAX
 export interface TimingUsage { promptTokens: number | null; completionTokens: number | null; totalTokens: number | null }
 export function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean;
   outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error' | 'refused' | 'cancelled'; latencyMs: number; reason?: string; think?: boolean | string | null; deadlineSeconds: number;
-  stream?: boolean; usage?: TimingUsage | null }) {
+  stream?: boolean; usage?: TimingUsage | null; /** Product extras step 2: 'recipe' when a recipe answered (or tried to). */ answeredBy?: 'recipe' }) {
   // NH-3: async (one small O_APPEND write per call stays whole), never blocks the reply.
   fs.promises.appendFile(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n')
     .then(() => { if (++timingWrites % 200 === 0) rotateTimingLog(); })
