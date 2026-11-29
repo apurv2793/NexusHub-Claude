@@ -255,7 +255,7 @@ export function Recipes() {
         {s.tools?.filter((x) => !BUILTIN_TOOLS.includes(x) && !lib.some((t) => t.id === x)).map((x) => <span key={x} className="tbtn" style={{ fontSize: 11, color: '#ff5a7a', borderColor: '#ff5a7a' }} title="Not in your Toolbelt Library" onClick={() => setStage(s.id, { tools: (s.tools ?? []).filter((y) => y !== x) })}>✕ {x} (not in the Library)</span>)}
         <span className="tbtn" style={{ fontSize: 11 }} onClick={() => setStage(s.id, { tools: [] })}>No tools needed</span>
       </div>
-      {s.kind === 'ai' && s.ai && s.ai !== 'cloud:claude' && <div style={{ fontSize: 11, opacity: 0.6 }}>{s.ai.startsWith('local:') ? 'Local models take no add-ons: built-in tools only.' : 'Only Claude takes add-ons for now: built-in tools only.'}</div>}
+      {s.kind === 'ai' && s.ai && s.ai !== 'cloud:claude' && <div style={{ fontSize: 11, opacity: 0.6 }}>{!s.ai.startsWith('cloud:') ? 'Local models take no add-ons: built-in tools only.' : 'Only Claude takes add-ons for now: built-in tools only.'}</div>}
       <div style={{ fontSize: 11, opacity: 0.6 }}>{s.tools === null ? 'Not set yet.' : s.tools.length ? '' : 'No tools needed.'} A recipe runs on its own, so "Ask me" add-ons are asked once when you press Run.</div></>)}
     {s.kind === 'decision' && row('Rule', <><input className="inp" style={hs(s, 'rule')} value={s.rule ?? ''} placeholder="If … then yes" onChange={(e) => setStage(s.id, { rule: e.target.value })} /><span style={{ opacity: 0.5 }}>✦ Claude checks it is clear</span><NotBuilt what="Claude's check of the rule" /></>)}
     {hasPrompt(s) && promptBox(s)}
