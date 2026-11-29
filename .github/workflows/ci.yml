@@ -27,5 +27,9 @@ jobs:
       - run: npm run lint --prefix web
       # Type-check + build the Control Room.
       - run: npm run build
+      # Test servers run in their own process group so a test can stop them; if a run is cut short they can outlive
+      # it and hold a test port (29 Nov: a leftover on :3941 answered the next run's toolbelt tests, then vanished
+      # mid-test). Stop this user's leftover NexusHub test servers first; nothing else on 419c is touched.
+      - run: pkill -u "$(id -u)" -f 'tsx server/index.ts' || true
       # Boots the real server on a temp database; fully offline.
       - run: npm test

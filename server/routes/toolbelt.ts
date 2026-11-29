@@ -6,7 +6,8 @@ import type { Express, Request, Response } from '../http.ts';
 import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
 import { toTrash } from '../trash.ts';
-import { docUrl, draftPrompt, isLink, matchSource, norm, readDraft, slug, START_SOURCES, type AddOn, type Level, type Perm, type Source, type ToolbeltFile, type Trust } from '../../shared/toolbelt.ts';
+import { checkHttp, checkStdio, type Result } from '../services/addonHealth.ts';
+import { docUrl, draftPrompt, isLink, keyEnvOk, matchSource, norm, parseLaunch, readDraft, showLaunch, slug, START_SOURCES, type AddOn, type Level, type Perm, type Source, type ToolbeltFile, type Trust } from '../../shared/toolbelt.ts';
 import { drafter, drafterOpts, localComplete, stripThinking } from '../services/brain.ts';
 import { enqueue } from '../services/machineQueue.ts';
 import { quietUntil } from './machines.ts';
@@ -60,7 +61,7 @@ async function readPage(url: string): Promise<string> {
 }
 /** The local drafter fills the checklist; quiet hours, a busy queue or no model leave every field "—". */
 async function draft(from: string, text: string): Promise<{ fields: ReturnType<typeof readDraft>; by: string | null }> {
-  const none = { fields: { kind: null, reaches: null, cost: null }, by: null };
+  const none = { fields: { kind: null, reaches: null, cost: null, launch: null, keyEnv: null }, by: null };
   let brain: ReturnType<typeof drafter>;
   try { brain = drafter(); } catch { return none; }
   if (quietUntil(brain.provider.id)) return none;
@@ -73,6 +74,53 @@ async function draft(from: string, text: string): Promise<{ fields: ReturnType<t
   return done && out ? { fields: readDraft(out), by: `${brain.model} on ${brain.provider.name ?? brain.provider.id}` } : none;
 }
 const PERMS: Perm[] = ['ask', 'auto', 'off'];
+
+// ---- Step 2: the health check (design §8.3). One check per add-on at a time; Mac only (this server).
+const checking = new Map<string, Promise<AddOn>>();
+/** Run one check and save its light. A missing key file is red without starting anything; the key is read only
+ *  here, passed in the add-on's own environment variable, and blanked out of any reason it prints. */
+export function runCheck(aid: string): Promise<AddOn> {
+  const a0 = find(read(), aid);
+  if (a0.state !== 'library') throw new Bad('Approve it first: nothing is started before you approve.', 409);
+  const running = checking.get(aid); // a second ask waits for the check already running
+  if (running) return running;
+  const p = doCheck(a0).finally(() => checking.delete(aid));
+  checking.set(aid, p);
+  return p;
+}
+async function doCheck(a0: AddOn): Promise<AddOn> {
+  const aid = a0.id;
+  {
+    let light: 'grey' | 'green' | 'red', why: string, actions: number | null = null;
+    const keyPath = a0.keyFile ? path.join(KEYS_DIR(), a0.keyFile) : null;
+    if (a0.kind && a0.kind !== 'connector') { light = 'grey'; why = 'skills and plugins are checked when handed to a chat (step 3)'; }
+    else if (keyPath && !fs.existsSync(keyPath)) { light = 'red'; why = 'key file missing'; }
+    else if (!a0.launch) { light = 'grey'; why = 'no start command: add one in the details below'; }
+    else {
+      const key = keyPath ? fs.readFileSync(keyPath, 'utf8').trim() : null;
+      const r: Result = 'url' in a0.launch ? await checkHttp(a0.launch.url, key) : await checkStdio(a0.launch.command, a0.launch.args, key && a0.keyEnv ? { [a0.keyEnv]: key } : {});
+      light = r.ok ? 'green' : 'red';
+      why = r.ok ? `started, listed ${r.actions} action${r.actions === 1 ? '' : 's'}, stopped` : r.why;
+      if (key) why = why.split(key).join('••••');
+      actions = r.ok ? r.actions : null;
+    }
+    const s = read(), a = find(s, aid); // read again: the check may have taken a while
+    a.health = { light, why, at: now(), actions };
+    save(s, `Checked ${a.name}: ${light} (${why})`, a.id);
+    return a;
+  }
+}
+/** Daily at 03:00 (outside quiet hours), every approved connector, one after another.
+ *  ponytail: the last run day lives in memory, so a restart at 03:xx may check twice; harmless. */
+let lastDaily = '';
+export function startToolbeltChecks() {
+  setInterval(() => {
+    const d = new Date(), day = d.toDateString();
+    if (d.getHours() !== 3 || lastDaily === day) return;
+    lastDaily = day;
+    void (async () => { for (const a of read().addons.filter((x) => x.state === 'library' && x.kind !== 'skill' && x.kind !== 'plugin')) await runCheck(a.id).catch(() => undefined); })();
+  }, 10 * 60_000).unref();
+}
 const find = (s: ToolbeltFile, aid: string) => { const a = s.addons.find((x) => x.id === aid); if (!a) throw new Bad('No such add-on.', 404); return a; };
 
 const HOME = () => process.env.NEXUSHUB_CLAUDE_HOME || os.homedir();
@@ -97,11 +145,11 @@ export function registerToolbeltRoutes(app: Express) {
     if (before) throw new Bad(before.state === 'declined' ? `You declined this on ${before.decidedAt?.slice(0, 10)}. It stays declined.` : `Already in the ${before.state === 'inbox' ? 'Inbox' : 'Library'}.`, 409);
     let page = '';
     if (isLink(from)) { try { page = await readPage(docUrl(from)); } catch (e) { throw new Bad(`Couldn't read ${docUrl(from)} (${msg(e)}). Nothing was added.`, 502); } }
-    const { fields, by } = page ? await draft(from, page) : { fields: { kind: null, reaches: null, cost: null }, by: null };
+    const { fields, by } = page ? await draft(from, page) : { fields: { kind: null, reaches: null, cost: null, launch: null, keyEnv: null }, by: null };
     const s = read(); // read again: the model may have taken a while
     const name = isLink(from) ? slug(from) : from.slice(0, 60);
     const addon: AddOn = { id: id('ad'), name, kind: fields.kind, from, signed: null, reaches: fields.reaches, cost: fields.cost,
-      keyFile: fields.cost === 'key' ? slug(from) : null, state: 'inbox', permission: 'ask',
+      keyFile: fields.cost === 'key' ? slug(from) : null, launch: fields.kind === 'connector' ? fields.launch : null, keyEnv: fields.keyEnv, state: 'inbox', permission: 'ask',
       health: { light: 'grey', why: 'not checked yet', at: null, actions: null },
       worksWith: { claude: 'yes', qwen: 'unchecked', antigravity: 'unchecked', kimi: 'unchecked' }, drafted: by, addedAt: now(), decidedAt: null };
     s.addons.push(addon);
@@ -119,6 +167,7 @@ export function registerToolbeltRoutes(app: Express) {
     if (view(s, a).trust === 'unknown' && req.body?.confirmUnknown !== true) throw new Bad('Unknown maker, not signed, can run commands on this Mac. Approve anyway?', 409);
     a.state = 'library'; a.permission = 'ask'; a.decidedAt = now();
     save(s, `Approved: ${a.name} (Ask me)`, a.id);
+    runCheck(a.id).catch(() => undefined); // the first health check, right after approval, never before
     return { addon: view(s, a) };
   }));
 
@@ -130,6 +179,27 @@ export function registerToolbeltRoutes(app: Express) {
     a.permission = p;
     save(s, `${a.name}: ${was} → ${p}`, a.id);
     return { addon: view(s, a) };
+  }));
+
+  app.put('/api/v1/toolbelt/:id/launch', route((req) => {
+    const s = read(), a = find(s, req.params.id), b = req.body ?? {};
+    // Only what is sent changes: no launch in the request keeps the start command it has.
+    const launch = b.launch === undefined ? a.launch ?? null : b.launch === null || b.launch === '' ? null : parseLaunch(String(b.launch));
+    if (b.launch && !launch) throw new Bad('A start command is npx, uvx or node with plain words (no spaces inside a word, no quotes, pipes or ;), or a web address.');
+    const keyEnv = b.keyEnv === undefined || b.keyEnv === '' ? a.keyEnv ?? null : keyEnvOk(b.keyEnv);
+    if (b.keyEnv && !keyEnv) throw new Bad('The key variable is capital letters, digits and _, e.g. BRAVE_API_KEY.');
+    if (b.keyFile !== undefined && b.keyFile !== null && !/^[a-z0-9-]{1,40}$/.test(String(b.keyFile))) throw new Bad('A key file name is lower-case letters, digits and -.');
+    a.launch = launch; a.keyEnv = keyEnv;
+    if (b.keyFile !== undefined) a.keyFile = b.keyFile || null;
+    a.health = { light: 'grey', why: 'not checked since the start command changed', at: null, actions: null };
+    save(s, `${a.name}: start command set to ${showLaunch(launch) ?? 'none'}${keyEnv ? ` · key in ${keyEnv}` : ''}`, a.id);
+    return { addon: view(s, a) };
+  }));
+
+  app.post('/api/v1/toolbelt/:id/check', route(async (req) => {
+    await runCheck(req.params.id);
+    const s = read();
+    return { addon: view(s, find(s, req.params.id)) };
   }));
 
   app.post('/api/v1/toolbelt/:id/retire', route((req) => {

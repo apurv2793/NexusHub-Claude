@@ -35,6 +35,8 @@ export function testServer(port: number): TestServer {
     base,
     db,
     async start(extraEnv = {}) {
+      // A leftover server on this port (e.g. from a killed CI run) would answer instead of ours: refuse, loudly.
+      if (await fetch(`${base}/api/v1/system/health`).then(() => true, () => false)) throw new Error(`port ${port} is already in use by another process (a leftover test server?)`);
       // Own process group (detached), so stop() can signal the real server and
       // not just the `npx` wrapper — otherwise a "stopped" server can keep
       // answering on its port and a restart test talks to the old process.
@@ -85,6 +87,7 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_TOOLBELT_FILE: `${db}.toolbelt.json`, // add-ons and sources made in tests never touch the real data/
           NEXUSHUB_ADDON_KEYS_DIR: `${db}.addon-keys`, // ...nor look at the owner's real key files
           NEXUSHUB_CLAUDE_HOME: `${db}.claude-home`, // ...nor read the owner's real ~/.claude
+          NEXUSHUB_ADDON_CHECK_MS: '5000', // a stub add-on that hangs fails fast
           NEXUSHUB_TRASH_DIR: `${db}.trash`, // ...nor list the owner's real Trash
           NEXUSHUB_BOOKINGS_FILE: `${db}.bookings.json`, // windows booked in tests never reach the real calendar
           NEXUSHUB_PRODUCT_LAYOUTS_FILE: `${db}.product-layouts.json`, // product templates saved in tests never touch the real data/
@@ -93,7 +96,8 @@ export function testServer(port: number): TestServer {
           ALLOWED_PROVIDER_HOSTS: '',
           ...extraEnv,
         },
-        stdio: process.env.NX_TEST_VERBOSE ? 'inherit' : 'ignore',
+        // Not verbose: the server's output goes to <db>.stderr.log, so a dead test server can be read afterwards.
+        stdio: process.env.NX_TEST_VERBOSE ? 'inherit' : ['ignore', fs.openSync(`${db}.stderr.log`, 'a'), fs.openSync(`${db}.stderr.log`, 'a')],
       });
       for (let i = 0; i < 100; i++) {
         try {

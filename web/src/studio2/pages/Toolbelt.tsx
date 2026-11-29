@@ -4,7 +4,7 @@ import '../mockup-css/toolbelt-library.css';
 import './products.css';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { req } from '@/lib/api';
-import type { AddOn, Perm, Seat, Source, Trust } from '../../../../shared/toolbelt.ts';
+import { showLaunch, type AddOn, type Perm, type Seat, type Source, type Trust } from '../../../../shared/toolbelt.ts';
 
 type Row = AddOn & { trust: Trust; sourceLabel: string | null; keyPath: string | null; keyPresent: boolean | null };
 type Data = { sources: Source[]; addons: Row[]; declined: number; counts: { connectors: number; skills: number; fix: number; inbox: number } };
@@ -33,6 +33,18 @@ const SC = [
   ['local', '⌂ Local · Qwen 3.8 on 419c', 'after every scout run', 'after each', "Doesn't search. Removes duplicates, summarises each find, drops anything that doesn't match your projects"],
 ];
 
+/** The start command and key, editable. Changing them turns the light grey until the next check. */
+function StartEdit({ a, onSave }: { a: AddOn; onSave: (b: { launch: string; keyEnv: string; keyFile: string | null }) => Promise<void> }) {
+  const [l, setL] = useState(showLaunch(a.launch) ?? ''), [k, setK] = useState(a.keyEnv ?? ''), [f, setF] = useState(a.keyFile ?? '');
+  const changed = l !== (showLaunch(a.launch) ?? '') || k !== (a.keyEnv ?? '') || f !== (a.keyFile ?? '');
+  if (a.kind && a.kind !== 'connector') return null;
+  return <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6, fontSize: 12 }}>
+    <span className="dim">Starts with</span><input className="inp" data-guide="tb-start" style={{ flex: '1 1 220px' }} aria-label="Start command" placeholder="npx -y @owner/package, or https://…" value={l} onChange={(e) => setL(e.target.value)} />
+    <span className="dim">key in</span><input className="inp" style={{ width: 130 }} aria-label="Key variable" placeholder="BRAVE_API_KEY" value={k} onChange={(e) => setK(e.target.value)} />
+    <span className="dim">file</span><input className="inp" style={{ width: 120 }} aria-label="Key file name" placeholder="none" value={f} onChange={(e) => setF(e.target.value)} />
+    {changed && <button className="mix" onClick={() => void onSave({ launch: l, keyEnv: k, keyFile: f || null })}>✓ Save</button>}
+  </div>;
+}
 function RetireBtn({ name, onYes }: { name: string; onYes: () => void }) {
   const [ask, setAsk] = useState(false);
   return ask ? <span className="warn" style={{ fontSize: 12 }}>Move {name} to the Trash? It is not erased. <button className="mix" onClick={() => { setAsk(false); onYes(); }}>✓ Move it</button> <button className="mix" onClick={() => setAsk(false)}>Cancel</button></span>
@@ -63,6 +75,8 @@ export function Toolbelt() {
 
   const [d, setD] = useState<Data | null>(null), [inst, setInst] = useState<Installed | null>(null), [err, setErr] = useState(''), [sel, setSel] = useState('');
   const [from, setFrom] = useState(''), [busy, setBusy] = useState(false), [sure, setSure] = useState('');
+  const [checking, setChecking] = useState('');
+  const checkNow = async (aid: string) => { setChecking(aid); await act(`/api/v1/toolbelt/${aid}/check`, 'POST'); setChecking(''); };
   const load = useCallback(async () => {
     try { setD(await req<Data>('/api/v1/toolbelt')); setInst(await req<Installed>('/api/v1/toolbelt/installed')); setErr(''); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   }, []);
@@ -96,9 +110,10 @@ export function Toolbelt() {
         ))}
       </tbody></table>
       {s1 && <div className="cardx" data-guide="tb-detail" style={{ marginTop: 8, display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 14 }}>
-        <div><b style={{ color: 'var(--cy)' }}>{s1.name} · selected</b><div className="dim" style={{ fontSize: 12, marginTop: 4 }}>Says it reaches: {dash(s1.reaches)}. Last check: {s1.health.at ?? 'not checked yet'}.{s1.drafted ? ` Checklist drafted by ${s1.drafted}.` : ''}</div></div>
+        <div><b style={{ color: 'var(--cy)' }}>{s1.name} · selected</b><div className="dim" style={{ fontSize: 12, marginTop: 4 }}>Says it reaches: {dash(s1.reaches)}. Last check: {s1.health.at ? `${s1.health.at.slice(0, 16).replace('T', ' ')} · ${s1.health.why}` : 'not checked yet'}.{s1.drafted ? ` Checklist drafted by ${s1.drafted}.` : ''}</div>
+          <StartEdit key={s1.id} a={s1} onSave={(b) => act(`/api/v1/toolbelt/${s1.id}/launch`, 'PUT', b)} /></div>
         <div className="dim" style={{ fontSize: 12 }}><b style={{ color: 'var(--tx)' }}>Ask me</b> = New chat asks before giving it · <b style={{ color: 'var(--tx)' }}>Auto</b> = handed over in projects set to "everything on" · <b style={{ color: 'var(--tx)' }}>Off</b> = kept, never handed over. Moving up to Auto needs your click.</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span className="btn gh" style={{ opacity: 0.45, cursor: 'default' }}>↻ Check now <NotBuilt what="step 2" /></span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span className="btn gh" data-guide="tb-check" role="button" style={checking === s1.id ? { opacity: 0.6, cursor: 'wait' } : undefined} onClick={() => { if (!checking) void checkNow(s1.id); }}>{checking === s1.id ? '↻ Checking… (up to 45 s)' : '↻ Check now'}</span>
           <RetireBtn name={s1.name} onYes={() => void act(`/api/v1/toolbelt/${s1.id}/retire`, 'POST')} /></div>
       </div>}
       <div style={{ color: 'var(--cy)', fontSize: 12, letterSpacing: '.1em', margin: '14px 0 4px' }}>ALREADY INSTALLED IN EACH AI <span className="dim" style={{ letterSpacing: 0 }}>· read-only · NexusHub never changes these; change them in that tool</span></div>
@@ -129,7 +144,9 @@ export function Toolbelt() {
           <div key={a.id} style={{ borderTopColor: a.trust === 'unknown' ? R : a.trust === 'known' ? 'var(--am)' : G }}>
             <b style={{ fontSize: 13 }}>{a.name}</b> <span className="dim">{dash(a.kind)}</span><div className="meta">added by you · {a.addedAt.slice(11, 16)} · {trustTag(a.trust)}</div>
             {ck([['Signed', a.signed === null ? '—' : a.signed ? 'yes' : 'no'], ['Says it reaches', dash(a.reaches)], ['Cost', a.cost === 'paid' ? <span style={{ color: R }}>paid per use</span> : a.cost === 'key' ? 'needs a key' : dash(a.cost)],
-              ...(a.keyPath ? [['Key goes in', <code key="k">{a.keyPath}</code>] as [string, ReactNode]] : []), ['Works with', 'Claude ✓ · others not checked']])}
+              ...(a.keyPath ? [['Key goes in', <code key="k">{a.keyPath}</code>] as [string, ReactNode]] : []),
+              ...(!a.kind || a.kind === 'connector' ? [['Starts with', a.launch ? <code key="l">{showLaunch(a.launch)}</code> : '— (add it after approving)'] as [string, ReactNode]] : []),
+              ...(a.keyEnv ? [['Key passed as', <code key="e">{a.keyEnv}</code>] as [string, ReactNode]] : []), ['Works with', 'Claude ✓ · others not checked']])}
             {a.drafted && <div className="dim" style={{ fontSize: 11 }}>Checklist drafted by {a.drafted} from its description</div>}
             <div className="acts">
               <span className="btn gh" data-guide={i === 0 ? 'ib-approve' : undefined} role="button" style={a.cost === 'paid' ? { opacity: 0.35, cursor: 'not-allowed' } : { borderColor: G, color: G }}

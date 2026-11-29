@@ -27,9 +27,9 @@ test('links, names and the description address', () => {
 });
 
 test('the local model draft: only known values are kept, anything else stays "—"', () => {
-  assert.deepEqual(readDraft('ok {"kind":"connector","reaches":"internet: search.brave.com","cost":"key"} done'), { kind: 'connector', reaches: 'internet: search.brave.com', cost: 'key' });
-  assert.deepEqual(readDraft('{"kind":"robot","reaches":"","cost":"cheap"}'), { kind: null, reaches: null, cost: null });
-  assert.deepEqual(readDraft('not json'), { kind: null, reaches: null, cost: null });
+  assert.deepEqual(readDraft('ok {"kind":"connector","reaches":"internet: search.brave.com","cost":"key"} done'), { kind: 'connector', reaches: 'internet: search.brave.com', cost: 'key', launch: null, keyEnv: null });
+  assert.deepEqual(readDraft('{"kind":"robot","reaches":"","cost":"cheap"}'), { kind: null, reaches: null, cost: null, launch: null, keyEnv: null });
+  assert.deepEqual(readDraft('not json'), { kind: null, reaches: null, cost: null, launch: null, keyEnv: null });
 });
 
 test('starting sources hold only addresses we are sure of, none of them a whole site like github.com', () => {
