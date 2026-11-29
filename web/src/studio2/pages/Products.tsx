@@ -90,6 +90,36 @@ function ProductRecipes({ id, name, linked, paused, onChanged }: { id: string; n
   );
 }
 
+type HistDecision = { at: string; what: string; why: string | null; by: string };
+type HistDay = { date: string; calls: number; errors: number; p50Ms: number | null; byRecipe: number; queued: number };
+type HistCall = { at: string; service: string; model: string | null; outcome: string; latencyMs: number; caller: string; answeredBy: string | null };
+const secs = (ms: number | null) => (ms == null ? '—' : ms < 10_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 1000)} s`);
+/** Product extras step 5 (§4, W1): one timeline, newest first: decisions (what, why, who) and a line per day of calls,
+ *  measured from the call log (never the call text). A day opens its calls. */
+function ProductHistory({ id, full }: { id: string; full: boolean }) {
+  const [h, setH] = useState<{ decisions: HistDecision[]; callDays: HistDay[] } | null>(null), [err, setErr] = useState('');
+  const [open, setOpen] = useState<string | null>(null), [calls, setCalls] = useState<HistCall[] | null>(null);
+  useEffect(() => { let live = true; req<{ decisions: HistDecision[]; callDays: HistDay[] }>(`/api/v1/products/${id}/history?days=30`).then((r) => { if (live) setH(r); }, (e) => { if (live) setErr(errOf(e)); }); return () => { live = false; }; }, [id]);
+  const day = (d: string) => { if (open === d) return setOpen(null); setOpen(d); setCalls(null); req<{ calls: HistCall[] }>(`/api/v1/products/${id}/history/calls?date=${d}`).then((r) => setCalls(r.calls), (e) => setErr(errOf(e))); };
+  if (err) return <div className="warn" role="alert">⚠ {err}</div>;
+  if (!h) return <>—</>;
+  const rows = [...h.decisions.map((d) => ({ k: d.at, d })), ...h.callDays.map((c) => ({ k: `${c.date}T20:00:00.000Z`, c }))].sort((a, b) => b.k.localeCompare(a.k)).slice(0, full ? 200 : 3);
+  return <div data-guide="pr-history" onClick={full ? (e) => e.stopPropagation() : undefined}>
+    {!rows.length && <div className="dim">Nothing in the last 30 days yet: decisions and calls show here as they happen.</div>}
+    {rows.map((r) => 'd' in r && r.d ? <div key={`d${r.k}${r.d.what}`}>✎ {when(r.d.at)} · {r.d.what}{r.d.why && <span className="dim"> · {r.d.why}</span>} <span className="dim">· by {r.d.by}</span></div>
+      : 'c' in r && r.c ? <div key={`c${r.c.date}`}>
+        <span className={full ? 'lnk' : undefined} style={full ? { cursor: 'pointer' } : undefined} onClick={full ? () => day(r.c!.date) : undefined}>{full ? (open === r.c.date ? '▾ ' : '▸ ') : ''}{r.c.date} · {r.c.calls} call{r.c.calls === 1 ? '' : 's'}</span>
+        <span className="dim"> · {r.c.errors ? <span style={{ color: 'var(--am)' }}>{r.c.errors} not answered</span> : 'all answered'} · median {secs(r.c.p50Ms)}{r.c.byRecipe ? ` · ${r.c.byRecipe} by a recipe` : ''}{r.c.queued ? ` · ${r.c.queued} queued` : ''}</span>
+        {full && open === r.c.date && <div style={{ marginLeft: 14, fontSize: 11 }}>{!calls ? '—' : calls.map((c, i) => <div key={i} className="gt" style={{ gridTemplateColumns: '48px minmax(0,1fr) 90px 60px' }}>
+          <span className="dim">{new Date(c.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' })}</span>
+          <span>{c.service} <span className="dim">· {c.answeredBy === 'recipe' ? 'recipe' : c.model ?? '—'} · {c.caller}</span></span>
+          <span className={c.outcome === 'ok' ? 'ok' : 'dim'}>{c.outcome === 'ok' ? 'answered' : c.outcome}</span><span className="dim">{secs(c.latencyMs)}</span></div>)}
+          {calls?.length === 500 && <div className="dim">first 500 shown</div>}</div>}
+      </div> : null)}
+    {full && <span className="dim">source: your changes here, and the call log (times only, never what was asked)</span>}
+  </div>;
+}
+
 type Gate = { problem: string | null; exam: { title: string } | null; recipe: { runId: string; value: number | null } | null; model: { label: string; runId?: string; value?: number | null } | null };
 /** Product extras step 2 (§2.1): switch a use case to one of the product's recipes (live), after its exam — or a try
  *  when the use case has none — and back to the model. Queued answers come with the planner. */
@@ -208,7 +238,7 @@ export function Products() {
       case 'rules': return <>{full ? svc.map((s) => <div key={s.id} className="gt" style={{ gridTemplateColumns: '220px 1fr' }}><b>{s.label}</b><span>{s.dataRule}</span></div>) : rules.length ? rules.map((r) => <div key={r}>{r}</div>) : '—'}{tools}</>;
       case 'hist': return <>{(lay?.versions ?? []).slice(0, full ? 20 : 2).map((v) => <div key={v.at}>Template saved {when(v.at)} <span className="dim">· {v.modules} modules</span></div>)}
         {!lay?.versions.length && <span className="dim">Starting template (the approved mockup's), not changed yet<br /></span>}
-        <span className="dim">Decisions and calls: — <NotBuilt what="full history" /></span></>;
+        <ProductHistory id={p} full={full} /></>;
       case 'exams': return <>{exams.length ? exams.slice(0, full ? 20 : 3).map((e) => {
         const r = [...e.results].filter((x) => x.finishedAt).sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt)))[0];
         return <div key={e.useCase} title={e.stale ?? undefined}>{e.title}: <b>{r ? `${r.headline.name} ${pct(r.headline.value)}` : '—'}</b> <span className="dim">{r ? `· ${r.label} · ${when(r.finishedAt)}` : '· not run'}</span>{e.stale && <span className="pill" style={{ color: '#ffd15a', marginLeft: 6 }}>stale, not run</span>}</div>;

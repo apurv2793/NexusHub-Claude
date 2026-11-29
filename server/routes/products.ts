@@ -13,6 +13,7 @@ import { headlineFor } from '../exams/headline.ts';
 import { recipeFor, runRecipeLive } from '../services/recipeExec.ts';
 import type { ExamRun } from '../exams/runner.ts';
 import { state } from '../state.ts';
+import { callDays, callsOn, decisions, recordDecision } from '../services/productHistory.ts';
 
 // Products › template grid (spec: Product template FINAL, PT2 free Mondrian grid). One layout per product; every
 // saved version is kept, and Undo moves the newest one aside (kept, never erased). YUGA is never a product here.
@@ -67,6 +68,8 @@ export function gateFor(key: string, recipeId: string) {
   };
 }
 
+const recipeName = (rid: string) => state.templates.find((t) => t.id === rid)?.title ?? rid;
+
 export function registerProductRoutes(app: Express) {
   // Phase 9 (PR-1, PR-3): each product with its lock, pause state and exams (a stale exam is shown, never offered to run).
   app.get('/api/v1/products', (_req: Request, res: Response) => {
@@ -79,6 +82,7 @@ export function registerProductRoutes(app: Express) {
     if (!p) return void res.status(404).json({ error: `No product "${req.params.id}"` });
     if (!p.pausedByDefault) return void res.status(400).json({ error: `${p.name} is not one the owner chose to pause.` });
     setPaused(p.id, on);
+    recordDecision(p.id, on ? 'Paused (read-only)' : 'Resumed');
     res.json({ id: p.id, paused: isPaused(p.id) });
   };
   app.post('/api/v1/products/:id/pause', pause(true));
@@ -97,6 +101,7 @@ export function registerProductRoutes(app: Express) {
     if (t !== 'all' && t !== 'pick') return void res.status(400).json({ error: 'A product toolbelt is "all" or "pick".' });
     if (!Array.isArray(items) || items.length > 50 || !items.every((x: unknown) => typeof x === 'string' && ADDON_ID.test(x))) return void res.status(400).json({ error: 'Add-ons are given by their ids.' });
     saveProductSettings(p.id, { ...productSettings(p.id), toolbelt: t, toolbeltItems: items });
+    recordDecision(p.id, t === 'all' ? 'Toolbelt: every add-on' : `Toolbelt: ${items.length} picked add-on${items.length === 1 ? '' : 's'}`, typeof req.body?.why === 'string' ? req.body.why : null);
     res.json({ settings: productSettings(p.id) });
   });
   app.post('/api/v1/products/:id/recipes', (req: Request, res: Response) => {
@@ -107,6 +112,7 @@ export function registerProductRoutes(app: Express) {
     if (owner && owner !== p.id) return void res.status(409).json({ error: `That recipe belongs to ${PRODUCT_LIST.find((x) => x.id === owner)?.name ?? owner}. Unlink it there first.` });
     const s = productSettings(p.id);
     saveProductSettings(p.id, { ...s, recipes: [...new Set([...s.recipes, rid])] });
+    recordDecision(p.id, `Linked recipe ${recipeName(rid)}`, typeof req.body?.why === 'string' ? req.body.why : null);
     res.json({ settings: productSettings(p.id) });
   });
   const useCase = (req: Request, res: Response) => {
@@ -153,19 +159,37 @@ export function registerProductRoutes(app: Express) {
     if (b.confirm !== true) return void res.status(400).json({ error: 'Confirm the switch.' });
     const a: Answerer = { recipeId: rid, title: `${r.title} · ${r.label}`, mode, limitSec, approvedAt: new Date().toISOString(), exam };
     saveProductSettings(u.p.id, { ...s, answers: { ...(s.answers ?? {}), [u.key]: a } });
+    recordDecision(u.p.id, `${u.key} now answered by ${a.title} (${mode === 'queued' ? 'queued' : 'live'}, ${limitSec} s limit)`, exam ? `its exam: ${exam.score} against the model's ${exam.modelScore}` : 'no exam: tried once, you confirmed');
     res.json({ answerer: a });
   });
   app.delete('/api/v1/products/:id/usecases/:uc/answerer', (req: Request, res: Response) => {
     const u = useCase(req, res); if (!u) return;
     const s = productSettings(u.p.id), { [u.key]: _gone, ...rest } = s.answers ?? {};
     saveProductSettings(u.p.id, { ...s, answers: rest });
+    if (_gone) recordDecision(u.p.id, `${u.key} back to its model (recipe ${_gone.title} switched off)`, typeof req.body?.why === 'string' ? req.body.why : null);
     res.json({ ok: true });
   });
   app.delete('/api/v1/products/:id/recipes/:rid', (req: Request, res: Response) => {
     const p = editable(req, res); if (!p) return;
     const s = productSettings(p.id);
     saveProductSettings(p.id, { ...s, recipes: s.recipes.filter((x) => x !== req.params.rid) });
+    if (s.recipes.includes(String(req.params.rid))) recordDecision(p.id, `Unlinked recipe ${recipeName(String(req.params.rid))}`, typeof req.body?.why === 'string' ? req.body.why : null);
     res.json({ settings: productSettings(p.id) });
+  });
+
+  // Product extras step 5 (design §4, W1): History, newest first: decisions, and one line per day of calls (a day opens its calls).
+  app.get('/api/v1/products/:id/history', (req: Request, res: Response) => {
+    const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
+    if (!p) return void res.status(404).json({ error: `No product "${req.params.id}"` });
+    const days = Math.min(90, Math.max(1, Number(req.query.days) || 30)), since = Date.now() - days * 86_400_000;
+    res.json({ days, decisions: decisions(p.id, since), callDays: callDays(p.id, since) });
+  });
+  app.get('/api/v1/products/:id/history/calls', (req: Request, res: Response) => {
+    const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
+    if (!p) return void res.status(404).json({ error: `No product "${req.params.id}"` });
+    const date = String(req.query.date ?? '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return void res.status(400).json({ error: 'date is YYYY-MM-DD (UAE day).' });
+    res.json({ date, calls: callsOn(p.id, date) });
   });
 
   const view = (s: Store, p: string) => {
@@ -187,6 +211,7 @@ export function registerProductRoutes(app: Express) {
     const r = (s.products[p] ??= { versions: [], undone: [] });
     r.versions.push({ at: new Date().toISOString(), tiles: (tiles as Tile[]).map(({ m, x, y, w, h }) => ({ m, x, y, w, h })) });
     writeJsonAtomic(FILE(), s);
+    recordDecision(p, `Page layout saved (${(tiles as Tile[]).length} modules)`);
     res.json(view(s, p));
   });
 
@@ -199,6 +224,7 @@ export function registerProductRoutes(app: Express) {
     if (!r || !last) return void res.status(409).json({ error: 'Nothing to undo: this product still has its starting layout.' });
     r.undone.push(last);
     writeJsonAtomic(FILE(), s);
+    recordDecision(p, 'Page layout: undid the last save');
     res.json(view(s, p));
   });
 }

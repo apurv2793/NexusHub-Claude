@@ -1,4 +1,5 @@
 import { ROOT_DIR } from '../config.ts';
+import { productFor, recordDecision } from '../services/productHistory.ts';
 import { ownerBookings } from './machines.ts';
 import fs from 'fs';
 import express from 'express';
@@ -753,6 +754,7 @@ export function registerServiceRoutes(app: Express) {
     const apiKey = generateApiKey();
     const k = { id: uid('skey'), service: req.params.id, caller, keyHash: sha256(apiKey), keyPrefix: keyPrefix(apiKey), createdAt: new Date().toISOString() };
     state.serviceKeys.push(k);
+    recordDecision(productFor(k.service), `Caller key made for ${caller} (${k.service}, ${k.keyPrefix})`);
     // The plaintext key is returned exactly once, here. Only its hash is stored.
     res.status(201).json({ key: { id: k.id, service: k.service, caller: k.caller, keyPrefix: k.keyPrefix, createdAt: k.createdAt }, apiKey });
   });
@@ -765,6 +767,7 @@ export function registerServiceRoutes(app: Express) {
     const i = state.serviceKeys.findIndex((k) => k.id === req.params.keyId);
     if (i < 0) return void res.status(404).json({ error: 'No such key' });
     toTrash('service-key', req.params.keyId, state.serviceKeys[i]);
+    recordDecision(productFor(state.serviceKeys[i].service), `Caller key for ${state.serviceKeys[i].caller} revoked (${state.serviceKeys[i].service}, ${state.serviceKeys[i].keyPrefix})`);
     state.serviceKeys.splice(i, 1);
     res.json({ revoked: req.params.keyId });
   });
