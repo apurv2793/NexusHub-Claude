@@ -294,7 +294,7 @@ export function Workspace() {
     ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} lanes={lanes} started={!!chat.started} sendCli={sendCli} startAuto={startAuto} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
     : <Msg text={list.chats.some((c) => c.id === id) || !now ? 'Opening the chat…' : 'This chat is not here (it may have been moved or the address is wrong).'} />)
     : kind === 'p' ? (project ? <ProjectHome project={project} list={list} ais={ais} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} onChanged={load} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
-      : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p) => { await load(); nav(`/chats/new?project=${p.id}`); }} />
+      : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p, session) => { await load(); if (session) setChat(session); nav(session ? `/chats/c/${session.id}` : `/chats/new?project=${p.id}`); }} />
         : sp.get('card') && !card ? <Msg text={now ? 'This planned thread has started already, or waits for another one. Open the project to see.' : 'Opening the plan…'} />
         : <Launcher key={(preProject?.id ?? 'new') + (card?.id ?? '') + String(ais.some((a) => a.k === 'local')) + (spin ?? '') + (sp.get('recipe') ?? '')} ais={ais} fleet={fleet} project={preProject} card={card} initialQ={spin ?? undefined} initialRecipe={sp.get('recipe') ? { id: sp.get('recipe') as string, draft: sp.get('draft') === '1' } : undefined} onStart={started} />;
 

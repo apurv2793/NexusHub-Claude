@@ -10,7 +10,7 @@ import { passedBlock, type Passed } from './projectPlan.ts';
 export interface PromptAnswer { lessons?: Array<{ text: string }>; role: string; round: number; label: string; state: string; text: string | null; stage?: string; from?: number | null; via?: number | null; kept?: boolean; summary?: { text: string; by: string } | null }
 /** Phase 4 (RC-2 A): how much earlier work a turn sees: whole answers, local summaries of them, or none. */
 export type ContextMode = 'full' | 'summary' | 'none';
-export interface PromptChat { mode: string; rounds: number; context?: string; judging?: string; recipe?: { body: RecipeBody }; entries: Array<{ q: string; /** Project extras step 1: attached to this question, counted apart from the limit. */ files?: AttachedFile[]; /** Project extras step 2: passed on from the threads this one needs; the owner ticked each. */ passed?: Passed[]; answers: PromptAnswer[]; reviews?: Record<string, { steer: string }> }> }
+export interface PromptChat { mode: string; rounds: number; context?: string; judging?: string; recipe?: { body: RecipeBody }; entries: Array<{ q: string; /** Project extras step 1: attached to this question, counted apart from the limit. */ files?: AttachedFile[]; /** Project extras step 2: passed on from the threads this one needs; the owner ticked each. */ passed?: Passed[]; /** Project extras step 3: the answer shape a planning session asks for. */ ask?: string; merge?: boolean; answers: PromptAnswer[]; reviews?: Record<string, { steer: string }> }> }
 export interface PromptProject { name: string; goal: string; done?: string; rules: string[]; /** The list of its files (shared/projectFiles.ts), ready to send. */ files?: string }
 
 export const PROMPT_MAX = 4000;
@@ -72,11 +72,11 @@ function build(chat: PromptChat, n: number, i: number, project: PromptProject | 
   else if (chat.mode === 'recipe') {
     const prev = ctx === 'none' ? undefined : before.pop();
     body = `[Recipe · stage ${i + 1} of ${e.answers.length}: ${a.role}]\nQuestion: ${e.q}\n${prev ? `The ${prev.role} stage wrote:\n${show(prev, Math.min(1500, q(0.8)))}\n` : ''}Do the ${a.role} step.`;
-  } else body = e.q;
+  } else body = e.ask ? `${e.q}\n${e.ask}` : e.q;
   // Earlier questions fill only the room left, newest first; the oldest go first when it runs out. "None": no earlier answers.
   let left = max - brief.length - body.length;
   const earlier: string[] = [];
-  for (const x of ctx === 'none' ? [] : chat.entries.slice(Math.max(0, n - 2), n).reverse()) {
+  for (const x of ctx === 'none' || e.merge ? [] : chat.entries.slice(Math.max(0, n - 2), n).reverse()) {
     const pick = x.answers.find((y) => y.kept && y.text) ?? x.answers.find((y) => y.text);
     const s = `Earlier Q: ${cut(x.q, 300)}\nEarlier answer: ${pick ? show(pick, 500) : quote('—', 500)}\n`;
     if (s.length > left) break;

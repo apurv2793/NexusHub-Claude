@@ -104,7 +104,7 @@ async function runLocal(chatId: string, n: number, i: number) {
     if (!patchAnswer(chatId, n, i, { state: 'running', queuedAt: null, error: null }, (x) => x.state === 'pending')) return;
     inFlight.set(key, { stop: () => ctl.abort() });
     try {
-      const answer = await localComplete(provider, model, '', promptFor(now.chat, n, i, withFiles(now.project)), { timeoutMs: 120_000, maxTokens: 800, meta, signal: ctl.signal });
+      const answer = await localComplete(provider, model, '', promptFor(now.chat, n, i, withFiles(now.project)), { ...(now.chat.entries[n].ask ? { timeoutMs: 300_000, maxTokens: 4000 } : { timeoutMs: 120_000, maxTokens: 800 }), meta, signal: ctl.signal });
       patchAnswer(chatId, n, i, { state: 'done', text: answer || '(empty answer)', by: 'model', ms: Date.now() - t0, machine: provider.name, error: null, tokens: meta.tokens ?? null, tokenSource: typeof meta.tokens === 'number' ? 'measured' : null }, running);
     } catch (e) {
       patchAnswer(chatId, n, i, { state: 'error', error: ctl.signal.aborted ? 'stopped by you' : `${provider.name} did not answer: ${msg(e)}` }, running);

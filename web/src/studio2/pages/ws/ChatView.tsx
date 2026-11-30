@@ -7,6 +7,7 @@ import { NotBuilt, Top } from '../../frame';
 import { pf, tooLong, toSend, type Picked } from '../../api/projectFiles';
 import { AttachedNote, AttachTray, ListNote, ProjectFiles } from './ProjectFiles';
 import { CardChip, CardForm } from './Plan';
+import { SessionReview } from './Session';
 import { chained, CRITERIA, icn, useDefaults, isJudgeTurn, MODES, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
 
 // Existing chat (spec: Existing chat FINAL; mockup existing-chat-final.html): the view follows the run type (Single →
@@ -267,7 +268,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
       <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}<AttachedNote files={e.files} passed={e.passed} /></div>
         <div className="stg" style={{ height: 'auto' }}>{idx.map((i) => <div key={i} style={{ display: 'contents' }}>{i > 0 && <span className="arr">➜</span>}<div style={{ flex: 1, minWidth: 0, display: 'flex' }}>{U(n, i, `stage ${i + 1} · ${e.answers[i].role}`)}</div></div>)}</div></div>);
     return (
-      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · Q{n + 1} · {e.q}<AttachedNote files={e.files} passed={e.passed} /></div>
+      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · Q{n + 1} · {e.q}{e.ask && <details style={{ fontSize: 11 }}><summary className="dim" style={{ cursor: 'pointer' }}>The answer shape asked for</summary><pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{e.ask}</pre></details>}<AttachedNote files={e.files} passed={e.passed} /></div>
         <div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.map((i) => U(n, i, ''))}</div></div>);
   };
   const view = chat.entries.map((e, n) => <Fragment key={n}>{entryView(e, n)}{rateRow(n)}</Fragment>);
@@ -410,6 +411,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
             {gate}
             {view}
             {!chat.entries.length && <div className="dim">No questions yet. Ask one below.</div>}
+            {project && chat.planning && <SessionReview key={chat.id} project={project} chat={chat} ais={ais} onChat={onChat} onChanged={reload} />}
             {project && <ListNote key={project.id} id={project.id} />}
             {spotlight}
           </div></div>

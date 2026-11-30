@@ -2,7 +2,9 @@ import type { Express, Request, Response } from '../http.ts';
 import { cardState, circle, GOAL_MAX, passable, PLAN_MAX, type PlanCard } from '../../shared/projectPlan.ts';
 import { toTrash } from '../trash.ts';
 import { uid } from '../util.ts';
-import { Bad, changePlan, inHistory, insideProblem, mode, slots, str, workspaceChats, workspaceProjects } from './workspace.ts';
+import { MODE_WORDS, SESSION_MAX, type PlanMode } from '../../shared/planSession.ts';
+import { kick } from '../services/runner.ts';
+import { addMerge, addSession, Bad, changePlan, inHistory, insideProblem, mode, newPlanningChat, slots, str, workspaceChats, workspaceProjects } from './workspace.ts';
 
 // Project extras step 2 (owner-approved design 30 Nov, §5, 6): a project's planned threads. Starting one is the first
 // question of its chat (routes/workspace.ts); Finished and Reopen are the owner's press. Nothing here calls a model.
@@ -76,6 +78,47 @@ export function registerProjectPlanRoutes(app: Express) {
     inHistory(p, `planned thread dropped, ${c.name}`);
     return plan.filter((x) => x.id !== c.id).map((x) => (x.needs.includes(c.id) ? { ...x, needs: x.needs.filter((n) => n !== c.id) } : x));
   }) })));
+
+  // Step 3 (§7): thread 0. Local AIs answer at once; Claude and the AIs the owner drives wait for them, as in any chat.
+  app.post(`${P}/session`, route((req, b) => {
+    const modes = (Object.keys(MODE_WORDS) as PlanMode[]).filter((m) => Array.isArray(b.modes) && b.modes.includes(m));
+    if (!modes.length) throw new Bad('Say which run types this project can use.');
+    if (b.left !== undefined && (!Array.isArray(b.left) || b.left.length > 8)) throw new Bad('Left-out AIs are given by name.');
+    const c = newPlanningChat(req.params.id, slots(b.team, 1, 8), ((b.left ?? []) as unknown[]).map((x) => str(x, 'A name', 80)), modes);
+    kick(c.id, 0);
+    return { chat: c };
+  }, 201));
+  app.post('/api/v1/workspace/chats/:id/merge', route((req, b) => {
+    const c = addMerge(req.params.id, b.local ? slots([b.local], 1, 1)[0] : null);
+    kick(c.id, c.entries.length - 1);
+    return { chat: c };
+  }, 201));
+  // Add to project: exactly the cards the owner kept. A need is a card of the plan, or "new:<k>", the k-th of these.
+  app.post(`${P}/add`, route((req, b) => addSession(req.params.id, str(b.chatId, 'The session', 80), (plan, p, pl) => {
+    const xs = (Array.isArray(b.cards) ? b.cards : []) as Array<Record<string, unknown>>;
+    if (!xs.length || xs.length > SESSION_MAX) throw new Bad(`Add 1 to ${SESSION_MAX} threads.`);
+    const ids = xs.map((x) => {
+      if (x.change === undefined || x.change === null) return uid('card');
+      const c = plan.find((y) => y.id === x.change && pl.base.some((z) => z.id === y.id));
+      if (!c) throw new Bad('A thread this would change is no longer in the plan. Drop that change.', 409);
+      if (c.chatId) throw new Bad(`"${c.name}" has started since, so it stays as it is. Drop that change.`, 409);
+      return c.id;
+    });
+    if (new Set(ids).size !== ids.length) throw new Bad('The same thread is changed twice.');
+    const made = xs.map((x, k): PlanCard => {
+      const was = plan.find((c) => c.id === ids[k]), team = x.team === undefined ? was?.team ?? [] : slots(x.team, 0, 8);
+      insideProblem(p, team);
+      const needs = (Array.isArray(x.needs) ? x.needs : []).map((n) => { const m = /^new:(\d+)$/.exec(String(n)); return m ? ids[Number(m[1])] : String(n); });
+      return { ...(was ?? { id: ids[k], from: null, chatId: null, startedAt: null, finishedAt: null, createdAt: new Date().toISOString() }), name: nameOf(x.name), goal: goalOf(x.goal), mode: modeOf(x.mode), team, needs: [...new Set(needs)] };
+    });
+    const fresh = made.filter((c) => !plan.some((x) => x.id === c.id)), next = [...plan.map((c) => made.find((x) => x.id === c.id) ?? c), ...fresh];
+    if (next.length > PLAN_MAX) throw new Bad(`A plan has at most ${PLAN_MAX} threads.`, 409);
+    for (const c of made) {
+      if (!c.needs.every((n) => next.some((x) => x.id === n))) throw new Bad(`"${c.name}" needs a thread that is not in the plan.`);
+      if (circle(next, c.id, c.needs)) throw new Bad(`"${c.name}" would go round in a circle: it needs itself in the end.`);
+    }
+    return { plan: next, names: fresh.map((c) => c.name), changed: made.filter((c) => !fresh.includes(c)).map((c) => c.name) };
+  })));
 
   // What the card can be given before it starts, word for word.
   app.get(`${P}/:card/passing`, route((req) => {

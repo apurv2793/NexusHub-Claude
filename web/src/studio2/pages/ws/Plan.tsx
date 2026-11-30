@@ -4,7 +4,7 @@ import { plan as api, type CardBody, type Passing } from '../../api/projectPlan'
 import type { Mode } from '../../api/workspace';
 import { ATTACH_MAX } from '../../../../../shared/projectFiles.ts';
 import { cardState, circle, GOAL_MAX, overBy, sizeOf, type CardState, type Passed, type PlanCard } from '../../../../../shared/projectPlan.ts';
-import { icn, MODES, slotOf, staysInside, threadsOf, type AI, type Listing, type Project } from './shared';
+import { icn, MODES, slotOf, teamChoice, threadsOf, type AI, type Listing, type Project } from './shared';
 
 // Project extras step 2 (owner-approved design 30 Nov, §5, 6): the planned threads on the project home, the spin-off form
 // in a chat, and what a planned thread is given before it starts. The owner presses Start and Finished, always.
@@ -14,14 +14,26 @@ const lnk = { cursor: 'pointer', border: 0, padding: '0 4px', background: 'none'
 const inp = { width: '100%', boxSizing: 'border-box', color: 'var(--tx)', background: 'transparent', font: 'inherit' } as const;
 const LOOK: Record<CardState, [string, string, string]> = { finished: ['✓ finished', '#5affc0', ''], running: ['▶ running', 'var(--cy)', 'run'], ready: ['○ ready', '#ff9cf7', 'next'], planned: ['○ waits', 'var(--dim)', ''] };
 
+export interface Fields { name: string; goal: string; mode: Mode | ''; team: string[]; needs: string[] }
+/** The fields of a card: in the card form, and under Edit in a planning session. `others` = the threads it may need. */
+export function CardFields({ f, set, project, pick, others, locked, word = 'goal' }: { f: Fields; set: (x: Partial<Fields>) => void; project: Project; pick: AI[]; others: Array<{ id: string; label: string; round: boolean }>; locked?: boolean; word?: string }) {
+  const flip = (xs: string[], x: string) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
+  return <>
+    <label>{word === 'question' ? 'Your question' : 'Goal: what this thread should answer'}<textarea className="inp" rows={2} maxLength={GOAL_MAX} style={inp} aria-label="Goal of the thread" value={f.goal} onChange={(e) => set({ goal: e.target.value })} /></label>
+    <label>Name <span className="dim">(empty = the start of the {word})</span><input className="inp" maxLength={80} style={inp} aria-label="Name of the thread" value={f.name} onChange={(e) => set({ name: e.target.value })} /></label>
+    <div>Run type: {([['', `the project's (${MODES[project.runType].l})`], ...(Object.keys(MODES) as Mode[]).map((m) => [m, MODES[m].l])] as Array<[Mode | '', string]>).map(([m, l]) => <button key={m} className={`opt${f.mode === m ? ' on' : ''}`} aria-pressed={f.mode === m} onClick={() => set({ mode: m })}>{l}</button>)}</div>
+    <div>Team: {pick.map((a) => <label key={a.key} style={{ marginRight: 10, whiteSpace: 'nowrap' }}><input type="checkbox" checked={f.team.includes(a.key)} onChange={() => set({ team: flip(f.team, a.key) })} /> <span style={{ color: a.c }}>{icn(a.k)} {a.n}</span></label>)}<span className="dim">{f.team.length ? '' : 'none ticked = the project\'s team'}</span></div>
+    {locked ? <div className="dim">What it needs can't change: it has started.</div> : others.length > 0 && <div data-guide="pl-needs">Needs first: {others.map((o) => <label key={o.id} title={o.round ? 'It needs this one, so it would go round in a circle' : undefined} style={{ marginRight: 10, opacity: o.round ? 0.5 : 1 }}><input type="checkbox" disabled={o.round} checked={f.needs.includes(o.id)} onChange={() => set({ needs: flip(f.needs, o.id) })} /> {o.label}</label>)}</div>}
+  </>;
+}
+
 /** Add a card, edit one, or (with `from`) spin one off an answer. */
 export function CardForm({ project, ais, card, from, onDone, onCancel }: { project: Project; ais: AI[]; card?: PlanCard; from?: PlanCard['from']; onDone: (p: Project, card: PlanCard, start: boolean) => void; onCancel: () => void }) {
   const cards = project.plan ?? [];
-  const [f, setF] = useState({ name: card?.name ?? '', goal: card?.goal ?? '', mode: (card?.mode ?? '') as Mode | '', team: card?.team.map((t) => t.key) ?? [], needs: card?.needs ?? [] });
+  const [f, setF] = useState<Fields>({ name: card?.name ?? '', goal: card?.goal ?? '', mode: card?.mode ?? '', team: card?.team.map((t) => t.key) ?? [], needs: card?.needs ?? [] });
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  const flip = (xs: string[], x: string) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
   // Kimi is switched on per chat, so it is never in a card's team; a project that stays inside has local AIs only.
-  const pick = ais.filter((a) => a.key !== 'cloud:kimi' && !(staysInside(project) && a.k === 'cloud'));
+  const pick = teamChoice(project, ais);
   const save = (start: boolean) => void (async () => {
     setBusy(true); setErr('');
     try {
@@ -37,14 +49,8 @@ export function CardForm({ project, ais, card, from, onDone, onCancel }: { proje
   return <div data-guide="pl-form" style={{ border: '1px solid var(--mg)', padding: 10, margin: '8px 0', fontSize: 12, display: 'grid', gap: 6, whiteSpace: 'normal' }} onClick={(e) => e.stopPropagation()}>
     <b style={{ color: '#ff9cf7' }}>{card ? `✎ ${card.name}` : from ? '⤴ Spin off a thread' : '＋ A planned thread'}</b>
     {from && <div className="dim">This answer goes with it as background: you see it, and can untick it, before it starts.</div>}
-    <label>{from ? 'Your question' : 'Goal: what this thread should answer'}<textarea className="inp" rows={2} maxLength={GOAL_MAX} style={inp} aria-label="Goal of the thread" value={f.goal} onChange={(e) => setF((o) => ({ ...o, goal: e.target.value }))} /></label>
-    <label>Name <span className="dim">(empty = the start of the {from ? 'question' : 'goal'})</span><input className="inp" maxLength={80} style={inp} aria-label="Name of the thread" value={f.name} onChange={(e) => setF((o) => ({ ...o, name: e.target.value }))} /></label>
-    <div>Run type: {([['', `the project's (${MODES[project.runType].l})`], ...(Object.keys(MODES) as Mode[]).map((m) => [m, MODES[m].l])] as Array<[Mode | '', string]>).map(([m, l]) => <button key={m} className={`opt${f.mode === m ? ' on' : ''}`} aria-pressed={f.mode === m} onClick={() => setF((o) => ({ ...o, mode: m }))}>{l}</button>)}</div>
-    <div>Team: {pick.map((a) => <label key={a.key} style={{ marginRight: 10, whiteSpace: 'nowrap' }}><input type="checkbox" checked={f.team.includes(a.key)} onChange={() => setF((o) => ({ ...o, team: flip(o.team, a.key) }))} /> <span style={{ color: a.c }}>{icn(a.k)} {a.n}</span></label>)}<span className="dim">{f.team.length ? '' : 'none ticked = the project\'s team'}</span></div>
-    {card?.chatId ? <div className="dim">What it needs can't change: it has started.</div> : others.length > 0 && <div data-guide="pl-needs">Needs first: {others.map((c) => {
-      const round = !!card && circle(cards, card.id, [c.id]);
-      return <label key={c.id} title={round ? 'It needs this one, so it would go round in a circle' : undefined} style={{ marginRight: 10, opacity: round ? 0.5 : 1 }}><input type="checkbox" disabled={round} checked={f.needs.includes(c.id)} onChange={() => setF((o) => ({ ...o, needs: flip(o.needs, c.id) }))} /> {cards.indexOf(c) + 1} {c.name}</label>;
-    })}</div>}
+    <CardFields f={f} set={(x) => setF((o) => ({ ...o, ...x }))} project={project} pick={pick} locked={!!card?.chatId} word={from ? 'question' : 'goal'}
+      others={others.map((c) => ({ id: c.id, label: `${cards.indexOf(c) + 1} ${c.name}`, round: !!card && circle(cards, card.id, [c.id]) }))} />
     {err && <div className="warn" role="alert">⚠ {err}</div>}
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button disabled={busy || !f.goal.trim()} style={{ borderColor: 'var(--cy)', color: 'var(--cy)' }} onClick={() => save(false)}>{card ? '✓ Save' : '＋ Add to the plan'}</button>
       {from && !f.needs.length && <button disabled={busy || !f.goal.trim()} onClick={() => save(true)}>＋ Add and open ▶ Start</button>}<button onClick={onCancel}>Cancel</button></div>
