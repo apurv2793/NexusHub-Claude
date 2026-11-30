@@ -5,6 +5,8 @@ import { ws, type Chat, type Mode } from '../../api/workspace';
 import { NotBuilt, Top } from '../../frame';
 import { pf, refuse } from '../../api/projectFiles';
 import { FileDrop, ProjectFiles } from './ProjectFiles';
+import { PlanBlock } from './Plan';
+import { cardState, planCount } from '../../../../../shared/projectPlan.ts';
 import { archiveApi, useOpenArchived, type ArchiveItem } from '../../api/archive';
 import { ArchiveOffer } from '../Archive';
 import { ago, compareRows, HOUSE_RULES, icn, MODES, runRows, slotOf, starsText, staysInside, threadsOf, tokensText, type AI, type Listing, type Project, type RunRow } from './shared';
@@ -180,7 +182,7 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
   );
 }
 
-export function ProjectHome({ project, list, now, banner, onMove, onChanged }: { project: Project; list: Listing; now: number; banner: ReactNode; onMove: () => void; onChanged?: () => void }) {
+export function ProjectHome({ project, list, ais, now, banner, onMove, onChanged }: { project: Project; list: Listing; ais: AI[]; now: number; banner: ReactNode; onMove: () => void; onChanged?: () => void }) {
   const nav = useNavigate();
   const [big, setBig] = useState(1);
   // PJ-2 A: the project's runs (one per question), filters, two ticked → Compare (PJ-3 A), Open files.
@@ -232,7 +234,8 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
     {files.open && <pre className="pv" style={{ maxHeight: 260, overflow: 'auto', whiteSpace: 'pre-wrap', marginTop: 6 }}>{files.open.text}</pre>}
   </div>;
   const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const thRow = (compact: boolean) => threads.map((t) => (
+  const cards = project.plan ?? [], pc = planCount(cards), outside = threads.filter((t) => !cards.some((c) => c.chatId === t.id));
+  const thRow = (compact: boolean) => (compact ? threads : outside).map((t) => (
     <div key={t.id} className="th3" role="button" onClick={(e) => { e.stopPropagation(); nav(`/chats/c/${t.id}`); }}>
       <span style={{ color: t.waiting ? 'var(--am)' : t.asked ? 'var(--cy)' : 'var(--dim)' }}>{t.waiting ? '⧗' : t.asked ? '▶' : '○'}</span>
       <span>{t.title}{!compact && <small>{MODES[t.mode].l} · {t.waiting ? 'waiting for your paste' : t.asked ? `${t.asked} question${t.asked === 1 ? '' : 's'}${t.kept ? ` · ★ ${t.kept}` : ''}` : 'not started'}</small>}</span>
@@ -240,10 +243,10 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
     </div>
   ));
   const BL: Array<[string, () => ReactNode, string]> = [
-    ['PROGRESS', () => <div className="prog"><div><b style={{ color: 'var(--cy)' }}>Goal:</b> {project.goal || '—'}</div><div>{project.done ? <>Done looks like: {project.done}</> : <span className="dim">Done looks like —</span>}</div><div className={kept ? 'ok' : 'dim'}>{kept ? `✓ ${kept} answer${kept === 1 ? '' : 's'} kept (★) across threads` : '★ kept answers tick off progress here'}</div><div className="dim">Deadline {project.deadline || '—'}</div></div>, kept ? `★ ${kept} kept` : 'nothing kept yet'],
-    ['THREADS', () => <>{thRow(false)}{!threads.length && <div className="dim" style={{ padding: 8 }}>No threads yet.</div>}
+    ['PROGRESS', () => <div className="prog"><div><b style={{ color: 'var(--cy)' }}>Goal:</b> {project.goal || '—'}</div><div>{project.done ? <>Done looks like: {project.done}</> : <span className="dim">Done looks like —</span>}</div><div className={kept ? 'ok' : 'dim'}>{kept ? `✓ ${kept} answer${kept === 1 ? '' : 's'} kept (★) across threads` : '★ kept answers tick off progress here'}</div>{pc.all > 0 && <div className={pc.done === pc.all ? 'ok' : undefined}>{pc.done === pc.all ? '✓' : '⧗'} {pc.done} of {pc.all} planned threads finished{cards.some((c) => cardState(c, cards) === 'ready') ? ` · ready to start: ${cards.filter((c) => cardState(c, cards) === 'ready').map((c) => c.name).join(', ')}` : ''}</div>}<div className="dim">Deadline {project.deadline || '—'}</div></div>, kept ? `★ ${kept} kept` : 'nothing kept yet'],
+    ['THREADS', () => <><PlanBlock key={project.id} project={project} list={list} ais={ais} onChanged={onChanged} rest={<>{thRow(false)}{!outside.length && <div className="dim" style={{ padding: 8 }}>{threads.length ? 'None.' : 'No threads yet.'}</div>}</>} />
       <div style={{ padding: '7px 8px', fontSize: 12 }}><button style={{ borderColor: 'var(--cy)', color: 'var(--cy)' }} data-guide="pj-newthread" onClick={(e) => { e.stopPropagation(); nav(`/chats/new?project=${project.id}`); }}>＋ New thread ({MODES[project.runType].l} prefilled)</button>
-        <span className="dim" style={{ marginLeft: 10 }}>planning session <NotBuilt what="planning session" /></span></div></>, `${threads.length}${waiting ? ` · ${waiting} waiting for you` : ''}`],
+        <span className="dim" style={{ marginLeft: 10 }}>planning session <NotBuilt what="planning session" /></span></div></>, `${threads.length}${pc.all ? ` · plan ${pc.done} of ${pc.all} finished` : ''}${waiting ? ` · ${waiting} waiting for you` : ''}`],
     ['HISTORY', () => <>
       <div className="flt" style={{ flexWrap: 'wrap' }} data-guide="pj-history">
         {sel('Type', 'type', [['all', 'All types'], ...[...new Set(runs.map((r) => r.mode))].map((m): [string, string] => [m, `${MODES[m as Mode].ic} ${MODES[m as Mode].l}`])])}

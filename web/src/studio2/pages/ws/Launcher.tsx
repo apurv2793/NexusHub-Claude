@@ -8,8 +8,10 @@ import { useNavigate } from 'react-router';
 import { req, type FleetLoad } from '@/lib/api';
 import { ws, type Chat, type Mode, type Slot } from '../../api/workspace';
 import { Top } from '../../frame';
-import { pf, tooLong, toSend, type Picked } from '../../api/projectFiles';
+import { pf, toSend, type Picked } from '../../api/projectFiles';
 import { AttachTray, ListNote, ProjectFiles } from './ProjectFiles';
+import { PassOn } from './Plan';
+import { overBy, type Passed, type PlanCard } from '../../../../../shared/projectPlan.ts';
 import type { ChatTemplate, TemplateSeat, TemplateSetup } from '../../../../../shared/chatTemplates.ts';
 import { entersOwed, icn, MODES, ownerStage, ROLES, runnable, useDefaults, slotOf, staysInside, type AI, type Project } from './shared';
 
@@ -30,23 +32,26 @@ type Seat = { key: string; model?: string; role?: string; stage?: string };
 type RecipePick = { id: string; title: string; label: string; draft: boolean; stages: Stage[] };
 const STAYS_TAG = 'stays inside';
 
-export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, onStart }: { ais: AI[]; fleet: FleetLoad | null; project?: Project; initialQ?: string; initialRecipe?: { id: string; draft: boolean }; onStart: (c: Chat) => void }) {
+export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, card, onStart }: { ais: AI[]; fleet: FleetLoad | null; project?: Project; /** Project extras step 2: the planned thread this chat starts. */ card?: PlanCard; initialQ?: string; initialRecipe?: { id: string; draft: boolean }; onStart: (c: Chat) => void }) {
   const nav = useNavigate();
   // NC-3: in a project that stays inside NexusHub, cloud blocks stay visible but greyed, with the reason.
   const stays = staysInside(project);
   const ais = stays ? all.map((a) => (a.k === 'cloud' ? { ...a, dis: STAYS_TAG } : a)) : all;
   const ok0 = ais.filter((a) => !a.dis);
   const first = ok0.find((a) => a.k === 'local') ?? ok0[0];
-  const fromProject = project?.team.map((t) => t.key).filter((k) => ok0.some((a) => a.key === k)) ?? [];
+  const planTeam = card?.team.length ? card.team : project?.team ?? [], fromProject = planTeam.map((t) => t.key).filter((k) => ok0.some((a) => a.key === k));
+  const missing = card ? planTeam.filter((t) => !ok0.some((a) => a.key === t.key)).map((t) => t.label) : [];
   const init = fromProject.length ? fromProject : first ? [first.key] : [];
   const fit = (m: Mode, n: number) => n >= MODES[m].min && n <= MODES[m].max;
   const [seats, setSeats] = useState<Seat[]>(init.map((key) => ({ key })));
   const picked = seats.map((s) => s.key);
-  const [mode, setModeS] = useState<Mode>(project && fit(project.runType, init.length) ? project.runType : init.length === 1 ? 'single' : init.length === 2 ? 'duel' : 'all');
+  const [mode, setModeS] = useState<Mode>(project && fit(card?.mode ?? project.runType, init.length) ? card?.mode ?? project.runType : init.length === 1 ? 'single' : init.length === 2 ? 'duel' : 'all');
   const [judge, setJudge] = useState('you');
   const [rounds, setRounds] = useState(3);
   const [step, setStep] = useState(1);
-  const [q, setQ] = useState(initialQ ?? '');
+  const [q, setQ] = useState(card?.goal ?? initialQ ?? '');
+  // What the planned thread is given: everything found, less what the owner unticked.
+  const [give, setGive] = useState<Passed[] | null>(null), [noGive, setNoGive] = useState<string[]>([]), [look, setLook] = useState(0), passed = (give ?? []).filter((x) => !noGive.includes(`${x.chatId}:${x.n}:${x.i}`));
   const [typeOpen, setTypeOpen] = useState(false);
   const [err, setErr] = useState('');
   // Project extras step 1: files going with the question, by project (a chat outside a project has none).
@@ -297,6 +302,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
       {project && <div style={{ maxWidth: 820, width: '100%', marginTop: 8 }}>
         <AttachTray files={files} onChange={setFiles} ais={slots().map(([r, k]) => `${by(k).n} (${r})`)} cloud={[...new Set(slots().map(([, k]) => by(k)).filter((m) => m.k === 'cloud' && m.key !== 'you').map((m) => m.n))]} />
         <ListNote key={project.id} id={project.id} />
+        {card && <PassOn key={look} project={project} card={card} files={files} cloud={[...new Set(slots().map(([, k]) => by(k)).filter((m) => m.k === 'cloud' && m.key !== 'you').map((m) => m.n))]} off={noGive} onOff={setNoGive} onItems={setGive} />}
         <details data-guide="lc-files"><summary style={{ cursor: 'pointer', color: 'var(--cy)' }}>📎 Attach files from the project's folder</summary><ProjectFiles key={project.id} project={project} picked={files} onAttach={(x) => setFiles([...files.filter((f) => f.path !== x.path), x])} /></details></div>}
     </>
   );
@@ -307,19 +313,20 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
     try {
       if (kimiIn && !kimiOn) { setErr('Kimi is off by your rule. Tick "switch it on for this chat", or take Kimi out.'); setStarting(false); return; }
       if (project && files.length) await pf.checkAttached(project.id, toSend(files)); // before anything is made
+      const begin = card ? { card: card.id, passed } : undefined;
       const mo = (k: string) => (by(k).k === 'cloud' && by(k).models?.length ? modelOf(k) : undefined);
       const sl = slots(), real = seats.map((s, i): Slot => slotOf(by(s.key), roleAt(i), by(s.key).k === 'cloud' && by(s.key).models?.length ? seatModel(i) : undefined));
       const jk = mode === 'debate' ? sl.find(([r]) => r === 'Judge')?.[1] : undefined;
-      const title = q.trim().replace(/\s+/g, ' ').slice(0, 80) || `New ${MODES[mode].l.toLowerCase()}`;
+      const title = card?.name || q.trim().replace(/\s+/g, ' ').slice(0, 80) || `New ${MODES[mode].l.toLowerCase()}`;
       if (rcp) {
         const rs = seats.map((x, i): Slot => (x.key === 'you' ? { role: roleAt(i), key: 'you', label: 'You', kind: 'you' } : slotOf(by(x.key), roleAt(i), by(x.key).k === 'cloud' && by(x.key).models?.length ? seatModel(i) : undefined)));
         const rc = (await ws.createChat({ title, mode: 'recipe', recipeId: rcp.id, draft: rcp.draft, slots: rs, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend, view, addons: inside ? [] : gives })).chat;
-        onStart((await ws.ask(rc.id, q.trim() || title, toSend(files))).chat);
+        onStart((await ws.ask(rc.id, q.trim() || title, toSend(files), begin)).chat);
         return;
       }
       const c = (await ws.createChat({ title, mode, slots: real, rounds, judge: jk && jk !== 'you' ? slotOf(by(jk), 'Judge', mo(jk)) : null, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend, view, addons: inside ? [] : gives, ...(mode === 'debate' ? { review, ...(jk && jk !== 'you' ? { judging } : {}) } : {}) })).chat;
-      onStart((await ws.ask(c.id, q.trim() || title, toSend(files))).chat);
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setStarting(false); }
+      onStart((await ws.ask(c.id, q.trim() || title, toSend(files), begin)).chat);
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setStarting(false); setLook((x) => x + 1); }
   };
 
   // ---------- "You'll run" line: real counts and the machines' state now; tokens are not measured ("—")
@@ -339,7 +346,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }} data-guide={guide}><span className="dim" style={{ minWidth: 130 }}>{label}</span>
       {opts.map(([v, l]) => <button key={v} className={`mix${val === v ? ' on' : ''}`} aria-pressed={val === v} onClick={() => set(v)}>{l}</button>)}</div>
   );
-  const card = (
+  const beforeCard = (
     <div data-guide="lc-before" style={{ border: '1px solid var(--mg, #ff3df2)', padding: '10px 12px', margin: '12px 0', maxWidth: 820, width: '100%', boxSizing: 'border-box', fontSize: 13 }}>
       <div><b className="pk" style={{ whiteSpace: 'nowrap' }}>Before you start</b> <span className="dim" style={{ fontSize: 11.5 }}>· starts from Your defaults; changes here apply to this chat only</span></div>
       <div style={{ marginTop: 4 }} className={stays || cloud.length ? 'ok' : undefined}>{stays ? `🔒 Stays inside NexusHub: only local models (${project?.product ? `${project.product} project` : 'set in Space & rules'})` : cloud.length ? '✓ Cloud allowed: this chat does not have to stay inside NexusHub' : '⌂ Local models only in this chat'}</div>
@@ -375,7 +382,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
         {[...(rows ?? [])].sort((a, b) => Number(!!prod?.settings?.recipes.includes(b.id)) - Number(!!prod?.settings?.recipes.includes(a.id))).map((r) => <option key={r.id} value={r.id}>{prod?.settings?.recipes.includes(r.id) ? `◆ ${prod.name} · ` : ''}{r.title} · {r.label}</option>)}</select>
       {rcp ? <span className="dim">{rcp.stages.map((x) => x.name).join(' → ')}</span> : <span className="dim">or keep your own Draft → Review chain</span>}</div>
   );
-  const body = step === 1 ? <>{savedRow}{staysLine}{mondrian(820)}{typeChips}{recipePicker}{mixRow}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{rcp ? recipeSeats : roles}{extras}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}{card}</>;
+  const body = step === 1 ? <>{savedRow}{staysLine}{mondrian(820)}{typeChips}{recipePicker}{mixRow}</> : step === 2 ? <><div style={{ maxWidth: 420, width: '100%' }}>{mondrian(420)}</div>{rcp ? recipeSeats : roles}{extras}</> : <><div style={{ maxWidth: 360, width: '100%' }}>{mondrian(360)}</div>{ask}{beforeCard}</>;
   return (
     <div className="m-newchat" style={{ display: 'contents' }}>
       <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr)' }}>
@@ -386,14 +393,14 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
               <span className="k">STEP {i + 1}{step > i + 1 ? ' ✓' : ''}</span><b>{t}</b>{step > i + 1 ? sum1(i + 1) : s}</button>))}</div>
           <div className="chat" style={{ gridTemplateRows: 'minmax(0,1fr) auto' }}>
             <div className="stage">
-              {project && <div style={{ border: '1px solid var(--cy)', background: 'rgba(0,255,240,.06)', padding: '8px 12px', marginBottom: 10, maxWidth: 820 }}>In project <b>{project.name}</b> · filled in from the project: team ✓ · run type ✓ · brief ✓. Change anything as usual.</div>}
+              {project && <div style={{ border: '1px solid var(--cy)', background: 'rgba(0,255,240,.06)', padding: '8px 12px', marginBottom: 10, maxWidth: 820 }}>In project <b>{project.name}</b> · {card ? <>filled in from planned thread {(project.plan ?? []).findIndex((x) => x.id === card.id) + 1}, <b>{card.name}</b>: goal ✓ · team ✓ · run type ✓. Change anything as usual.{missing.length > 0 && <span className="warn"> Can't run right now, so left out: {missing.join(', ')}.</span>}</> : 'filled in from the project: team ✓ · run type ✓ · brief ✓. Change anything as usual.'}</div>}
               <h3>{TIT[step - 1]}</h3><div className="sub">Step {step} of 3{step === 1 ? ' · click blocks to add AIs · click the white block to change the run type' : ''}</div>
               {body}
               {err && <div className="disj" role="alert" style={{ color: '#ff9cf7' }}>{err}</div>}
               <div className="nav">
                 {step > 1 && <button className="hbtn" onClick={() => setStep(step - 1)}>◀ Back</button>}
                 {step < 3 ? <><button className="send" data-guide="lc-next" onClick={() => { setStep(step + 1); setTypeOpen(false); }}>Next ▶</button><button className="hbtn" data-guide="lc-skip" onClick={() => setStep(3)}>Skip to ask</button></>
-                  : <button className="send" data-guide="lc-start" disabled={starting || !n || tooLong(files)} onClick={start}>{starting ? 'Starting…' : `Start ${MODES[mode].l.toLowerCase()} ➜`}</button>}
+                  : <button className="send" data-guide="lc-start" disabled={starting || !n || overBy(files, passed) > 0 || (!!card && !give)} onClick={start}>{starting ? 'Starting…' : `Start ${MODES[mode].l.toLowerCase()} ➜`}</button>}
               </div>
             </div>
             <div className="runline">{runline}</div>

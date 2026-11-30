@@ -6,6 +6,7 @@ import { Term } from './Term';
 import { NotBuilt, Top } from '../../frame';
 import { pf, tooLong, toSend, type Picked } from '../../api/projectFiles';
 import { AttachedNote, AttachTray, ListNote, ProjectFiles } from './ProjectFiles';
+import { CardChip, CardForm } from './Plan';
 import { chained, CRITERIA, icn, useDefaults, isJudgeTurn, MODES, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
 
 // Existing chat (spec: Existing chat FINAL; mockup existing-chat-final.html): the view follows the run type (Single →
@@ -33,6 +34,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   const [follow, setFollow] = useState('');
   // Project extras step 1: files going with the next question of this chat, and where an answer was saved.
   const [att, setAtt] = useState<Record<string, Picked[]>>({}), files = att[chat.id] ?? [], setFiles = (x: Picked[]) => setAtt((o) => ({ ...o, [chat.id]: x }));
+  const [spin, setSpin] = useState(''), [spunOff, setSpunOff] = useState<Record<string, string>>({}); // project extras step 2
   const [savedTo, setSavedTo] = useState<Record<string, string>>({});
   const [edit, setEdit] = useState<Record<string, string>>({}); // "n:i:prompt" / "n:i:text" → draft
   const [paste, setPaste] = useState<Record<string, string>>({});
@@ -113,8 +115,10 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
           <span className="btn gh" onClick={async () => { if (await save(n, i, { state: a.kind === 'cloud' ? 'paste' : 'pending', text: '', by: null, ms: null, machine: '', error: '', kept: false, tokens: null, tokensIn: null, tokenSource: null })) run(chat.id, n); }}>↻ Redo</span>
           <span className="btn gh" onClick={() => copy(a.text ?? '')}>⧉ Copy</span>
           {project && (savedTo[`${chat.id}:${key}`] ? <span className="ok" style={{ fontSize: 12 }}>📁 saved: {savedTo[`${chat.id}:${key}`]}</span> : <span className="btn gh" data-guide="ch-save-answer" title="A new file in the project folder's answers; never over another" onClick={() => void pf.saveAnswer(project.id, chat.id, n, i).then((r) => setSavedTo((o) => ({ ...o, [`${chat.id}:${key}`]: r.path })), (e) => setErr(e instanceof Error ? e.message : String(e)))}>📁 Save to the folder</span>)}
-          {project && <span className="btn gh" onClick={() => nav(`/chats/new?project=${project.id}&q=${encodeURIComponent((a.text ?? '').slice(0, 300))}`)}>⤴ Spin off a thread</span>}
-        </div></>;
+          {project && <span className="btn gh" data-guide="ch-spin" onClick={() => setSpin(spin === `${chat.id}:${key}` ? '' : `${chat.id}:${key}`)}>⤴ Spin off a thread</span>}
+          {spunOff[`${chat.id}:${key}`] && <span className="ok" style={{ fontSize: 12 }}>⤴ in the plan: {spunOff[`${chat.id}:${key}`]}</span>}
+        </div>
+        {project && spin === `${chat.id}:${key}` && <CardForm project={project} ais={ais} from={{ chatId: chat.id, n, i }} onCancel={() => setSpin('')} onDone={(_p, c, start) => { setSpin(''); setSpunOff((o) => ({ ...o, [`${chat.id}:${key}`]: c.name })); reload(); if (start) nav(`/chats/new?project=${project.id}&card=${c.id}`); }} />}</>;
     }
     if (a.state === 'error') return <><div style={{ color: '#ff9cf7' }}>⚠ {a.skipped ? 'Skipped by you · ' : ''}{a.error}</div><div className="acts" style={{ marginTop: 6 }}><span className="btn gh" onClick={() => redo(n, i)}>↻ Redo{a.kind === 'cloud' && !isTerm(cliOf(a.key)) ? ' (uses quota)' : ''}</span>{chained(chat.mode) && !a.skipped && <span className="btn gh" onClick={() => skip(n, i)}>⤼ Skip this seat</span>}</div></>;
     if (!ready(chat, n, i)) return <div className="dim">⧗ waits for the step before</div>;
@@ -245,25 +249,25 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   const entryView = (e: Chat['entries'][number], n: number): ReactNode => {
     const idx = e.answers.map((_, i) => i);
     if (chat.mode === 'single') return (
-      <div className="nb" key={n}><div className="cell"><h5>You · Q{n + 1}</h5>{e.q}<AttachedNote files={e.files} /></div>
+      <div className="nb" key={n}><div className="cell"><h5>You · Q{n + 1}</h5>{e.q}<AttachedNote files={e.files} passed={e.passed} /></div>
         {idx.map((i) => { const a = e.answers[i]; return <div key={i} id={`tile-${n}-${i}`} className={`cell${a.kept ? ' k' : ''}`} style={a.state === 'paste' ? { borderLeftColor: 'var(--am)' } : undefined}><h5 style={a.state === 'paste' ? { color: 'var(--am)' } : undefined}>{a.kept ? '★ kept · ' : ''}{icn(a.kind)} {a.label} · answer to Q{n + 1}</h5>{sentence(n, i)}{spot(n, i)}</div>; })}</div>);
     if (chat.mode === 'duel') return (
-      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · turn {n + 1} · {e.q}<AttachedNote files={e.files} /></div>
+      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · turn {n + 1} · {e.q}<AttachedNote files={e.files} passed={e.passed} /></div>
         <div className="lanes" style={{ height: 'auto' }}>{idx.map((i) => { const a = e.answers[i]; return <div className="lane" key={i}><div className="lh" style={{ color: color(a.key) }}>{a.role} · {icn(a.kind)} {a.label}</div>{U(n, i, `turn ${n + 1}`)}</div>; })}</div></div>);
     if (chat.mode === 'debate') {
       const rounds = [...new Set(e.answers.filter((a) => a.role !== 'Judge').map((a) => a.round))], judge = idx.find((i) => e.answers[i].role === 'Judge');
       const score = (r: number) => idx.find((i) => e.answers[i].role === 'Score' && e.answers[i].round === r);
       const now = rounds.find((r) => e.answers.some((a) => a.round === r && a.role !== 'Judge' && a.state !== 'done'));
       return (
-        <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}<AttachedNote files={e.files} /></div>
+        <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}<AttachedNote files={e.files} passed={e.passed} /></div>
           {rounds.map((r) => <div key={r}><div className="rl">ROUND {r}{r === now ? ' · now' : ''}</div><div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.filter((i) => e.answers[i].round === r && !isJudgeTurn(e.answers[i])).map((i) => U(n, i, e.answers[i].role))}</div>{score(r) !== undefined && <div className="mon">{U(n, score(r) as number, `round ${r} score`)}</div>}{reviewCard(n, r)}</div>)}
           <div className="rl">VERDICT</div><div className="mon">{judge !== undefined ? U(n, judge, 'Judge') : <div className="u" style={{ borderTopColor: '#e8fffd' }}><div className="uh" style={{ color: '#e8fffd' }}>Judge · <span className="dim">you</span></div><span className="dim">{now ? `⧗ after round ${rounds.at(-1)} · judge: you` : 'Your call: ★ keep the side you agree with.'}</span></div>}</div>{board(n)}</div>);
     }
     if (chat.mode === 'recipe') return (
-      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}<AttachedNote files={e.files} /></div>
+      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}<AttachedNote files={e.files} passed={e.passed} /></div>
         <div className="stg" style={{ height: 'auto' }}>{idx.map((i) => <div key={i} style={{ display: 'contents' }}>{i > 0 && <span className="arr">➜</span>}<div style={{ flex: 1, minWidth: 0, display: 'flex' }}>{U(n, i, `stage ${i + 1} · ${e.answers[i].role}`)}</div></div>)}</div></div>);
     return (
-      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · Q{n + 1} · {e.q}<AttachedNote files={e.files} /></div>
+      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · Q{n + 1} · {e.q}<AttachedNote files={e.files} passed={e.passed} /></div>
         <div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.map((i) => U(n, i, ''))}</div></div>);
   };
   const view = chat.entries.map((e, n) => <Fragment key={n}>{entryView(e, n)}{rateRow(n)}</Fragment>);
@@ -392,6 +396,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
                 onChange={async (e) => { try { onChat((await ws.setContext(chat.id, e.target.value as 'full' | 'summary' | 'none')).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
                 <option value="full">full answers</option><option value="summary">summaries (local)</option><option value="none">none</option>
               </select></label>
+            {project && <CardChip project={project} chatId={chat.id} onChanged={reload} onErr={setErr} />}
             {renaming === null && <button className="chip" data-guide="ch-rename" onClick={() => setRenaming(chat.title)}>✎ Rename</button>}
             <button className="chip mv" data-guide="ch-move" onClick={onMove}>↗ Move to…</button>
           </Top>

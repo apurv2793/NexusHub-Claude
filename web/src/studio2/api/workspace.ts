@@ -1,4 +1,5 @@
 import type { AttachedFile } from '../../../../shared/projectFiles.ts';
+import type { Passed, PlanCard } from '../../../../shared/projectPlan.ts';
 import { req } from '@/lib/api';
 import type { Defaults } from '../../../../shared/defaults.ts';
 import type { RecipeBody } from '../../../../shared/recipes.ts';
@@ -11,11 +12,11 @@ export interface Answer extends Slot { seat?: string; round: number; from?: numb
 /** Phase 3b: one machine's chat-turn line (GET /api/v1/system/lineup). */
 export interface LineupTurn { id: string; chatId: string; n: number; i: number; label: string; provider: string }
 export interface LineupLane { lane: string; machine: string; running: LineupTurn | null; waiting: LineupTurn[]; parked: { reason: string; until: number | null } | null }
-export interface Entry { q: string; at: string; files?: AttachedFile[]; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> }
+export interface Entry { q: string; at: string; files?: AttachedFile[]; passed?: Passed[]; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> }
 export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: 'full' | 'summary' | 'none'; review?: 'each' | 'auto'; judging?: 'standard' | 'thorough'; view?: 'sentences' | 'track'; recipe?: { id: string; title: string; label: string; body: RecipeBody }; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Chat extends ChatBase { entries: Entry[] }
 export interface ChatSummary extends ChatBase { asked: number; waiting: number; kept: number; running?: string | null }
-export interface Project { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; toolbeltItems?: string[]; folder: string; rules: string[]; product: string | null; staysInside?: boolean; movedAt: string | null; createdAt: string; updatedAt: string }
+export interface Project { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; toolbeltItems?: string[]; folder: string; rules: string[]; product: string | null; staysInside?: boolean; plan?: PlanCard[]; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Listing { chats: ChatSummary[]; projects: Project[]; undo: { at: string; label: string } | null }
 export type MoveBody = { kind: 'chat'; id: string; to: 'new' | 'project' | 'product'; name?: string; projectId?: string; product?: string; ack?: boolean } | { kind: 'project'; id: string; product: string; ack?: boolean };
 
@@ -43,7 +44,8 @@ export const ws = {
   setView: (id: string, view: 'sentences' | 'track') => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { view })),
   rate: (id: string, n: number, rating: number | null) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/rating`, json('PUT', { rating })),
   review: (id: string, n: number, b: { round: number; steer?: string; swap?: Array<{ seat: string; slot: Slot }>; drop?: string[]; add?: Slot[] }) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/review`, json('POST', b)),
-  ask: (id: string, q: string, files: AttachedFile[] = []) => req<{ chat: Chat }>(`${W}/chats/${id}/entries`, json('POST', { q, ...(files.length ? { files } : {}) })),
+  /** `start` = this first question starts that planned thread, with the answers passed on to it. */
+  ask: (id: string, q: string, files: AttachedFile[] = [], start?: { card: string; passed: Passed[] }) => req<{ chat: Chat }>(`${W}/chats/${id}/entries`, json('POST', { q, ...(files.length ? { files } : {}), ...(start ?? {}) })),
   /** The turn's prompt as NexusHub builds it now (Reset to original). */
   prompt: (id: string, n: number, a: number) => req<{ prompt: string }>(`${W}/chats/${id}/entries/${n}/answers/${a}/prompt`),
   answer: (id: string, n: number, a: number, b: Partial<Answer>) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/answers/${a}`, json('PUT', b)),

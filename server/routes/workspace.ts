@@ -21,6 +21,7 @@ import { ratedProductRuns } from '../services/productGallery.ts';
 import { recordDecision } from '../services/productHistory.ts';
 import { pickFolder, FilesError, checkAttached, withFiles } from '../services/projectFiles.ts';
 import type { AttachedFile } from '../../shared/projectFiles.ts';
+import { cardState, overBy, passable, PASS_MAX, type Passed, type PlanCard } from '../../shared/projectPlan.ts';
 import { promptFor } from '../../shared/prompts.ts';
 import { loopbackOnly } from './cli.ts';
 import { isPaused } from '../services/productState.ts';
@@ -37,10 +38,10 @@ const CONTEXTS = ['full', 'summary', 'none'] as const;
 type ContextMode = (typeof CONTEXTS)[number];
 type Mode = (typeof MODES)[number];
 type Answer = { lessons?: Array<{ id: string; text: string }>; seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local' | 'you'; stage?: string; from?: number | null; via?: number | null; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null; restartAt?: string | null; skipped?: boolean };
-type Entry = { q: string; at: string; files?: AttachedFile[]; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
-type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string; stage?: string };
+type Entry = { q: string; at: string; files?: AttachedFile[]; passed?: Passed[]; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
+export type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string; stage?: string };
 type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; /** Toolbelt step 3: the "Ask me" add-ons given to this chat. */ addons?: string[]; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
-type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; /** Toolbelt step 4: exceptions under "all", the picked ones under "pick". */ toolbeltItems?: string[]; folder: string; rules: string[]; product: string | null; staysInside?: boolean; movedAt: string | null; createdAt: string; updatedAt: string };
+type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; /** Toolbelt step 4: exceptions under "all", the picked ones under "pick". */ toolbeltItems?: string[]; folder: string; rules: string[]; product: string | null; staysInside?: boolean; /** Project extras step 2: the planned threads, in order. */ plan?: PlanCard[]; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
 
@@ -57,8 +58,8 @@ chatEvents.setMaxListeners(0);
 const now = () => new Date().toISOString();
 const UNDO_MS = 10 * 60_000;
 
-class Bad extends Error { constructor(msg: string, public status = 400) { super(msg); } }
-const str = (v: unknown, what: string, max: number, required = true): string => {
+export class Bad extends Error { constructor(msg: string, public status = 400) { super(msg); } }
+export const str = (v: unknown, what: string, max: number, required = true): string => {
   if (v === undefined || v === null || v === '') { if (required) throw new Bad(`${what} is needed.`); return ''; }
   if (typeof v !== 'string' || v.length > max) throw new Bad(`${what} must be text of at most ${max} characters.`);
   return v.trim();
@@ -77,7 +78,7 @@ function slot(v: unknown, kimiOn = false): Slot {
   if (model && !/^[\w.:/-]+$/.test(model)) throw new Bad('A model name is letters, digits and . : / - only.');
   return { role, key, label, kind: o.kind, ...(model ? { model } : {}) };
 }
-const slots = (v: unknown, min: number, max: number, kimiOn = false) => {
+export const slots = (v: unknown, min: number, max: number, kimiOn = false) => {
   if (!Array.isArray(v) || v.length < min || v.length > max) throw new Bad(max === Infinity ? `Pick at least ${min} AIs.` : `Pick ${min}–${max} AIs.`);
   return v.map((x) => slot(x, kimiOn));
 };
@@ -128,14 +129,14 @@ function replanScores(c: Chat) {
     }
   }
 }
-const mode = (v: unknown): Mode => { if (!MODES.includes(v as Mode)) throw new Bad(`The run type is one of ${MODES.join(', ')}.`); return v as Mode; };
+export const mode = (v: unknown): Mode => { if (!MODES.includes(v as Mode)) throw new Bad(`The run type is one of ${MODES.join(', ')}.`); return v as Mode; };
 const product = (v: unknown) => { const p = str(v, 'A product', 40); if (forbidden(p)) throw new Bad('YUGA is never shown or used.'); return p; };
 function findChat(s: Store, id: string) { const c = s.chats.find((x) => x.id === id); if (!c) throw new Bad('No such chat.', 404); return c; }
 // Phase 9 (PR-3 B): a paused product (Greyspace) is read-only. Its chats and projects stay readable; nothing new starts.
-const paused = (prod: string | null | undefined) => { if (prod && isPaused(prod)) throw new Bad(pausedWords(productOf(prod)?.name ?? prod), 409); };
+export const paused = (prod: string | null | undefined) => { if (prod && isPaused(prod)) throw new Bad(pausedWords(productOf(prod)?.name ?? prod), 409); };
 function openChat(s: Store, id: string) { const c = findChat(s, id); paused(s.projects.find((p) => p.id === c.projectId)?.product); return c; }
 /** A product project's rules and toolbelt changes go in that product's History. */
-const inHistory = (p: Project, what: string) => recordDecision(productOf(p.product)?.id ?? null, `Project ${p.name}: ${what}`);
+export const inHistory = (p: Project, what: string) => recordDecision(productOf(p.product)?.id ?? null, `Project ${p.name}: ${what}`);
 function findProject(s: Store, id: string) { const p = s.projects.find((x) => x.id === id); if (!p) throw new Bad('No such project.', 404); return p; }
 const firstRunning = (c: Chat) => { for (const [n, e] of c.entries.entries()) { const i = e.answers.findIndex((x) => x.state === 'running'); if (i >= 0) return `${n}:${i}`; } return null; };
 const summary = (c: Chat) => ({ ...c, entries: undefined, running: firstRunning(c), asked: c.entries.length, waiting: c.entries.flatMap((e) => e.answers).filter((a) => a.state === 'paste' && a.prompt).length, kept: c.entries.flatMap((e) => e.answers).filter((a) => a.kept).length });
@@ -157,6 +158,39 @@ export function setProjectFolder(id: string, folder: string) {
   p.folder = folder; p.updatedAt = now();
   save(s);
   inHistory(p, `folder set, ${folder}`);
+}
+/** Project extras step 2: change one project's plan (read, change, save in one tick). A thrown Bad changes nothing. */
+export function changePlan(id: string, fn: (plan: PlanCard[], p: Project, chats: Chat[]) => PlanCard[]): Project {
+  const s = read(), p = findProject(s, id);
+  paused(p.product);
+  p.plan = fn(p.plan ?? [], p, s.chats);
+  p.updatedAt = now();
+  save(s);
+  return p;
+}
+export const insideProblem = (p: Project, team: Slot[]) => { if (localOnlyProject(p) && cloudIn(team)) throw new Bad(`This project ${STAYS}. Pick local AIs for its team.`); };
+/** §5, 6: the first question of a chat starts its card: it must be ready, and what is passed on must be exactly what
+ *  the owner was shown (the ★ answers of the threads it needs, the answer it was spun off). Links the two. */
+function startCard(s: Store, c: Chat, cardId: unknown, given: unknown, files: AttachedFile[]): Passed[] {
+  const p = s.projects.find((x) => x.id === c.projectId), card = p?.plan?.find((x) => x.id === cardId);
+  if (!p?.plan || !card) throw new Bad('No such planned thread in this chat\'s project.', 404);
+  const state = cardState(card, p.plan);
+  if (state === 'planned') throw new Bad(`"${card.name}" waits for the threads it needs.`, 409);
+  if (state !== 'ready') throw new Bad(`"${card.name}" has already started.`, 409);
+  if (c.entries.length || p.plan.some((x) => x.chatId === c.id)) throw new Bad('A planned thread starts with a new chat.', 409);
+  if (given !== undefined && (!Array.isArray(given) || given.length > PASS_MAX)) throw new Bad(`Pass on at most ${PASS_MAX} answers.`);
+  const can = passable(p.plan, card, s.chats, p.id).items;
+  const passed = ((given ?? []) as Array<Record<string, unknown>>).map((g) => {
+    const x = can.find((y) => y.chatId === g?.chatId && y.n === g.n && y.i === g.i);
+    if (!x) throw new Bad('One of the answers to pass on is not one this thread can have (★ it first, in a thread this one needs).', 409);
+    if (x.text !== g.text) throw new Bad(`The answer from "${x.thread}" changed since you looked. Look again before you start.`, 409);
+    return x;
+  }).filter((x, k, xs) => xs.indexOf(x) === k);
+  const over = overBy(files, passed);
+  if (over) throw new Bad(`The answers and files going along are ${over.toLocaleString('en-GB')} characters too long together. Untick one or take a file out.`);
+  inHistory(p, `planned thread started, ${card.name}`);
+  card.chatId = c.id; card.startedAt = p.updatedAt = now();
+  return passed;
 }
 function newProject(s: Store, b: Record<string, unknown>, from?: Chat): Project {
   paused(typeof b.product === 'string' ? b.product : null);
@@ -491,8 +525,10 @@ export function registerWorkspaceRoutes(app: Express) {
   }));
   app.post('/api/v1/workspace/chats/:id/entries', route((req, s, res) => {
     const files = (res.locals.files ?? []) as AttachedFile[], c = openChat(s, req.params.id), q = str(req.body?.q, 'A question', 4000);
+    if (req.body?.card === undefined && req.body?.passed !== undefined) throw new Bad('Answers are passed on only when a planned thread starts.');
+    const passed = req.body?.card === undefined ? [] : startCard(s, c, req.body.card, req.body.passed, files);
     const answers = c.recipe ? [recipeSpot(c, firstStage(c.recipe.body)?.id ?? '', 1, null, null)] : c.mode === 'debate' ? debateSpots(c, 1) : c.slots.map((sl, i) => spot(sl, seatId(sl, i), 1));
-    c.entries.push({ q, at: now(), ...(files.length ? { files } : {}), answers });
+    c.entries.push({ q, at: now(), ...(files.length ? { files } : {}), ...(passed.length ? { passed } : {}), answers });
     c.updatedAt = now();
     save(s, c);
     return { chat: c };
@@ -614,7 +650,7 @@ export function registerWorkspaceRoutes(app: Express) {
     if (u.chatId) {
       const c = findChat(s, u.chatId);
       c.projectId = u.prevProjectId; c.movedAt = null; c.updatedAt = now();
-      if (u.createdProjectId && !s.chats.some((x) => x.projectId === u.createdProjectId)) s.projects = s.projects.filter((p) => p.id !== u.createdProjectId);
+      if (u.createdProjectId && !s.chats.some((x) => x.projectId === u.createdProjectId)) s.projects = s.projects.filter((p) => p.id !== u.createdProjectId || !!p.plan?.length); // a plan made meanwhile is never lost
     }
     if (u.projectId) { const p = findProject(s, u.projectId); p.product = u.prevProduct; p.movedAt = null; }
     s.undo = null;
