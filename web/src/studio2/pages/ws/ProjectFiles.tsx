@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { staysInside } from '../../../../../shared/runPlan.ts';
 import { pf, refuse, type Listing, type Picked } from '../../api/projectFiles';
 import { ATTACH_MAX, attachSize, FILES_MAX, STARTING, SUMMARY_MAX, type AttachedFile, type FileRow } from '../../../../../shared/projectFiles.ts';
 
@@ -18,7 +19,7 @@ export function FileDrop({ onFiles, label, busy }: { onFiles: (f: File[]) => voi
   </div>;
 }
 
-export function ProjectFiles({ project, onAttach, picked = [], stamp = 0 }: { project: { id: string; name: string }; onAttach?: (x: Picked) => void; picked?: Picked[]; /** Changes when something was saved to the folder: the list is read again. */ stamp?: number }) {
+export function ProjectFiles({ project, onAttach, picked = [], stamp = 0 }: { project: { id: string; name: string; product: string | null; staysInside?: boolean }; onAttach?: (x: Picked) => void; picked?: Picked[]; /** Changes when something was saved to the folder: the list is read again. */ stamp?: number }) {
   const [top, setTop] = useState<Listing | null>(null);
   const [dirs, setDirs] = useState<Record<string, FileRow[]>>({});
   const [err, setErr] = useState('');
@@ -88,6 +89,7 @@ export function ProjectFiles({ project, onAttach, picked = [], stamp = 0 }: { pr
         {make && <span>There is no such folder yet. <button onClick={() => setIt(true)}>Make {make}</button></span>}</div>}
       {!top.problem && <>
         <FileDrop onFiles={add} busy={!!busy} label={busy === 'add' ? '⧗ copying…' : '＋ Add files'} />
+        <div className="dim">File names and kept summaries go to every thread's AIs{staysInside(project) ? ' (local only: this project stays inside NexusHub)' : ', cloud ones too'}. A file's text goes only when you attach it.</div>
         <ShortNote l={top.list} />
         {top.rows.map((r) => line(r, 0))}
         {!top.rows.length && <div className="dim">The folder is empty. Files you add are copied to “{STARTING}”.</div>}
