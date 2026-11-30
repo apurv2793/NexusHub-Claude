@@ -49,7 +49,7 @@ export function ProjectFiles({ project, onAttach, picked = [], stamp = 0 }: { pr
   const setIt = (mk: boolean) => void (async () => {
     setErr('');
     try {
-      const c = await pf.check(folder ?? '', mk);
+      const c = await pf.check(folder ?? top?.folder ?? '', mk);
       if (!c.folder) { setMake(c.make); return setErr(c.make ? '' : c.problem ?? ''); }
       await pf.setFolder(id, c.folder); setFolder(null); setMake(null); await load();
     } catch (e) { setErr(say(e)); }
@@ -85,8 +85,8 @@ export function ProjectFiles({ project, onAttach, picked = [], stamp = 0 }: { pr
       <div><b style={{ color: 'var(--cy)' }}>Folder:</b> <span style={{ overflowWrap: 'anywhere' }}>{top.folder || '—'}</span> {!top.problem && folder === null && <button style={lnk} onClick={() => setFolder(top.folder)}>✎ Change</button>}</div>
       {top.problem && <div className="warn">Its files are off: {top.problem} Chats work as before.</div>}
       {(top.problem || folder !== null) && <div style={{ display: 'flex', gap: 6, margin: '4px 0', flexWrap: 'wrap' }}><input className="inp" aria-label="Project folder" value={folder ?? top.folder} onFocus={() => setFolder((f) => f ?? top.folder)} onChange={(e) => { setFolder(e.target.value); setMake(null); }} style={{ flex: 1, minWidth: 180, color: 'var(--tx)', font: 'inherit' }} />
-        <button disabled={!(folder ?? '').trim()} onClick={() => setIt(false)}>Set the folder</button>{!top.problem && <button onClick={() => { setFolder(null); setMake(null); }}>Cancel</button>}
-        {make && <span>There is no such folder yet. <button onClick={() => setIt(true)}>Make {make}</button></span>}</div>}
+        <button disabled={!(folder ?? top.folder).trim()} onClick={() => setIt(false)}>Set the folder</button>{!top.problem && <button onClick={() => { setFolder(null); setMake(null); }}>Cancel</button>}
+        {(make ?? (folder === null && top.make)) && <span>There is no such folder yet. <button onClick={() => setIt(true)}>Make {make ?? top.make}</button></span>}</div>}
       {!top.problem && <>
         <FileDrop onFiles={add} busy={!!busy} label={busy === 'add' ? '⧗ copying…' : '＋ Add files'} />
         <div className="dim">File names and kept summaries go to every thread's AIs{staysInside(project) ? ' (local only: this project stays inside NexusHub)' : ', cloud ones too'}. A file's text goes only when you attach it.</div>
