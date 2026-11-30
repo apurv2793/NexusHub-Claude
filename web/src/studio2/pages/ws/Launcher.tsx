@@ -10,6 +10,7 @@ import { ws, type Chat, type Mode, type Slot } from '../../api/workspace';
 import { Top } from '../../frame';
 import { pf, toSend, type Picked } from '../../api/projectFiles';
 import { AttachTray, ListNote, ProjectFiles } from './ProjectFiles';
+import { plan as planApi } from '../../api/projectPlan';
 import { PassOn } from './Plan';
 import { overBy, type Passed, type PlanCard } from '../../../../../shared/projectPlan.ts';
 import type { ChatTemplate, TemplateSeat, TemplateSetup } from '../../../../../shared/chatTemplates.ts';
@@ -312,6 +313,10 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, ca
     setErr(''); setStarting(true);
     try {
       if (kimiIn && !kimiOn) { setErr('Kimi is off by your rule. Tick "switch it on for this chat", or take Kimi out.'); setStarting(false); return; }
+      if (card && project) { // what goes must still be what was shown, before a chat is made
+        const is = (await planApi.passing(project.id, card.id)).items, was = passed.find((x) => !is.some((y) => y.chatId === x.chatId && y.n === x.n && y.i === x.i && y.text === x.text));
+        if (was) throw new Error(`The answer from "${was.thread}" changed since you looked. Look again before you start.`);
+      }
       if (project && files.length) await pf.checkAttached(project.id, toSend(files)); // before anything is made
       const begin = card ? { card: card.id, passed } : undefined;
       const mo = (k: string) => (by(k).k === 'cloud' && by(k).models?.length ? modelOf(k) : undefined);
