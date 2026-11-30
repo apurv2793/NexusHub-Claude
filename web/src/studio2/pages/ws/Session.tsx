@@ -45,9 +45,10 @@ export function SessionReview({ project, chat, ais, onChat, onChanged }: { proje
   // What is being looked at: the owner's pick, else the merged plan, else the only proposal there is.
   const choices: Array<{ k: string; label: string; plan: ReadPlan }> = [...(merged && ma ? [{ k: `m${merges.length}`, label: `the merged plan, by ${ma.label}`, plan: merged }] : []), ...props.map((p) => ({ k: `p${p.i}:${answers[p.i].text?.length}`, label: `${p.label}'s proposal`, plan: p.plan }))];
   const cur = choices.find((c) => c.k === src) ?? (merged ? choices[0] : props.length === 1 && !open.length ? choices[0] : undefined);
-  const pick = teamChoice(project, ais), kept = (c: Proposed) => ed[`${cur?.k}:${c.no}`];
-  const start = (c: Proposed): Edit => ({ on: true, open: false, f: { name: c.name, goal: c.goal, mode: c.mode ?? '', team: c.change ? project.plan?.find((x) => x.id === pl.base[c.no - 1].id)?.team.map((t) => t.key) ?? [] : teamFor(c.mode, chat.slots).map((t) => t.key), needs: c.needs.map(String) } });
-  const of_ = (c: Proposed) => kept(c) ?? start(c), set = (c: Proposed, x: Partial<Edit>) => setEd((o) => ({ ...o, [`${cur?.k}:${c.no}`]: { ...of_(c), ...x } }));
+  const pick = teamChoice(project, ais), drafted = (c: Proposed) => ed[`${cur?.k}:${c.no}`];
+  // A changed thread keeps its team while that fits its run type; otherwise one is suggested.
+  const start = (c: Proposed): Edit => { const kept = c.change ? project.plan?.find((x) => x.id === pl.base[c.no - 1].id)?.team : undefined; return { on: true, open: false, f: { name: c.name, goal: c.goal, mode: c.mode ?? '', team: (kept && (!c.mode || (kept.length >= MODES[c.mode].min && kept.length <= MODES[c.mode].max)) ? kept : teamFor(c.mode, chat.slots)).map((t) => t.key), needs: c.needs.map(String) } }; };
+  const of_ = (c: Proposed) => drafted(c) ?? start(c), set = (c: Proposed, x: Partial<Edit>) => setEd((o) => ({ ...o, [`${cur?.k}:${c.no}`]: { ...of_(c), ...x } }));
   const list = cur?.plan.cards ?? [], on = list.filter((c) => of_(c).on), inPlan = (no: number) => no <= pl.base.length;
   // A need on a thread that was dropped here goes with it; the card says so.
   const needsOf = (c: Proposed) => of_(c).f.needs.filter((n) => inPlan(Number(n)) || on.some((x) => String(x.no) === n)), lost = (c: Proposed) => of_(c).f.needs.filter((n) => !needsOf(c).includes(n));
