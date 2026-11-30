@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { call, sleep, testServer } from './helpers.ts';
+import { call, sleep, testServer, projectFolder } from './helpers.ts';
 
 // Piece 3 (owner, 23 Nov): Claude, Gemini and Kimi answer a chat's turns through their own CLI in one-prompt mode.
 // Stand-in CLIs (shell scripts) take their place, so nothing real is called. Kimi runs only in a chat switched on
@@ -146,7 +146,7 @@ test('a chat reviews CLI prompts first unless "send automatically" is on; it can
 });
 
 test('privacy tier: a Manifold chat never reaches a cloud AI or a terminal; cloud chats cannot move in', async () => {
-  const proj = (await call(srv.base, 'POST', `${W}/projects`, { name: 'M', goal: 'g', folder: '/tmp/m', product: 'Manifold' })).body.project;
+  const proj = (await call(srv.base, 'POST', `${W}/projects`, { name: 'M', goal: 'g', folder: projectFolder(), product: 'Manifold' })).body.project;
   const local = { role: 'AI', key: 'local:ollama-macbook/stub', label: 'Stub', kind: 'local' };
   const cloudSlot = { role: 'AI', key: 'cloud:claude', label: 'Claude', kind: 'cloud', model: 'opus' };
   const refused = await call(srv.base, 'POST', `${W}/chats`, { title: 'm', mode: 'single', projectId: proj.id, slots: [cloudSlot] });

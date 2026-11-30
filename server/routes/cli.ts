@@ -17,6 +17,8 @@ export function loopbackOnly(req: Request, res: Response): boolean {
   return false;
 }
 
+/** Project extras step 1: room for a question's attached files (12,000) next to the rest of the prompt. */
+const TURN_MAX = 20_000;
 export function registerCliRoutes(app: Express) {
   app.get('/api/v1/cli/tools', async (req: Request, res: Response) => {
     if (!loopbackOnly(req, res)) return;
@@ -30,7 +32,7 @@ export function registerCliRoutes(app: Express) {
     if (!CLI_TOOLS.includes(tool as CliTool)) return void res.status(400).json({ error: `The tool is one of ${CLI_TOOLS.join(', ')}. Qwen Code, Antigravity and Kimi are never started by NexusHub.` });
     // Owner, 26 Nov (D-7): Kimi is owner-driven like Qwen. It stays in CLI_TOOLS only so /tools reports it and its models.
     if (tool === 'kimi') return void res.status(400).json({ error: 'Kimi is owner-driven now: open its terminal in the chat; NexusHub types, you press Enter.' });
-    if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000) return void res.status(400).json({ error: 'A prompt of up to 8000 characters is needed.' });
+    if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > TURN_MAX) return void res.status(400).json({ error: `A prompt of up to ${TURN_MAX} characters is needed.` });
     const chat = typeof chatId === 'string' ? workspaceChat(chatId) : undefined;
     if (!chat) return void res.status(404).json({ error: 'No such chat.' });
     if (chatLocalOnly(chat.id)) return void res.status(403).json({ error: LOCAL_ONLY });
@@ -103,7 +105,8 @@ export function registerCliRoutes(app: Express) {
     const t = term(req, res);
     if (!t) return;
     const { label, prompt, model } = (req.body ?? {}) as Record<string, unknown>;
-    if (typeof label !== 'string' || !label || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 9000) return void res.status(400).json({ error: 'Send { label, prompt, model? }.' });
+    if (typeof label !== 'string' || !label || typeof prompt !== 'string' || !prompt.trim()) return void res.status(400).json({ error: 'Send { label, prompt, model? }.' });
+    if (prompt.length > TURN_MAX) return void res.status(400).json({ error: `This prompt is ${prompt.length} characters; at most ${TURN_MAX} go in one turn. Shorten it with ✎ Edit.` });
     try { res.json({ ...deliverTurn(t, label, prompt, typeof model === 'string' ? model : ''), sent: false }); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
   });
   app.get('/api/v1/cli/terminals/:id/status', (req: Request, res: Response) => {

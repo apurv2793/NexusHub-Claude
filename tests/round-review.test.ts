@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { call, openAiStub, sleep, testServer, type Stub } from './helpers.ts';
+import { call, openAiStub, sleep, testServer, type Stub, projectFolder } from './helpers.ts';
 
 // Phase 5a (EC-3 B, EC-7 B): a debate pauses after each round for the owner's review: edit an answer (original kept),
 // a note for the next round, and line-up changes for the rounds still to come.
@@ -56,7 +56,7 @@ test('line-up change at review: swap a model and add a seat for later rounds; mi
   assert.deepEqual(c.slots.map((s: any) => [s.seat, s.key.split('/')[1]]), [['s1', 'stub-model'], ['s2', 'other-model'], ['s3', 'stub-model']]);
   assert.deepEqual(c.entries[0].answers.filter((a: any) => a.round === 2).map((a: any) => a.seat), ['s1', 's2', 's3']);
   await until(id, (x) => x.entries[0].answers.every((a: any) => a.state === 'done'));
-  const proj = (await call(srv.base, 'POST', `${W}/projects`, { name: 'M', goal: 'g', folder: '/tmp/m', product: 'Manifold' })).body.project;
+  const proj = (await call(srv.base, 'POST', `${W}/projects`, { name: 'M', goal: 'g', folder: projectFolder(), product: 'Manifold' })).body.project;
   const m = (await call(srv.base, 'POST', `${W}/chats`, { title: 'm', mode: 'debate', rounds: 2, projectId: proj.id, slots: [local('For'), local('Against')] })).body.chat;
   await call(srv.base, 'POST', `${W}/chats/${m.id}/entries`, { q: 'Q?' });
   await call(srv.base, 'POST', `${W}/chats/${m.id}/run`, { n: 0 });

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { call, openAiStub, sleep, testServer, type Stub } from './helpers.ts';
+import { call, openAiStub, sleep, testServer, type Stub, projectFolder } from './helpers.ts';
 import { COLS, CORE, MODULES, packLayout, ROWS } from '../shared/productGrid.ts';
 import { PRODUCT_LIST, productOf, setCustomProducts } from '../shared/products.ts';
 import { LOCAL_ONLY_PRODUCTS } from '../shared/runPlan.ts';
@@ -68,8 +68,8 @@ test('made: on the list, with its page, toolbelt, folder and use case, which ans
 
 test('its projects: local only, and their own rules stay their own', async () => {
   const W = '/api/v1/workspace', cloud = { role: 'AI', key: 'cloud:claude', label: 'Claude', kind: 'cloud', model: 'opus' };
-  assert.equal((await call(srv.base, 'POST', `${W}/projects`, { name: 'N', goal: 'g', folder: '/tmp/n', product: 'Ink', team: [cloud] })).status, 400, 'stays inside');
-  const p = (await call(srv.base, 'POST', `${W}/projects`, { name: 'Novel', goal: 'g', folder: '/tmp/n', product: 'Ink', rules: ['Own rule'] })).body.project;
+  assert.equal((await call(srv.base, 'POST', `${W}/projects`, { name: 'N', goal: 'g', folder: projectFolder(), product: 'Ink', team: [cloud] })).status, 400, 'stays inside');
+  const p = (await call(srv.base, 'POST', `${W}/projects`, { name: 'Novel', goal: 'g', folder: projectFolder(), product: 'Ink', rules: ['Own rule'] })).body.project;
   assert.equal((await call(srv.base, 'PATCH', `${W}/projects/${p.id}`, { staysInside: false })).status, 400);
   assert.deepEqual((await call(srv.base, 'GET', W)).body.projects.find((x: { id: string }) => x.id === p.id).rules, ['Own rule'], 'the project’s own rules are its own');
 });
@@ -122,10 +122,10 @@ test('Formalize: the project with its chats becomes the first project; what it b
   await call(srv.base, 'POST', `${W}/chats/${t.id}/entries`, { q: 'Write one' }); await call(srv.base, 'POST', `${W}/chats/${t.id}/run`, { n: 0 });
   let sent = ''; for (let i = 0; i < 40 && !sent; i++) { await sleep(50); sent = (await call(srv.base, 'GET', `${W}/chats/${t.id}`)).body.chat.entries[0].answers[0].prompt ?? ''; }
   assert.match(sent, /rules: Never use real people; 5-7-5/);
-  const cloud = (await call(srv.base, 'POST', `${W}/projects`, { name: 'Cloudy', goal: 'g', folder: '/tmp/c', team: [{ role: 'AI', key: 'cloud:claude', label: 'Claude', kind: 'cloud', model: 'opus' }] })).body.project;
+  const cloud = (await call(srv.base, 'POST', `${W}/projects`, { name: 'Cloudy', goal: 'g', folder: projectFolder(), team: [{ role: 'AI', key: 'cloud:claude', label: 'Claude', kind: 'cloud', model: 'opus' }] })).body.project;
   assert.match((await make({ id: 'cloudy', name: 'Cloudy', fromProject: cloud.id, useCases: [] })).body.error, /uses cloud AIs/);
   assert.equal((await make({ id: 'cloudy', name: 'Cloudy', fromProject: cloud.id, locked: false, useCases: [] })).status, 201);
-  await call(srv.base, 'POST', `${W}/projects`, { name: 'Second', goal: 'g', folder: '/tmp/s', product: 'Cloudy' });
+  await call(srv.base, 'POST', `${W}/projects`, { name: 'Second', goal: 'g', folder: projectFolder(), product: 'Cloudy' });
   assert.match((await call(srv.base, 'POST', `${P}/cloudy/undo-create`, { confirm: true })).body.error, /another project/);
 });
 

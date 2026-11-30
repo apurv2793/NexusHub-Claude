@@ -8,7 +8,7 @@ import { openProgram, terminalsOf } from './terminals.ts';
 // Product extras step 9 (owner-approved design 29 Nov, §5 T3): the product's own session. A terminal tab in NexusHub opens
 // in the product's folder with Claude Code started; the owner types, NexusHub never does (no prompt, no note, no Enter),
 // keeps none of what it shows on disk, and hands it none of NexusHub's own settings. Or Copy gives the same command.
-const SECRET = new Set(['.ssh', '.aws', '.gnupg', '.claude', '.qwen', '.kimi', '.kimi-code', '.nexushub', 'provider-keys', 'service-keys', 'Keychains']);
+export const SECRET = new Set(['.ssh', '.aws', '.gnupg', '.claude', '.qwen', '.kimi', '.kimi-code', '.nexushub', 'provider-keys', 'service-keys', 'Keychains']);
 const inside = (dir: string, child: string) => child === dir || child.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 /** The folder as it really is on disk, or why it can't be a product's folder. */
 export function productFolder(given: unknown): { folder: string } | string {
@@ -18,12 +18,17 @@ export function productFolder(given: unknown): { folder: string } | string {
   if (!path.isAbsolute(abs)) return 'Give the folder’s full path, like ~/Projects/CineForge.';
   let folder: string;
   try { folder = fs.realpathSync(abs); if (!fs.statSync(folder).isDirectory()) return 'That is a file, not a folder.'; } catch { return 'There is no such folder on this Mac.'; }
+  const problem = folderProblem(folder);
+  return problem ?? { folder };
+}
+/** Why this real path can't be a product's (or a project's) folder, or null. */
+export function folderProblem(folder: string): string | null {
   const home = fs.realpathSync(os.homedir()), hub = fs.realpathSync(ROOT_DIR);
   if (/yuga/i.test(folder)) return 'YUGA is never a product here.';
   if (inside(folder, home)) return 'Pick the product’s own folder, not your whole home or disk.';
   if (inside(hub, folder) || inside(folder, hub)) return 'That folder holds NexusHub itself.';
   if (folder.split(path.sep).some((s) => SECRET.has(s))) return 'That folder holds settings or keys.';
-  return { folder };
+  return null;
 }
 const word = (s: string) => (/^[\w./:@%+=-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 /** For the owner's own terminal (or to find the folder in the Claude app). */

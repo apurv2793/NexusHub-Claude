@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { call, openAiStub, testServer, type Stub } from './helpers.ts';
+import { call, openAiStub, testServer, type Stub, projectFolder } from './helpers.ts';
 
 // Product extras step 8 (owner-approved design 29 Nov, §5): requests a product sends (its own key), NexusHub notices
 // (call log) or you write; Accept picks where the work goes; nothing starts by itself. Stub models only.
@@ -73,7 +73,7 @@ test('Accept · the session: a note to copy; given; done', async () => {
 });
 
 test('Accept · here: only in the product\'s own project; the chat is linked and its progress read', async () => {
-  const proj = async (name: string, product: string | null) => (await call(srv.base, 'POST', '/api/v1/workspace/projects', { name, goal: 'g', folder: '/tmp/x', product })).body.project;
+  const proj = async (name: string, product: string | null) => (await call(srv.base, 'POST', '/api/v1/workspace/projects', { name, goal: 'g', folder: projectFolder(), product })).body.project;
   const mine = await proj('Boards', 'CineForge'), other = await proj('Engine', 'Ashbound');
   const r = (await list('cineforge')).find((x) => x.what === 'Faster storyboards')!, url = `${R('cineforge')}/${r.id}`;
   assert.equal((await call(srv.base, 'POST', `${url}/accept`, { route: 'here', projectId: other.id })).status, 400, 'another product\'s project');

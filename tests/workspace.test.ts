@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before, test } from 'node:test';
-import { call, testServer } from './helpers.ts';
+import { call, testServer, projectFolder } from './helpers.ts';
 
 // Studio v2 › Workspace (spec 19 Nov): chats and projects are saved; a chat moves to a new or existing project or into
 // a product (rules ticked first), nothing is deleted, and the last move can be undone. YUGA and Kimi are refused.
@@ -67,7 +67,7 @@ test('workspace: move a chat to a new project, undo, then into a product (rules 
 
 test('workspace: a new project from the board, a thread in it, and the project into a product', async () => {
   assert.equal((await call(srv.base, 'POST', `${W}/projects`, { name: 'No goal' })).status, 400, 'name, goal and folder are needed');
-  const p = (await call(srv.base, 'POST', `${W}/projects`, { name: 'Seed study v2', goal: 'Pick the seed count', folder: '~/projects/seed-study', team: [local()], runType: 'single', rules: ['Blind ratings'], machines: ['Mac'] })).body.project;
+  const p = (await call(srv.base, 'POST', `${W}/projects`, { name: 'Seed study v2', goal: 'Pick the seed count', folder: projectFolder(), team: [local()], runType: 'single', rules: ['Blind ratings'], machines: ['Mac'] })).body.project;
   assert.deepEqual(p.rules, ['Blind ratings']);
   const t = await call(srv.base, 'POST', `${W}/chats`, { title: 'Window check', mode: 'single', slots: [local()], projectId: p.id });
   assert.equal(t.body.chat.projectId, p.id);

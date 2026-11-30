@@ -8,6 +8,8 @@ import { useNavigate } from 'react-router';
 import { req, type FleetLoad } from '@/lib/api';
 import { ws, type Chat, type Mode, type Slot } from '../../api/workspace';
 import { Top } from '../../frame';
+import { pf, tooLong, toSend, type Picked } from '../../api/projectFiles';
+import { AttachTray, ListNote, ProjectFiles } from './ProjectFiles';
 import type { ChatTemplate, TemplateSeat, TemplateSetup } from '../../../../../shared/chatTemplates.ts';
 import { entersOwed, icn, MODES, ownerStage, ROLES, runnable, useDefaults, slotOf, staysInside, type AI, type Project } from './shared';
 
@@ -47,6 +49,8 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
   const [q, setQ] = useState(initialQ ?? '');
   const [typeOpen, setTypeOpen] = useState(false);
   const [err, setErr] = useState('');
+  // Project extras step 1: files going with the question, by project (a chat outside a project has none).
+  const [att, setAtt] = useState<Record<string, Picked[]>>({}), files = project ? att[project.id] ?? [] : [], setFiles = (x: Picked[]) => project && setAtt((o) => ({ ...o, [project.id]: x }));
   const [starting, setStarting] = useState(false);
   // Piece 3 (owner, 23 Nov): pick each CLI's model here; Kimi only when switched on for this chat; CLI prompts wait
   // for your review unless "send automatically" is chosen (then a Ready check comes first).
@@ -290,6 +294,10 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
     <>
       <textarea className="big" data-guide="lc-q" style={{ minHeight: 90, marginTop: 12 }} placeholder="Your question…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Your question" />
       <div className="disj">{project ? `Thread in project "${project.name}": the project brief is sent along as background.` : 'Standalone chat: not in any project or product. Move it later from the side rail.'}</div>
+      {project && <div style={{ maxWidth: 820, width: '100%', marginTop: 8 }}>
+        <AttachTray files={files} onChange={setFiles} ais={slots().map(([r, k]) => `${by(k).n} (${r})`)} cloud={[...new Set(slots().map(([, k]) => by(k)).filter((m) => m.k === 'cloud' && m.key !== 'you').map((m) => m.n))]} />
+        <ListNote key={project.id} id={project.id} />
+        <details data-guide="lc-files"><summary style={{ cursor: 'pointer', color: 'var(--cy)' }}>📎 Attach files from the project's folder</summary><ProjectFiles key={project.id} project={project} picked={files} onAttach={(x) => setFiles([...files.filter((f) => f.path !== x.path), x])} /></details></div>}
     </>
   );
   const sum1 = (i: number) => (i === 1 ? `${MODES[mode].ic} ${MODES[mode].l} · ${picked.map((k) => by(k).n.split(' ')[0]).join(', ')}` : i === 2 ? slots().map(([r, k]) => `${r}: ${by(k).n.split(' ')[0]}`).join(' · ') : q ? `"${q.slice(0, 26)}…"` : '—');
@@ -298,6 +306,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
     setErr(''); setStarting(true);
     try {
       if (kimiIn && !kimiOn) { setErr('Kimi is off by your rule. Tick "switch it on for this chat", or take Kimi out.'); setStarting(false); return; }
+      if (project && files.length) await pf.checkAttached(project.id, toSend(files)); // before anything is made
       const mo = (k: string) => (by(k).k === 'cloud' && by(k).models?.length ? modelOf(k) : undefined);
       const sl = slots(), real = seats.map((s, i): Slot => slotOf(by(s.key), roleAt(i), by(s.key).k === 'cloud' && by(s.key).models?.length ? seatModel(i) : undefined));
       const jk = mode === 'debate' ? sl.find(([r]) => r === 'Judge')?.[1] : undefined;
@@ -305,11 +314,11 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
       if (rcp) {
         const rs = seats.map((x, i): Slot => (x.key === 'you' ? { role: roleAt(i), key: 'you', label: 'You', kind: 'you' } : slotOf(by(x.key), roleAt(i), by(x.key).k === 'cloud' && by(x.key).models?.length ? seatModel(i) : undefined)));
         const rc = (await ws.createChat({ title, mode: 'recipe', recipeId: rcp.id, draft: rcp.draft, slots: rs, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend, view, addons: inside ? [] : gives })).chat;
-        onStart((await ws.ask(rc.id, q.trim() || title)).chat);
+        onStart((await ws.ask(rc.id, q.trim() || title, toSend(files))).chat);
         return;
       }
       const c = (await ws.createChat({ title, mode, slots: real, rounds, judge: jk && jk !== 'you' ? slotOf(by(jk), 'Judge', mo(jk)) : null, projectId: project?.id ?? null, kimiOn: kimiIn && kimiOn, autoSend, view, addons: inside ? [] : gives, ...(mode === 'debate' ? { review, ...(jk && jk !== 'you' ? { judging } : {}) } : {}) })).chat;
-      onStart((await ws.ask(c.id, q.trim() || title)).chat);
+      onStart((await ws.ask(c.id, q.trim() || title, toSend(files))).chat);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setStarting(false); }
   };
 
@@ -384,7 +393,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, on
               <div className="nav">
                 {step > 1 && <button className="hbtn" onClick={() => setStep(step - 1)}>◀ Back</button>}
                 {step < 3 ? <><button className="send" data-guide="lc-next" onClick={() => { setStep(step + 1); setTypeOpen(false); }}>Next ▶</button><button className="hbtn" data-guide="lc-skip" onClick={() => setStep(3)}>Skip to ask</button></>
-                  : <button className="send" data-guide="lc-start" disabled={starting || !n} onClick={start}>{starting ? 'Starting…' : `Start ${MODES[mode].l.toLowerCase()} ➜`}</button>}
+                  : <button className="send" data-guide="lc-start" disabled={starting || !n || tooLong(files)} onClick={start}>{starting ? 'Starting…' : `Start ${MODES[mode].l.toLowerCase()} ➜`}</button>}
               </div>
             </div>
             <div className="runline">{runline}</div>
