@@ -85,7 +85,8 @@ function build(chat: PromptChat, n: number, i: number, project: PromptProject | 
   }
   // Phase 7a (PJ-5 C): the turn's approved lessons, in the {lessons} blank when its recipe stage has one, else at the end.
   const ls = lessonsBlock(a.lessons);
-  const out = brief + (project?.files ?? '') + passedBlock(e.passed) + earlier.join('') + body + attachBlock(e.files) + (ls && !body.includes(ls) ? `\n${ls}` : '');
+  // A merging AI does not see whose proposal is whose, so it can't favour its own by name.
+  const out = brief + (project?.files ?? '') + passedBlock(e.merge ? e.passed?.map((x) => ({ ...x, label: 'one AI', role: 'its name is left out' })) : e.passed) + earlier.join('') + body + attachBlock(e.files) + (ls && !body.includes(ls) ? `\n${ls}` : '');
   return out.includes('<<<') ? `${out}\n${QUOTE_NOTE}` : out;
 }
 /** Phase 6a (RC-1, RC-2): one recipe stage's prompt: its template (or one built from its name, role, "gets" and "hands

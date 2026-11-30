@@ -407,11 +407,11 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
             {err && <div className="q" role="alert">⚠ {err}</div>}
             {yourTurn}
             {lastN >= 0 && chat.entries[lastN].recipeWait && <div className="q" role="status" style={{ border: '1px solid var(--am)', padding: '6px 12px', color: 'var(--tx)' }}>⧗ {chat.entries[lastN].recipeWait}</div>}
+            {project && chat.planning && <SessionReview key={chat.id} project={project} chat={chat} ais={ais} onChat={onChat} onChanged={reload} />}
             {track}
             {gate}
             {view}
             {!chat.entries.length && <div className="dim">No questions yet. Ask one below.</div>}
-            {project && chat.planning && <SessionReview key={chat.id} project={project} chat={chat} ais={ais} onChat={onChat} onChanged={reload} />}
             {project && <ListNote key={project.id} id={project.id} />}
             {spotlight}
           </div></div>

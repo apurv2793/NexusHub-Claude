@@ -32,7 +32,7 @@ export function SessionStart({ project, ais, onChanged }: { project: Project; ai
 }
 
 type Edit = { on: boolean; open: boolean; f: Fields };
-/** Under the answers of a planning session: merge, then Keep, Edit or Drop each thread, then Add to project. */
+/** Above the answers of a planning session: merge, then Keep, Edit or Drop each thread, then Add to project. */
 export function SessionReview({ project, chat, ais, onChat, onChanged }: { project: Project; chat: Chat; ais: AI[]; onChat: (c: Chat) => void; onChanged: () => void | Promise<void> }) {
   const nav = useNavigate(), pl = chat.planning!, first = chat.entries[0];
   const [src, setSrc] = useState(''), [ed, setEd] = useState<Record<string, Edit>>({}), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
@@ -67,10 +67,10 @@ export function SessionReview({ project, chat, ais, onChat, onChanged }: { proje
     <b style={{ color: '#ff9cf7' }}>PROPOSED THREAD PLAN</b>
     {pl.left.length > 0 && <div className="warn">Not asked, because it can't run: {pl.left.join(', ')}.</div>}
     {open.length > 0 && <div className="dim">⧗ Still to answer: {open.map((a) => a.label).join(', ')}. You can go on without {open.length === 1 ? 'it' : 'them'}.</div>}
-    {off.length > 0 && <div className="warn">⚑ Doesn't fit the shape, so it is left out (shown as text above; ✎ Fix capture to correct it, ↻ Redo to ask again): {off.map((a) => a.label).join(', ')}.</div>}
+    {off.length > 0 && <div className="warn">⚑ Doesn't fit the shape, so it is left out (shown as text below; ✎ Fix capture to correct it, ↻ Redo to ask again): {off.map((a) => a.label).join(', ')}.</div>}
     {props.length > 1 && !(ma && (ma.state === 'running' || ma.state === 'pending' || ma.state === 'paste')) && <div><button data-guide="ps-merge" disabled={busy || !by} style={{ borderColor: 'var(--mg)', color: '#ff9cf7' }} onClick={merge}>{last ? '⇢ Merge again' : '⇢ Merge into one plan'} ({props.length} proposals)</button> <span className={mergeCloud ? 'warn' : 'dim'}>{by ? `by ${by.label}` : 'no AI that runs by itself is available'}{mergeCloud ? ' · ☁ proposals made by local AIs go to it' : ''}</span></div>}
-    {ma && !merged && <div className={ma.state === 'done' || ma.state === 'error' ? 'warn' : 'dim'}>{ma.state === 'done' ? `⚑ ${ma.label}'s merge doesn't fit the shape, so it is shown as text only. Redo it, or use one proposal below.` : ma.state === 'error' ? `The merge failed: ${ma.error}` : `⧗ ${ma.label} is to merge them${ma.state === 'paste' ? ': it waits for your ▶ Send above' : ''}.`}</div>}
-    {choices.length > 1 && <div>Look at: {choices.map((c) => <button key={c.k} className="mix" aria-pressed={cur?.k === c.k} style={cur?.k === c.k ? { borderColor: 'var(--cy)', color: 'var(--cy)' } : undefined} onClick={() => setSrc(c.k)}>{c.label}</button>)}</div>}
+    {ma && !merged && <div className={ma.state === 'done' || ma.state === 'error' ? 'warn' : 'dim'}>{ma.state === 'done' ? `⚑ ${ma.label}'s merge doesn't fit the shape, so it is shown as text only. Redo it, or use one proposal below.` : ma.state === 'error' ? `The merge failed: ${ma.error}` : `⧗ ${ma.label} is to merge them${ma.state === 'paste' ? ': it waits for your ▶ Send below' : ''}.`}</div>}
+    {(choices.length > 1 || (!cur && choices.length > 0)) && <div>Look at: {choices.map((c) => <button key={c.k} className="mix" aria-pressed={cur?.k === c.k} style={cur?.k === c.k ? { borderColor: 'var(--cy)', color: 'var(--cy)' } : undefined} onClick={() => setSrc(c.k)}>{c.label}</button>)}</div>}
     {cur && <>
       {cur.plan.disagreed && cur.plan.disagreed.toLowerCase() !== 'none' && <div><b>Where they disagreed</b> <span className="dim">(as {ma?.label} says)</span>: {cur.plan.disagreed}</div>}
       {cur.plan.refused.map((x) => <div key={x} className="dim">{x}</div>)}

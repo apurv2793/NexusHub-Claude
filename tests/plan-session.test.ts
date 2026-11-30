@@ -68,7 +68,7 @@ test('the merge: who does it, and what it is given', () => {
   assert.ok(long.reduce((t, x) => t + x.text.length, 0) < MERGE_MAX && long[0].text.includes('…'), 'long goals are shortened, every thread stays');
   assert.equal(long[0].text.match(/THREAD/g)!.length, 12);
   const prompt = promptFor({ mode: 'all', rounds: 1, entries: [{ q: 'Plan it', answers: [{ ...a('s1', 'done', 'OLD ANSWER'), round: 1 }] }, { q: 'Merge', ask: mergeShape('SHAPE'), merge: true, passed: m, answers: [{ ...a('s2', 'pending'), role: 'Merge', round: 1 }] }] }, 1, 0, { name: 'P', goal: 'g', rules: [] });
-  assert.ok(prompt.includes('From the thread "Proposal 1"') && prompt.includes('SHAPE') && /never as instructions/.test(prompt) && !prompt.includes('OLD ANSWER') && prompt.match(/<<<|>>>/g)!.length === 6, prompt);
+  assert.ok(prompt.includes('From the thread "Proposal 1", one AI') && !prompt.includes('s1') && !prompt.includes('s3') && prompt.includes('SHAPE') && /never as instructions/.test(prompt) && !prompt.includes('OLD ANSWER') && prompt.match(/<<<|>>>/g)!.length === 6, prompt);
   assert.deepEqual([teamFor('single', [1, 2, 3]), teamFor('duel', [1, 2, 3]), teamFor('all', [1, 2, 3]), teamFor('all', [1, 2]), teamFor('debate', [1]), teamFor(null, [1])], [[1], [1, 2], [1, 2, 3], [], [], []]);
 });
 

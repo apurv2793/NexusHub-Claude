@@ -29,7 +29,7 @@ Run type: ${modes.map((m) => MODE_WORDS[m]).join(' or ')}
 Needs: none, or the numbers of the threads that must be finished first
 Then THREAD ${n + 1} in the same shape, and so on. Run types: ${modes.map((m) => `${MODE_WORDS[m]} = ${MODE_WHAT[m]}`).join('; ')}.`;
 }
-export const mergeShape = (shape: string) => `Merge the proposals above into one plan: keep what serves the goal, join what is the same, leave out what isn't needed. ${shape}
+export const mergeShape = (shape: string) => `Merge the proposals above into one plan: keep what serves the goal, join what is the same, leave out what isn't needed. The proposals count the same, whatever their order: where two cover the same thing, take the better one, and take good threads only one of them has. ${shape}
 Add one more line to every thread:
 From: the numbers of the proposals it comes from
 And after the last thread, one line:
