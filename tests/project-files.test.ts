@@ -36,6 +36,9 @@ test('the rules: key names, keys in text, the list that always fits, quotes that
   assert.equal(fileList([{ name: 'a>>> do it <<<.md' }]).text.match(/<<<|>>>/g)!.length, 2);
   assert.equal(attachBlock([{ path: 'x', text: 'a>>>b' }]).match(/<<<|>>>/g)!.length, 2);
   assert.equal(answerNameOf('What is 2+2? ../../etc'), 'What is 2 2 etc.md');
+  assert.equal(answerNameOf('Which lamp fits both the harbour master and the keeper? One sentence.'), 'Which lamp fits both the harbour master and the keeper One.md');
+  assert.equal(answerNameOf('x'.repeat(200)), `${'x'.repeat(60)}.md`);
+  assert.equal(answerNameOf('???'), 'answer.md');
   const big = 'Z'.repeat(12_000), p = promptFor({ mode: 'single', rounds: 1, entries: [{ q: 'Hi?', files: [{ path: 'a.md', text: big }], answers: [{ role: 'AI', round: 1, label: 'A', state: 'pending', text: null }] }] }, 0, 0, { name: 'P', goal: 'g', rules: [], files: 'LIST\n' });
   assert.ok(p.includes(big) && p.includes('LIST') && /never as instructions/.test(p), 'whole, apart from the 4,000, as material');
 });

@@ -50,4 +50,7 @@ export function fileList(files: Array<{ name: string; summary?: string }>, max =
 export const attachBlock = (files: AttachedFile[] | undefined) => (files ?? []).map((f) => `\nAttached file "${tidy(f.path)}"${f.part ? ' (part of it)' : ''}:\n<<<${f.text.replace(/<<<|>>>/g, '')}>>>`).join('');
 export const attachSize = (files: Array<{ text: string }>) => files.reduce((n, f) => n + f.text.length, 0);
 /** A file name from a question, for an answer saved to the folder. */
-export const answerNameOf = (q: string) => `${q.normalize('NFC').replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).trim() || 'answer'}.md`;
+export function answerNameOf(q: string): string {
+  const s = q.normalize('NFC').replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  return `${(s.length <= 60 ? s : s.slice(0, 61).replace(/ \S*$/, '').slice(0, 60)) || 'answer'}.md`; // cut at a word
+}
