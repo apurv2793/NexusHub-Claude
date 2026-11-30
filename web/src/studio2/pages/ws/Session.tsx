@@ -73,6 +73,7 @@ export function SessionReview({ project, chat, ais, onChat, onChanged }: { proje
     {(choices.length > 1 || (!cur && choices.length > 0)) && <div>Look at: {choices.map((c) => <button key={c.k} className="mix" aria-pressed={cur?.k === c.k} style={cur?.k === c.k ? { borderColor: 'var(--cy)', color: 'var(--cy)' } : undefined} onClick={() => setSrc(c.k)}>{c.label}</button>)}</div>}
     {cur && <>
       {cur.plan.disagreed && cur.plan.disagreed.toLowerCase() !== 'none' && <div><b>Where they disagreed</b> <span className="dim">(as {ma?.label} says)</span>: {cur.plan.disagreed}</div>}
+      {cur === choices[0] && merged && <div className="dim" style={{ fontSize: 11.5 }}>{last?.passed?.map((x, k) => `Proposal ${k + 1} = ${x.label}`).join(' · ')}. “From” is as {ma?.label} says; it did not see whose proposal was whose.</div>}
       {cur.plan.refused.map((x) => <div key={x} className="dim">{x}</div>)}
       {!list.length && <div>No changes proposed.</div>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(230px,1fr))', gap: 8 }}>{list.map((c) => {

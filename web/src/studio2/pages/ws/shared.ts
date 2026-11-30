@@ -52,7 +52,7 @@ export function sessionTeam(p: Project, ais: AI[]): { team: Slot[]; left: string
   const can = teamChoice(p, ais).filter((a) => !a.dis), locals = can.filter((a) => a.k === 'local');
   const find = (t: Slot) => can.find((a) => a.key === t.key), slot = (a: AI, model?: string) => slotOf(a, 'AI', model ?? a.models?.[0]);
   const team = p.team.length ? p.team.flatMap((t) => { const a = find(t); return a ? [slot(a, t.model)] : []; }) : locals.slice(0, 2).map((a) => slot(a));
-  return { team, left: p.team.filter((t) => !find(t)).map((t) => t.label), modes: (['single', 'duel', 'debate', 'all'] as const).filter((m) => can.length >= MODES[m].min), local: locals[0] ? slot(locals[0]) : null };
+  return { team, left: p.team.filter((t) => !find(t)).map((t) => t.label), modes: (['single', 'duel', 'debate', 'all'] as const).filter((m) => (p.team.length ? team.length : can.length) >= MODES[m].min), local: locals[0] ? slot(locals[0]) : null };
 }
 export const slotOf = (a: AI, role: string, model?: string): Slot => ({ role, key: a.key, label: model ? `${a.n} · ${model.replace(/^.*\//, '')}` : a.n, kind: a.k, ...(model ? { model } : {}) });
 
