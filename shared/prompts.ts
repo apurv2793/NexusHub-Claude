@@ -6,10 +6,11 @@ import { judgingOf, sheetFor } from './judging.ts';
 import { answerLayout, fillPrompt, type RecipeBody } from './recipes.ts';
 import { lessonsBlock } from './memory.ts';
 import { attachBlock, type AttachedFile } from './projectFiles.ts';
+import { passedBlock, type Passed } from './projectPlan.ts';
 export interface PromptAnswer { lessons?: Array<{ text: string }>; role: string; round: number; label: string; state: string; text: string | null; stage?: string; from?: number | null; via?: number | null; kept?: boolean; summary?: { text: string; by: string } | null }
 /** Phase 4 (RC-2 A): how much earlier work a turn sees: whole answers, local summaries of them, or none. */
 export type ContextMode = 'full' | 'summary' | 'none';
-export interface PromptChat { mode: string; rounds: number; context?: string; judging?: string; recipe?: { body: RecipeBody }; entries: Array<{ q: string; /** Project extras step 1: attached to this question, counted apart from the limit. */ files?: AttachedFile[]; answers: PromptAnswer[]; reviews?: Record<string, { steer: string }> }> }
+export interface PromptChat { mode: string; rounds: number; context?: string; judging?: string; recipe?: { body: RecipeBody }; entries: Array<{ q: string; /** Project extras step 1: attached to this question, counted apart from the limit. */ files?: AttachedFile[]; /** Project extras step 2: passed on from the threads this one needs; the owner ticked each. */ passed?: Passed[]; answers: PromptAnswer[]; reviews?: Record<string, { steer: string }> }> }
 export interface PromptProject { name: string; goal: string; done?: string; rules: string[]; /** The list of its files (shared/projectFiles.ts), ready to send. */ files?: string }
 
 export const PROMPT_MAX = 4000;
@@ -84,7 +85,7 @@ function build(chat: PromptChat, n: number, i: number, project: PromptProject | 
   }
   // Phase 7a (PJ-5 C): the turn's approved lessons, in the {lessons} blank when its recipe stage has one, else at the end.
   const ls = lessonsBlock(a.lessons);
-  const out = brief + (project?.files ?? '') + earlier.join('') + body + attachBlock(e.files) + (ls && !body.includes(ls) ? `\n${ls}` : '');
+  const out = brief + (project?.files ?? '') + passedBlock(e.passed) + earlier.join('') + body + attachBlock(e.files) + (ls && !body.includes(ls) ? `\n${ls}` : '');
   return out.includes('<<<') ? `${out}\n${QUOTE_NOTE}` : out;
 }
 /** Phase 6a (RC-1, RC-2): one recipe stage's prompt: its template (or one built from its name, role, "gets" and "hands

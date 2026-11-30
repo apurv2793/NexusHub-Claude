@@ -5,6 +5,7 @@ import { cli, ws, type Chat, type CliTool, type LineupLane, type Listing, type M
 import { NotBuilt, Top } from '../frame';
 import { aiList, ago, HOUSE_RULES, MODES, productsOf, threadsOf, type Project } from './ws/shared';
 import { Launcher } from './ws/Launcher';
+import { cardState } from '../../../../shared/projectPlan.ts';
 import { productOf, productRules } from '../../../../shared/products.ts';
 import { ChatView } from './ws/ChatView';
 import { NewProject, ProjectHome } from './ws/Projects';
@@ -283,7 +284,7 @@ export function Workspace() {
 
   // ---------- screens
   const project = kind === 'p' ? projById(id) : undefined;
-  const sp = new URLSearchParams(search), preProject = projById(sp.get('project'));
+  const sp = new URLSearchParams(search), preProject = projById(sp.get('project')), card = preProject?.plan?.find((c) => c.id === sp.get('card') && cardState(c, preProject.plan!) === 'ready');
   // Product extras step 8: New chat opened from an accepted request: its text fills the question (never in the address).
   const reqId = sp.get('request'), reqProduct = productOf(preProject?.product)?.id, [asked, setAsked] = useState<{ id: string; what: string } | null>(null);
   useEffect(() => { if (reqId && reqProduct) void req<{ requests: Array<{ id: string; what: string }> }>(`/api/v1/products/${reqProduct}/requests`).then((r) => setAsked(r.requests.find((x) => x.id === reqId) ?? null), () => setAsked(null)); }, [reqId, reqProduct]);
@@ -292,9 +293,10 @@ export function Workspace() {
   const screen = kind === 'c' && id ? (chat && chat.id === id
     ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} lanes={lanes} started={!!chat.started} sendCli={sendCli} startAuto={startAuto} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
     : <Msg text={list.chats.some((c) => c.id === id) || !now ? 'Opening the chat…' : 'This chat is not here (it may have been moved or the address is wrong).'} />)
-    : kind === 'p' ? (project ? <ProjectHome project={project} list={list} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} onChanged={load} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
+    : kind === 'p' ? (project ? <ProjectHome project={project} list={list} ais={ais} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} onChanged={load} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
       : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p) => { await load(); nav(`/chats/new?project=${p.id}`); }} />
-        : <Launcher key={(preProject?.id ?? 'new') + String(ais.some((a) => a.k === 'local')) + (spin ?? '') + (sp.get('recipe') ?? '')} ais={ais} fleet={fleet} project={preProject} initialQ={spin ?? undefined} initialRecipe={sp.get('recipe') ? { id: sp.get('recipe') as string, draft: sp.get('draft') === '1' } : undefined} onStart={started} />;
+        : sp.get('card') && !card ? <Msg text={now ? 'This planned thread has started already, or waits for another one. Open the project to see.' : 'Opening the plan…'} />
+        : <Launcher key={(preProject?.id ?? 'new') + (card?.id ?? '') + String(ais.some((a) => a.k === 'local')) + (spin ?? '') + (sp.get('recipe') ?? '')} ais={ais} fleet={fleet} project={preProject} card={card} initialQ={spin ?? undefined} initialRecipe={sp.get('recipe') ? { id: sp.get('recipe') as string, draft: sp.get('draft') === '1' } : undefined} onStart={started} />;
 
   return (
     <div style={{ gridRow: 'span 2', display: 'grid', gridTemplateColumns: '250px minmax(0,1fr)', minHeight: 0, minWidth: 0 }}>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { staysInside } from '../../../../../shared/runPlan.ts';
 import { pf, refuse, type Listing, type Picked } from '../../api/projectFiles';
 import { ATTACH_MAX, attachSize, FILES_MAX, STARTING, SUMMARY_MAX, type AttachedFile, type FileRow } from '../../../../../shared/projectFiles.ts';
+import type { Passed } from '../../../../../shared/projectPlan.ts';
 
 // Project extras step 1 (owner-approved design 30 Nov, §2, 3, 4, 8): the project's files. Read, attach, add, save: nothing
 // here changes or deletes a file. It shows in the chat's 📁 pane, on the project home and under New chat's question.
@@ -119,8 +120,11 @@ export function AttachTray({ files, onChange, ais, cloud }: { files: Picked[]; o
     </div>)}
   </div>;
 }
-/** On a question that went with files: which ones, and how much of each. */
-export const AttachedNote = ({ files }: { files?: AttachedFile[] }) => (files?.length ? <div className="dim" style={{ fontSize: 11 }}>📎 {files.map((f) => `${f.path} (${f.part ? 'part, ' : ''}${num(f.text.length)} characters)`).join(' · ')}</div> : null);
+/** On a question that went with files or passed-on answers: which ones, and how much of each. */
+export const AttachedNote = ({ files, passed }: { files?: AttachedFile[]; passed?: Passed[] }) => <>
+  {passed?.length ? <div className="dim" style={{ fontSize: 11 }}>★ passed on: {passed.map((x) => `${x.label} from “${x.thread}” (${num(x.text.length)} characters)`).join(' · ')}</div> : null}
+  {files?.length ? <div className="dim" style={{ fontSize: 11 }}>📎 {files.map((f) => `${f.path} (${f.part ? 'part, ' : ''}${num(f.text.length)} characters)`).join(' · ')}</div> : null}
+</>;
 /** A thread says when the list of files it gets did not fit. */
 export function ListNote({ id }: { id: string }) {
   const [l, setL] = useState<Listing['list']>(null);

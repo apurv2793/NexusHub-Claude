@@ -14,9 +14,10 @@ const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 80);
 import { CRITERIA, judgingOf, readScores, SIGN_OFF, totalsLine } from '../../shared/judging.ts';
 import { isJudgeTurn } from '../../shared/prompts.ts';
 import { attachBlock, type AttachedFile } from '../../shared/projectFiles.ts';
+import { passedBlock, type Passed } from '../../shared/projectPlan.ts';
 export type RunSlot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string };
 export type RunAnswer = { lessons?: Array<{ id: string; text: string }>; seat?: string; role: string; round: number; key: string; label: string; state: string; prompt: string | null; text: string | null; by: string | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: string | null; summary?: { text: string; by: string } | null; restartAt?: string | null };
-export type RunChat = { id: string; title: string; mode: string; kimiOn?: boolean; judging?: string; recipe?: { id: string; title: string; label: string }; slots: RunSlot[]; rounds: number; judge: RunSlot | null; createdAt: string; updatedAt: string; entries: Array<{ q: string; files?: AttachedFile[]; answers: RunAnswer[]; rating?: number | null }> };
+export type RunChat = { id: string; title: string; mode: string; kimiOn?: boolean; judging?: string; recipe?: { id: string; title: string; label: string }; slots: RunSlot[]; rounds: number; judge: RunSlot | null; createdAt: string; updatedAt: string; entries: Array<{ q: string; files?: AttachedFile[]; passed?: Passed[]; answers: RunAnswer[]; rating?: number | null }> };
 export type RunProject = { name: string; goal: string; done: string; rules: string[] } | null;
 export type RunManifest = { schema: 1; chatId: string; title: string; mode: string; tier: 'stays-inside' | 'cloud-allowed'; kimiOn: boolean; rounds: number;
   seats: Array<{ id: string; role: string; key: string; label: string; kind: string; model: string | null }>; questions: number; ratings?: Array<number | null>; lessons?: string[]; recipe?: { id: string; title: string; label: string }; createdAt: string; updatedAt: string; migratedFrom?: string };
@@ -90,6 +91,7 @@ export function writeRun(c: RunChat, project: RunProject, staysInside: boolean, 
     const q = path.join(dir, `q${String(n + 1).padStart(2, '0')}`);
     fs.mkdirSync(q, { recursive: true });
     put(path.join(q, 'question.md'), `${e.q}\n`);
+    if (e.passed?.length) put(path.join(q, 'passed-on.md'), passedBlock(e.passed));
     if (e.files?.length) put(path.join(q, 'attached.md'), `${attachBlock(e.files).trim()}\n`);
     const v = verdictMd(c, e, n);
     if (v) put(path.join(q, 'verdict.md'), v);
@@ -138,7 +140,7 @@ export function migrateChat(c: RunChat, project: RunProject, staysInside: boolea
 const plain = (rel: string) => {
   const m = /^seats\/(?:s\d+|judge)\/q(\d+)-r(\d+)-(.+)-[a-z]+\.(prompt|answer|meta)\.(?:md|json)$/.exec(rel);
   if (m) return `Question ${m[1]} · round ${m[2]} · ${m[3]} · ${m[4]}`;
-  const q = /^q(\d+)\/(question|verdict|attached)\.md$/.exec(rel);
+  const q = /^q(\d+)\/(question|verdict|attached|passed-on)\.md$/.exec(rel);
   return q ? `Question ${Number(q[1])} · ${q[2]}` : rel;
 };
 /** One file of a chat's run folder as text (phase 5e "Open files"). The path must stay inside the folder; links and
