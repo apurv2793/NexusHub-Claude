@@ -23,7 +23,7 @@ const TONE: Record<Tone, string> = { done: '#5affc0', you: '#ffd15a', wait: '#7f
 const tokensText = (a: Answer) => typeof a.tokens !== 'number' ? '—'
   : `${a.tokens} out${typeof a.tokensIn === 'number' ? ` · ${a.tokensIn} in` : ''} (${a.tokenSource === 'attributed' ? 'attributed by time' : 'measured'})`;
 
-type Props = { lanes?: LineupLane[]; chat: Chat; project?: Project; ais: AI[]; busy?: string; live: Record<string, { out: string; id: string }>; started: boolean; sendCli: (id: string, n: number, i: number) => void; startAuto: (id: string, n: number) => void; banner: ReactNode; onChat: (c: Chat) => void; run: (id: string, n: number) => void; onMove: () => void; reload: () => void };
+type Props = { lanes?: LineupLane[]; chat: Chat; project?: Project; ais: AI[]; busy?: string; live: Record<string, { out: string; id: string }>; started: boolean; sendCli: (id: string, n: number, i: number) => void; startAuto: (id: string, n: number) => void; banner: ReactNode; onChat: (c: Chat) => void; run: (id: string, n: number) => void; onMove: () => void; reload: () => void | Promise<void> };
 export function ChatView({ lanes = [], chat, project, ais, busy, live, started, sendCli, startAuto, banner, onChat, run, onMove, reload }: Props) {
   const nav = useNavigate();
   const defaults = useDefaults();
@@ -118,7 +118,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
           {project && <span className="btn gh" data-guide="ch-spin" onClick={() => setSpin(spin === `${chat.id}:${key}` ? '' : `${chat.id}:${key}`)}>⤴ Spin off a thread</span>}
           {spunOff[`${chat.id}:${key}`] && <span className="ok" style={{ fontSize: 12 }}>⤴ in the plan: {spunOff[`${chat.id}:${key}`]}</span>}
         </div>
-        {project && spin === `${chat.id}:${key}` && <CardForm project={project} ais={ais} from={{ chatId: chat.id, n, i }} onCancel={() => setSpin('')} onDone={(_p, c, start) => { setSpin(''); setSpunOff((o) => ({ ...o, [`${chat.id}:${key}`]: c.name })); reload(); if (start) nav(`/chats/new?project=${project.id}&card=${c.id}`); }} />}</>;
+        {project && spin === `${chat.id}:${key}` && <CardForm project={project} ais={ais} from={{ chatId: chat.id, n, i }} onCancel={() => setSpin('')} onDone={(_p, c, start) => { setSpin(''); setSpunOff((o) => ({ ...o, [`${chat.id}:${key}`]: c.name })); void Promise.resolve(reload()).then(() => { if (start) nav(`/chats/new?project=${project.id}&card=${c.id}`); }); }} />}</>;
     }
     if (a.state === 'error') return <><div style={{ color: '#ff9cf7' }}>⚠ {a.skipped ? 'Skipped by you · ' : ''}{a.error}</div><div className="acts" style={{ marginTop: 6 }}><span className="btn gh" onClick={() => redo(n, i)}>↻ Redo{a.kind === 'cloud' && !isTerm(cliOf(a.key)) ? ' (uses quota)' : ''}</span>{chained(chat.mode) && !a.skipped && <span className="btn gh" onClick={() => skip(n, i)}>⤼ Skip this seat</span>}</div></>;
     if (!ready(chat, n, i)) return <div className="dim">⧗ waits for the step before</div>;
