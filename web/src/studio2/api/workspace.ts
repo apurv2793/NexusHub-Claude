@@ -1,3 +1,4 @@
+import type { AttachedFile } from '../../../../shared/projectFiles.ts';
 import { req } from '@/lib/api';
 import type { Defaults } from '../../../../shared/defaults.ts';
 import type { RecipeBody } from '../../../../shared/recipes.ts';
@@ -10,7 +11,7 @@ export interface Answer extends Slot { seat?: string; round: number; from?: numb
 /** Phase 3b: one machine's chat-turn line (GET /api/v1/system/lineup). */
 export interface LineupTurn { id: string; chatId: string; n: number; i: number; label: string; provider: string }
 export interface LineupLane { lane: string; machine: string; running: LineupTurn | null; waiting: LineupTurn[]; parked: { reason: string; until: number | null } | null }
-export interface Entry { q: string; at: string; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> }
+export interface Entry { q: string; at: string; files?: AttachedFile[]; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> }
 export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: 'full' | 'summary' | 'none'; review?: 'each' | 'auto'; judging?: 'standard' | 'thorough'; view?: 'sentences' | 'track'; recipe?: { id: string; title: string; label: string; body: RecipeBody }; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Chat extends ChatBase { entries: Entry[] }
 export interface ChatSummary extends ChatBase { asked: number; waiting: number; kept: number; running?: string | null }
@@ -42,7 +43,9 @@ export const ws = {
   setView: (id: string, view: 'sentences' | 'track') => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { view })),
   rate: (id: string, n: number, rating: number | null) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/rating`, json('PUT', { rating })),
   review: (id: string, n: number, b: { round: number; steer?: string; swap?: Array<{ seat: string; slot: Slot }>; drop?: string[]; add?: Slot[] }) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/review`, json('POST', b)),
-  ask: (id: string, q: string) => req<{ chat: Chat }>(`${W}/chats/${id}/entries`, json('POST', { q })),
+  ask: (id: string, q: string, files: AttachedFile[] = []) => req<{ chat: Chat }>(`${W}/chats/${id}/entries`, json('POST', { q, ...(files.length ? { files } : {}) })),
+  /** The turn's prompt as NexusHub builds it now (Reset to original). */
+  prompt: (id: string, n: number, a: number) => req<{ prompt: string }>(`${W}/chats/${id}/entries/${n}/answers/${a}/prompt`),
   answer: (id: string, n: number, a: number, b: Partial<Answer>) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/answers/${a}`, json('PUT', b)),
   // Phase 3a: the server runs the turns; these wake it or record the owner's decision.
   run: (id: string, n: number) => req<{ chat: Chat }>(`${W}/chats/${id}/run`, json('POST', { n })),

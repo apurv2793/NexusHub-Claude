@@ -8,6 +8,7 @@ import { getRun, listTools, startRun, stopRun } from './cliTools.ts';
 import { qwenUsageFor } from './qwenUsage.ts';
 import { seatFolder, seatOf, toolTag, turnLabel } from './runs.ts';
 import { liveTerminal, stableAnswer } from './terminals.ts';
+import { withFiles } from './projectFiles.ts';
 import { cancel, enqueue } from './machineQueue.ts';
 
 // Phase 3a (owner-approved design, 26 Nov 2026): chat turns run here, not in the browser tab. A closed tab or a reload
@@ -69,7 +70,7 @@ async function steps(chatId: string, n: number, side: Array<Promise<void>>) {
       if (!a.prompt) {
         if (needsSummary(c, n, i).length) await ensureSummaries(chatId, n, i); // only waits when summaries are due
         const now = runnerChat(chatId);
-        if (now) patchAnswer(chatId, n, i, { prompt: promptFor(now.chat, n, i, now.project) }, (x) => !x.prompt);
+        if (now) patchAnswer(chatId, n, i, { prompt: promptFor(now.chat, n, i, withFiles(now.project)) }, (x) => !x.prompt);
       }
       // Owner, 23 Nov: a Claude prompt waits for review (▶ Send) unless the chat sends automatically after Ready.
       if (a.key === 'cloud:claude' && (a.approved || (c.autoSend && c.started))) await runClaude(chatId, n, i);
@@ -103,7 +104,7 @@ async function runLocal(chatId: string, n: number, i: number) {
     if (!patchAnswer(chatId, n, i, { state: 'running', queuedAt: null, error: null }, (x) => x.state === 'pending')) return;
     inFlight.set(key, { stop: () => ctl.abort() });
     try {
-      const answer = await localComplete(provider, model, '', promptFor(now.chat, n, i, now.project), { timeoutMs: 120_000, maxTokens: 800, meta, signal: ctl.signal });
+      const answer = await localComplete(provider, model, '', promptFor(now.chat, n, i, withFiles(now.project)), { timeoutMs: 120_000, maxTokens: 800, meta, signal: ctl.signal });
       patchAnswer(chatId, n, i, { state: 'done', text: answer || '(empty answer)', by: 'model', ms: Date.now() - t0, machine: provider.name, error: null, tokens: meta.tokens ?? null, tokenSource: typeof meta.tokens === 'number' ? 'measured' : null }, running);
     } catch (e) {
       patchAnswer(chatId, n, i, { state: 'error', error: ctl.signal.aborted ? 'stopped by you' : `${provider.name} did not answer: ${msg(e)}` }, running);

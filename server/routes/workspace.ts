@@ -3,7 +3,7 @@ import { trackRuns } from '../../shared/trackRecord.ts';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Express, Request, Response } from '../http.ts';
+import type { Express, NextFunction, Request, Response } from '../http.ts';
 import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
 import { uid } from '../util.ts';
@@ -19,6 +19,10 @@ import { LOCAL_ONLY_PRODUCTS, staysInside } from '../../shared/runPlan.ts';
 import { archivedTrack } from '../services/archive.ts';
 import { ratedProductRuns } from '../services/productGallery.ts';
 import { recordDecision } from '../services/productHistory.ts';
+import { pickFolder, FilesError, checkAttached, withFiles } from '../services/projectFiles.ts';
+import type { AttachedFile } from '../../shared/projectFiles.ts';
+import { promptFor } from '../../shared/prompts.ts';
+import { loopbackOnly } from './cli.ts';
 import { isPaused } from '../services/productState.ts';
 import { pausedWords, productOf } from '../../shared/products.ts';
 
@@ -33,7 +37,7 @@ const CONTEXTS = ['full', 'summary', 'none'] as const;
 type ContextMode = (typeof CONTEXTS)[number];
 type Mode = (typeof MODES)[number];
 type Answer = { lessons?: Array<{ id: string; text: string }>; seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local' | 'you'; stage?: string; from?: number | null; via?: number | null; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null; restartAt?: string | null; skipped?: boolean };
-type Entry = { q: string; at: string; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
+type Entry = { q: string; at: string; files?: AttachedFile[]; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
 type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string; stage?: string };
 type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; /** Toolbelt step 3: the "Ask me" add-ons given to this chat. */ addons?: string[]; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
 type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; /** Toolbelt step 4: exceptions under "all", the picked ones under "pick". */ toolbeltItems?: string[]; folder: string; rules: string[]; product: string | null; staysInside?: boolean; movedAt: string | null; createdAt: string; updatedAt: string };
@@ -142,13 +146,25 @@ function addonIds(v: unknown): string[] {
   if (!Array.isArray(v) || v.length > 50 || !v.every((x) => typeof x === 'string' && /^ad-[a-z0-9]{8}$/.test(x))) throw new Bad('Add-ons are given by their ids.');
   return v as string[];
 }
+/** Project extras step 1 (§2): a new project's folder passes the folder checks; it is kept as it really is on disk. */
+function folderOf(b: Record<string, unknown>): string {
+  const f = pickFolder(str(b.folder, 'A folder', 300));
+  if (typeof f === 'string') throw new Bad(f);
+  return f.folder;
+}
+export function setProjectFolder(id: string, folder: string) {
+  const s = read(), p = findProject(s, id);
+  p.folder = folder; p.updatedAt = now();
+  save(s);
+  inHistory(p, `folder set, ${folder}`);
+}
 function newProject(s: Store, b: Record<string, unknown>, from?: Chat): Project {
   paused(typeof b.product === 'string' ? b.product : null);
   const p: Project = {
     id: uid('proj'), name: str(b.name, 'A project name', 80), goal: str(b.goal, 'A goal', 400, !from), done: str(b.done, '"Done looks like"', 400, false), deadline: str(b.deadline, 'The deadline', 40, false),
     team: from ? from.slots : slots(b.team ?? [], 0, 8), runType: from ? from.mode : b.runType === undefined ? 'single' : mode(b.runType),
     machines: Array.isArray(b.machines) ? b.machines.filter((m): m is string => m === 'Mac' || m === '419c') : [], toolbelt: b.toolbelt === 'pick' ? 'pick' : 'all', ...(addonIds(b.toolbeltItems).length ? { toolbeltItems: addonIds(b.toolbeltItems) } : {}),
-    folder: str(b.folder, 'A folder', 300, !from), rules: Array.isArray(b.rules) ? b.rules.slice(0, 20).map((r) => str(r, 'A rule', 300)).filter(Boolean) : [],
+    folder: b.folder || !from ? folderOf(b) : '', rules: Array.isArray(b.rules) ? b.rules.slice(0, 20).map((r) => str(r, 'A rule', 300)).filter(Boolean) : [],
     product: b.product ? product(b.product) : null, ...(b.staysInside === true && !from ? { staysInside: true } : {}), movedAt: null, createdAt: now(), updatedAt: now(),
   };
   if (localOnlyProject(p) && cloudIn(p.team)) throw new Bad(`This project ${STAYS}. Pick local AIs for its team.`);
@@ -275,9 +291,9 @@ export function registerWorkspaceRoutes(app: Express) {
     if (changed) writeJsonAtomic(FILE(), s0);
   } catch (e) { console.error('[runs] migration', e); }
   startPickup();
-  const route = (fn: (req: Request, s: Store) => unknown, status = 200) => (req: Request, res: Response) => {
+  const route = (fn: (req: Request, s: Store, res: Response) => unknown, status = 200) => (req: Request, res: Response) => {
     try {
-      const s = read(), out = fn(req, s);
+      const s = read(), out = fn(req, s, res);
       res.status(status).json(out);
     } catch (e) {
       if (e instanceof Bad) return void res.status(e.status).json({ error: e.message });
@@ -453,10 +469,30 @@ export function registerWorkspaceRoutes(app: Express) {
   }));
 
   // One question: an answer spot for every AI (and every round), in the order they run.
-  app.post('/api/v1/workspace/chats/:id/entries', route((req, s) => {
-    const c = openChat(s, req.params.id), q = str(req.body?.q, 'A question', 4000);
+  // Project extras step 1 (§4): files attached to the question, exactly as the owner saw them (this Mac only).
+  app.post('/api/v1/workspace/chats/:id/entries', async (req: Request, res: Response, next: NextFunction) => {
+    if (req.body?.files === undefined) return next();
+    if (!loopbackOnly(req, res)) return;
+    try {
+      const s = read(), c = openChat(s, req.params.id), p = s.projects.find((x) => x.id === c.projectId);
+      if (!p) throw new Bad('Only a chat in a project can attach its files.');
+      res.locals.files = await checkAttached(p, req.body.files);
+      next();
+    } catch (e) {
+      if (e instanceof Bad || e instanceof FilesError) return void res.status(e.status).json({ error: e.message });
+      next(e);
+    }
+  });
+  // The turn's prompt as NexusHub builds it now (✎ Edit › Reset to original).
+  app.get('/api/v1/workspace/chats/:id/entries/:n/answers/:a/prompt', route((req) => {
+    const got = runnerChat(req.params.id), n = Number(req.params.n), a = Number(req.params.a);
+    if (!got?.chat.entries[n]?.answers[a]) throw new Bad('No such answer.', 404);
+    return { prompt: promptFor(got.chat, n, a, withFiles(got.project)) };
+  }));
+  app.post('/api/v1/workspace/chats/:id/entries', route((req, s, res) => {
+    const files = (res.locals.files ?? []) as AttachedFile[], c = openChat(s, req.params.id), q = str(req.body?.q, 'A question', 4000);
     const answers = c.recipe ? [recipeSpot(c, firstStage(c.recipe.body)?.id ?? '', 1, null, null)] : c.mode === 'debate' ? debateSpots(c, 1) : c.slots.map((sl, i) => spot(sl, seatId(sl, i), 1));
-    c.entries.push({ q, at: now(), answers });
+    c.entries.push({ q, at: now(), ...(files.length ? { files } : {}), answers });
     c.updatedAt = now();
     save(s, c);
     return { chat: c };
@@ -474,7 +510,7 @@ export function registerWorkspaceRoutes(app: Express) {
     }
     // Phase 5c (EC-5 B): a stopped or failed turn can be skipped, so the run goes on without it.
     if (b.skipped !== undefined) { if (b.skipped === true && a.state !== 'error') throw new Bad('Only a stopped or failed turn can be skipped.'); a.skipped = b.skipped === true; }
-    if (b.prompt !== undefined) a.prompt = str(b.prompt, 'The prompt', 8000, false) || null;
+    if (b.prompt !== undefined) a.prompt = str(b.prompt, 'The prompt', 20_000, false) || null;
     if (b.text !== undefined) {
       const t = str(b.text, 'The answer', 20000, false) || null;
       // Phase 5a (EC-3): an edited answer keeps its first text, so "Show original" always works.

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { compareRows, runRows } from '../shared/history.ts';
-import { call, testServer } from './helpers.ts';
+import { call, testServer, projectFolder } from './helpers.ts';
 
 // Phase 5e (PJ-1 A, PJ-2 A, PJ-3 A): a project's history rows, comparing two runs, the stays-inside switch, and
 // reading one file of a run folder.
@@ -46,7 +46,7 @@ before(() => srv.start({ NEXUSHUB_RUNS_DIR: path.join(dir, 'runs'), NEXUSHUB_WOR
 after(() => srv.stop());
 const cloud = { role: 'AI', key: 'cloud:claude', label: 'Claude', kind: 'cloud' };
 const local = { role: 'AI', key: 'local:ollama-macbook/stub', label: 'Stub', kind: 'local' };
-const proj = (extra: Record<string, unknown>) => call(srv.base, 'POST', `${W}/projects`, { name: 'P', goal: 'G', folder: '/tmp/p', ...extra });
+const proj = (extra: Record<string, unknown>) => call(srv.base, 'POST', `${W}/projects`, { name: 'P', goal: 'G', folder: projectFolder(), ...extra });
 
 test('stays inside: set on a project, refused with cloud in its team or threads; Manifold is locked on', async () => {
   assert.equal((await proj({ staysInside: true, team: [cloud] })).status, 400);

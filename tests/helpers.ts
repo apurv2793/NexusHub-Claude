@@ -19,6 +19,9 @@ export const KIMI_KEY = 'test-kimi-key-do-not-leak';
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** A real folder for a project made in a test (project folders are checked). */
+export const projectFolder = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nx-proj-')));
+
 export interface TestServer {
   base: string;
   db: string;
@@ -98,6 +101,7 @@ export function testServer(port: number): TestServer {
           // never make tests touch real machines. Tests that need local-only
           // mode pass it explicitly via extraEnv.
           NEXUSHUB_LOCAL_ONLY: 'false',
+          NEXUSHUB_QUIET: '{"ollama-419c":[]}', // no quiet hours unless a test sets them: a test never depends on the hour it runs
           NEXUSHUB_SIT: 'false', // a developer's .env must not switch tests into SIT mode
           NEXUSHUB_POC_FILE: `${db}.poc-tests.json`, // POC results never touch the real data/
           NEXUSHUB_SETTINGS_FILE: `${db}.studio-prefs.json`, // Settings changes in tests never touch the real data/
@@ -116,6 +120,7 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_PRODUCT_WORK_FILE: `${db}.product-work.json`,
           NEXUSHUB_PRODUCTS_FILE: `${db}.products.json`,
           NEXUSHUB_RATED_EXAMPLES_FILE: `${db}.rated-examples.json`,
+          NEXUSHUB_PROJECT_FILES_FILE: `${db}.project-files.json`,
           NEXUSHUB_PRODUCT_REQUESTS_FILE: `${db}.product-requests.json`,
           NEXUSHUB_PRODUCT_SETTINGS_FILE: `${db}.product-setup.json`, // product recipes and toolbelts made in tests never touch the real data/
           LOCAL_BRAIN_PROVIDER: 'ollama-macbook',

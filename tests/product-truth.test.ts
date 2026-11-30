@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { readTimings, windowStats } from '../server/services/liveMetrics.ts';
-import { call, openAiStub, testServer, type Stub } from './helpers.ts';
+import { call, openAiStub, testServer, type Stub, projectFolder } from './helpers.ts';
 
 // Owner, 29 Nov: History and the call numbers say only what NexusHub knows. Who = "admin access" (one token), one call
 // is one call even when a recipe fails first, waiting for a planner slot is not answer time, and plan approvals and
@@ -93,7 +93,7 @@ test('plan approvals and project rules are in the product\'s History', async () 
   assert.ok(a.status >= 200 && a.status < 300, a.text);
   assert.equal((await history()).decisions[0].what, 'Plan approved for tomorrow: Nightly scenes');
   assert.ok(!(await history('manifold')).decisions.some((d: { what: string }) => /Nightly/.test(d.what)));
-  const p = await call(srv.base, 'POST', '/api/v1/workspace/projects', { name: 'Trailer', goal: 'A trailer', product: 'CineForge', folder: '~/x', rules: ['No logos'] });
+  const p = await call(srv.base, 'POST', '/api/v1/workspace/projects', { name: 'Trailer', goal: 'A trailer', product: 'CineForge', folder: projectFolder(), rules: ['No logos'] });
   assert.equal(p.status, 201, p.text);
   assert.equal((await history()).decisions[0].what, 'Project Trailer: created with 1 rule');
   assert.equal((await call(srv.base, 'PATCH', `/api/v1/workspace/projects/${p.body.project.id}`, { staysInside: true })).status, 200);
