@@ -110,7 +110,7 @@ test('each hand-over is logged once per chat; bad add-on ids are refused', async
 });
 
 test('step 4: a project set to "Pick" with nothing ticked gives its chats no add-ons; ticking one gives just that', async () => {
-  const p = (await call(srv.base, 'POST', `${W}/projects`, { name: 'P', goal: 'g', folder: path.join(TMP, 'proj'), toolbelt: 'pick' })).body.project;
+  const p = (await call(srv.base, 'POST', `${W}/projects`, { name: 'P', goal: 'g', folder: TMP, toolbelt: 'pick' })).body.project;
   const none = await turn({ projectId: p.id, addons: [askId] });
   assert.equal(none.mcp, null);
   assert.equal((await call(srv.base, 'PATCH', `${W}/projects/${p.id}/toolbelt`, { toolbelt: 'pick', toolbeltItems: ['../x'] })).status, 400);

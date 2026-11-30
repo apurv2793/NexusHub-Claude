@@ -101,6 +101,7 @@ export function testServer(port: number): TestServer {
           // never make tests touch real machines. Tests that need local-only
           // mode pass it explicitly via extraEnv.
           NEXUSHUB_LOCAL_ONLY: 'false',
+          NEXUSHUB_QUIET: '{"ollama-419c":[]}', // no quiet hours unless a test sets them: a test never depends on the hour it runs
           NEXUSHUB_SIT: 'false', // a developer's .env must not switch tests into SIT mode
           NEXUSHUB_POC_FILE: `${db}.poc-tests.json`, // POC results never touch the real data/
           NEXUSHUB_SETTINGS_FILE: `${db}.studio-prefs.json`, // Settings changes in tests never touch the real data/
