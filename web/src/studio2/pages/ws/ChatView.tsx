@@ -352,16 +352,16 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
       <button onClick={() => setPanel('slim')}>» slim strip</button>
     </div>
   ) : (
-    <div style={{ borderLeft: '1px solid var(--ln)', display: 'grid', gridTemplateRows: '30px minmax(0,1fr)', minHeight: 0 }}>
-      <div className="tt" style={{ display: 'flex', gap: 12, padding: '5px 10px', fontSize: 11, borderBottom: '1px solid var(--ln)', alignItems: 'center' }}><span style={{ color: 'var(--cy)' }}>📁 Workspace · {project?.folder || '—'}</span><button style={{ marginLeft: 'auto', color: '#ff9cf7', fontSize: 11, padding: '1px 6px' }} onClick={() => setPanel('slim')}>📁 ✕ close</button></div>
+    <div style={{ borderLeft: '1px solid var(--ln)', display: 'grid', gridTemplateRows: '30px minmax(0,1fr)', gridTemplateColumns: 'minmax(0,1fr)', minHeight: 0, minWidth: 0 }}>
+      <div className="tt" style={{ display: 'flex', gap: 12, padding: '5px 10px', fontSize: 11, borderBottom: '1px solid var(--ln)', alignItems: 'center' }}><span title={project?.folder} style={{ color: 'var(--cy)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>📁 Workspace · {project?.folder || '—'}</span><button style={{ marginLeft: 'auto', color: '#ff9cf7', fontSize: 11, padding: '1px 6px' }} onClick={() => setPanel('slim')}>📁 ✕ close</button></div>
       <div style={{ padding: 14, overflow: 'auto' }}>{project && <ProjectFiles key={project.id} project={project} picked={files} stamp={Object.keys(savedTo).length} onAttach={(x) => setFiles([...files.filter((f) => f.path !== x.path), x])} />}<div className="dim" style={{ marginTop: 10, fontSize: 12 }}>The project's terminals show here later. <NotBuilt what="the pane's terminals" /></div></div>
     </div>
   );
 
   return (
     <div className="m-chat" style={{ display: 'contents' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: `minmax(0,1fr) ${panel === 'slim' ? 70 : panel === 'cards' ? 310 : 560}px`, minHeight: 0, minWidth: 0 }}>
-        <div className="main" style={{ gridTemplateRows: `44px minmax(0,1fr) ${files.length ? 'auto ' : ''}58px` }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `minmax(0,1fr) ${panel === 'slim' ? '70px' : panel === 'cards' ? '310px' : 'clamp(280px,38vw,560px)'}`, minHeight: 0, minWidth: 0 }}>
+        <div className={`main${panel === 'ws' ? ' wraptop' : ''}`} style={{ gridTemplateColumns: 'minmax(0,1fr)', gridTemplateRows: `${panel === 'ws' ? 'minmax(44px,auto)' : '44px'} minmax(0,1fr) ${files.length ? 'auto ' : ''}58px` }}>
           <Top>
             {project && <><a style={{ color: 'var(--cy)', cursor: 'pointer' }} onClick={() => nav(`/chats/p/${project.id}`)}>◂ {project.name}</a><span className="dim">›</span></>}
             {renaming === null ? <b style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 380 }}>{chat.title}</b>

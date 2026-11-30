@@ -53,3 +53,5 @@
 .s2 .s2-ask .row input{flex:1}
 .s2 .s2-ask .src{display:grid;gap:3px;font-size:12px;margin-top:6px}
 .s2 .s2-journey{position:fixed;right:16px;top:60px;z-index:70;width:420px;max-height:70vh;overflow:auto;background:#06141b;border:1px solid #00fff0;padding:10px 12px;font-size:12px;display:grid;gap:3px}
+/* Project extras step 1: with the files pane open, a chat's header wraps instead of running under the pane */
+.s2 .m-chat .main.wraptop>.top{flex-wrap:wrap;row-gap:4px;padding-top:4px;padding-bottom:4px}
