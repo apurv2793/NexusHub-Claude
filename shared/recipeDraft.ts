@@ -183,7 +183,7 @@ export function recipeChanges(a: RecipeBody, b: RecipeBody, ais: RecipeAi[]): { 
 
 /** A local model's verdict on a decision rule, or null when it gave none. */
 export function readVerdict(text: string): { clear: boolean; why: string } | null {
-  const m = /^[\s*_`"]*(clear|unclear)\b[\s:.–—*_`"-]*([\s\S]*)$/i.exec(text.trim());
+  const m = /^[\s*_`"]*(clear|unclear)\b[\s:.–—*_`-]*([\s\S]*)$/i.exec(text.trim());
   if (!m) return null;
   const clear = m[1].toLowerCase() === 'clear', why = m[2].replace(/\s+/g, ' ').trim().slice(0, 300);
   return clear || why ? { clear, why } : null;

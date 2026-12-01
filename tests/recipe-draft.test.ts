@@ -150,6 +150,7 @@ test('what the model is given: quotes can\'t be closed, only allowed AIs are nam
   assert.ok(/Laguna S/.test(shape) && /Claude, Alibaba/.test(shape) && !/Kimi|Paid X|Old M/.test(shape), shape);
   assert.deepEqual(readVerdict('CLEAR'), { clear: true, why: '' });
   assert.deepEqual(readVerdict('**UNCLEAR:** what counts as\na gap'), { clear: false, why: 'what counts as a gap' });
+  assert.equal(readVerdict('UNCLEAR: "gap" is undefined')!.why, '"gap" is undefined');
   for (const x of ['', 'Yes', 'It is clear', 'UNCLEAR', 'Clearly so']) assert.equal(readVerdict(x), null, x);
 });
 
