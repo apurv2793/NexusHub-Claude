@@ -42,7 +42,8 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, ca
   const first = ok0.find((a) => a.k === 'local') ?? ok0[0];
   const planTeam = card?.team.length ? card.team : project?.team ?? [], fromProject = planTeam.map((t) => t.key).filter((k) => ok0.some((a) => a.key === k));
   const missing = card ? planTeam.filter((t) => !ok0.some((a) => a.key === t.key)).map((t) => t.label) : [];
-  const init = fromProject.length ? fromProject : first ? [first.key] : [];
+  const init0 = fromProject.length ? fromProject : first ? [first.key] : [];
+  const init = card?.mode && !card.team.length ? init0.slice(0, MODES[card.mode].max) : init0; // the project's team may be bigger than the card's run type takes
   const fit = (m: Mode, n: number) => n >= MODES[m].min && n <= MODES[m].max;
   const [seats, setSeats] = useState<Seat[]>(init.map((key) => ({ key })));
   const picked = seats.map((s) => s.key);

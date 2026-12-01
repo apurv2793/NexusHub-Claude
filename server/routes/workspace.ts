@@ -22,6 +22,7 @@ import { recordDecision } from '../services/productHistory.ts';
 import { pickFolder, FilesError, checkAttached, withFiles } from '../services/projectFiles.ts';
 import type { AttachedFile } from '../../shared/projectFiles.ts';
 import { cardState, overBy, passable, PASS_MAX, type Passed, type PlanCard } from '../../shared/projectPlan.ts';
+import { baseOf, mergeMaterial, mergerOf, mergeShape, shapeFor, type Planning, type PlanMode } from '../../shared/planSession.ts';
 import { promptFor } from '../../shared/prompts.ts';
 import { loopbackOnly } from './cli.ts';
 import { isPaused } from '../services/productState.ts';
@@ -38,9 +39,9 @@ const CONTEXTS = ['full', 'summary', 'none'] as const;
 type ContextMode = (typeof CONTEXTS)[number];
 type Mode = (typeof MODES)[number];
 type Answer = { lessons?: Array<{ id: string; text: string }>; seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local' | 'you'; stage?: string; from?: number | null; via?: number | null; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null; restartAt?: string | null; skipped?: boolean };
-type Entry = { q: string; at: string; files?: AttachedFile[]; passed?: Passed[]; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
+type Entry = { q: string; at: string; files?: AttachedFile[]; passed?: Passed[]; /** The answer shape a planning session asks for; `merge` = the turn that merges the proposals. */ ask?: string; merge?: boolean; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
 export type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string; stage?: string };
-type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; /** Toolbelt step 3: the "Ask me" add-ons given to this chat. */ addons?: string[]; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
+type Chat = { id: string; title: string; mode: Mode; /** Project extras step 3: thread 0. */ planning?: Planning; kimiOn?: boolean; /** Toolbelt step 3: the "Ask me" add-ons given to this chat. */ addons?: string[]; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
 type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; /** Toolbelt step 4: exceptions under "all", the picked ones under "pick". */ toolbeltItems?: string[]; folder: string; rules: string[]; product: string | null; staysInside?: boolean; /** Project extras step 2: the planned threads, in order. */ plan?: PlanCard[]; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
@@ -191,6 +192,51 @@ function startCard(s: Store, c: Chat, cardId: unknown, given: unknown, files: At
   inHistory(p, `planned thread started, ${card.name}`);
   card.chatId = c.id; card.startedAt = p.updatedAt = now();
   return passed;
+}
+/** Project extras step 3 (§7): thread 0, an Ask all run of the project's team that proposes the threads. */
+export function newPlanningChat(id: string, team: Slot[], left: string[], modes: PlanMode[]): Chat {
+  const s = read(), p = findProject(s, id);
+  paused(p.product);
+  insideProblem(p, team);
+  const plan = p.plan ?? [], shape = shapeFor(plan, modes), d = readDefaults();
+  const c: Chat = { id: uid('chat'), title: plan.length ? 'Re-plan' : 'Planning session', mode: 'all', planning: { projectId: p.id, base: baseOf(plan), modes, left, shape, added: null }, autoSend: d.cliPrompts === 'auto', slots: team.map((x, i) => ({ ...x, role: String(i + 1), seat: `s${i + 1}` })), view: d.chatView, rounds: 1, judge: null, projectId: p.id, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
+  c.entries.push({ q: plan.length ? 'Look at the plan again, from the brief: what should be added or changed?' : 'Plan the threads this project needs, from the brief.', at: now(), ask: shape, answers: c.slots.map((sl, i) => spot(sl, seatId(sl, i), 1)) });
+  s.chats.unshift(c);
+  save(s, c);
+  inHistory(p, plan.length ? 're-plan started' : 'planning session started');
+  return c;
+}
+/** The owner asked to merge: one more turn, by the first AI that runs by itself (else the local model given). */
+export function addMerge(chatId: string, local: Slot | null): Chat {
+  const s = read(), c = openChat(s, chatId), pl = c.planning, first = c.entries[0];
+  if (!pl || !first) throw new Bad('This chat is not a planning session.', 404);
+  if (c.entries.slice(1).some((e) => e.merge && e.answers.some((a) => a.state !== 'done' && a.state !== 'error'))) throw new Bad('A merge is already under way.', 409);
+  const passed = mergeMaterial(first.answers, pl, c.id);
+  if (passed.length < 2) throw new Bad(passed.length ? 'Only one proposal fits the shape, so there is nothing to merge: use it as it is.' : 'No proposal fits the shape yet, so there is nothing to merge.', 409);
+  let m: Slot | null = mergerOf(c.slots, first.answers);
+  if (!m) {
+    if (local?.kind !== 'local') throw new Bad('Pick a local model for the merge: the AIs in this session are all driven by you.');
+    c.judge = m = { ...local, role: 'Merge', seat: 'judge' };
+  }
+  insideProblem(findProject(s, pl.projectId), [m]);
+  c.entries.push({ q: `Merge the ${passed.length} proposals into one plan.`, at: now(), ask: mergeShape(pl.shape), merge: true, passed, answers: [spot(m, m.seat ?? 'judge', 1, 'Merge')] });
+  c.updatedAt = now();
+  save(s, c);
+  return c;
+}
+/** Add to project: the plan and the session's mark, in one save. */
+export function addSession(id: string, chatId: string, fn: (plan: PlanCard[], p: Project, pl: Planning) => { plan: PlanCard[]; names: string[]; changed: string[] }): { project: Project; chat: Chat } {
+  const s = read(), p = findProject(s, id), c = findChat(s, chatId), pl = c.planning;
+  paused(p.product);
+  if (!pl || pl.projectId !== p.id || c.projectId !== p.id) throw new Bad('That is not a planning session of this project.', 404);
+  if (pl.added) throw new Bad('This session\'s plan was already added. ↻ Re-plan proposes changes to it.', 409);
+  const r = fn(p.plan ?? [], p, pl);
+  p.plan = r.plan;
+  pl.added = { at: now(), names: r.names, changed: r.changed };
+  p.updatedAt = c.updatedAt = now();
+  save(s, c);
+  inHistory(p, `plan added, ${r.names.length} new, ${r.changed.length} changed`);
+  return { project: p, chat: c };
 }
 function newProject(s: Store, b: Record<string, unknown>, from?: Chat): Project {
   paused(typeof b.product === 'string' ? b.product : null);

@@ -6,10 +6,12 @@ import { NotBuilt, Top } from '../../frame';
 import { pf, refuse } from '../../api/projectFiles';
 import { FileDrop, ProjectFiles } from './ProjectFiles';
 import { PlanBlock } from './Plan';
+import { SessionStart } from './Session';
+import { plan as planApi } from '../../api/projectPlan';
 import { cardState, planCount } from '../../../../../shared/projectPlan.ts';
 import { archiveApi, useOpenArchived, type ArchiveItem } from '../../api/archive';
 import { ArchiveOffer } from '../Archive';
-import { ago, compareRows, HOUSE_RULES, icn, MODES, runRows, slotOf, starsText, staysInside, threadsOf, tokensText, type AI, type Listing, type Project, type RunRow } from './shared';
+import { ago, compareRows, HOUSE_RULES, icn, MODES, runRows, sessionTeam, slotOf, starsText, staysInside, threadsOf, tokensText, type AI, type Listing, type Project, type RunRow } from './shared';
 import { LOCAL_ONLY_PRODUCTS } from '../../../../../shared/runPlan.ts';
 import { FILES_MAX } from '../../../../../shared/projectFiles.ts';
 
@@ -70,7 +72,7 @@ function useLinks() {
   return ref;
 }
 
-export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetLoad | null; onCreated: (p: Project) => void }) {
+export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetLoad | null; /** `session` = the planning session that was started with it. */ onCreated: (p: Project, session?: Chat) => void }) {
   const nav = useNavigate();
   const [cur, setCur] = useState(0);
   const [f, setF] = useState({ name: '', goal: '', done: '', deadline: '', folder: '', rule: '' });
@@ -82,6 +84,7 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
   const [rules, setRules] = useState<string[]>([]);
   const [stays, setStays] = useState(false); // PJ-1 A: stays inside NexusHub (no cloud AIs in its threads)
   const [err, setErr] = useState('');
+  const [session, setSession] = useState(true);
   const [drops, setDrops] = useState<File[]>([]), [mk, setMk] = useState<string | null>(null), [made, setMade] = useState<Project | null>(null), [busy, setBusy] = useState(false);
   const ref = useLinks();
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((o) => ({ ...o, [k]: e.target.value }));
@@ -98,10 +101,16 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
     <>{f.folder || <span className="dim">folder —</span>}<br /><span className="dim">{rules.length} project rule{rules.length === 1 ? '' : 's'}{drops.length ? ` · ${drops.length} file${drops.length === 1 ? '' : 's'}` : ''}</span></>,
     <span className="dim">Review and create</span>,
   ];
+  // The planning session (§7): asked for by the tick. If it can't start, the project is still made.
+  const open = async (p: Project) => {
+    if (!session || asks.team.length === 0) return onCreated(p);
+    try { onCreated(p, (await planApi.session(p.id, asks)).chat); } catch (e) { setMade(p); setSession(false); setBusy(false); setErr(`The project is made. The planning session did not start: ${e instanceof Error ? e.message : String(e)}`); }
+  };
+  const asks = sessionTeam({ team: team.map((k) => by(k)).filter((a): a is AI => !!a).map((a) => slotOf(a, 'AI')), staysInside: stays, product: null } as unknown as Project, ais);
   const create = async (make = false) => {
     setErr(''); setMk(null);
     if (busy) return;
-    if (made) return onCreated(made);
+    if (made) return open(made);
     if (!f.name.trim() || !f.goal.trim()) { setCur(0); return setErr('Give the project a name and a goal (block 1).'); }
     if (!f.folder.trim()) { setCur(3); return setErr('Choose the project folder (block 4).'); }
     setBusy(true);
@@ -114,7 +123,7 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
         team: team.map((k) => by(k)).filter((a): a is AI => !!a).map((a) => slotOf(a, 'AI')) })).project;
       const bad: string[] = [];
       for (const d of drops) try { await pf.add(p.id, d); } catch (e) { bad.push(`${d.name}: ${e instanceof Error ? e.message : String(e)}`); }
-      if (!bad.length) return onCreated(p);
+      if (!bad.length) return await open(p);
       setMade(p); setErr(`The project is made. Not added: ${bad.join(' ')}`);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     setBusy(false);
@@ -151,9 +160,9 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
           <button disabled={!f.rule.trim()} onClick={() => { setRules((x) => [...x, f.rule.trim()]); setF((o) => ({ ...o, rule: '' })); }}>＋ add rule</button></div></div></div></>,
     () => <>
       {P.slice(0, 4).map((p, i) => <div className="fr" key={p}><b>{i + 1} · {p}</b><div>{SUM[i]} <span className="dim" style={pick} role="button" aria-label={`Edit ${p}`} onClick={() => setCur(i)}>✎</span></div></div>)}
-      <div className="chk2" style={{ opacity: 0.55 }}><span style={{ color: 'var(--cy)', fontSize: 16 }}>☐</span><div><b style={{ color: 'var(--cy)' }}>Start with a planning session</b> <NotBuilt what="planning session" /><br /><span className="dim">Thread 0: the AIs read the brief and propose the threads this project needs. For now you add threads yourself.</span></div></div>
+      <label className="chk2" data-guide="np-session" style={{ cursor: 'pointer', display: 'flex', gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={session} onChange={(e) => setSession(e.target.checked)} aria-label="Start with a planning session" /><div><b style={{ color: 'var(--cy)' }}>Start with a planning session</b><br /><span className="dim">Thread 0: {asks.team.length ? `${asks.team.map((t) => t.label).join(', ')} read${asks.team.length === 1 ? 's' : ''} the brief and the file names, and propose${asks.team.length === 1 ? 's' : ''} the threads this project needs. You approve each one.` : 'no AI of this project can run right now, so it starts empty.'}{asks.left.length ? ` Can't run now, so left out: ${asks.left.join(', ')}.` : ''} Untick to start empty.</span></div></label>
       {err && <div className="ban" role="alert" style={{ marginTop: 10 }}>{err}</div>}
-      <div style={{ marginTop: 14 }}><span className="go" data-guide="np-create" style={pick} role="button" onClick={() => void create()}>{busy ? '⧗ Making it…' : made ? 'Open the project ▸' : 'Create project ▸'}</span>{mk && <div className="ban" role="alert" style={{ marginTop: 8 }}>There is no folder {mk} yet. <button onClick={() => void create(true)}>Make it and create the project</button></div>}<span className="dim" style={{ marginLeft: 10 }}>opens thread 1 with the {MODES[runType].l} launcher prefilled</span></div></>,
+      <div style={{ marginTop: 14 }}><span className="go" data-guide="np-create" style={pick} role="button" onClick={() => void create()}>{busy ? '⧗ Making it…' : made ? 'Open the project ▸' : 'Create project ▸'}</span>{mk && <div className="ban" role="alert" style={{ marginTop: 8 }}>There is no folder {mk} yet. <button onClick={() => void create(true)}>Make it and create the project</button></div>}<span className="dim" style={{ marginLeft: 10 }}>{session && asks.team.length ? 'opens the planning session' : `opens thread 1 with the ${MODES[runType].l} launcher prefilled`}</span></div></>,
   ];
   const blk = (i: number) => {
     const st = state(i), c = st === 'cur';
@@ -246,7 +255,7 @@ export function ProjectHome({ project, list, ais, now, banner, onMove, onChanged
     ['PROGRESS', () => <div className="prog"><div><b style={{ color: 'var(--cy)' }}>Goal:</b> {project.goal || '—'}</div><div>{project.done ? <>Done looks like: {project.done}</> : <span className="dim">Done looks like —</span>}</div><div className={kept ? 'ok' : 'dim'}>{kept ? `✓ ${kept} answer${kept === 1 ? '' : 's'} kept (★) across threads` : '★ kept answers tick off progress here'}</div>{pc.all > 0 && <div className={pc.done === pc.all ? 'ok' : undefined}>{pc.done === pc.all ? '✓' : '⧗'} {pc.done} of {pc.all} planned threads finished{cards.some((c) => cardState(c, cards) === 'ready') ? ` · ready to start: ${cards.filter((c) => cardState(c, cards) === 'ready').map((c) => c.name).join(', ')}` : ''}</div>}<div className="dim">Deadline {project.deadline || '—'}</div></div>, kept ? `★ ${kept} kept` : 'nothing kept yet'],
     ['THREADS', () => <><PlanBlock key={project.id} project={project} list={list} ais={ais} onChanged={onChanged} rest={<>{thRow(false)}{!outside.length && <div className="dim" style={{ padding: 8 }}>{threads.length ? 'None.' : 'No threads yet.'}</div>}</>} />
       <div style={{ padding: '7px 8px', fontSize: 12 }}><button style={{ borderColor: 'var(--cy)', color: 'var(--cy)' }} data-guide="pj-newthread" onClick={(e) => { e.stopPropagation(); nav(`/chats/new?project=${project.id}`); }}>＋ New thread ({MODES[project.runType].l} prefilled)</button>
-        <span className="dim" style={{ marginLeft: 10 }}>planning session <NotBuilt what="planning session" /></span></div></>, `${threads.length}${pc.all ? ` · plan ${pc.done} of ${pc.all} finished` : ''}${waiting ? ` · ${waiting} waiting for you` : ''}`],
+        <SessionStart project={project} ais={ais} onChanged={onChanged} /></div></>, `${threads.length}${pc.all ? ` · plan ${pc.done} of ${pc.all} finished` : ''}${waiting ? ` · ${waiting} waiting for you` : ''}`],
     ['HISTORY', () => <>
       <div className="flt" style={{ flexWrap: 'wrap' }} data-guide="pj-history">
         {sel('Type', 'type', [['all', 'All types'], ...[...new Set(runs.map((r) => r.mode))].map((m): [string, string] => [m, `${MODES[m as Mode].ic} ${MODES[m as Mode].l}`])])}
