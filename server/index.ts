@@ -23,9 +23,17 @@ import { registerPocTestRoutes } from './routes/pocTests.ts';
 import { registerModelsTryRoutes } from './routes/modelsTry.ts';
 import { registerMachineRoutes } from './routes/machines.ts';
 import { registerSettingsRoutes } from './routes/settings.ts';
+import { registerHelperRoutes } from './routes/helper.ts';
+import { registerToolbeltRoutes, startToolbeltChecks } from './routes/toolbelt.ts';
+import { registerPlannerRoutes } from './routes/planner.ts';
+import { registerRequestRoutes } from './routes/requests.ts';
+import { startPlanner } from './services/planner.ts';
 import { registerModelLifecycleRoutes } from './routes/modelLifecycle.ts';
 import { registerProductRoutes } from './routes/products.ts';
+import { registerProjectFileRoutes } from './routes/projectFiles.ts';
+import { registerProjectPlanRoutes } from './routes/projectPlan.ts';
 import { registerWorkspaceRoutes } from './routes/workspace.ts';
+import { registerChatTemplateRoutes } from './routes/chatTemplates.ts';
 import { registerDefaultsRoutes } from './routes/defaults.ts';
 import { registerMemoryRoutes } from './routes/memory.ts';
 import { startMemory } from './services/memory.ts';
@@ -42,6 +50,10 @@ import { debatesInFlight } from './engine/orchestrator.ts';
 import { resumeAfterRestart } from './engine/requests.ts';
 import { examsInFlight } from './exams/runner.ts';
 import { ownerTurns, runningTurns } from './services/runner.ts';
+import { sessionsInUse } from './services/productSession.ts';
+import { registerSessionRoutes } from './routes/sessions.ts';
+import { registerTeachRoutes } from './routes/teach.ts';
+import { registerNewProductRoutes } from './routes/newProduct.ts';
 import { liveMetrics, prometheusText } from './services/liveMetrics.ts';
 import { startContentWorker } from './services/content.ts';
 import { registerExamRoutes } from './routes/exams.ts';
@@ -113,13 +125,16 @@ const RUNNING_COMMIT = (() => {
   }
 })();
 
+/** The version in package.json (3.0.0 = the multi-model runs build, 28 Nov 2026). */
+const VERSION: string = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).version; } catch { return 'unknown'; } })();
+
 app.get('/api/v1/system/health', (_req: Request, res: Response) => {
   const persistence = getPersistenceHealth();
   res.status(persistence.lastPersistError ? 503 : 200).json({
     status: persistence.lastPersistError ? 'degraded' : 'ok',
-    version: '2.0.0',
+    version: VERSION,
     commit: RUNNING_COMMIT,
-    busy: { serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), chatTurns: runningTurns(), ownerTurns: ownerTurns() },
+    busy: { serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), chatTurns: runningTurns(), ownerTurns: ownerTurns(), productSessions: sessionsInUse() },
     draining: draining(),
     persistence,
     localOnly: config.localOnly,
@@ -145,9 +160,21 @@ registerPocTestRoutes(app);
 registerModelsTryRoutes(app);
 registerMachineRoutes(app);
 registerSettingsRoutes(app);
+registerHelperRoutes(app);
+registerToolbeltRoutes(app);
+startToolbeltChecks();
+registerPlannerRoutes(app);
+registerRequestRoutes(app);
+registerSessionRoutes(app);
+registerTeachRoutes(app);
+registerNewProductRoutes(app);
+startPlanner();
 registerModelLifecycleRoutes(app);
 registerProductRoutes(app);
+registerChatTemplateRoutes(app);
 registerWorkspaceRoutes(app);
+registerProjectFileRoutes(app);
+registerProjectPlanRoutes(app);
 registerDefaultsRoutes(app);
 registerMemoryRoutes(app);
 registerArchiveRoutes(app);

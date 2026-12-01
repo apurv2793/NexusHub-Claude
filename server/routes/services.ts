@@ -1,4 +1,5 @@
 import { ROOT_DIR } from '../config.ts';
+import { productFor, recordDecision } from '../services/productHistory.ts';
 import { ownerBookings } from './machines.ts';
 import fs from 'fs';
 import express from 'express';
@@ -19,7 +20,11 @@ import {
 import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
 import { abortWorkflowExecution } from '../engine/orchestrator.ts';
 import { localComplete } from '../services/brain.ts';
-import { assertLocalOnly, assertModelAllowed, deployments, isCloudProvider, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
+import { assertLocalOnly, assertModelAllowed, deployments, isCloudProvider, isLocalOnlyUseCase, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
+import { answererFor } from '../services/productSettings.ts';
+import { answering, runRecipeLive } from '../services/recipeExec.ts';
+import { createTicket, ticketOf } from '../services/planner.ts';
+import { laneOf } from './planner.ts';
 import { compileGreyspace, projectScripts } from '../greyspace/compile.ts';
 import { unityRulesBroken } from '../exams/scoring.ts';
 import { ashboundSystemPrompt, checkAshboundFile } from '../exams/ashbound.ts';
@@ -28,8 +33,13 @@ import type { ContentJob, OrchestratorRequest, PublishedApi } from '../../shared
 import { beginCall, endCall } from '../services/activeWork.ts';
 import { cancelJob, createJob, fileFor, jobFor, putFile, queuePosition, resultFile, UPLOAD_MAX_BYTES, UPLOAD_MIME } from '../services/content.ts';
 import { uid } from '../util.ts';
-import { expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
+import { notForTraining, expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
 import { toTrash } from '../trash.ts';
+import { addWork } from '../services/productGallery.ts';
+import { addRequest, noticeUnknown } from '../services/productRequests.ts';
+import { requestFields } from './requests.ts';
+import { isPaused } from '../services/productState.ts';
+import { PRODUCT_LIST } from '../../shared/products.ts';
 
 // -------------------------------------------------------------
 // Use-case services (docs/SERVICES.md): one card per use case in
@@ -52,6 +62,13 @@ function cardOf(id: string): ServiceCard {
   const c = modelRegistry().services?.[id];
   if (!c) throw new GatewayError(404, `No service "${id}". GET /v1/services lists them.`, 'not_found_error');
   return c;
+}
+
+/** Step 8: a product's own key asking for a use case that doesn't exist is noticed (only with a valid key). */
+function noteUnknownUse(req: Request) {
+  if (modelRegistry().services?.[req.params.id]) return;
+  const presented = presentedKey(req), k = presented ? state.serviceKeys.find((x) => safeEqual(sha256(presented), x.keyHash)) : undefined;
+  if (k) noticeUnknown(productFor(k.service), req.params.id, k.caller);
 }
 
 function workflowApi(id: string, c: ServiceCard): PublishedApi {
@@ -286,22 +303,66 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   if (opts.schema !== undefined && (!callerSchema || JSON.stringify(callerSchema).length > 20_000)) {
     throw new GatewayError(400, 'options.schema must be a JSON-schema object under 20 KB.');
   }
+  // Product extras step 2 (design §2.1): a use case the owner switched to a recipe tries the recipe first, inside its
+  // time limit; if it fails or runs late, the use case's model answers and the reply says so (a fallback).
+  const ans = pin ? null : answererFor(c.deployment);
+  let recipeMiss: string | null = null, missed: { beforeMs?: number } = {};
+  // Step 4 (§2.1 queued): a ticket at once; the planner runs the recipe in the next free window; the product collects
+  // the answer at statusUrl (the model answers instead if the recipe can't, marked as a fallback).
+  if (ans && ans.a.mode === 'queued') {
+    const rec = answering(ans.a, c.deployment!);
+    if (typeof rec === 'string') throw new GatewayError(503, `The recipe for this use case can't run: ${rec}`, 'api_error');
+    const t = createTicket({ service: id, deployment: c.deployment!, caller, product: ans.product, recipeId: ans.a.recipeId, title: ans.a.title, system, prompt, deadlineSeconds: c.deadlineSeconds,
+      lane: laneOf('recipe', { body: rec.body }) });
+    logTiming({ service: id, model: `recipe:${ans.a.recipeId}`, provider: 'recipe', caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: false, outcome: 'queued', latencyMs: 0, deadlineSeconds: c.deadlineSeconds, answeredBy: 'recipe' });
+    return void res.status(202).json({ service: id, requestId: t.id, status: 'queued', result: null, confidence: null, error: null, statusUrl: `/v1/services/${id}/jobs/${t.id}`,
+      provenance: { model: `⛓ ${ans.a.title}`, provider: 'recipe', answeredBy: 'recipe', queued: true } });
+  }
+  if (ans) {
+    const t0 = Date.now(), limit = Math.min(ans.a.limitSec, Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
+    const callerRef = typeof opts.callerRef === 'string' ? opts.callerRef : null;
+    inFlight.set(id, (inFlight.get(id) ?? 0) + 1);
+    try {
+      const rec = answering(ans.a, c.deployment!); // the approved version and lessons, never a newer one
+      if (typeof rec === 'string') throw new Error(rec);
+      const out = await runRecipeLive(rec.body, system ? `${system}\n\n${prompt}` : prompt, limit * 1000, id, { recipeId: ans.a.recipeId, via: 'live' }, rec.lessons);
+      let json: unknown = null;
+      if (opts.json === true) { try { json = JSON.parse(out.text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { json = null; } }
+      if (opts.json === true && json === null) throw new Error('JSON was asked for, but the recipe did not return valid JSON');
+      const requestId = uid('req'), latencyMs = Date.now() - t0;
+      if (c.retainDays) {
+        const at = new Date();
+        state.serviceCalls.push({ id: requestId, service: id, caller, callerRef, at: at.toISOString(), expiresAt: new Date(at.getTime() + c.retainDays * 86_400_000).toISOString(),
+          model: `recipe:${ans.a.recipeId}`, provider: 'recipe', usedFallback: false, input: { system, prompt }, options: { json: opts.json === true, temperature: null, think: null }, output: out.text, latencyMs, recipeLabel: rec.label,
+          writtenBy: [...new Set(out.stages.map((s) => s.by ?? 'unknown'))] });
+      }
+      logTiming({ service: id, model: `recipe:${ans.a.recipeId}`, provider: 'recipe', caller, callerRef, pinned: false, outcome: 'ok', latencyMs, deadlineSeconds: limit, answeredBy: 'recipe' });
+      return void res.json({ service: id, requestId, status: 'ok', result: { text: out.text, json }, confidence: null, error: null,
+        provenance: { model: `⛓ ${ans.a.title}`, provider: 'recipe', layer: null, usedFallback: false, reason: null, latencyMs, loadMs: null, tokens: null, queueMs, think: null, answeredBy: 'recipe', stages: out.stages } });
+    } catch (e) {
+      recipeMiss = `the recipe ${ans.a.title} did not answer (${(e instanceof Error ? e.message : String(e)).slice(0, 160)}), so the use case's model answered`;
+      logTiming({ service: id, model: `recipe:${ans.a.recipeId}`, provider: 'recipe', caller, callerRef, pinned: false, outcome: /limit|time/i.test(recipeMiss) ? 'timeout' : 'error', latencyMs: Date.now() - t0, deadlineSeconds: limit, reason: recipeMiss.slice(0, 200), answeredBy: 'recipe', attempt: true });
+      missed = { beforeMs: Date.now() - t0 };
+    } finally { inFlight.set(id, Math.max(0, (inFlight.get(id) ?? 1) - 1)); }
+  }
   let r;
   try {
     // The service id counts too: a manifold.* service stays local even if its card points at a non-manifold deployment.
     r = pin ? pinDeployment(c.deployment!, pin, state.providers, id) : resolveDeployment(c.deployment!, state.providers, id);
   } catch (e) {
     // Logged too: an unreachable machine is part of a model's real availability (the benchmark counts it).
-    logTiming({ service: id, model: pin, provider: null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: 'unavailable', latencyMs: 0, deadlineSeconds: c.deadlineSeconds ?? null });
+    logTiming({ service: id, model: pin, provider: null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: 'unavailable', latencyMs: 0, deadlineSeconds: c.deadlineSeconds ?? null, ...missed });
     throw new GatewayError(503, e instanceof Error ? e.message : String(e), 'api_error');
   }
   if (!r) throw new GatewayError(400, `options.model "${pin}" is not one of this service's models.`);
-  assertModelAllowed(r.model, id); // role locks: e.g. koinon can never serve this
+  const refusedAfterMiss = () => { if (recipeMiss) logTiming({ service: id, model: r!.model, provider: r!.provider, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: false, outcome: 'refused', latencyMs: 0, deadlineSeconds: c.deadlineSeconds, ...missed }); };
+  try { assertModelAllowed(r.model, id); } catch (e) { refusedAfterMiss(); throw e; } // role locks: e.g. koinon can never serve this
   const provider = state.providers.find((p) => p.id === r.provider)!;
   try {
     assertLocalOnly(id, provider); // W6: Manifold data never reaches a cloud provider (resolution already skips them)
     assertLocalOnly(c.deployment, provider);
   } catch (e) {
+    refusedAfterMiss();
     throw new GatewayError(403, e instanceof Error ? e.message : String(e), 'permission_error');
   }
   const deadlineSeconds = Math.min(Number(opts.deadlineSeconds) || c.deadlineSeconds, c.deadlineSeconds);
@@ -315,7 +376,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   const started = Date.now();
   const meta: { loadMs?: number; tokens?: number } = {};
   const provenance = () => ({
-    model: r.model, provider: r.provider, layer: null, usedFallback: r.usedFallback, reason: r.reason ?? null,
+    model: r.model, provider: r.provider, layer: null, usedFallback: r.usedFallback || !!recipeMiss, reason: recipeMiss ?? r.reason ?? null,
     latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, queueMs, think: think ?? null,
   });
 
@@ -359,7 +420,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
         output: text, latencyMs: Date.now() - started,
       });
     }
-    logTiming({ service: id, model: r.model, provider: r.provider, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: badJson ? 'bad_json' : inconsistent ? 'inconsistent' : 'ok', latencyMs: Date.now() - started, deadlineSeconds, think: think ?? null });
+    logTiming({ service: id, model: r.model, provider: r.provider, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), ...missed, outcome: badJson ? 'bad_json' : inconsistent ? 'inconsistent' : 'ok', latencyMs: Date.now() - started, deadlineSeconds, think: think ?? null });
     res.json({
       service: id, requestId,
       status: badJson || inconsistent ? 'failed' : 'ok',
@@ -387,7 +448,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
     }
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    logTiming({ service: id, model: r?.model ?? null, provider: r?.provider ?? null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), outcome: timedOut ? 'timeout' : 'error', latencyMs: Date.now() - started, deadlineSeconds, think: think ?? null,
+    logTiming({ service: id, model: r?.model ?? null, provider: r?.provider ?? null, caller, callerRef: typeof opts.callerRef === 'string' ? opts.callerRef : null, pinned: Boolean(pin), ...missed, outcome: timedOut ? 'timeout' : 'error', latencyMs: Date.now() - started, deadlineSeconds, think: think ?? null,
       ...(timedOut ? {} : { reason: (e instanceof Error ? e.message : String(e)).slice(0, 200) }) }); // why it failed (never the call text)
     res.status(timedOut ? 504 : 502).json({
       service: id, requestId, status: 'failed', result: null, confidence: null, provenance: provenance(),
@@ -468,8 +529,9 @@ export function rotateTimingLog(file = TIMINGS_FILE(), maxBytes = TIMING_LOG_MAX
 /** Token counts a provider reported (OpenAI `usage`), numbers only; null when it sent none. */
 export interface TimingUsage { promptTokens: number | null; completionTokens: number | null; totalTokens: number | null }
 export function logTiming(e: { service: string; model: string | null; provider: string | null; caller: string; callerRef: string | null; pinned: boolean;
-  outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error' | 'refused' | 'cancelled'; latencyMs: number; reason?: string; think?: boolean | string | null; deadlineSeconds: number;
-  stream?: boolean; usage?: TimingUsage | null }) {
+  outcome: 'ok' | 'unavailable' | 'bad_json' | 'inconsistent' | 'timeout' | 'error' | 'refused' | 'cancelled' | 'queued'; latencyMs: number; reason?: string; think?: boolean | string | null; deadlineSeconds: number;
+  stream?: boolean; usage?: TimingUsage | null; /** Product extras step 2: 'recipe' when a recipe answered (or tried to). */ answeredBy?: 'recipe';
+  /** The recipe's failed try (the model's own line follows) */ attempt?: boolean; /** how long that try took */ beforeMs?: number; /** a ticket's wait for its planner slot (not in latencyMs) */ waitMs?: number }) {
   // NH-3: async (one small O_APPEND write per call stays whole), never blocks the reply.
   fs.promises.appendFile(TIMINGS_FILE(), JSON.stringify({ at: new Date().toISOString(), ...e }) + '\n')
     .then(() => { if (++timingWrites % 200 === 0) rotateTimingLog(); })
@@ -559,6 +621,7 @@ export function registerServiceRoutes(app: Express) {
       return;
     }
     try {
+      noteUnknownUse(req);
       const c = cardOf(req.params.id);
       if (c.kind === 'workflow') return await runWorkflow(req, res, req.params.id, c);
       if (c.kind === 'model' && c.deployment) return await runModel(req, res, req.params.id, c);
@@ -575,6 +638,16 @@ export function registerServiceRoutes(app: Express) {
       const c = cardOf(req.params.id);
       if (c.kind === 'content') {
         res.json(contentEnvelope(contentJobOr404(req)));
+        return;
+      }
+      if (c.kind === 'model') {
+        // Step 4: a queued ticket, for the caller that asked.
+        const caller = authorise(req, req.params.id), t = ticketOf(req.params.jobId);
+        if (!t || t.service !== req.params.id || t.caller !== caller) throw new GatewayError(404, 'No such ticket for this service.', 'not_found_error');
+        if (t.status === 'done' && t.text === undefined) throw new GatewayError(410, 'This answer is no longer held: queued answers are kept 24 hours after they are ready. Ask again.', 'gone_error');
+        res.json({ service: t.service, requestId: t.id, status: t.status === 'done' ? 'ok' : t.status, result: t.status === 'done' ? { text: t.text ?? '', json: null } : null, confidence: null,
+          error: t.status === 'failed' ? t.error ?? 'failed' : null, createdAt: t.createdAt, startedAt: t.startedAt ?? null, finishedAt: t.finishedAt ?? null,
+          provenance: { model: t.model ?? `⛓ ${t.title}`, provider: t.usedFallback ? t.provider ?? null : 'recipe', answeredBy: t.usedFallback ? 'model' : 'recipe', queued: true, usedFallback: !!t.usedFallback, reason: t.reason ?? null } });
         return;
       }
       if (c.kind !== 'workflow') throw new GatewayError(404, 'Only workflow and content services have jobs.', 'not_found_error');
@@ -634,6 +707,50 @@ export function registerServiceRoutes(app: Express) {
   });
 
   // ---- caller feedback: the caller's own verification of a call (e.g. Manifold's spec v1) ----
+  /** A product speaking for itself: any caller key of one of its own services. */
+  const productCaller = (req: Request) => {
+    const p = PRODUCT_LIST.find((x) => x.id === req.params.id);
+    if (!p) throw new GatewayError(404, `No product "${req.params.id}".`, 'not_found_error');
+    const presented = presentedKey(req);
+    const k = presented ? state.serviceKeys.find((x) => productFor(x.service) === p.id && safeEqual(sha256(presented), x.keyHash)) : undefined;
+    if (!k) { assertNotThrottled(req); noteAuthFailure(req); throw new GatewayError(401, `Send one of ${p.name}'s caller keys as "x-api-key".`, 'authentication_error'); }
+    assertNotThrottled(req);
+    return { p, k };
+  };
+  // Product extras step 8 (§5 T1): the product's ask address. A request waits for the owner; nothing starts by itself.
+  app.post('/v1/products/:id/requests', (req: Request, res: Response) => {
+    try {
+      const { p, k } = productCaller(req);
+      if (isPaused(p.id)) throw new GatewayError(409, `${p.name} is paused in NexusHub: requests are not taken now.`, 'conflict_error');
+      const f = requestFields({ ...(req.body ?? {}), from: k.caller });
+      if (typeof f === 'string') throw new GatewayError(400, f);
+      k.lastUsedAt = new Date().toISOString();
+      const r = addRequest({ product: p.id, source: 'sent', ...f, from: k.caller });
+      if (typeof r === 'string') throw new GatewayError(429, r, 'rate_limit_error');
+      res.status(201).json({ id: r.id, at: r.at, product: p.id, status: r.status });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+  // Product extras step 7 (design §4, W3): a product sends back its finished work for its Gallery, with any caller key
+  // of one of its own services. Text up to 20 000 characters and/or an http(s) link; `ref` names the requestId it built on.
+  app.post('/v1/products/:id/work', (req: Request, res: Response) => {
+    try {
+      const { p, k } = productCaller(req);
+      const b = req.body ?? {}, title = typeof b.title === 'string' ? b.title.trim() : '', text = typeof b.text === 'string' ? b.text : null, url = typeof b.url === 'string' ? b.url.trim() : null;
+      if (!title || title.length > 200) throw new GatewayError(400, 'title (1 to 200 characters) is required.');
+      if (!text && !url) throw new GatewayError(400, 'Send text, url, or both.');
+      if (text && text.length > 20_000) throw new GatewayError(400, 'text is at most 20 000 characters.');
+      if (url && (!/^https?:\/\/\S+$/.test(url) || url.length > 2000)) throw new GatewayError(400, 'url must be an http(s) link.');
+      const ref = typeof b.ref === 'string' ? b.ref.slice(0, 100) : null;
+      k.lastUsedAt = new Date().toISOString();
+      const w = addWork(p.id, { caller: k.caller, service: k.service, title, text, url, ref });
+      res.status(201).json({ id: w.id, at: w.at, product: p.id });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
   app.post('/v1/services/:id/feedback', (req: Request, res: Response) => {
     try {
       cardOf(req.params.id);
@@ -659,8 +776,9 @@ export function registerServiceRoutes(app: Express) {
           : null,
         at: new Date().toISOString(),
       };
+      const use = (what: string) => (notForTraining(call) ? 'kept, never used for training (Claude or Kimi helped write it, or who wrote it was not recorded)' : `kept for training (${what})`);
       res.json({ requestId: call.id, recorded: call.feedback.level,
-        keptUntil: call.feedback.level !== 'NOT_VERIFIED' ? 'kept for training (verified)' : keepsNegatives(call.service) ? 'kept for training (negative example)' : keepsForever(call.service) ? 'kept indefinitely' : call.expiresAt });
+        keptUntil: call.feedback.level !== 'NOT_VERIFIED' ? use('verified') : keepsNegatives(call.service) ? use('negative example') : keepsForever(call.service) ? 'kept indefinitely' : call.expiresAt });
     } catch (err) {
       fail(res, err);
     }
@@ -742,6 +860,7 @@ export function registerServiceRoutes(app: Express) {
     const apiKey = generateApiKey();
     const k = { id: uid('skey'), service: req.params.id, caller, keyHash: sha256(apiKey), keyPrefix: keyPrefix(apiKey), createdAt: new Date().toISOString() };
     state.serviceKeys.push(k);
+    recordDecision(productFor(k.service), `Caller key made for ${caller} (${k.service}, ${k.keyPrefix})`);
     // The plaintext key is returned exactly once, here. Only its hash is stored.
     res.status(201).json({ key: { id: k.id, service: k.service, caller: k.caller, keyPrefix: k.keyPrefix, createdAt: k.createdAt }, apiKey });
   });
@@ -754,6 +873,7 @@ export function registerServiceRoutes(app: Express) {
     const i = state.serviceKeys.findIndex((k) => k.id === req.params.keyId);
     if (i < 0) return void res.status(404).json({ error: 'No such key' });
     toTrash('service-key', req.params.keyId, state.serviceKeys[i]);
+    recordDecision(productFor(state.serviceKeys[i].service), `Caller key for ${state.serviceKeys[i].caller} revoked (${state.serviceKeys[i].service}, ${state.serviceKeys[i].keyPrefix})`);
     state.serviceKeys.splice(i, 1);
     res.json({ revoked: req.params.keyId });
   });

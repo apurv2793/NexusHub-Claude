@@ -14,6 +14,12 @@ import { workspaceChats, workspaceProjects } from './workspace.ts';
 import { allLessons, readDrafts, stateOf } from '../services/memory.ts';
 import { offerDue } from '../../shared/archive.ts';
 import { chatNeeds, sortNeeds, type Area, type Need } from '../../shared/needs.ts';
+import { toolbeltInbox } from './toolbelt.ts';
+import { productSettings } from '../services/productSettings.ts';
+import { waitingFor } from '../services/recipeExec.ts';
+import { plannerMoved, plannerWaiting } from './planner.ts';
+import { openRequests, sweepSometimes } from '../services/productRequests.ts';
+import { PRODUCT_LIST } from '../../shared/products.ts';
 
 // Today page (docs/UI-AUDIT-2026-11.md, redesign item 2). Admin, read-only apart from "seen":
 //   GET  /api/v1/today            machines now (loaded models + running work), needs you, recent results
@@ -54,6 +60,25 @@ function otherNeeds(): Need[] {
   if (check.length) out.push({ key: 'lesson_check', stops: false, area: 'models', at: null, title: `${check.length} lesson${check.length === 1 ? '' : 's'} to check again`, why: 'its model changed (or 60 days passed for a cloud one): out of prompts until you re-approve', link: '/settings' });
   const o = archiveOffer();
   if (o.ready.length && offerDue(o.lastAskedAt)) out.push({ key: 'archive_offer', stops: false, area: 'projects', at: null, title: `${o.ready.length} old run${o.ready.length === 1 ? '' : 's'} can be archived`, why: `not used for ${o.days} days · Settings → Trash & backups`, link: '/settings' });
+  // Product extras step 3: the planner says when tomorrow's plan has new jobs waiting for your OK, and when today's moved.
+  const pw = plannerWaiting(), pm = plannerMoved();
+  if (pw) out.push({ key: 'plan_waits', stops: false, area: 'settings', at: null, title: `Tomorrow's plan: ${pw} new job${pw === 1 ? '' : 's'} wait${pw === 1 ? 's' : ''} for your OK`, why: 'Approved patterns run by themselves; new or changed jobs wait · Machines › Planner', link: '/machines/planner' });
+  if (pm) out.push({ key: 'plan_moved', stops: false, area: 'settings', at: null, title: `${pm} planned job${pm === 1 ? '' : 's'} moved later today`, why: 'A job ran long, so the ones after it shifted · Machines › Planner', link: '/machines/planner' });
+  // Product extras step 8: new requests, one line per product (a request put off with Later is not counted).
+  sweepSometimes();
+  for (const p of PRODUCT_LIST) {
+    const rs = openRequests(p.id), from = (s: string) => rs.filter((r) => r.source === s).length;
+    if (rs.length) out.push({ key: `requests:${p.id}`, stops: false, area: 'projects', at: rs.map((r) => r.at).sort()[0], title: `${p.name}: ${rs.length} request${rs.length === 1 ? '' : 's'} wait${rs.length === 1 ? 's' : ''} for your answer`,
+      why: [[from('sent'), `sent by ${p.name}`], [from('noticed'), 'noticed by NexusHub'], [from('written'), 'written here']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(' · '), link: `/products/${p.id}` });
+  }
+  // Owner, 30 Nov: a newer version or lesson of an answering recipe waits for its exam and your OK; the approved one answers.
+  for (const p of PRODUCT_LIST) for (const [key, a] of Object.entries(productSettings(p.id).answers ?? {})) {
+    const w = waitingFor(a, key);
+    if (w) out.push({ key: `recipe_update:${p.id}:${key}`, stops: false, area: 'projects', at: null, title: `${p.name}: ${a.title} has ${[w.version ? 'a new version' : '', w.lessons ? `${w.lessons} new lesson${w.lessons === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')} to examine`,
+      why: 'the approved one keeps answering until you examine and approve it · Use cases served', link: `/products/${p.id}` });
+  }
+  const tb = toolbeltInbox();
+  if (tb.n) out.push({ key: 'toolbelt_inbox', stops: false, area: 'settings', at: tb.oldest, title: `${tb.n} add-on${tb.n === 1 ? '' : 's'} wait${tb.n === 1 ? 's' : ''} in the Toolbelt Inbox`, why: 'Approve, Decline or Later · nothing runs before you approve', link: '/toolbelt/inbox' });
   return out;
 }
 /** The feed as of now (the phone-alert loop reads it too). */

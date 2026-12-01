@@ -1,9 +1,10 @@
 import type { Express, Request, Response } from '../http.ts';
 import { CLI_TOOLS, type CliTool, getRun, listTools, startRun, stopRun } from '../services/cliTools.ts';
-import { answerFile, answerName, closeTerminal, deliverTurn, toolRunning, getTerminal, keys, openTerminal, resize, TERM_TOOLS, type TermTool, terminalInfo, typeInto } from '../services/terminals.ts';
+import { answerFile, answerName, closeTerminal, deliverTurn, toolRunning, getTerminal, keys, openTerminal, NEVER_TYPES, resize, TERM_TOOLS, type TermTool, terminalInfo, terminalsOf, typeInto } from '../services/terminals.ts';
 import { qwenUsageFor } from '../services/qwenUsage.ts';
 import { isSeat } from '../services/runs.ts';
-import { chatLocalOnly, workspaceChat } from './workspace.ts';
+import { sortTerms, termRow } from '../../shared/projectTerms.ts';
+import { chatLocalOnly, workspaceChat, workspaceChats, workspaceProjects } from './workspace.ts';
 
 const LOCAL_ONLY = 'This chat stays on your machines (Manifold): no cloud AI or terminal is used here.';
 
@@ -17,6 +18,8 @@ export function loopbackOnly(req: Request, res: Response): boolean {
   return false;
 }
 
+/** Project extras step 1: room for a question's attached files (12,000) next to the rest of the prompt. */
+const TURN_MAX = 20_000;
 export function registerCliRoutes(app: Express) {
   app.get('/api/v1/cli/tools', async (req: Request, res: Response) => {
     if (!loopbackOnly(req, res)) return;
@@ -30,7 +33,7 @@ export function registerCliRoutes(app: Express) {
     if (!CLI_TOOLS.includes(tool as CliTool)) return void res.status(400).json({ error: `The tool is one of ${CLI_TOOLS.join(', ')}. Qwen Code, Antigravity and Kimi are never started by NexusHub.` });
     // Owner, 26 Nov (D-7): Kimi is owner-driven like Qwen. It stays in CLI_TOOLS only so /tools reports it and its models.
     if (tool === 'kimi') return void res.status(400).json({ error: 'Kimi is owner-driven now: open its terminal in the chat; NexusHub types, you press Enter.' });
-    if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000) return void res.status(400).json({ error: 'A prompt of up to 8000 characters is needed.' });
+    if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > TURN_MAX) return void res.status(400).json({ error: `A prompt of up to ${TURN_MAX} characters is needed.` });
     const chat = typeof chatId === 'string' ? workspaceChat(chatId) : undefined;
     if (!chat) return void res.status(404).json({ error: 'No such chat.' });
     if (chatLocalOnly(chat.id)) return void res.status(403).json({ error: LOCAL_ONLY });
@@ -73,6 +76,13 @@ export function registerCliRoutes(app: Express) {
     if (seat !== undefined && !isSeat(seat)) return void res.status(400).json({ error: 'A seat is s1…s99 or judge.' });
     res.status(201).json({ terminal: terminalInfo(openTerminal(chat.id, tool, isSeat(seat) ? seat : null)) });
   });
+  // Project extras step 4: the open terminals of a project's chats (a product's own session is not one of them).
+  app.get('/api/v1/workspace/projects/:id/terminals', (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    if (!workspaceProjects().some((p) => p.id === req.params.id)) return void res.status(404).json({ error: 'No such project.' });
+    res.json({ terminals: sortTerms(workspaceChats().filter((c) => c.projectId === req.params.id)
+      .flatMap((c) => terminalsOf(c.id).filter((t) => !t.ended && t.tool !== 'claude').map((t) => termRow(t, c, toolRunning(t))))) });
+  });
   app.get('/api/v1/cli/terminals/:id/stream', (req: Request, res: Response) => {
     const t = term(req, res);
     if (!t) return;
@@ -94,6 +104,7 @@ export function registerCliRoutes(app: Express) {
     const t = term(req, res);
     if (!t) return;
     if (typeof req.body?.text !== 'string' || !req.body.text.trim() || req.body.text.length > 9000) return void res.status(400).json({ error: 'Send { text } to type (it is not sent; you press Enter).' });
+    if (t.tool === 'claude') return void res.status(403).json({ error: NEVER_TYPES });
     typeInto(t, req.body.text);
     res.json({ ok: true, sent: false });
   });
@@ -102,7 +113,8 @@ export function registerCliRoutes(app: Express) {
     const t = term(req, res);
     if (!t) return;
     const { label, prompt, model } = (req.body ?? {}) as Record<string, unknown>;
-    if (typeof label !== 'string' || !label || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 9000) return void res.status(400).json({ error: 'Send { label, prompt, model? }.' });
+    if (typeof label !== 'string' || !label || typeof prompt !== 'string' || !prompt.trim()) return void res.status(400).json({ error: 'Send { label, prompt, model? }.' });
+    if (prompt.length > TURN_MAX) return void res.status(400).json({ error: `This prompt is ${prompt.length} characters; at most ${TURN_MAX} go in one turn. Shorten it with ✎ Edit.` });
     try { res.json({ ...deliverTurn(t, label, prompt, typeof model === 'string' ? model : ''), sent: false }); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
   });
   app.get('/api/v1/cli/terminals/:id/status', (req: Request, res: Response) => {
@@ -121,6 +133,7 @@ export function registerCliRoutes(app: Express) {
   app.get('/api/v1/cli/terminals/:id/answer', async (req: Request, res: Response) => {
     const t = term(req, res);
     if (!t) return;
+    if (t.tool === 'claude') return void res.status(404).json({ error: "A product's own session has no answer file." });
     const label = typeof req.query.label === 'string' ? req.query.label : 'turn';
     const text = answerFile(t, label), since = Number(req.query.since);
     // Phase 2: Qwen's own log, matched to this seat's folder and the turn's time window ("attributed by time").

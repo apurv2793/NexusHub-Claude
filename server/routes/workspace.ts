@@ -3,7 +3,7 @@ import { trackRuns } from '../../shared/trackRecord.ts';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Express, Request, Response } from '../http.ts';
+import type { Express, NextFunction, Request, Response } from '../http.ts';
 import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
 import { uid } from '../util.ts';
@@ -17,6 +17,14 @@ import type { RecipeBody } from '../../shared/recipes.ts';
 import { judgingOf, scoredRounds, type Judging } from '../../shared/judging.ts';
 import { LOCAL_ONLY_PRODUCTS, staysInside } from '../../shared/runPlan.ts';
 import { archivedTrack } from '../services/archive.ts';
+import { ratedProductRuns } from '../services/productGallery.ts';
+import { recordDecision } from '../services/productHistory.ts';
+import { pickFolder, FilesError, checkAttached, withFiles } from '../services/projectFiles.ts';
+import type { AttachedFile } from '../../shared/projectFiles.ts';
+import { cardState, overBy, passable, PASS_MAX, type Passed, type PlanCard } from '../../shared/projectPlan.ts';
+import { baseOf, mergeMaterial, mergerOf, mergeShape, shapeFor, type Planning, type PlanMode } from '../../shared/planSession.ts';
+import { promptFor } from '../../shared/prompts.ts';
+import { loopbackOnly } from './cli.ts';
 import { isPaused } from '../services/productState.ts';
 import { pausedWords, productOf } from '../../shared/products.ts';
 
@@ -31,10 +39,10 @@ const CONTEXTS = ['full', 'summary', 'none'] as const;
 type ContextMode = (typeof CONTEXTS)[number];
 type Mode = (typeof MODES)[number];
 type Answer = { lessons?: Array<{ id: string; text: string }>; seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local' | 'you'; stage?: string; from?: number | null; via?: number | null; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null; restartAt?: string | null; skipped?: boolean };
-type Entry = { q: string; at: string; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
-type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string; stage?: string };
-type Chat = { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
-type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; staysInside?: boolean; movedAt: string | null; createdAt: string; updatedAt: string };
+type Entry = { q: string; at: string; files?: AttachedFile[]; passed?: Passed[]; /** The answer shape a planning session asks for; `merge` = the turn that merges the proposals. */ ask?: string; merge?: boolean; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
+export type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string; stage?: string };
+type Chat = { id: string; title: string; mode: Mode; /** Project extras step 3: thread 0. */ planning?: Planning; kimiOn?: boolean; /** Toolbelt step 3: the "Ask me" add-ons given to this chat. */ addons?: string[]; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
+type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; /** Toolbelt step 4: exceptions under "all", the picked ones under "pick". */ toolbeltItems?: string[]; folder: string; rules: string[]; product: string | null; staysInside?: boolean; /** Project extras step 2: the planned threads, in order. */ plan?: PlanCard[]; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
 
@@ -51,8 +59,8 @@ chatEvents.setMaxListeners(0);
 const now = () => new Date().toISOString();
 const UNDO_MS = 10 * 60_000;
 
-class Bad extends Error { constructor(msg: string, public status = 400) { super(msg); } }
-const str = (v: unknown, what: string, max: number, required = true): string => {
+export class Bad extends Error { constructor(msg: string, public status = 400) { super(msg); } }
+export const str = (v: unknown, what: string, max: number, required = true): string => {
   if (v === undefined || v === null || v === '') { if (required) throw new Bad(`${what} is needed.`); return ''; }
   if (typeof v !== 'string' || v.length > max) throw new Bad(`${what} must be text of at most ${max} characters.`);
   return v.trim();
@@ -71,7 +79,7 @@ function slot(v: unknown, kimiOn = false): Slot {
   if (model && !/^[\w.:/-]+$/.test(model)) throw new Bad('A model name is letters, digits and . : / - only.');
   return { role, key, label, kind: o.kind, ...(model ? { model } : {}) };
 }
-const slots = (v: unknown, min: number, max: number, kimiOn = false) => {
+export const slots = (v: unknown, min: number, max: number, kimiOn = false) => {
   if (!Array.isArray(v) || v.length < min || v.length > max) throw new Bad(max === Infinity ? `Pick at least ${min} AIs.` : `Pick ${min}–${max} AIs.`);
   return v.map((x) => slot(x, kimiOn));
 };
@@ -122,23 +130,121 @@ function replanScores(c: Chat) {
     }
   }
 }
-const mode = (v: unknown): Mode => { if (!MODES.includes(v as Mode)) throw new Bad(`The run type is one of ${MODES.join(', ')}.`); return v as Mode; };
+export const mode = (v: unknown): Mode => { if (!MODES.includes(v as Mode)) throw new Bad(`The run type is one of ${MODES.join(', ')}.`); return v as Mode; };
 const product = (v: unknown) => { const p = str(v, 'A product', 40); if (forbidden(p)) throw new Bad('YUGA is never shown or used.'); return p; };
 function findChat(s: Store, id: string) { const c = s.chats.find((x) => x.id === id); if (!c) throw new Bad('No such chat.', 404); return c; }
 // Phase 9 (PR-3 B): a paused product (Greyspace) is read-only. Its chats and projects stay readable; nothing new starts.
-const paused = (prod: string | null | undefined) => { if (prod && isPaused(prod)) throw new Bad(pausedWords(productOf(prod)?.name ?? prod), 409); };
+export const paused = (prod: string | null | undefined) => { if (prod && isPaused(prod)) throw new Bad(pausedWords(productOf(prod)?.name ?? prod), 409); };
 function openChat(s: Store, id: string) { const c = findChat(s, id); paused(s.projects.find((p) => p.id === c.projectId)?.product); return c; }
+/** A product project's rules and toolbelt changes go in that product's History. */
+export const inHistory = (p: Project, what: string) => recordDecision(productOf(p.product)?.id ?? null, `Project ${p.name}: ${what}`);
 function findProject(s: Store, id: string) { const p = s.projects.find((x) => x.id === id); if (!p) throw new Bad('No such project.', 404); return p; }
 const firstRunning = (c: Chat) => { for (const [n, e] of c.entries.entries()) { const i = e.answers.findIndex((x) => x.state === 'running'); if (i >= 0) return `${n}:${i}`; } return null; };
 const summary = (c: Chat) => ({ ...c, entries: undefined, running: firstRunning(c), asked: c.entries.length, waiting: c.entries.flatMap((e) => e.answers).filter((a) => a.state === 'paste' && a.prompt).length, kept: c.entries.flatMap((e) => e.answers).filter((a) => a.kept).length });
 const listing = (s: Store) => ({ chats: s.chats.map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), projects: [...s.projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), undo: s.undo && Date.now() - Date.parse(s.undo.at) < UNDO_MS ? { at: s.undo.at, label: s.undo.label } : null });
+/** Toolbelt add-on ids from a request (none when absent); anything else is refused. */
+function addonIds(v: unknown): string[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > 50 || !v.every((x) => typeof x === 'string' && /^ad-[a-z0-9]{8}$/.test(x))) throw new Bad('Add-ons are given by their ids.');
+  return v as string[];
+}
+/** Project extras step 1 (§2): a new project's folder passes the folder checks; it is kept as it really is on disk. */
+function folderOf(b: Record<string, unknown>): string {
+  const f = pickFolder(str(b.folder, 'A folder', 300));
+  if (typeof f === 'string') throw new Bad(f);
+  return f.folder;
+}
+export function setProjectFolder(id: string, folder: string) {
+  const s = read(), p = findProject(s, id);
+  p.folder = folder; p.updatedAt = now();
+  save(s);
+  inHistory(p, `folder set, ${folder}`);
+}
+/** Project extras step 2: change one project's plan (read, change, save in one tick). A thrown Bad changes nothing. */
+export function changePlan(id: string, fn: (plan: PlanCard[], p: Project, chats: Chat[]) => PlanCard[]): Project {
+  const s = read(), p = findProject(s, id);
+  paused(p.product);
+  p.plan = fn(p.plan ?? [], p, s.chats);
+  p.updatedAt = now();
+  save(s);
+  return p;
+}
+export const insideProblem = (p: Project, team: Slot[]) => { if (localOnlyProject(p) && cloudIn(team)) throw new Bad(`This project ${STAYS}. Pick local AIs for its team.`); };
+/** §5, 6: the first question of a chat starts its card: it must be ready, and what is passed on must be exactly what
+ *  the owner was shown (the ★ answers of the threads it needs, the answer it was spun off). Links the two. */
+function startCard(s: Store, c: Chat, cardId: unknown, given: unknown, files: AttachedFile[]): Passed[] {
+  const p = s.projects.find((x) => x.id === c.projectId), card = p?.plan?.find((x) => x.id === cardId);
+  if (!p?.plan || !card) throw new Bad('No such planned thread in this chat\'s project.', 404);
+  const state = cardState(card, p.plan);
+  if (state === 'planned') throw new Bad(`"${card.name}" waits for the threads it needs.`, 409);
+  if (state !== 'ready') throw new Bad(`"${card.name}" has already started.`, 409);
+  if (c.entries.length || p.plan.some((x) => x.chatId === c.id)) throw new Bad('A planned thread starts with a new chat.', 409);
+  if (given !== undefined && (!Array.isArray(given) || given.length > PASS_MAX)) throw new Bad(`Pass on at most ${PASS_MAX} answers.`);
+  const can = passable(p.plan, card, s.chats, p.id).items;
+  const passed = ((given ?? []) as Array<Record<string, unknown>>).map((g) => {
+    const x = can.find((y) => y.chatId === g?.chatId && y.n === g.n && y.i === g.i);
+    if (!x) throw new Bad('One of the answers to pass on is not one this thread can have (★ it first, in a thread this one needs).', 409);
+    if (x.text !== g.text) throw new Bad(`The answer from "${x.thread}" changed since you looked. Look again before you start.`, 409);
+    return x;
+  }).filter((x, k, xs) => xs.indexOf(x) === k);
+  const over = overBy(files, passed);
+  if (over) throw new Bad(`The answers and files going along are ${over.toLocaleString('en-GB')} characters too long together. Untick one or take a file out.`);
+  inHistory(p, `planned thread started, ${card.name}`);
+  card.chatId = c.id; card.startedAt = p.updatedAt = now();
+  return passed;
+}
+/** Project extras step 3 (§7): thread 0, an Ask all run of the project's team that proposes the threads. */
+export function newPlanningChat(id: string, team: Slot[], left: string[], modes: PlanMode[]): Chat {
+  const s = read(), p = findProject(s, id);
+  paused(p.product);
+  insideProblem(p, team);
+  const plan = p.plan ?? [], shape = shapeFor(plan, modes), d = readDefaults();
+  const c: Chat = { id: uid('chat'), title: plan.length ? 'Re-plan' : 'Planning session', mode: 'all', planning: { projectId: p.id, base: baseOf(plan), modes, left, shape, added: null }, autoSend: d.cliPrompts === 'auto', slots: team.map((x, i) => ({ ...x, role: String(i + 1), seat: `s${i + 1}` })), view: d.chatView, rounds: 1, judge: null, projectId: p.id, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
+  c.entries.push({ q: plan.length ? 'Look at the plan again, from the brief: what should be added or changed?' : 'Plan the threads this project needs, from the brief.', at: now(), ask: shape, answers: c.slots.map((sl, i) => spot(sl, seatId(sl, i), 1)) });
+  s.chats.unshift(c);
+  save(s, c);
+  inHistory(p, plan.length ? 're-plan started' : 'planning session started');
+  return c;
+}
+/** The owner asked to merge: one more turn, by the first AI that runs by itself (else the local model given). */
+export function addMerge(chatId: string, local: Slot | null): Chat {
+  const s = read(), c = openChat(s, chatId), pl = c.planning, first = c.entries[0];
+  if (!pl || !first) throw new Bad('This chat is not a planning session.', 404);
+  if (c.entries.slice(1).some((e) => e.merge && e.answers.some((a) => a.state !== 'done' && a.state !== 'error'))) throw new Bad('A merge is already under way.', 409);
+  const passed = mergeMaterial(first.answers, pl, c.id);
+  if (passed.length < 2) throw new Bad(passed.length ? 'Only one proposal fits the shape, so there is nothing to merge: use it as it is.' : 'No proposal fits the shape yet, so there is nothing to merge.', 409);
+  let m: Slot | null = mergerOf(c.slots, first.answers);
+  if (!m) {
+    if (local?.kind !== 'local') throw new Bad('Pick a local model for the merge: the AIs in this session are all driven by you.');
+    c.judge = m = { ...local, role: 'Merge', seat: 'judge' };
+  }
+  insideProblem(findProject(s, pl.projectId), [m]);
+  c.entries.push({ q: `Merge the ${passed.length} proposals into one plan.`, at: now(), ask: mergeShape(pl.shape), merge: true, passed, answers: [spot(m, m.seat ?? 'judge', 1, 'Merge')] });
+  c.updatedAt = now();
+  save(s, c);
+  return c;
+}
+/** Add to project: the plan and the session's mark, in one save. */
+export function addSession(id: string, chatId: string, fn: (plan: PlanCard[], p: Project, pl: Planning) => { plan: PlanCard[]; names: string[]; changed: string[] }): { project: Project; chat: Chat } {
+  const s = read(), p = findProject(s, id), c = findChat(s, chatId), pl = c.planning;
+  paused(p.product);
+  if (!pl || pl.projectId !== p.id || c.projectId !== p.id) throw new Bad('That is not a planning session of this project.', 404);
+  if (pl.added) throw new Bad('This session\'s plan was already added. ↻ Re-plan proposes changes to it.', 409);
+  const r = fn(p.plan ?? [], p, pl);
+  p.plan = r.plan;
+  pl.added = { at: now(), names: r.names, changed: r.changed };
+  p.updatedAt = c.updatedAt = now();
+  save(s, c);
+  inHistory(p, `plan added, ${r.names.length} new, ${r.changed.length} changed`);
+  return { project: p, chat: c };
+}
 function newProject(s: Store, b: Record<string, unknown>, from?: Chat): Project {
   paused(typeof b.product === 'string' ? b.product : null);
   const p: Project = {
     id: uid('proj'), name: str(b.name, 'A project name', 80), goal: str(b.goal, 'A goal', 400, !from), done: str(b.done, '"Done looks like"', 400, false), deadline: str(b.deadline, 'The deadline', 40, false),
     team: from ? from.slots : slots(b.team ?? [], 0, 8), runType: from ? from.mode : b.runType === undefined ? 'single' : mode(b.runType),
-    machines: Array.isArray(b.machines) ? b.machines.filter((m): m is string => m === 'Mac' || m === '419c') : [], toolbelt: b.toolbelt === 'pick' ? 'pick' : 'all',
-    folder: str(b.folder, 'A folder', 300, !from), rules: Array.isArray(b.rules) ? b.rules.slice(0, 20).map((r) => str(r, 'A rule', 300)).filter(Boolean) : [],
+    machines: Array.isArray(b.machines) ? b.machines.filter((m): m is string => m === 'Mac' || m === '419c') : [], toolbelt: b.toolbelt === 'pick' ? 'pick' : 'all', ...(addonIds(b.toolbeltItems).length ? { toolbeltItems: addonIds(b.toolbeltItems) } : {}),
+    folder: b.folder || !from ? folderOf(b) : '', rules: Array.isArray(b.rules) ? b.rules.slice(0, 20).map((r) => str(r, 'A rule', 300)).filter(Boolean) : [],
     product: b.product ? product(b.product) : null, ...(b.staysInside === true && !from ? { staysInside: true } : {}), movedAt: null, createdAt: now(), updatedAt: now(),
   };
   if (localOnlyProject(p) && cloudIn(p.team)) throw new Bad(`This project ${STAYS}. Pick local AIs for its team.`);
@@ -153,6 +259,22 @@ export const workspaceChat = (id: string): Chat | undefined => read().chats.find
 
 /** Phase 7b: the projects as stored (the archive files a run under its project's name). */
 export const workspaceProjects = (): Project[] => read().projects;
+/** Step 10 (Formalize): why this project can't become a product's first project, or null. Nothing is changed. */
+export function formalizeProblem(id: string, name: string, locked: boolean): string | null {
+  const s = read(), p = s.projects.find((x) => x.id === id);
+  if (!p) return 'No such project.';
+  if (p.product) return `${p.name} is already inside ${p.product}.`;
+  if (locked && (cloudIn(p.team) || s.chats.some((c) => c.projectId === id && cloudIn(c.slots, c.judge)))) return `${name} ${STAYS}. ${p.name} uses cloud AIs, so it can't be its first project.`;
+  return null;
+}
+/** Step 10: the project, with all its chats, goes into the product (null = back out, when its making is undone). */
+export function setProjectProduct(id: string, name: string | null) {
+  const s = read(), p = s.projects.find((x) => x.id === id);
+  if (!p) return;
+  p.product = name; p.movedAt = name ? now() : null; p.updatedAt = now();
+  if (s.undo?.projectId === id) s.undo = null; // an older move of it can't be undone over this
+  save(s, ...s.chats.filter((c) => c.projectId === id));
+}
 /** Phase 7b: take a chat out of the live index. `pack` writes and checks its archive first; if it throws, nothing changes. */
 export function takeChat<T>(id: string, pack: (c: Chat, p: Project | null) => T): T | null {
   const s = read(), i = s.chats.findIndex((c) => c.id === id);
@@ -192,7 +314,8 @@ export function chatLocalOnly(id: string): boolean {
 /** A chat and its project, read fresh. */
 export function runnerChat(id: string): { chat: Chat; project: Project | null } | null {
   const s = read(), c = s.chats.find((x) => x.id === id);
-  return c ? { chat: c, project: s.projects.find((p) => p.id === c.projectId) ?? null } : null;
+  const p = s.projects.find((x) => x.id === c?.projectId) ?? null, rules = productOf(p?.product)?.rules ?? []; // step 10: a made product's rules hold in all its projects
+  return c ? { chat: c, project: p && rules.length ? { ...p, rules: [...rules, ...p.rules] } : p } : null;
 }
 /** Change one answer and save, unless `when` says the answer has moved on (e.g. a Stop came first). */
 export function patchAnswer(id: string, n: number, i: number, patch: Partial<Answer>, when?: (a: Answer) => boolean): Chat | null {
@@ -210,7 +333,7 @@ export function sentAnswers(): Array<{ chatId: string; n: number; i: number }> {
 
 export function registerWorkspaceRoutes(app: Express) {
   // Phase 6c (RC-3): one recipe's runs, read from the chats that ran it (the Recipes page builds the stats from them).
-  app.get('/api/v1/workspace/recipes/:id/track', (req: Request, res: Response) => { res.json({ runs: [...trackRuns(read().chats, req.params.id), ...archivedTrack(req.params.id)].sort((a, b) => b.at.localeCompare(a.at)) }); });
+  app.get('/api/v1/workspace/recipes/:id/track', (req: Request, res: Response) => { res.json({ runs: [...trackRuns(read().chats, req.params.id), ...archivedTrack(req.params.id), ...ratedProductRuns(req.params.id)].sort((a, b) => b.at.localeCompare(a.at)) }); });
 
   // Phase 1: older chats get their run folder once; answers without a seat get one (by slot order).
   try {
@@ -248,9 +371,9 @@ export function registerWorkspaceRoutes(app: Express) {
     if (changed) writeJsonAtomic(FILE(), s0);
   } catch (e) { console.error('[runs] migration', e); }
   startPickup();
-  const route = (fn: (req: Request, s: Store) => unknown, status = 200) => (req: Request, res: Response) => {
+  const route = (fn: (req: Request, s: Store, res: Response) => unknown, status = 200) => (req: Request, res: Response) => {
     try {
-      const s = read(), out = fn(req, s);
+      const s = read(), out = fn(req, s, res);
       res.status(status).json(out);
     } catch (e) {
       if (e instanceof Bad) return void res.status(e.status).json({ error: e.message });
@@ -288,7 +411,9 @@ export function registerWorkspaceRoutes(app: Express) {
       recipe = r;
       seats = given.map((x, i) => ({ ...x, role: (st[i].name || x.role).slice(0, 30), seat: `s${i + 1}`, stage: st[i].id }));
     }
-    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(recipe ? { recipe } : {}), ...(kimiOn ? { kimiOn } : {}), autoSend: typeof b.autoSend === 'boolean' ? b.autoSend : d.cliPrompts === 'auto', ...(context !== 'full' ? { context } : {}), slots: seats ?? slots(b.slots, lim[0], lim[1], kimiOn).map((x, i) => ({ ...x, seat: `s${i + 1}` })), ...(review === 'auto' ? { review } : {}), ...(judging === 'thorough' ? { judging } : {}), view: pickOf(b.view, ['sentences', 'track'] as const, d.chatView), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
+    const addons = b.addons === undefined ? [] : b.addons;
+    if (!Array.isArray(addons) || addons.length > 20 || !addons.every((x) => typeof x === 'string' && /^ad-[a-z0-9]{8}$/.test(x))) throw new Bad('Add-ons are given by their ids (up to 20).');
+    const c: Chat = { id: uid('chat'), title: str(b.title, 'A title', 120), mode: m, ...(recipe ? { recipe } : {}), ...(kimiOn ? { kimiOn } : {}), ...(addons.length ? { addons: addons as string[] } : {}), autoSend: typeof b.autoSend === 'boolean' ? b.autoSend : d.cliPrompts === 'auto', ...(context !== 'full' ? { context } : {}), slots: seats ?? slots(b.slots, lim[0], lim[1], kimiOn).map((x, i) => ({ ...x, seat: `s${i + 1}` })), ...(review === 'auto' ? { review } : {}), ...(judging === 'thorough' ? { judging } : {}), view: pickOf(b.view, ['sentences', 'track'] as const, d.chatView), rounds: m === 'debate' ? Math.min(5, Math.max(1, Number(b.rounds) || 3)) : 1,
       judge: m === 'debate' && b.judge ? slot(b.judge, kimiOn) : null, projectId, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
     if (localOnlyProject(proj) && cloudIn(c.slots, c.judge)) throw new Bad(`This project ${STAYS}. Pick local models only.`);
     s.chats.unshift(c);
@@ -424,10 +549,32 @@ export function registerWorkspaceRoutes(app: Express) {
   }));
 
   // One question: an answer spot for every AI (and every round), in the order they run.
-  app.post('/api/v1/workspace/chats/:id/entries', route((req, s) => {
-    const c = openChat(s, req.params.id), q = str(req.body?.q, 'A question', 4000);
+  // Project extras step 1 (§4): files attached to the question, exactly as the owner saw them (this Mac only).
+  app.post('/api/v1/workspace/chats/:id/entries', async (req: Request, res: Response, next: NextFunction) => {
+    if (req.body?.files === undefined) return next();
+    if (!loopbackOnly(req, res)) return;
+    try {
+      const s = read(), c = openChat(s, req.params.id), p = s.projects.find((x) => x.id === c.projectId);
+      if (!p) throw new Bad('Only a chat in a project can attach its files.');
+      res.locals.files = await checkAttached(p, req.body.files);
+      next();
+    } catch (e) {
+      if (e instanceof Bad || e instanceof FilesError) return void res.status(e.status).json({ error: e.message });
+      next(e);
+    }
+  });
+  // The turn's prompt as NexusHub builds it now (✎ Edit › Reset to original).
+  app.get('/api/v1/workspace/chats/:id/entries/:n/answers/:a/prompt', route((req) => {
+    const got = runnerChat(req.params.id), n = Number(req.params.n), a = Number(req.params.a);
+    if (!got?.chat.entries[n]?.answers[a]) throw new Bad('No such answer.', 404);
+    return { prompt: promptFor(got.chat, n, a, withFiles(got.project)) };
+  }));
+  app.post('/api/v1/workspace/chats/:id/entries', route((req, s, res) => {
+    const files = (res.locals.files ?? []) as AttachedFile[], c = openChat(s, req.params.id), q = str(req.body?.q, 'A question', 4000);
+    if (req.body?.card === undefined && req.body?.passed !== undefined) throw new Bad('Answers are passed on only when a planned thread starts.');
+    const passed = req.body?.card === undefined ? [] : startCard(s, c, req.body.card, req.body.passed, files);
     const answers = c.recipe ? [recipeSpot(c, firstStage(c.recipe.body)?.id ?? '', 1, null, null)] : c.mode === 'debate' ? debateSpots(c, 1) : c.slots.map((sl, i) => spot(sl, seatId(sl, i), 1));
-    c.entries.push({ q, at: now(), answers });
+    c.entries.push({ q, at: now(), ...(files.length ? { files } : {}), ...(passed.length ? { passed } : {}), answers });
     c.updatedAt = now();
     save(s, c);
     return { chat: c };
@@ -445,7 +592,7 @@ export function registerWorkspaceRoutes(app: Express) {
     }
     // Phase 5c (EC-5 B): a stopped or failed turn can be skipped, so the run goes on without it.
     if (b.skipped !== undefined) { if (b.skipped === true && a.state !== 'error') throw new Bad('Only a stopped or failed turn can be skipped.'); a.skipped = b.skipped === true; }
-    if (b.prompt !== undefined) a.prompt = str(b.prompt, 'The prompt', 8000, false) || null;
+    if (b.prompt !== undefined) a.prompt = str(b.prompt, 'The prompt', 20_000, false) || null;
     if (b.text !== undefined) {
       const t = str(b.text, 'The answer', 20000, false) || null;
       // Phase 5a (EC-3): an edited answer keeps its first text, so "Show original" always works.
@@ -475,6 +622,7 @@ export function registerWorkspaceRoutes(app: Express) {
   app.post('/api/v1/workspace/projects', route((req, s) => {
     const p = newProject(s, (req.body ?? {}) as Record<string, unknown>);
     save(s);
+    if (p.rules.length || p.staysInside) inHistory(p, `created with ${p.rules.length} rule${p.rules.length === 1 ? '' : 's'}${p.staysInside ? ', stays inside NexusHub' : ''}`);
     return { project: p };
   }, 201));
 
@@ -489,6 +637,20 @@ export function registerWorkspaceRoutes(app: Express) {
     p.staysInside = b.staysInside;
     p.updatedAt = now();
     save(s, ...threads); // their run folders record the new tier
+    inHistory(p, p.staysInside ? 'rule on, stays inside NexusHub' : 'rule off, stays inside NexusHub');
+    return { project: p };
+  }));
+
+  // Toolbelt step 4 (design §7.2): "Everything on" with exceptions, or "Pick for this project"; permissions stay in the Library.
+  app.patch('/api/v1/workspace/projects/:id/toolbelt', route((req, s) => {
+    const p = findProject(s, req.params.id), b = (req.body ?? {}) as Record<string, unknown>;
+    paused(p.product);
+    if (b.toolbelt !== 'all' && b.toolbelt !== 'pick') throw new Bad('A project toolbelt is "all" or "pick".');
+    p.toolbelt = b.toolbelt;
+    p.toolbeltItems = addonIds(b.toolbeltItems);
+    p.updatedAt = now();
+    save(s);
+    inHistory(p, p.toolbelt === 'all' ? 'toolbelt, every add-on' : `toolbelt, ${p.toolbeltItems.length} picked`);
     return { project: p };
   }));
 
@@ -534,7 +696,7 @@ export function registerWorkspaceRoutes(app: Express) {
     if (u.chatId) {
       const c = findChat(s, u.chatId);
       c.projectId = u.prevProjectId; c.movedAt = null; c.updatedAt = now();
-      if (u.createdProjectId && !s.chats.some((x) => x.projectId === u.createdProjectId)) s.projects = s.projects.filter((p) => p.id !== u.createdProjectId);
+      if (u.createdProjectId && !s.chats.some((x) => x.projectId === u.createdProjectId)) s.projects = s.projects.filter((p) => p.id !== u.createdProjectId || !!p.plan?.length); // a plan made meanwhile is never lost
     }
     if (u.projectId) { const p = findProject(s, u.projectId); p.product = u.prevProduct; p.movedAt = null; }
     s.undo = null;

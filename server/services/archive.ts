@@ -3,7 +3,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
-import { TRASH_DIR } from '../trash.ts';
+import { moveToTrash } from '../trash.ts';
 import { runFolder } from './runs.ts';
 import { runRows, type RunRow } from '../../shared/history.ts';
 import { trackRuns, type TrackRun } from '../../shared/trackRecord.ts';
@@ -96,9 +96,7 @@ export function openArchive(chatId: string) {
   if (fs.existsSync(dir)) throw Object.assign(new Error('A run folder for this chat is already there; nothing was unpacked.'), { status: 409 });
   back.write(dir);
   return { chat: (back.meta as { chat: Chat }).chat, done: () => {
-    fs.mkdirSync(TRASH_DIR(), { recursive: true });
-    const to = path.join(TRASH_DIR(), `archive-${safe(chatId)}-${Date.now()}.nxrun.br`);
-    try { fs.renameSync(file, to); } catch { fs.copyFileSync(file, to); fs.rmSync(file); }
+    moveToTrash(file, `archive-${safe(chatId)}`); // remembers where it came from, so Settings › Trash can put it back
     writeIndex(readIndex().filter((x) => x.chatId !== chatId));
   } };
 }

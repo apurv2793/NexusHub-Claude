@@ -11,6 +11,9 @@ import { compileGreyspace } from '../greyspace/compile.ts';
 import { checkAshbound, type AshCase } from './ashbound.ts';
 import { playCheck } from '../greyspace/playcheck.ts';
 import { liveCallsInFlight } from '../routes/services.ts';
+import { lessonSet, pinnedAnswer, pinRecipe, recipeFor, type Pinned } from '../services/recipeExec.ts';
+import { ratedExams, setOf } from '../services/ratedExamples.ts';
+import { judgeAnswer, pickJudge, summariseRated, type Judge } from './rated.ts';
 import { parseYesNo, pickLabel, scoreChecker, scoreHeartbeat, scoreRecipe, summariseHeartbeat, scoreStrategy, scoreSupervisor, scoreUnity, summariseChecker, summariseConverge, summariseLabels, summariseRecipe, summariseStrategy, summariseSupervisor, summariseUnity, summariseYesNo, type CaseResult } from './scoring.ts';
 
 // Exam board (docs/TRAINING-PLAN.md §4): fixed cases per use case, scored the same way for
@@ -22,12 +25,16 @@ export type ExamTarget =
   | { kind: 'model'; provider: string; model: string; modeTag?: string; think?: string }
   | { kind: 'laya' }
   | { kind: 'laya-head' }
-  | { kind: 'service' };
+  | { kind: 'service' }
+  /** Product extras step 2: a published recipe sits the exam, so it can answer the use case only if it scores as well. */
+  | { kind: 'recipe'; recipeId: string; title?: string };
 
 export interface ExamDef {
   useCase: string;
   title: string;
-  kind: 'strategy-format' | 'recipe-format' | 'yes-no' | 'converge' | 'code-static' | 'code-ts' | 'manifold-supervisor' | 'label' | 'checker' | 'heartbeat';
+  kind: 'strategy-format' | 'recipe-format' | 'yes-no' | 'converge' | 'code-static' | 'code-ts' | 'manifold-supervisor' | 'label' | 'checker' | 'heartbeat' | 'rated';
+  /** rated: the use case it is about (its own id is "rated.<use case>"). */
+  of?: string;
   /** code-ts (Ashbound): regex rules every answer under src/engine/ must keep. */
   engineRules?: Array<{ id?: string; re: string; msg: string }>;
   /** code-static: the house rules sent as the system prompt. */
@@ -55,6 +62,11 @@ export interface ExamRun {
   cases: any[];
   summary: Record<string, unknown> | null;
   error?: string | null;
+  /** rated: which examples it was measured on, and the local model that judged it. */
+  set?: string;
+  judge?: Judge;
+  /** A recipe's run: which lessons it carried, from the first case to the last. */
+  lessons?: string;
   /** Today page: the owner has seen this stopped or failed run, so it leaves "Needs you". */
   reviewedAt?: string;
 }
@@ -63,8 +75,8 @@ const EXAMS_DIR = path.join(ROOT_DIR, 'exams');
 const KEEP_RUNS = 200;
 
 export function loadExams(): ExamDef[] {
-  if (!fs.existsSync(EXAMS_DIR)) return [];
-  return fs.readdirSync(EXAMS_DIR).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(EXAMS_DIR, f), 'utf8')));
+  const fixed: ExamDef[] = fs.existsSync(EXAMS_DIR) ? fs.readdirSync(EXAMS_DIR).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(EXAMS_DIR, f), 'utf8'))) : [];
+  return [...fixed, ...ratedExams()];
 }
 
 export function examCases(def: ExamDef): Array<Record<string, any>> {
@@ -82,20 +94,22 @@ export function targetLabel(t: ExamTarget): string {
   if (t.kind === 'model') return `${t.model} @ ${t.provider}${t.modeTag ? ` · mode ${t.modeTag}` : ''}${t.think ? ` · thinking ${t.think}` : ''}`;
   if (t.kind === 'laya') return 'laya-english@7b928d82 (stock referee)';
   if (t.kind === 'laya-head') return 'Laya head (newest passed version)';
+  if (t.kind === 'recipe') return `⛓ ${t.title ?? t.recipeId}`;
   return 'Think Tank service';
 }
 
 const ALLOWED: Record<ExamDef['kind'], ExamTarget['kind'][]> = {
-  'strategy-format': ['model'],
-  'recipe-format': ['model'],
+  'strategy-format': ['model', 'recipe'],
+  'recipe-format': ['model', 'recipe'],
   'yes-no': ['model', 'laya', 'laya-head'],
   converge: ['service'],
-  'code-static': ['model'],
-  'code-ts': ['model'],
-  'manifold-supervisor': ['model'],
-  label: ['model'],
+  'code-static': ['model', 'recipe'],
+  'code-ts': ['model', 'recipe'],
+  'manifold-supervisor': ['model', 'recipe'],
+  label: ['model', 'recipe'],
   checker: ['model'],
   heartbeat: ['model'],
+  rated: ['model', 'recipe'],
 };
 
 /** Validate and queue a run. Throws with a plain message when the run can't be valid. */
@@ -107,17 +121,22 @@ export function enqueueExam(useCase: string, target: ExamTarget): ExamRun {
   if (target.kind === 'model') {
     const provider = state.providers.find((p) => p.id === target.provider);
     if (!provider) throw new Error(`Unknown provider "${target.provider}".`);
-    assertModelAllowed(target.model, useCase); // role locks: koinon can't sit an exam for another job
-    assertLocalOnly(useCase, provider); // W6: a manifold.* exam never runs on a cloud provider (each call checks again)
+    assertModelAllowed(target.model, def.of ?? useCase); // role locks: koinon can't sit an exam for another job
+    assertLocalOnly(def.of ?? useCase, provider); // W6: a manifold.* exam never runs on a cloud provider (each call checks again)
     if (modelRegistry().models[target.model]?.status === 'retired') throw new Error(`${target.model} is retired from NexusHub use.`);
     if (target.modeTag !== undefined && !hasMode(target.model, target.modeTag)) throw new Error(`"${target.modeTag}" is not one of ${target.model}'s prompt modes (models.modes in config/model-registry.json).`);
     const levels = (modelRegistry().models[target.model] ?? modelRegistry().models[target.model.replace(/:latest$/, '')])?.thinkLevels ?? [];
     if (target.think !== undefined && !levels.includes(target.think)) throw new Error(`"${target.think}" is not one of ${target.model}'s thinking levels (${levels.join(', ') || 'none'}).`);
   }
+  if (target.kind === 'recipe') {
+    const r = recipeFor(target.recipeId);
+    if (typeof r === 'string') throw new Error(r);
+    target.title = `${r.title} · ${r.label}`; // the version it sat the exam with
+  }
   const cases = examCases(def);
   if (!cases.length) throw new Error(`Exam "${useCase}" has no cases on this machine (${def.rowsFile ?? 'cases'} missing).`);
   const forced = def.options?.schemaFile ? ' · format forced' : '';
-  const run: ExamRun = { id: uid('exam'), useCase, target, label: targetLabel(target) + forced, status: 'queued', queuedAt: new Date().toISOString(), total: cases.length, cases: [], summary: null };
+  const run: ExamRun = { id: uid('exam'), useCase, target, label: targetLabel(target) + forced, status: 'queued', queuedAt: new Date().toISOString(), total: cases.length, cases: [], summary: null, ...(def.kind === 'rated' ? { set: setOf(def) } : {}) };
   state.examRuns.unshift(run);
   state.examRuns.splice(KEEP_RUNS);
   const lane = laneOf(target);
@@ -177,6 +196,7 @@ function summarise(def: ExamDef, cases: any[]) {
   if (def.kind === 'label') return summariseLabels(cases);
   if (def.kind === 'checker') return summariseChecker(cases);
   if (def.kind === 'heartbeat') return summariseHeartbeat(cases);
+  if (def.kind === 'rated') return summariseRated(cases);
   return summariseConverge(cases);
 }
 
@@ -188,10 +208,27 @@ function inYugaWindow(target: ExamTarget): boolean {
 }
 
 async function execute(run: ExamRun) {
-  const def = loadExams().find((e) => e.useCase === run.useCase)!;
+  const def = loadExams().find((e) => e.useCase === run.useCase);
   run.status = 'running';
   run.startedAt = new Date().toISOString();
+  if (!def) { run.status = 'stopped'; run.error = 'Its examples were removed before it started.'; run.finishedAt = new Date().toISOString(); return; }
   try {
+    let pinned: Pinned | undefined;
+    if (run.target.kind === 'recipe') {
+      const p = pinRecipe(run.target.recipeId, def.of ?? def.useCase);
+      if (typeof p === 'string') throw new Error(p);
+      pinned = p;
+      run.target.title = `${p.title} · ${p.label}`; // the version it really sits it with
+      run.label = targetLabel(run.target) + (def.options?.schemaFile ? ' · format forced' : '');
+      run.lessons = lessonSet(p.lessons);
+    }
+    if (def.kind === 'rated') {
+      const j = await pickJudge(def, run.target, pinned?.body);
+      if (typeof j === 'string') throw new Error(j);
+      run.judge = j;
+      run.set = setOf(def); // the examples as they are when it starts
+      run.total = examCases(def).length;
+    }
     for (const c of examCases(def)) {
       if (inYugaWindow(run.target)) {
         run.status = 'stopped';
@@ -200,7 +237,7 @@ async function execute(run: ExamRun) {
       }
       // Live first: a case only starts when no live service call is running (it then waits at most one case).
       while (liveCallsInFlight() > 0) await new Promise((r) => setTimeout(r, 250));
-      run.cases.push(await runCase(def, run.target, c));
+      run.cases.push(await runCase(def, run.target, c, run.judge, pinned));
       run.summary = summarise(def, run.cases);
     }
     if (run.status === 'running') run.status = 'done';
@@ -216,19 +253,35 @@ async function execute(run: ExamRun) {
   run.finishedAt = new Date().toISOString();
 }
 
-async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>): Promise<any> {
+async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>, judge?: Judge, pinned?: Pinned): Promise<any> {
   const started = Date.now();
   const mode = target.kind === 'model' ? target.modeTag : undefined;
   // Phase 8a (MD-2): a level is sent with every call of the run, as the job would send it.
   const think = target.kind === 'model' ? target.think : undefined;
-  const localComplete: typeof complete = (p, m, s, u, o = {}) => complete(p, m, s, u, think ? { ...o, think } : o);
+  // Product extras step 2: a recipe target answers through the recipe (its own stages; json/schema options don't apply).
+  const localComplete: typeof complete = (p, m, s, u, o = {}) => (target.kind === 'recipe'
+    ? pinnedAnswer(pinned!, s ? `${s}\n\n${u}` : u, o.timeoutMs ?? 300_000, def.of ?? def.useCase)
+    : complete(p, m, s, u, think ? { ...o, think } : o));
+  const providerOf = () => (target.kind === 'model' ? state.providers.find((p) => p.id === target.provider)! : (null as unknown as Parameters<typeof complete>[0]));
+  const modelOf = () => (target.kind === 'model' ? target.model : '');
   if (mode && target.kind === 'model') c = { ...c, prompt: withMode(target.model, mode, c.prompt) }; // the same mode the deployment would send
-  if ((def.kind === 'strategy-format' || def.kind === 'recipe-format') && target.kind === 'model') {
-    const provider = state.providers.find((p) => p.id === target.provider)!;
+  // Rated exam (owner, 30 Nov): the question as the product asked it, then the local judge (never the model tested).
+  if (def.kind === 'rated' && (target.kind === 'model' || target.kind === 'recipe')) {
+    const meta: { loadMs?: number; tokens?: number } = {};
+    try {
+      const text = await localComplete(providerOf(), modelOf(), c.system ?? '', c.prompt, { useCase: def.of, timeoutMs: 300_000, json: c.json || undefined, meta });
+      const answered = Date.now() - started, v = await judgeAnswer(judge!, def.of!, c as Parameters<typeof judgeAnswer>[2], text);
+      return { id: c.id, kind: c.kind, ok: v.ok, why: v.why, latencyMs: answered, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, output: text.slice(0, 8000) };
+    } catch (e) {
+      return { id: c.id, kind: c.kind, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  if ((def.kind === 'strategy-format' || def.kind === 'recipe-format') && (target.kind === 'model' || target.kind === 'recipe')) {
+    const provider = providerOf();
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
       const schema = def.options?.schemaFile ? loadSchema(def.options.schemaFile) : undefined;
-      const text = await localComplete(provider, target.model, c.system, c.prompt, { useCase: def.useCase,
+      const text = await localComplete(provider, modelOf(), c.system, c.prompt, { useCase: def.useCase,
         timeoutMs: (def.options?.timeoutSeconds ?? 300) * 1000, json: def.options?.json, temperature: def.options?.temperature, meta, schema,
       });
       const s = def.kind === 'recipe-format' ? scoreRecipe(text, c.pools, schema) : scoreStrategy(text);
@@ -264,11 +317,11 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
       return { id: c.id, ok: false, expected: c.expected?.verdict, got: null, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
     }
   }
-  if ((def.kind === 'manifold-supervisor' || def.kind === 'label') && target.kind === 'model') {
-    const provider = state.providers.find((p) => p.id === target.provider)!;
+  if ((def.kind === 'manifold-supervisor' || def.kind === 'label') && (target.kind === 'model' || target.kind === 'recipe')) {
+    const provider = providerOf();
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
-      const text = await localComplete(provider, target.model, c.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 300_000, temperature: def.options?.temperature, meta });
+      const text = await localComplete(provider, modelOf(), c.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 300_000, temperature: def.options?.temperature, meta });
       const base = { id: c.id, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, output: text.slice(0, 4000) };
       if (def.kind === 'label') {
         const got = pickLabel(text, c.labels);
@@ -282,11 +335,11 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     }
   }
   // Ashbound engine exam (owner, 24 Nov 2026: the game baseline moved to the Ashbound modular engine).
-  if (def.kind === 'code-ts' && target.kind === 'model') {
-    const provider = state.providers.find((p) => p.id === target.provider)!;
+  if (def.kind === 'code-ts' && (target.kind === 'model' || target.kind === 'recipe')) {
+    const provider = providerOf();
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
-      const text = await localComplete(provider, target.model, def.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 600_000, temperature: def.options?.temperature, meta });
+      const text = await localComplete(provider, modelOf(), def.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 600_000, temperature: def.options?.temperature, meta });
       const r = await checkAshbound(text, c as AshCase, def);
       const ok = r.codeBlock && r.rulesClean && r.specComplete && r.compiles !== false && (r.behaviour === null || r.behaviour === 4);
       return { id: c.id, ok, latencyMs: Date.now() - started, loadMs: meta.loadMs ?? null, tokens: meta.tokens ?? null, detail: r, output: text.slice(0, 8000) } satisfies CaseResult;
@@ -294,12 +347,12 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
       return { id: c.id, ok: false, latencyMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) };
     }
   }
-  if (def.kind === 'code-static' && target.kind === 'model') {
-    const provider = state.providers.find((p) => p.id === target.provider)!;
+  if (def.kind === 'code-static' && (target.kind === 'model' || target.kind === 'recipe')) {
+    const provider = providerOf();
     const meta: { loadMs?: number; tokens?: number } = {};
     try {
       // 10 min: a whole C# file from a slow model (Gemma ~6 tokens/s) ran past 5 min (gap GM-1).
-      const text = await localComplete(provider, target.model, def.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 600_000, temperature: def.options?.temperature, meta });
+      const text = await localComplete(provider, modelOf(), def.system ?? '', c.prompt, { useCase: def.useCase, timeoutMs: 600_000, temperature: def.options?.temperature, meta });
       const { code, ...s } = scoreUnity(text, c);
       // Compile gate: the draft must compile inside the real project (fail = not a pass, whatever else it does).
       const cr = s.codeBlock && c.className ? await compileGreyspace([{ name: `${c.className}.cs`, code }]) : null;
@@ -362,6 +415,19 @@ async function runCase(def: ExamDef, target: ExamTarget, c: Record<string, any>)
     }
   }
   return { id: c.id, ok: false, error: 'unsupported exam/target' };
+}
+
+/** The owner's word over the local judge's, on one case of a rated exam. */
+export function overrule(runId: string, caseId: string, ok: boolean): ExamRun | string {
+  const r = state.examRuns.find((x) => x.id === runId), c = r?.cases.find((x) => x.id === caseId);
+  if (!r || !r.useCase.startsWith('rated.') || !c) return 'No such case in a rated exam.';
+  if (r.status === 'running' || r.status === 'queued') return 'This run is still going.';
+  if (c.error) return 'That case has no verdict to overrule: it could not be answered or judged.';
+  c.judged ??= c.ok;
+  c.ok = ok;
+  c.overruled = c.ok !== c.judged;
+  r.summary = summariseRated(r.cases);
+  return r;
 }
 
 /** Latest finished run per (use case, target label) — the leaderboard. */

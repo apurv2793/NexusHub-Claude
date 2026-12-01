@@ -1,17 +1,53 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import type { FleetLoad } from '@/lib/api';
+import { req, type FleetLoad } from '@/lib/api';
 import { ws, type Chat, type Mode } from '../../api/workspace';
 import { NotBuilt, Top } from '../../frame';
+import { pf, refuse } from '../../api/projectFiles';
+import { FileDrop, ProjectFiles } from './ProjectFiles';
+import { ProjectTerms } from './ProjectTerms';
+import { PlanBlock } from './Plan';
+import { SessionStart } from './Session';
+import { plan as planApi } from '../../api/projectPlan';
+import { cardState, planCount } from '../../../../../shared/projectPlan.ts';
 import { archiveApi, useOpenArchived, type ArchiveItem } from '../../api/archive';
 import { ArchiveOffer } from '../Archive';
-import { ago, compareRows, HOUSE_RULES, icn, MODES, runRows, slotOf, starsText, staysInside, threadsOf, tokensText, type AI, type Listing, type Project, type RunRow } from './shared';
+import { ago, compareRows, HOUSE_RULES, icn, MODES, runRows, sessionTeam, slotOf, starsText, staysInside, threadsOf, tokensText, type AI, type Listing, type Project, type RunRow } from './shared';
 import { LOCAL_ONLY_PRODUCTS } from '../../../../../shared/runPlan.ts';
+import { FILES_MAX } from '../../../../../shared/projectFiles.ts';
 
 // New project (spec: New project FINAL; mockup new-project-final.html): the linked Mondrian board P2, five blocks in order.
 // Existing project (spec: Existing project; mockup existing-project-walkthrough.html, X1): the board comes alive as the
 // project's home: Progress · Threads · History · Workspace · Toolbelt & rules. Click a block and it grows.
 const P = ['Brief', 'Team', 'Toolbelt', 'Space & rules', 'Start'];
+// Toolbelt step 4 (design §7.2): the Library's connectors as tick boxes. "Everything on": untick the exceptions.
+// "Pick": tick what is allowed. Permissions (Ask me / Auto / Off) stay in the Library.
+type TbItem = { id: string; name: string; kind: string | null; state: string; permission: string; health: { light: string; why: string | null }; keyPresent: boolean | null };
+/** `product` (Product extras step 1): the project's product, whose limit it can only narrow; `disabled` = read-only. */
+export function ToolbeltTicks({ tm, items, onChange, inside, product, disabled, scope = 'project' }: { tm: 'all' | 'pick'; items: string[]; onChange: (x: string[]) => void; inside?: boolean; product?: string | null; disabled?: boolean; scope?: string }) {
+  const [tb, setTb] = useState<TbItem[] | null>(null), [limit, setLimit] = useState<{ name: string; toolbelt: 'all' | 'pick'; toolbeltItems: string[] } | null>(null);
+  useEffect(() => { if (!product) return; let live = true; req<{ products: Array<{ id: string; name: string; settings: { toolbelt: 'all' | 'pick'; toolbeltItems: string[] } }> }>('/api/v1/products').then((r) => {
+    const p = r.products.find((x) => x.id === product.toLowerCase() || x.name.toLowerCase() === product.toLowerCase());
+    if (live && p) setLimit({ name: p.name, ...p.settings });
+  }, () => undefined); return () => { live = false; }; }, [product]);
+  useEffect(() => { let live = true; req<{ addons: TbItem[] }>('/api/v1/toolbelt').then((r) => { if (live) setTb(r.addons.filter((a) => a.state === 'library' && (!a.kind || a.kind === 'connector'))); }, () => { if (live) setTb([]); }); return () => { live = false; }; }, []);
+  if (inside) return <span className="dim">This project stays inside NexusHub: local models only, so no add-ons.</span>;
+  if (!tb) return <span className="dim">—</span>;
+  if (!tb.length) return <span className="dim">Nothing approved in the Toolbelt Library yet.</span>;
+  const on = (id: string) => (tm === 'all' ? !items.includes(id) : items.includes(id));
+  const flip = (id: string) => onChange(items.includes(id) ? items.filter((x) => x !== id) : [...items, id]);
+  return (
+    <div style={{ lineHeight: 1.8 }} data-guide="np-tools">
+      {tb.map((a) => {
+        const red = a.keyPresent === false || a.health.light === 'red', c = red ? '#ff5a7a' : a.health.light === 'green' ? '#5affc0' : '#7fa9b2';
+        const blocked = !!limit && (limit.toolbelt === 'pick' ? !limit.toolbeltItems.includes(a.id) : limit.toolbeltItems.includes(a.id));
+        return <div key={a.id} style={blocked ? { opacity: 0.55 } : undefined}><label><input type="checkbox" checked={!blocked && on(a.id)} disabled={blocked || disabled} onChange={() => flip(a.id)} /> <span style={{ color: c }}>●</span> {a.name}</label>
+          <span className="dim"> · {a.permission === 'ask' ? 'Ask me' : a.permission === 'auto' ? 'Auto' : 'Off'}{blocked ? ` · blocked by ${limit!.name}` : ''}{red ? ` · ${a.keyPresent === false ? 'key file missing' : a.health.why ?? 'red'}: fix it in the Library` : ''}</span></div>;
+      })}
+      <span className="dim">{tm === 'all' ? `Untick to keep an item out of this ${scope}.` : `Only ticked items are handed to this ${scope}'s chats.`} Permission (Ask me / Auto / Off) is set in the Library.{limit ? ` ${limit.name}'s own limit applies first.` : ''}</span>
+    </div>
+  );
+}
 const FIT = [{ rh: [3.2, 1], g: [3.2, 1, 1] }, { rh: [3.2, 1], g: [1, 3.2, 1] }, { rh: [4.6, 1], g: [1, 1, 4.2] }, { rh: [1, 3.4], g: [3.4, 1] }, { rh: [1, 3], g: [1, 2.6] }];
 const inp = { width: '100%', color: 'var(--tx)', font: 'inherit', outline: 'none' } as const;
 const pick = { cursor: 'pointer' } as const;
@@ -37,17 +73,20 @@ function useLinks() {
   return ref;
 }
 
-export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetLoad | null; onCreated: (p: Project) => void }) {
+export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetLoad | null; /** `session` = the planning session that was started with it. */ onCreated: (p: Project, session?: Chat) => void }) {
   const nav = useNavigate();
   const [cur, setCur] = useState(0);
   const [f, setF] = useState({ name: '', goal: '', done: '', deadline: '', folder: '', rule: '' });
   const [team, setTeam] = useState<string[]>([]);
   const [runType, setRunType] = useState<Mode>('single');
   const [machines, setMachines] = useState<string[]>(['Mac', '419c']);
-  const [tm, setTm] = useState<'all' | 'pick'>('all');
+  const [tm, setTmRaw] = useState<'all' | 'pick'>('all'), [tbItems, setTbItems] = useState<string[]>([]);
+  const setTm = (x: 'all' | 'pick') => { setTmRaw(x); setTbItems([]); }; // exceptions and picks mean opposite things
   const [rules, setRules] = useState<string[]>([]);
   const [stays, setStays] = useState(false); // PJ-1 A: stays inside NexusHub (no cloud AIs in its threads)
   const [err, setErr] = useState('');
+  const [session, setSession] = useState(true);
+  const [drops, setDrops] = useState<File[]>([]), [mk, setMk] = useState<string | null>(null), [made, setMade] = useState<Project | null>(null), [busy, setBusy] = useState(false);
   const ref = useLinks();
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((o) => ({ ...o, [k]: e.target.value }));
   const flip = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
@@ -60,19 +99,35 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
     f.name ? <><b>{f.name}</b><br /><span className="dim">{f.goal || 'goal —'}</span></> : <span className="dim">name and goal</span>,
     team.length ? <>{team.map((k, i) => <span key={k} style={{ color: by(k)?.c }}>{i ? ' · ' : ''}{icn(by(k)?.k ?? '')} {by(k)?.n}</span>)}<br /><span className="dim">{MODES[runType].l} · {machines.join(', ') || 'no machines'}</span></> : <span className="dim">default AIs and run type</span>,
     <><b>{tm === 'all' ? 'Everything on' : 'Pick for this project'}</b><br /><span className="dim">{tm === 'all' ? 'called when needed' : 'only ticked items'}</span></>,
-    <>{f.folder || <span className="dim">folder —</span>}<br /><span className="dim">{rules.length} project rule{rules.length === 1 ? '' : 's'}</span></>,
+    <>{f.folder || <span className="dim">folder —</span>}<br /><span className="dim">{rules.length} project rule{rules.length === 1 ? '' : 's'}{drops.length ? ` · ${drops.length} file${drops.length === 1 ? '' : 's'}` : ''}</span></>,
     <span className="dim">Review and create</span>,
   ];
-  const create = async () => {
-    setErr('');
+  // The planning session (§7): asked for by the tick. If it can't start, the project is still made.
+  const open = async (p: Project) => {
+    if (!session || asks.team.length === 0) return onCreated(p);
+    try { onCreated(p, (await planApi.session(p.id, asks)).chat); } catch (e) { setMade(p); setSession(false); setBusy(false); setErr(`The project is made. The planning session did not start: ${e instanceof Error ? e.message : String(e)}`); }
+  };
+  const asks = sessionTeam({ team: team.map((k) => by(k)).filter((a): a is AI => !!a).map((a) => slotOf(a, 'AI')), staysInside: stays, product: null } as unknown as Project, ais);
+  const create = async (make = false) => {
+    setErr(''); setMk(null);
+    if (busy) return;
+    if (made) return open(made);
     if (!f.name.trim() || !f.goal.trim()) { setCur(0); return setErr('Give the project a name and a goal (block 1).'); }
     if (!f.folder.trim()) { setCur(3); return setErr('Choose the project folder (block 4).'); }
+    setBusy(true);
     try {
+      // The folder must exist; NexusHub makes it only on this Mac, and only when its last part is all that is missing.
+      const chk = await pf.check(f.folder, make).catch(() => null);
+      if (chk && !chk.folder) { setBusy(false); if (chk.make) return setMk(chk.make); setCur(3); return setErr(chk.problem ?? ''); }
       const fits = team.length >= MODES[runType].min && team.length <= MODES[runType].max;
-      const p = (await ws.createProject({ name: f.name, goal: f.goal, done: f.done, deadline: f.deadline, folder: f.folder, rules, machines, toolbelt: tm, runType: fits ? runType : 'single', ...(stays ? { staysInside: true } : {}),
+      const p = (await ws.createProject({ name: f.name, goal: f.goal, done: f.done, deadline: f.deadline, folder: f.folder, rules, machines, toolbelt: tm, toolbeltItems: tbItems, runType: fits ? runType : 'single', ...(stays ? { staysInside: true } : {}),
         team: team.map((k) => by(k)).filter((a): a is AI => !!a).map((a) => slotOf(a, 'AI')) })).project;
-      onCreated(p);
+      const bad: string[] = [];
+      for (const d of drops) try { await pf.add(p.id, d); } catch (e) { bad.push(`${d.name}: ${e instanceof Error ? e.message : String(e)}`); }
+      if (!bad.length) return await open(p);
+      setMade(p); setErr(`The project is made. Not added: ${bad.join(' ')}`);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    setBusy(false);
   };
   const ED: Array<() => ReactNode> = [
     () => <>
@@ -91,11 +146,14 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
         <div className={tm === 'all' ? 'on' : ''} aria-pressed={tm === 'all'} onClick={() => setTm('all')}><b>{tm === 'all' ? '●' : '○'} Everything on, called when needed</b><br /><span className="dim">Every approved item in the Library is available. AIs see a short menu and load an item only when the task needs it. Ask me items still pause for you; Off items stay off.</span></div>
         <div className={tm === 'pick' ? 'on' : ''} aria-pressed={tm === 'pick'} onClick={() => setTm('pick')}><b>{tm === 'pick' ? '●' : '○'} Pick for this project</b><br /><span className="dim">Only the ticked items are plugged in. Tighter and more predictable, and the right choice for risky projects.</span></div>
       </div>
-      <div className="fr"><b>{tm === 'all' ? 'Exceptions here' : 'Items'}</b><div className="dim">The Toolbelt Library's items, health and permissions show here. <NotBuilt what="Toolbelt Library" /></div></div>
+      <div className="fr"><b>{tm === 'all' ? 'Exceptions here' : 'Items'}</b><ToolbeltTicks tm={tm} items={tbItems} onChange={setTbItems} inside={stays} /></div>
       <div className="lrn" style={{ marginTop: 8 }}>✦ <b>Library is learning:</b> new tools, connectors and skills wait for your OK. <NotBuilt what="Library scout" /></div></>,
     () => <>
       <div className="fr"><b>Folder <em>*</em></b><input className="inp" style={inp} data-guide="np-folder" value={f.folder} onChange={set('folder')} placeholder="~/projects/…" aria-label="Project folder" /></div>
-      <div className="fr"><b>Files to start with</b><div className="dim">＋ drop files <NotBuilt what="starting files" /></div></div>
+      <div className="fr"><b>Files to start with</b><div><FileDrop label="＋ Choose files" onFiles={(xs) => { const bad = xs.map(refuse).filter((x): x is string => !!x); setDrops((o) => [...o, ...xs.filter((x) => !refuse(x))].slice(0, FILES_MAX)); setErr(bad.join(' ')); }} />
+        {drops.map((d, k) => <div key={k} style={{ display: 'flex' }}><span style={{ overflowWrap: 'anywhere' }}>{d.name}</span><button style={{ marginLeft: 'auto', border: 0, padding: '0 4px', color: 'var(--dim)' }} aria-label={`Take ${d.name} out`} onClick={() => setDrops((o) => o.filter((_, j) => j !== k))}>✕</button></div>)}
+        <div className="dim" style={{ fontSize: 12 }}>Copied to “starting files” in the folder when the project is made. Key and password files are refused.</div></div></div>
+      {err && <div className="ban" role="alert">{err}</div>}
       <div className="fr"><b>Always-on rules 🔒</b><div className="dim">{HOUSE_RULES.join(' · ')}</div></div>
       <div className="fr" data-guide="np-stays"><b>Privacy</b><label><input type="checkbox" checked={stays} onChange={(e) => setStays(e.target.checked)} /> 🔒 Stays inside NexusHub <span className="dim">(only local models in its threads; Manifold projects are always on)</span></label></div>
       <div className="fr"><b>Project rules</b><div>{rules.map((r, i) => <div key={i} className="inp" style={{ marginBottom: 5, display: 'flex' }}>{r}<button style={{ marginLeft: 'auto', border: 0, padding: '0 4px', color: 'var(--dim)' }} aria-label="Remove rule" onClick={() => setRules((x) => x.filter((_, j) => j !== i))}>✕</button></div>)}
@@ -103,9 +161,9 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
           <button disabled={!f.rule.trim()} onClick={() => { setRules((x) => [...x, f.rule.trim()]); setF((o) => ({ ...o, rule: '' })); }}>＋ add rule</button></div></div></div></>,
     () => <>
       {P.slice(0, 4).map((p, i) => <div className="fr" key={p}><b>{i + 1} · {p}</b><div>{SUM[i]} <span className="dim" style={pick} role="button" aria-label={`Edit ${p}`} onClick={() => setCur(i)}>✎</span></div></div>)}
-      <div className="chk2" style={{ opacity: 0.55 }}><span style={{ color: 'var(--cy)', fontSize: 16 }}>☐</span><div><b style={{ color: 'var(--cy)' }}>Start with a planning session</b> <NotBuilt what="planning session" /><br /><span className="dim">Thread 0: the AIs read the brief and propose the threads this project needs. For now you add threads yourself.</span></div></div>
+      <label className="chk2" data-guide="np-session" style={{ cursor: 'pointer', display: 'flex', gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={session} onChange={(e) => setSession(e.target.checked)} aria-label="Start with a planning session" /><div><b style={{ color: 'var(--cy)' }}>Start with a planning session</b><br /><span className="dim">Thread 0: {asks.team.length ? `${asks.team.map((t) => t.label).join(', ')} read${asks.team.length === 1 ? 's' : ''} the brief and the file names, and propose${asks.team.length === 1 ? 's' : ''} the threads this project needs. You approve each one.` : 'no AI of this project can run right now, so it starts empty.'}{asks.left.length ? ` Can't run now, so left out: ${asks.left.join(', ')}.` : ''} Untick to start empty.</span></div></label>
       {err && <div className="ban" role="alert" style={{ marginTop: 10 }}>{err}</div>}
-      <div style={{ marginTop: 14 }}><span className="go" data-guide="np-create" style={pick} role="button" onClick={create}>Create project ▸</span><span className="dim" style={{ marginLeft: 10 }}>opens thread 1 with the {MODES[runType].l} launcher prefilled</span></div></>,
+      <div style={{ marginTop: 14 }}><span className="go" data-guide="np-create" style={pick} role="button" onClick={() => void create()}>{busy ? '⧗ Making it…' : made ? 'Open the project ▸' : 'Create project ▸'}</span>{mk && <div className="ban" role="alert" style={{ marginTop: 8 }}>There is no folder {mk} yet. <button onClick={() => void create(true)}>Make it and create the project</button></div>}<span className="dim" style={{ marginLeft: 10 }}>{session && asks.team.length ? 'opens the planning session' : `opens thread 1 with the ${MODES[runType].l} launcher prefilled`}</span></div></>,
   ];
   const blk = (i: number) => {
     const st = state(i), c = st === 'cur';
@@ -134,7 +192,7 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
   );
 }
 
-export function ProjectHome({ project, list, now, banner, onMove, onChanged }: { project: Project; list: Listing; now: number; banner: ReactNode; onMove: () => void; onChanged?: () => void }) {
+export function ProjectHome({ project, list, ais, now, banner, onMove, onChanged }: { project: Project; list: Listing; ais: AI[]; now: number; banner: ReactNode; onMove: () => void; onChanged?: () => void }) {
   const nav = useNavigate();
   const [big, setBig] = useState(1);
   // PJ-2 A: the project's runs (one per question), filters, two ticked → Compare (PJ-3 A), Open files.
@@ -163,6 +221,7 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
   const openFiles = async (chat: string) => { setPerr(''); if (files?.chat === chat) return setFiles(null); try { setFiles({ chat, list: (await ws.files(chat)).files }); } catch (x) { setPerr(x instanceof Error ? x.message : String(x)); } };
   const openFile = async (path: string) => { if (!files) return; try { setFiles({ ...files, open: { path, text: (await ws.readFile(files.chat, path)).text } }); } catch (x) { setPerr(x instanceof Error ? x.message : String(x)); } };
   const locked = !!project.product && LOCAL_ONLY_PRODUCTS.includes(project.product);
+  const setTb = async (t: 'all' | 'pick', items: string[]) => { setPerr(''); try { await ws.setProjectToolbelt(project.id, t, items); onChanged?.(); } catch (x) { setPerr(x instanceof Error ? x.message : String(x)); } };
   const setStays = async (on: boolean) => { setPerr(''); try { await ws.setProjectStays(project.id, on); onChanged?.(); } catch (x) { setPerr(x instanceof Error ? x.message : String(x)); } };
   const sel = (label: string, k: 'type' | 'rate' | 'th', opts: Array<[string, string]>) => <label style={{ marginRight: 8 }}>{label} <select className="sel" aria-label={`Filter by ${label.toLowerCase()}`} value={hf[k]} onClick={stop} onChange={(e) => setHf((f) => ({ ...f, [k]: e.target.value }))}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>;
   const compare = picked2.length === 2 ? (() => {
@@ -185,7 +244,8 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
     {files.open && <pre className="pv" style={{ maxHeight: 260, overflow: 'auto', whiteSpace: 'pre-wrap', marginTop: 6 }}>{files.open.text}</pre>}
   </div>;
   const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const thRow = (compact: boolean) => threads.map((t) => (
+  const cards = project.plan ?? [], pc = planCount(cards), outside = threads.filter((t) => !cards.some((c) => c.chatId === t.id));
+  const thRow = (compact: boolean) => (compact ? threads : outside).map((t) => (
     <div key={t.id} className="th3" role="button" onClick={(e) => { e.stopPropagation(); nav(`/chats/c/${t.id}`); }}>
       <span style={{ color: t.waiting ? 'var(--am)' : t.asked ? 'var(--cy)' : 'var(--dim)' }}>{t.waiting ? '⧗' : t.asked ? '▶' : '○'}</span>
       <span>{t.title}{!compact && <small>{MODES[t.mode].l} · {t.waiting ? 'waiting for your paste' : t.asked ? `${t.asked} question${t.asked === 1 ? '' : 's'}${t.kept ? ` · ★ ${t.kept}` : ''}` : 'not started'}</small>}</span>
@@ -193,16 +253,16 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
     </div>
   ));
   const BL: Array<[string, () => ReactNode, string]> = [
-    ['PROGRESS', () => <div className="prog"><div><b style={{ color: 'var(--cy)' }}>Goal:</b> {project.goal || '—'}</div><div>{project.done ? <>Done looks like: {project.done}</> : <span className="dim">Done looks like —</span>}</div><div className={kept ? 'ok' : 'dim'}>{kept ? `✓ ${kept} answer${kept === 1 ? '' : 's'} kept (★) across threads` : '★ kept answers tick off progress here'}</div><div className="dim">Deadline {project.deadline || '—'}</div></div>, kept ? `★ ${kept} kept` : 'nothing kept yet'],
-    ['THREADS', () => <>{thRow(false)}{!threads.length && <div className="dim" style={{ padding: 8 }}>No threads yet.</div>}
+    ['PROGRESS', () => <div className="prog"><div><b style={{ color: 'var(--cy)' }}>Goal:</b> {project.goal || '—'}</div><div>{project.done ? <>Done looks like: {project.done}</> : <span className="dim">Done looks like —</span>}</div><div className={kept ? 'ok' : 'dim'}>{kept ? `✓ ${kept} answer${kept === 1 ? '' : 's'} kept (★) across threads` : '★ kept answers tick off progress here'}</div>{pc.all > 0 && <div className={pc.done === pc.all ? 'ok' : undefined}>{pc.done === pc.all ? '✓' : '⧗'} {pc.done} of {pc.all} planned threads finished{cards.some((c) => cardState(c, cards) === 'ready') ? ` · ready to start: ${cards.filter((c) => cardState(c, cards) === 'ready').map((c) => c.name).join(', ')}` : ''}</div>}<div className="dim">Deadline {project.deadline || '—'}</div></div>, kept ? `★ ${kept} kept` : 'nothing kept yet'],
+    ['THREADS', () => <><PlanBlock key={project.id} project={project} list={list} ais={ais} onChanged={onChanged} rest={<>{thRow(false)}{!outside.length && <div className="dim" style={{ padding: 8 }}>{threads.length ? 'None.' : 'No threads yet.'}</div>}</>} />
       <div style={{ padding: '7px 8px', fontSize: 12 }}><button style={{ borderColor: 'var(--cy)', color: 'var(--cy)' }} data-guide="pj-newthread" onClick={(e) => { e.stopPropagation(); nav(`/chats/new?project=${project.id}`); }}>＋ New thread ({MODES[project.runType].l} prefilled)</button>
-        <span className="dim" style={{ marginLeft: 10 }}>planning session <NotBuilt what="planning session" /></span></div></>, `${threads.length}${waiting ? ` · ${waiting} waiting for you` : ''}`],
+        <SessionStart project={project} ais={ais} onChanged={onChanged} /></div></>, `${threads.length}${pc.all ? ` · plan ${pc.done} of ${pc.all} finished` : ''}${waiting ? ` · ${waiting} waiting for you` : ''}`],
     ['HISTORY', () => <>
       <div className="flt" style={{ flexWrap: 'wrap' }} data-guide="pj-history">
         {sel('Type', 'type', [['all', 'All types'], ...[...new Set(runs.map((r) => r.mode))].map((m): [string, string] => [m, `${MODES[m as Mode].ic} ${MODES[m as Mode].l}`])])}
         {sel('Rating', 'rate', [['all', 'Any ★'], ['4', '★4 and up'], ['2', '★2 and below'], ['none', 'Not rated']])}
         {sel('Thread', 'th', [['all', 'All'], ...[...new Set(runs.map((r) => r.thread))].map((t): [string, string] => [t, t])])}
-        <label style={{ marginRight: 8 }} onClick={stop}><input type="checkbox" checked={showArch} onChange={(e) => setShowArch(e.target.checked)} /> Show archived</label>
+        <label style={{ marginRight: 8 }} data-guide="pj-archived" onClick={stop}><input type="checkbox" checked={showArch} onChange={(e) => setShowArch(e.target.checked)} /> Show archived</label>
         <span className="dim" style={{ border: 0 }}>Newest first · tick two runs → Compare</span></div>
       <ArchiveOffer onChanged={onChanged} />
       {perr && <div className="warn" role="alert">⚠ {perr}</div>}
@@ -222,8 +282,9 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
           <span className="dim" style={{ whiteSpace: 'nowrap', fontSize: 11 }}>{tokensText(r)} tok</span>
           <span className="lnk" style={pick} onClick={(x) => { x.stopPropagation(); void openArch(r.chatId); }}>Open</span></div>)}
         {!shownRuns.length && !shownArch.length && <div className="dim" style={{ padding: 8 }}>{runs.length || shownArch.length ? 'No runs match these filters.' : showArch ? 'No runs yet, archived or not.' : 'No runs yet.'}</div>}</div></>, `${runs.length} run${runs.length === 1 ? '' : 's'}${kept ? ` · ${kept} ★` : ''}`],
-    ['WORKSPACE', () => <div style={{ lineHeight: 1.6 }}><b style={{ color: 'var(--cy)' }}>Folder:</b> {project.folder || '—'}<br /><span className="dim">Its files and the terminals working in it show here. </span><NotBuilt what="folder files and terminals" /></div>, project.folder || '—'],
-    ['TOOLBELT & RULES', () => <div style={{ fontSize: 12, lineHeight: 1.6 }}><b style={{ color: 'var(--cy)' }}>Toolbelt:</b> {project.toolbelt === 'all' ? 'Everything on, called when needed' : 'Picked for this project'} <NotBuilt what="Toolbelt Library" /><br />
+    ['WORKSPACE', () => <><ProjectFiles key={project.id} project={project} /><div className="dim" style={{ fontSize: 12, marginTop: 8 }}>Attach a file from inside a chat (📎).</div><ProjectTerms key={`t:${project.id}`} project={project} /></>, project.folder || '—'],
+    ['TOOLBELT & RULES', () => <div style={{ fontSize: 12, lineHeight: 1.6 }}><b style={{ color: 'var(--cy)' }}>Toolbelt:</b> <span onClick={stop}>{(['all', 'pick'] as const).map((x) => <span key={x} className={`opt${project.toolbelt === x ? ' on' : ''}`} style={{ cursor: 'pointer' }} onClick={() => project.toolbelt !== x && void setTb(x, [])}>{x === 'all' ? 'Everything on' : 'Pick for this project'}</span>)}</span>
+      <div onClick={stop} data-guide="pj-tools"><ToolbeltTicks product={project.product} tm={project.toolbelt} items={project.toolbeltItems ?? []} onChange={(x) => void setTb(project.toolbelt, x)} inside={staysInside(project)} /></div>
       <b style={{ color: 'var(--cy)' }}>Team:</b> {project.team.length ? project.team.map((t) => `${icn(t.kind)} ${t.label}`).join(' · ') : '—'} · {MODES[project.runType].l}{project.machines.length ? ` · ${project.machines.join(', ')}` : ''}<br />
       <b style={{ color: 'var(--cy)' }}>Rules:</b> 🔒 always-on ({HOUSE_RULES.join(' · ')}){project.rules.length ? ` · ${project.rules.join(' · ')}` : ''}{project.product ? ` · ◆ ${project.product}'s rules` : ''}<br />
       <span data-guide="pj-stays" onClick={stop}>{locked ? <span className="ok">🔒 Stays inside NexusHub · locked: this project is in {project.product}</span>
@@ -241,8 +302,8 @@ export function ProjectHome({ project, list, now, banner, onMove, onChanged }: {
     <div className="m-project" style={{ display: 'contents' }}>
       <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr)' }}>
         <Top><b>{project.name}</b><span className="chip">project · {threads.length} thread{threads.length === 1 ? '' : 's'}</span>{waiting > 0 && <span className="chip" style={{ color: 'var(--am)', borderColor: 'var(--am)' }}>⧗ {waiting} paste waiting</span>}{staysInside(project) && <span className="chip" style={{ color: '#5affc0', borderColor: '#5affc0' }}>🔒 stays inside NexusHub</span>}
-          <span style={{ flex: 1 }} />{project.product ? <span className="chip">◆ in {project.product}</span> : <button className="chip mv" data-guide="pj-move" onClick={onMove}>↗ Move to product…</button>}</Top>
-        <div className="body" style={{ minHeight: 0, display: 'grid', gridTemplateRows: banner ? 'auto minmax(0,1fr)' : 'minmax(0,1fr)' }}>
+          <span style={{ flex: 1 }} />{project.product ? <span className="chip">◆ in {project.product}</span> : <><button className="chip mv" data-guide="pj-move" onClick={onMove}>↗ Move to product…</button><button className="chip mv" data-guide="pj-formalize" title="Make a new product; this project, with its chats, becomes its first project" onClick={() => nav(`/products?new=1&project=${project.id}`)}>◆ Formalize as product…</button></>}</Top>
+        <div className="body" style={{ minHeight: 0, display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gridTemplateRows: banner ? 'auto minmax(0,1fr)' : 'minmax(0,1fr)' }}>
           {banner && <div style={{ padding: '10px 10px 0' }}>{banner}</div>}
           <div className="bd"><div className="row" style={{ flex: rowTop ? 4 : 1 }}>{[0, 1, 2].map(b)}</div><div className="row" style={{ flex: rowTop ? 1 : 4 }}>{[3, 4].map(b)}</div></div>
         </div>

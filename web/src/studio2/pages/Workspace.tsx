@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { api, type FleetLoad, type Health, type RegisterModel, type ServiceOverview } from '@/lib/api';
+import { api, req, type FleetLoad, type Health, type RegisterModel, type ServiceOverview } from '@/lib/api';
 import { cli, ws, type Chat, type CliTool, type LineupLane, type Listing, type MoveBody } from '../api/workspace';
 import { NotBuilt, Top } from '../frame';
 import { aiList, ago, HOUSE_RULES, MODES, productsOf, threadsOf, type Project } from './ws/shared';
 import { Launcher } from './ws/Launcher';
+import { cardState } from '../../../../shared/projectPlan.ts';
+import { productOf, productRules } from '../../../../shared/products.ts';
 import { ChatView } from './ws/ChatView';
 import { NewProject, ProjectHome } from './ws/Projects';
 import '../mockup-css/new-chat-final.css';
@@ -17,7 +19,8 @@ import '../mockup-css/existing-project-walkthrough.css';
 // Local models answer for real (POST /api/v1/models/try); cloud tools wait for the owner's paste until the live
 // terminals are built. YUGA is never offered; Kimi is off.
 
-const PCOL: Record<string, string> = { Manifold: '#5affc0', Ashbound: '#ffb35a', CineForge: '#ff9cf7', Greyspace: '#9be7ff', SIDESHOW: '#ffd15a' };
+const BUILT_COL: Record<string, string> = { Manifold: '#5affc0', Ashbound: '#ffb35a', CineForge: '#ff9cf7', Greyspace: '#9be7ff', SIDESHOW: '#ffd15a' };
+const pcol = (name: string) => BUILT_COL[name] ?? productOf(name)?.color;
 export type Dlg = { src: { k: 'chat' | 'project'; id: string }; mv: 'new' | 'existing' | 'product'; pname: string; proj: string; prod: string; inProd: string; ack: boolean; drop: string | null };
 type Data = { list: Listing; reg: RegisterModel[]; fleet: FleetLoad | null; services: ServiceOverview[]; health: Health | null; now: number; err: string ; tools: CliTool[] | null; lanes: Record<'qwen' | 'agy', string[]> | null};
 
@@ -162,7 +165,7 @@ export function Workspace() {
     return (
       <div key={p.id}>
         <div className={`tn drop${isT || (dlg?.src.id === p.id) ? ' target' : ''}${fresh ? ' fresh' : ''}${hot === p.id ? ' hot' : ''}${cur ? ' on' : ''}`} style={{ '--d': dd } as CSSProperties}
-          data-guide={fresh ? 'tr-fresh' : undefined} aria-current={cur || undefined} {...dragProps({ k: 'project', id: p.id }, !p.product)}
+          data-guide={fresh ? 'tr-fresh' : p.id === list.projects[0]?.id ? 'tr-project' : undefined} aria-current={cur || undefined} {...dragProps({ k: 'project', id: p.id }, !p.product)}
           onDragOver={over('proj', p.id)} onDragLeave={() => setHot('')} onDrop={dropOn('proj', p.id)} onClick={() => { setOpen((o) => ({ ...o, [p.id]: true })); nav(`/chats/p/${p.id}`); }}>
           <span className="tw" onClick={(e) => { e.stopPropagation(); toggle(p.id); }}>{show ? '▾' : '▸'}</span><span className="ic">▦</span><span className="tl">{p.name}</span>
           <small>{ts.some((c) => busy[c.id]) && <span className="run">▶ </span>}{threadsOf(list, p).length} tasks</small>
@@ -190,7 +193,7 @@ export function Workspace() {
         <div className="tsec" onClick={() => toggle('chats')}>{tw('chats')} ✎ CHATS <span>{list.chats.filter((c) => !c.projectId).length} standalone</span></div>
         {(open.chats || q) && (more || q ? standalone : standalone.slice(0, 5)).map((c) => (
           <div key={c.id} className={`tn${kind === 'c' && id === c.id ? ' on' : ''}${dlg?.src.id === c.id ? ' target' : ''}`} aria-current={(kind === 'c' && id === c.id) || undefined} style={{ '--d': 1 } as CSSProperties}
-            {...dragProps({ k: 'chat', id: c.id })} onClick={() => nav(`/chats/c/${c.id}`)}>
+            data-guide={c.id === standalone[0]?.id ? 'tr-chat' : undefined} {...dragProps({ k: 'chat', id: c.id })} onClick={() => nav(`/chats/c/${c.id}`)}>
             <span className="ic">{MODES[c.mode].ic}</span><span className="tl">{c.title}</span><small>{busy[c.id] && <span className="run">▶ </span>}{c.waiting ? <span style={{ color: 'var(--am)' }}>⧗ </span> : null}{now ? ago(c.updatedAt, now) : ''}</small>
           </div>
         ))}
@@ -210,9 +213,9 @@ export function Workspace() {
           const ps = list.projects.filter((x) => x.product === name), isT = pv?.kind === 'prod' && pv.key === name;
           return (
             <div key={name}>
-              <div className={`tn drop${isT ? ' target' : ''}${hot === name ? ' hot' : ''}`} style={{ '--d': 1, color: PCOL[name] ?? 'var(--cy)' } as CSSProperties}
+              <div className={`tn drop${isT ? ' target' : ''}${hot === name ? ' hot' : ''}`} style={{ '--d': 1, color: pcol(name) ?? 'var(--cy)' } as CSSProperties}
                 onDragOver={over('prod', name)} onDragLeave={() => setHot('')} onDrop={dropOn('prod', name)} onClick={() => toggle(name)}>
-                <span className="tw">{open[name] || q ? '▾' : '▸'}</span><span className="ic" style={{ color: PCOL[name] }}>◆</span><span className="tl">{name}</span><small>{ps.length} project{ps.length === 1 ? '' : 's'} · {n} served</small>
+                <span className="tw">{open[name] || q ? '▾' : '▸'}</span><span className="ic" style={{ color: pcol(name) }}>◆</span><span className="tl">{name}</span><small>{ps.length} project{ps.length === 1 ? '' : 's'} · {n} served</small>
               </div>
               {(open[name] || isT || q) && <>{isT && ghost(2, `${dlg?.src.k === 'project' ? '▦ ' : '▦ new project: '}${pv.label}`)}{ps.map((p) => projNode(p, 2))}</>}
             </div>
@@ -231,7 +234,7 @@ export function Workspace() {
     const target = projById(dlg.proj), ps = list.projects.filter((p) => p.product === dlg.prod);
     const rules = (prod: string) => (
       <div className="rulebox"><b style={{ color: '#cbb8ff' }}>{prod}'s rules apply from now on:</b><br />· {HOUSE_RULES.join(' · ')}<br />· code changes only through {prod}'s own session<br />
-        <span className="dim">{prod}'s own rules </span><NotBuilt what="product rules list" /><br />
+        {(() => { const own = productRules(prod, services); return own.length ? own.map((r) => <span key={r}>· {r}<br /></span>) : <><span className="dim">{prod} has no rules of its own yet</span><br /></>; })()}
         <label style={{ display: 'block', marginTop: 6 }}><input type="checkbox" data-guide="mv-ack" checked={dlg.ack} onChange={(e) => set({ ack: e.target.checked })} /> I understand these rules apply</label></div>
     );
     let L = null, R = null;
@@ -247,7 +250,7 @@ export function Workspace() {
     }
     if (dlg.mv === 'product') {
       L = <><div className="fld"><label>PICK A PRODUCT</label></div>
-        <div className="prods">{products.map((p) => <button key={p.name} className={dlg.prod === p.name ? 'on' : ''} aria-current={dlg.prod === p.name || undefined} style={{ color: PCOL[p.name] }} onClick={() => set({ prod: p.name, inProd: 'new', ack: false })}>◆ {p.name}</button>)}</div>
+        <div className="prods">{products.map((p) => <button key={p.name} className={dlg.prod === p.name ? 'on' : ''} aria-current={dlg.prod === p.name || undefined} style={{ color: pcol(p.name) }} onClick={() => set({ prod: p.name, inProd: 'new', ack: false })}>◆ {p.name}</button>)}</div>
         {!products.length && <div className="dim">No products could be read from what NexusHub serves.</div>}
         {c && <div className="fld"><label htmlFor="mv-in">PUT IT IN</label><select id="mv-in" value={dlg.inProd} onChange={(e) => set({ inProd: e.target.value })}><option value="new">a new project inside {dlg.prod}</option>{ps.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
         {dlg.prod && rules(dlg.prod)}</>;
@@ -263,7 +266,7 @@ export function Workspace() {
           <div className="dlg" role="dialog" aria-label="Move">
             <div className="dh"><h4>{pj ? `Add "${pj.name}" to a product` : `Move "${c?.title ?? ''}" to…`}</h4>
               {dlg.drop ? <span className="tag" style={{ color: '#ff9cf7' }}>dropped on {dlg.drop}</span> : <span className="tag" style={{ color: 'var(--cy)' }}>from the header button</span>}
-              <button className="hbtn" style={{ marginLeft: 'auto' }} onClick={close} aria-label="Close">✕</button></div>
+              <button className="hbtn" data-guide="mv-close" style={{ marginLeft: 'auto' }} onClick={close} aria-label="Close">✕</button></div>
             <div className="opt3" style={{ gridTemplateColumns: `repeat(${tabs.length},1fr)` }}>
               {tabs.map(([k, l, s]) => <button key={k} className={`o3${dlg.mv === k ? ' on' : ''}`} aria-current={dlg.mv === k || undefined} data-guide={`mv-${k}`} onClick={() => set({ mv: k, ack: false })}><b>{l}</b>{s}</button>)}
             </div>
@@ -281,13 +284,19 @@ export function Workspace() {
 
   // ---------- screens
   const project = kind === 'p' ? projById(id) : undefined;
-  const sp = new URLSearchParams(search), preProject = projById(sp.get('project')), spin = sp.get('q');
+  const sp = new URLSearchParams(search), preProject = projById(sp.get('project')), card = preProject?.plan?.find((c) => c.id === sp.get('card') && cardState(c, preProject.plan!) === 'ready');
+  // Product extras step 8: New chat opened from an accepted request: its text fills the question (never in the address).
+  const reqId = sp.get('request'), reqProduct = productOf(preProject?.product)?.id, [asked, setAsked] = useState<{ id: string; what: string } | null>(null);
+  useEffect(() => { if (reqId && reqProduct) void req<{ requests: Array<{ id: string; what: string }> }>(`/api/v1/products/${reqProduct}/requests`).then((r) => setAsked(r.requests.find((x) => x.id === reqId) ?? null), () => setAsked(null)); }, [reqId, reqProduct]);
+  const fromReq = reqId && asked?.id === reqId ? asked : null, spin = fromReq?.what ?? sp.get('q');
+  const started = (c: Chat) => { if (fromReq) void req(`/api/v1/products/${reqProduct}/requests/${fromReq.id}/route`, { method: 'PUT', body: JSON.stringify({ chatId: c.id }) }).catch(() => { /* its progress stays "chat not started" */ }); load(); nav(`/chats/c/${c.id}`); run(c.id, 0); };
   const screen = kind === 'c' && id ? (chat && chat.id === id
     ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} lanes={lanes} started={!!chat.started} sendCli={sendCli} startAuto={startAuto} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
     : <Msg text={list.chats.some((c) => c.id === id) || !now ? 'Opening the chat…' : 'This chat is not here (it may have been moved or the address is wrong).'} />)
-    : kind === 'p' ? (project ? <ProjectHome project={project} list={list} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} onChanged={load} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
-      : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p) => { await load(); nav(`/chats/new?project=${p.id}`); }} />
-        : <Launcher key={(preProject?.id ?? 'new') + String(ais.some((a) => a.k === 'local')) + (spin ?? '') + (sp.get('recipe') ?? '')} ais={ais} fleet={fleet} project={preProject} initialQ={spin ?? undefined} initialRecipe={sp.get('recipe') ? { id: sp.get('recipe') as string, draft: sp.get('draft') === '1' } : undefined} onStart={(c) => { load(); nav(`/chats/c/${c.id}`); run(c.id, 0); }} />;
+    : kind === 'p' ? (project ? <ProjectHome project={project} list={list} ais={ais} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} onChanged={load} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
+      : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p, session) => { await load(); if (session) setChat(session); nav(session ? `/chats/c/${session.id}` : `/chats/new?project=${p.id}`); }} />
+        : sp.get('card') && !card ? <Msg text={now ? 'This planned thread has started already, or waits for another one. Open the project to see.' : 'Opening the plan…'} />
+        : <Launcher key={(preProject?.id ?? 'new') + (card?.id ?? '') + String(ais.some((a) => a.k === 'local')) + (spin ?? '') + (sp.get('recipe') ?? '')} ais={ais} fleet={fleet} project={preProject} card={card} initialQ={spin ?? undefined} initialRecipe={sp.get('recipe') ? { id: sp.get('recipe') as string, draft: sp.get('draft') === '1' } : undefined} onStart={started} />;
 
   return (
     <div style={{ gridRow: 'span 2', display: 'grid', gridTemplateColumns: '250px minmax(0,1fr)', minHeight: 0, minWidth: 0 }}>

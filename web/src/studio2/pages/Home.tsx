@@ -5,6 +5,7 @@ import { NotBuilt, Top } from '../frame';
 import { homeApi, type CloudUsage, type QwenUsage, type TsNode } from '../api/home';
 import '../mockup-css/home-final.css';
 import './home.css';
+import { PRODUCT_LIST, productOf } from '../../../../shared/products.ts';
 
 // Home (spec: Home FINAL 18 Nov; mockup docs/superpowers/specs/mockups/home-final.html). Same markup, classes and
 // behaviour as the mockup: status ticker, "N need you" table, Living Core with self-placing labels, day dial D2,
@@ -18,7 +19,9 @@ const WORD = { done: 'done', running: 'running', failed: 'failed', needs: 'needs
 type St = keyof typeof COL;
 const TOOL = { claude: '#ff9a5a', ali: '#ffd15a', gem: '#6fb6ff', kimi: '#3fe0d0', mac: '#9be7ff', c419: '#5affc0', grey: '#3d4b58' };
 const PRODUCTS: Array<[string, RegExp, string]> = [['Manifold', /^manifold\./, '#5affc0'], ['Ashbound', /^ashbound\./, '#ffb35a'], ['CineForge', /^nexushub\.(content_video|screenplay)/, '#ff3df2'], ['Greyspace', /^greyspace\./, '#6fb6ff'], ['SIDESHOW', /^sideshow\./, '#b69bff']];
-const prod = (id?: string | null): [string, string] => { const p = PRODUCTS.find(([, re]) => !!id && re.test(id)); return p ? [p[0], p[2]] : ['NexusHub', '#00fff0']; };
+/** The five built in, then the ones made in NexusHub (step 10). */
+const allProducts = (): Array<[string, RegExp, string]> => [...PRODUCTS, ...PRODUCT_LIST.filter((p) => p.custom).map((p): [string, RegExp, string] => [p.name, p.match, p.color])];
+const prod = (id?: string | null): [string, string] => { const p = allProducts().find(([, re]) => !!id && re.test(id)); return p ? [p[0], p[2]] : ['NexusHub', '#00fff0']; };
 const MAC = ['ollama-macbook', 'lmstudio-macbook'], E419 = 'ollama-419c';
 const who = (provider?: string | null) => (provider === E419 ? '419c' : provider && MAC.includes(provider) ? 'Mac' : provider ?? '—');
 
@@ -38,7 +41,10 @@ const isoWeek = (n: number) => { const d = new Date(n * DAY); d.setUTCDate(d.get
 type Data = { at: number; today: Today | null; live: LiveMetrics | null; cal: Calendar | null; health: Health | null; cloud: CloudUsage | null; qwen: QwenUsage | null; ts: TsNode[] | null; svc: ServiceOverview[] | null; err: string };
 
 // ---------- needs you: each row is backed by a record from /api/v1/today; actions without a backend say so
-type Action = { label: string; seen?: ['exam' | 'debate', string]; to?: string; nb?: string };
+// `to` is a Studio page; `href` loads a page outside Studio v2 (the classic Studio answers a run's questions).
+type Action = { label: string; seen?: ['exam' | 'debate', string]; to?: string; href?: string; nb?: string };
+/** The product page whose SERVICE KEYS module mints a key for this service (it opens the mint panel). */
+const keysTo = (serviceId: string) => `/products/${productOf(prod(serviceId)[0])?.id ?? ''}?keys=${encodeURIComponent(serviceId)}`.replace('/?', '?');
 type NeedRow = { key: string; what: string; short: string; sub: string; from: [string, string]; at: string | null; acts: Action[]; stops: boolean; area: string };
 function needRow(n: TodayNeed): NeedRow {
   const base = { key: n.key, at: n.at, stops: n.stops, area: n.area };
@@ -46,10 +52,10 @@ function needRow(n: TodayNeed): NeedRow {
     case 'feed': return { ...base, what: n.title, short: n.title.split(' · ')[0], sub: n.why, from: ['NexusHub', '#00fff0'], acts: [{ label: 'Open ↗', to: n.link }] };
     case 'exam_stopped': return { ...base, what: `Exam ${n.status}: ${n.examTitle}`, short: `exam ${n.status}`, sub: `${n.modelLabel ?? '—'} · ${n.done}/${n.total} cases${n.error ? ` · ${n.error}` : ''}`, from: prod(n.useCase), acts: [{ label: 'Seen', seen: ['exam', n.runId] }, { label: 'Models ↗', to: '/models' }] };
     case 'failed_debate': return { ...base, what: `Run failed: ${n.title}`, short: 'run failed', sub: n.error ?? 'no error message kept', from: ['NexusHub', '#00fff0'], acts: [{ label: 'Seen', seen: ['debate', n.workflowId] }] };
-    case 'debate_question': return { ...base, what: `Answer ${n.questions} question${n.questions === 1 ? '' : 's'}: ${n.title}`, short: 'answer questions', sub: 'the run waits for you', from: ['NexusHub', '#00fff0'], acts: [{ label: 'Answer ↗', nb: 'answering in Workspace' }] };
+    case 'debate_question': return { ...base, what: `Answer ${n.questions} question${n.questions === 1 ? '' : 's'}: ${n.title}`, short: 'answer questions', sub: 'the run waits for you', from: ['NexusHub', '#00fff0'], acts: [{ label: 'Answer ↗', href: `/classic/runs/${encodeURIComponent(n.workflowId)}` }] };
     case 'candidate_ready': return { ...base, what: `Decide on ${n.modelLabel}`, short: `decide on ${n.modelLabel.replace(/\s*\(.*\)/, '')}`, sub: `candidate · ${n.exams} exams done`, from: ['NexusHub', '#00fff0'], acts: [{ label: 'Decide ↗', to: '/models' }] };
     case 'provider_off': return { ...base, what: `${n.name} is switched off`, short: `${n.name.replace(/\s*[(·—].*/, '')} off`, sub: n.hasKey ? 'key file present' : 'no key file', from: ['NexusHub', '#00fff0'], acts: [{ label: 'Models ↗', to: '/models' }] };
-    case 'missing_key': return { ...base, what: `${n.label}: no caller key yet`, short: 'no caller key', sub: 'live, but nothing can call it', from: prod(n.serviceId), acts: [{ label: 'Make key ↗', nb: 'caller keys (Products)' }] };
+    case 'missing_key': return { ...base, what: `${n.label}: no caller key yet`, short: 'no caller key', sub: 'live, but nothing can call it', from: prod(n.serviceId), acts: [{ label: 'Make key ↗', to: keysTo(n.serviceId) }] };
   }
 }
 
@@ -258,7 +264,7 @@ export function Home() {
   const real = items.filter((x) => x.st !== 'quiet');
 
   // ---------- products today
-  const products = PRODUCTS.map(([name, re]) => {
+  const products = allProducts().map(([name, re]) => {
     const n = needs.filter((x) => x.from[0] === name).length, f = fails(re), cl = calls(re), problem = (svc ?? []).find((s) => re.test(s.id) && s.problem)?.problem;
     const [col, text] = problem ? [COL.failed, '1 problem'] : f ? [COL.failed, `${f} failed today`] : n ? [COL.needs, `${n} need${n === 1 ? 's' : ''} you`] : cl ? [COL.running, `ok · ${cl} calls today`] : [COL.quiet, cl === null ? '—' : 'idle · no calls today'];
     return { name, col, text, full: problem ?? text };
@@ -280,6 +286,7 @@ export function Home() {
   // ---------- needs-you actions
   const act = (a: Action, row: NeedRow, g?: string) => {
     if (a.nb) return <span key={a.label}><button className="btn ok" disabled>{a.label}</button><NotBuilt what={a.nb} /></span>;
+    if (a.href) return <button key={a.label} className="btn ok" data-guide={g} onClick={(e) => { e.stopPropagation(); window.location.assign(a.href!); }}>{a.label}</button>;
     if (a.to) return <button key={a.label} className="btn ok" data-guide={g} onClick={(e) => { e.stopPropagation(); nav(a.to!); }}>{a.label}</button>;
     return <button key={a.label} className="btn no" data-guide={g} onClick={async (e) => {
       e.stopPropagation();
@@ -344,7 +351,7 @@ export function Home() {
         </Top>
 
         <section className="col" id="leftCol">
-          <div className="panel"><div className="lbl">Products today <span className="r">{PRODUCTS.length}</span></div>
+          <div className="panel"><div className="lbl">Products today <span className="r">{products.length}</span></div>
             {products.map((p) => <div className="item" key={p.name} title={p.full}><span style={{ whiteSpace: 'nowrap' }}>{dot(p.col)}{p.name}</span><span className="muted small ell" style={{ minWidth: 0 }}>{p.text}</span></div>)}</div>
           <div className="panel" id="dialPanel" data-guide="dial">
             <div className="dhead"><span className="lbl" style={{ margin: 0 }}>Activity</span><span className="day">
@@ -433,11 +440,11 @@ export function Home() {
 
       {drawer && <aside className="drawer open" aria-label="Inbox"><h2>Inbox · {needs.length} <span className="kbd" style={{ float: 'right' }} data-guide="dr-close" onClick={() => setDrawer(false)}>esc</span></h2>
         <div className="chips" data-guide="nd-chips" style={{ marginBottom: 8 }}>{CHIPS.map(([k, l]) => { const n = needs.filter((r) => k === 'all' || r.area === k), s = n.filter((r) => r.stops).length;
-          return <span key={k} role="button" style={{ cursor: 'pointer', ...(chip === k ? { borderColor: 'var(--cy)', color: 'var(--cy)' } : {}) }} onClick={() => setChip(k)}>{l} {n.length}{s ? ` · ⛔ ${s}` : ''}</span>; })}</div>
-        {([[true, '⛔ Stopping a run', 'longest waiting first'], [false, '☕ When you have time', '']] as const).map(([stops, head, note]) => { const rows = needs.filter((r) => r.stops === stops && inChip(r));
+          return <span key={k} role="button" data-guide={`nd-chip-${k}`} style={{ cursor: 'pointer', ...(chip === k ? { borderColor: 'var(--cy)', color: 'var(--cy)' } : {}) }} onClick={() => setChip(k)}>{l} {n.length}{s ? ` · ⛔ ${s}` : ''}</span>; })}</div>
+        {([[true, '⛔ Stopping a run', 'longest waiting first'], [false, '☕ When you have time', '']] as const).map(([stops, head, note]) => { const rows = needs.filter((r) => r.stops === stops && inChip(r)), seenKey = needs.find((r) => inChip(r) && r.acts.some((a) => a.seen))?.key;
           return <div className="panel" key={head} data-guide={stops ? 'nd-stop' : 'nd-later'}><div className="lbl" style={{ color: stops ? '#ff7af5' : undefined }}>{head} <span className="r">{rows.length}{note ? ` · ${note}` : ''}</span></div>
             {rows.map((r) => <div className="item" key={r.key}><span style={{ minWidth: 0 }}>{r.from[0]} · {r.what}<br /><span className="muted small">{r.sub}{r.at ? ` · waiting ${ago(at - Date.parse(r.at))}` : ''}</span></span>
-              <span style={{ display: 'flex', gap: 4, flexShrink: 0 }}>{r.acts.map((a) => act(a, r))}</span></div>)}
+              <span style={{ display: 'flex', gap: 4, flexShrink: 0 }}>{r.acts.map((a) => act(a, r, r.key === seenKey && a.seen ? 'dr-seen' : undefined))}</span></div>)}
             {!rows.length && <div className="item"><span className="muted small">{stops ? 'No run is waiting for you.' : 'Nothing else.'}</span></div>}</div>; })}
         <p className="muted small" style={{ marginTop: 12 }}>Press I to open or close · Esc closes</p></aside>}
       <div className="tip" style={{ opacity: tip ? 1 : 0, left: tip?.x ?? 0, top: tip?.y ?? 0 }}>{tip?.body}</div>

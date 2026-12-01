@@ -26,7 +26,7 @@ before(async () => {
     });
   });
   await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
-  await srv.start();
+  await srv.start({ NEXUSHUB_QUIET: '{}' }); // the real quiet hours (the bookings below are for tomorrow)
   const origin = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
   assert.equal((await call(srv.base, 'PUT', '/api/v1/providers/ollama-419c', { baseUrl: origin })).status, 200);
 });

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { api, type BookingResult, type Calendar, type FleetLoad, type LiveMetrics, type ModelPlatform } from '@/lib/api';
-import { NotBuilt, Top } from '../frame';
+import { api, req, type BookingResult, type Calendar, type FleetLoad, type LiveMetrics, type ModelPlatform } from '@/lib/api';
+import { Top } from '../frame';
 import { ws, type LineupLane } from '../api/workspace';
 import { useFrame } from '../frameCtx';
+import { useLocation, useNavigate } from 'react-router';
+import { Planner } from './Planner';
 
 // Machines (spec: Machines FINAL layout MX3 + features, 19 Nov; mockup docs/superpowers/specs/mockups/machines-guide.html).
 // Same markup and classes as the mockup: cards on top, both machines' 24-hour schedules, live console on the right.
@@ -24,26 +26,42 @@ const lbl = (t: string) => <div style={{ color: 'var(--cy)', fontSize: 10, lette
 const hrs = <div className="dim" style={{ fontSize: 10, display: 'flex', justifyContent: 'space-between' }}><span>00</span><span>06</span><span>12</span><span>18</span><span>24 UAE</span></div>;
 const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-type Data = { at: number; fleet: FleetLoad | null; cal: Calendar | null; live: LiveMetrics | null; plat: ModelPlatform | null; avail: Record<string, string[]>; lanes: LineupLane[]; err: string };
+// server/services/machineReadings.ts: null = not read ("—"), with the reason.
+type Readings = {
+  gpu: { tempC: number | null; watts: number | null; at: string | null; why: string | null };
+  ci: { runner: { name: string; online: boolean; busy: boolean } | null; runnerWhy: string | null; lastRun: { name: string; status: string; conclusion: string | null; at: string; branch: string | null } | null; runWhy: string | null; at: string };
+};
+type Data = { at: number; fleet: FleetLoad | null; cal: Calendar | null; live: LiveMetrics | null; plat: ModelPlatform | null; avail: Record<string, string[]>; lanes: LineupLane[]; rd: Readings | null; err: string };
+const clock = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 type Ov = null | 'ld' | 'ulc' | 'why' | 'book' | 'more' | 'purge' | 'temp' | 'down';
 
 export function Machines() {
   const { sit } = useFrame();
-  const [d, setD] = useState<Data>(() => ({ at: Date.now(), fleet: null, cal: null, live: null, plat: null, avail: {}, lanes: [], err: '' }));
+  const [d, setD] = useState<Data>(() => ({ at: Date.now(), fleet: null, cal: null, live: null, plat: null, avail: {}, lanes: [], rd: null, err: '' }));
   const load = useCallback(async () => {
-    const r = await Promise.allSettled([api.fleetLoad(), api.calendar(), api.liveMetrics(), api.modelPlatform(), api.providers(), ws.lineup()]);
+    const r = await Promise.allSettled([api.fleetLoad(), api.calendar(), api.liveMetrics(), api.modelPlatform(), api.providers(), ws.lineup(), req<Readings>('/api/v1/system/machines/readings')]);
     const v = <T,>(x: PromiseSettledResult<T>, prev: T) => (x.status === 'fulfilled' ? x.value : prev);
     setD((p) => ({
       at: Date.now(),
       fleet: v(r[0], p.fleet), cal: v(r[1], p.cal), live: v(r[2], p.live), plat: v(r[3], p.plat),
-      lanes: r[5].status === 'fulfilled' ? r[5].value.lanes : p.lanes,
+      lanes: r[5].status === 'fulfilled' ? r[5].value.lanes : p.lanes, rd: v(r[6], p.rd),
       avail: r[4].status === 'fulfilled' ? Object.fromEntries(r[4].value.providers.map((x) => [x.id, (x as { availableModels?: string[] }).availableModels ?? []])) : p.avail,
       err: r.some((x) => x.status === 'rejected') ? 'Some data could not be read; what is shown may be out of date.' : '',
     }));
   }, []);
   useEffect(() => { const first = setTimeout(load, 0), t = setInterval(load, 15_000); return () => { clearTimeout(first); clearInterval(t); }; }, [load]);
   const { fleet, cal, live, plat, avail } = d;
+  const g = d.rd?.gpu, ci = d.rd?.ci;
+  // CI runner tile: online/offline and busy, then the newest CI run; "—" with the reason on hover when gh can't say.
+  const RUN_WORDS: Record<string, string> = { success: 'passed', failure: 'failed', cancelled: 'cancelled', skipped: 'skipped', timed_out: 'timed out' };
+  const ciTile = (<>
+    <span title={ci?.runnerWhy ?? (ci ? `${ci.runner?.name} · checked ${clock(ci.at)}` : 'not read yet')}>{ci?.runner ? `${ci.runner.online ? 'online' : 'offline'}${ci.runner.online ? (ci.runner.busy ? ' · busy' : ' · idle') : ''}` : '—'}</span>
+    <div className="dim" style={{ fontSize: 10, fontWeight: 'normal' }} title={ci?.runWhy ?? ci?.lastRun?.name ?? ''}>last run: {ci?.lastRun ? `${ci.lastRun.status === 'completed' ? RUN_WORDS[ci.lastRun.conclusion ?? ''] ?? ci.lastRun.conclusion ?? '—' : 'running'} · ${clock(ci.lastRun.at)}` : '—'}</div>
+  </>);
 
+  // Product extras step 3: Machines › Planner (the execution planner).
+  const { pathname } = useLocation(), navTo = useNavigate(), planner = pathname.startsWith('/machines/planner');
+  const tabs = <span style={{ display: 'inline-flex', gap: 4, marginLeft: 8 }}>{([['/machines', 'Machines', 'mx-tab'], ['/machines/planner', 'Planner', 'pl-tab']] as const).map(([to, l, g]) => <span key={to} data-guide={g} className={`opt${(to === '/machines/planner') === planner ? ' on' : ''}`} style={{ cursor: 'pointer' }} onClick={() => navTo(to)}>{l}</span>)}</span>;
   const [ov, setOv] = useState<Ov>(null);
   const [mk, setMk] = useState<Key>('e');
   const [lc, setLc] = useState<Key>('e');
@@ -73,7 +91,7 @@ export function Machines() {
     if (!gb) return <div className="dim" style={{ fontSize: 12 }}>memory —</div>;
     const used = usedGb(k), free = used === null ? null : Math.max(0, gb - FLOOR - used);
     return (<>
-      <div style={{ display: 'flex', height: 26, border: '1px solid var(--ln)', fontSize: 10, margin: '4px 0 2px' }}>
+      <div data-guide={`mem-${k}`} style={{ display: 'flex', height: 26, border: '1px solid var(--ln)', fontSize: 10, margin: '4px 0 2px' }}>
         {loaded(k).map((l) => <div key={l.provider + l.model} style={{ flex: l.gb ?? 1, background: '#0d2a2a', borderRight: '1px solid #000', color: LC, padding: '6px 4px', overflow: 'hidden', whiteSpace: 'nowrap' }}>{l.label ?? l.model}</div>)}
         <div style={{ flex: free ?? gb - FLOOR, padding: '6px 4px', color: 'var(--dim)' }}>{free === null ? 'free —' : 'free'}</div>
         <div style={{ flex: FLOOR, background: 'repeating-linear-gradient(45deg,#3a1030 0 5px,#12060f 5px 10px)', color: '#ff9cf7', padding: '6px 4px', whiteSpace: 'nowrap', overflow: 'hidden' }}>{FLOOR} GB floor</div>
@@ -88,8 +106,9 @@ export function Machines() {
       {!online(k) && <div className="bad" style={{ fontSize: 12, marginTop: 4 }}>● not answering{pretend && k === 'e' && <span className="tag">SIT pretend</span>}</div>}
       {lbl('MEMORY NOW')}{mem(k)}
       <div style={{ fontSize: 11, marginTop: 5 }}>
-        <span className="dim">{k === 'e' ? 'GPU —, power —' : 'temperature —, power — (macOS needs admin rights)'}</span>{' '}
-        {k === 'e' && <><span className="src" data-guide="temp" onClick={() => open('temp', 'e')}>(source)</span> <NotBuilt what="reading them" /></>}
+        {k === 'e' ? <span className="dim" title={g?.why ?? ''}>GPU {g?.tempC == null ? '—' : `${g.tempC} °C`}, power {g?.watts == null ? '—' : `${g.watts} W`}{g?.at ? ` · read ${clock(g.at)}` : ''}</span>
+          : <span className="dim">temperature —, power — (macOS needs admin rights)</span>}{' '}
+        {k === 'e' && <span className="src" data-guide="temp" onClick={() => open('temp', 'e')}>(source)</span>}
       </div>
       <div className="acts" style={{ marginTop: 8 }}>
         <span className="btn gh" style={{ fontSize: 11 }} data-guide={`ld-${k}`} onClick={() => open('ld', k)}>Load / unload…</span>
@@ -101,9 +120,9 @@ export function Machines() {
   // Phase 3b (MC-1, MC-2): this machine's chat-turn line: one at a time, the rest in order; why the next one waits.
   const lineOf = (k: Key) => {
     const l = d.lanes.find((x) => [x.running, ...x.waiting].some((t) => t && M[k].providers.includes(t.provider)));
-    if (!l) return <div className="dim" style={{ fontSize: 11, marginTop: 6 }}>Chat turns: none running or waiting.</div>;
+    if (!l) return <div className="dim" data-guide={`line-${k}`} style={{ fontSize: 11, marginTop: 6 }}>Chat turns: none running or waiting.</div>;
     const goTo = (c: string) => <a href={`/chats/c/${c}`} style={{ color: 'var(--cy)' }}>Which chat?</a>;
-    return <div style={{ fontSize: 11, marginTop: 6 }}>
+    return <div data-guide={`line-${k}`} style={{ fontSize: 11, marginTop: 6 }}>
       {l.running && <div>▶ Running: {l.running.label} · {goTo(l.running.chatId)}</div>}
       {l.parked && <div className="warn">⏸ Next turn parked: {l.parked.reason}</div>}
       {l.waiting.length > 0 && <div className="dim">In line: {l.waiting.length}</div>}
@@ -154,7 +173,7 @@ export function Machines() {
         {tile('Model swaps, recent', fleet ? swaps(lc) : '—')}
         {tile('Running now, all machines', running ?? '—')}
         {tile('Errors last hour, all', errorsHour ?? '—')}
-        {tile('CI runner (419c)', <>— <NotBuilt what="runner status" /></>, 'ci')}
+        {tile('CI runner (419c)', ciTile, 'ci')}
         {tile('Last backup', live?.backup.at ? new Date(live.backup.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')}
       </div>
       <div className="dim" style={{ fontSize: 10, marginTop: 3 }}>live from the NexusHub call log · "—" until measured</div>
@@ -168,10 +187,11 @@ export function Machines() {
     </div>
   );
 
+  if (planner) return <Planner tabs={tabs} />;
   return (
     <>
       <Top>
-        <b>Machines</b>
+        <b>Machines</b>{tabs}
         {sit && <span className="tbtn" onClick={() => setPretend((x) => !x)} title="SIT only: test the machine-down alert">{pretend ? 'SIT: end the pretend outage' : 'SIT: pretend 419c is down'}</span>}
       </Top>
       <div className="body" style={{ minHeight: 0, overflow: 'hidden', position: 'relative' }}>
@@ -249,7 +269,7 @@ export function Machines() {
       <div className="gt"><span>①</span><span>GPU: nvidia-smi on 419c (built in, nothing installed)</span></div>
       <div className="gt"><span>②</span><span>Board: Linux temperature sensors</span></div>
       <div className="gt"><span>③</span><span>Read every minute; "—" if 419c doesn't answer</span></div>
-      <NotBuilt what="reading them (they show — until then)" /></div>);
+      <div className="gt"><span>ⓘ</span><span>{g?.at ? `Last read ${clock(g.at)}.` : g?.why ?? 'Not read yet.'}</span></div></div>);
     if (ov === 'down') return (<div className="ov dr">{X}<h3 className="bad">{name} is not answering</h3>
       <div className="kv" style={{ gridTemplateColumns: '130px 1fr', borderTop: 0 }}>
         <div>Since</div><div>—</div><div>Jobs on backups</div><div>{jobsOn(k)} jobs whose main runs here</div><div>Phone alert</div><div>at 15 min, and again when it is back</div></div>

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { defaultsApi } from '../../api/workspace';
 import { RECOMMENDED, type Defaults } from '../../../../../shared/defaults.ts';
-import { PRODUCT_LIST } from '../../../../../shared/products.ts';
+import { LOCAL_ONLY_PRODUCTS } from '../../../../../shared/runPlan.ts';
+import { PRODUCT_LIST, servesProduct } from '../../../../../shared/products.ts';
 import type { FleetLoad, RegisterModel, ServiceOverview } from '@/lib/api';
 import type { Answer, Chat, ChatSummary, CliTool, Listing, Mode, Project, Slot } from '../../api/workspace';
 
@@ -44,12 +45,21 @@ export function aiList(reg: RegisterModel[], fleet: FleetLoad | null, tools: Cli
   }).sort((a, b) => Number(b.note.endsWith(' loaded')) - Number(a.note.endsWith(' loaded')));
   return [...cloud, ...local.slice(0, 6)];
 }
+/** The AIs a planned thread's team is picked from. Kimi is switched on per chat; a project that stays inside has local AIs only. */
+export const teamChoice = (p: Project, ais: AI[]) => ais.filter((a) => a.key !== 'cloud:kimi' && !(p.staysInside || (p.product && LOCAL_ONLY_PRODUCTS.includes(p.product)) ? a.k === 'cloud' : false));
+/** Who a planning session asks (§7): the project's team; without one, the local AIs New chat's quick pick would take. */
+export function sessionTeam(p: Project, ais: AI[]): { team: Slot[]; left: string[]; modes: Array<'single' | 'duel' | 'debate' | 'all'>; local: Slot | null } {
+  const can = teamChoice(p, ais).filter((a) => !a.dis), locals = can.filter((a) => a.k === 'local');
+  const find = (t: Slot) => can.find((a) => a.key === t.key), slot = (a: AI, model?: string) => slotOf(a, 'AI', model ?? a.models?.[0]);
+  const team = p.team.length ? p.team.flatMap((t) => { const a = find(t); return a ? [slot(a, t.model)] : []; }) : locals.slice(0, 2).map((a) => slot(a));
+  return { team, left: p.team.filter((t) => !find(t)).map((t) => t.label), modes: (['single', 'duel', 'debate', 'all'] as const).filter((m) => (p.team.length ? team.length : can.length) >= MODES[m].min), local: locals[0] ? slot(locals[0]) : null };
+}
 export const slotOf = (a: AI, role: string, model?: string): Slot => ({ role, key: a.key, label: model ? `${a.n} · ${model.replace(/^.*\//, '')}` : a.n, kind: a.k, ...(model ? { model } : {}) });
 
 /** Phase 9: every product on the one list (shared/products.ts), with how many NexusHub services it uses (0 for a new
  *  one like Ashbound). YUGA is never a product. */
 export function productsOf(services: ServiceOverview[]): Array<{ name: string; services: number }> {
-  return PRODUCT_LIST.map((p) => ({ name: p.name, services: services.filter((s) => !/yuga/i.test(s.id) && (p.id === 'cineforge' ? /cineforge/i.test(s.notes ?? '') : s.id.split('.')[0] === p.id)).length }));
+  return PRODUCT_LIST.map((p) => ({ name: p.name, services: services.filter((s) => servesProduct(p, s)).length }));
 }
 
 export const ago = (iso: string, now: number) => {

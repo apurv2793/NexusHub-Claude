@@ -58,6 +58,11 @@ export async function listTools(fresh = false): Promise<ToolInfo[]> {
 
 export type CliRun = { id: string; tool: CliTool; model: string; chatId: string; state: 'running' | 'done' | 'error'; output: string; answer: string | null; error: string | null; startedAt: string; ms: number | null; usage: { input: number; output: number } | null; folder: string };
 const runs = new Map<string, CliRun & { kill?: () => void }>();
+/** Toolbelt step 3: what Claude is handed for a chat (extra options and the add-ons' keys). Set by the toolbelt
+ *  routes; anything that goes wrong there means "no add-ons", never a failed turn. */
+type HandOff = (chatId: string, folder: string) => { args: string[]; env: Record<string, string> };
+let handOff: HandOff | null = null;
+export const setHandOff = (f: HandOff) => { handOff = f; };
 function strip(s: string) { return s.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\r(?!\n)/g, '\n'); }
 const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 80);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
@@ -75,7 +80,10 @@ export function startRun(tool: CliTool, model: string, prompt: string, chatId: s
   const t0 = Date.now();
   const r: CliRun & { kill?: () => void } = { id, tool, model, chatId, state: 'running', output: '', answer: null, error: null, startedAt: new Date(t0).toISOString(), ms: null, usage: null, folder };
   runs.set(id, r);
-  const child = spawn(binOf(tool), ARGS[tool](model, p), { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'], env: plainEnv() });
+  let h: ReturnType<HandOff> = { args: [], env: {} };
+  if (tool === 'claude' && handOff) { try { h = handOff(chatId, folder); } catch { h = { args: [], env: {} }; } }
+  // Its options go before -p, so --allowedTools never swallows the prompt.
+  const child = spawn(binOf(tool), [...h.args, ...ARGS[tool](model, p)], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...h.env } });
   // stdout: stream-json events (Claude) or plain text (older CLIs, stand-ins). Live output shows text, never raw JSON.
   let stdout = '', buf = '', json = false, result: string | null = null, failed = false;
   const show = (s: string) => { r.output = (r.output + s).slice(-200_000); };

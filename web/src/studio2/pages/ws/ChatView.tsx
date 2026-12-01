@@ -3,8 +3,13 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type LineupLane, type Answer, type Chat, type TermToolName } from '../../api/workspace';
 import { Term } from './Term';
-import { NotBuilt, Top } from '../../frame';
-import { chained, CRITERIA, icn, useDefaults, isJudgeTurn, MODES, promptFor, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
+import { Top } from '../../frame';
+import { pf, tooLong, toSend, type Picked } from '../../api/projectFiles';
+import { AttachedNote, AttachTray, ListNote, ProjectFiles } from './ProjectFiles';
+import { ProjectTerms } from './ProjectTerms';
+import { CardChip, CardForm } from './Plan';
+import { SessionReview } from './Session';
+import { chained, CRITERIA, icn, useDefaults, isJudgeTurn, MODES, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
 
 // Existing chat (spec: Existing chat FINAL; mockup existing-chat-final.html): the view follows the run type (Single →
 // Notebook, Duel → Lanes, Debate / Ask all → Mondrian, Recipe → stages) with the E4 slim run strip on the right.
@@ -20,7 +25,7 @@ const TONE: Record<Tone, string> = { done: '#5affc0', you: '#ffd15a', wait: '#7f
 const tokensText = (a: Answer) => typeof a.tokens !== 'number' ? '—'
   : `${a.tokens} out${typeof a.tokensIn === 'number' ? ` · ${a.tokensIn} in` : ''} (${a.tokenSource === 'attributed' ? 'attributed by time' : 'measured'})`;
 
-type Props = { lanes?: LineupLane[]; chat: Chat; project?: Project; ais: AI[]; busy?: string; live: Record<string, { out: string; id: string }>; started: boolean; sendCli: (id: string, n: number, i: number) => void; startAuto: (id: string, n: number) => void; banner: ReactNode; onChat: (c: Chat) => void; run: (id: string, n: number) => void; onMove: () => void; reload: () => void };
+type Props = { lanes?: LineupLane[]; chat: Chat; project?: Project; ais: AI[]; busy?: string; live: Record<string, { out: string; id: string }>; started: boolean; sendCli: (id: string, n: number, i: number) => void; startAuto: (id: string, n: number) => void; banner: ReactNode; onChat: (c: Chat) => void; run: (id: string, n: number) => void; onMove: () => void; reload: () => void | Promise<void> };
 export function ChatView({ lanes = [], chat, project, ais, busy, live, started, sendCli, startAuto, banner, onChat, run, onMove, reload }: Props) {
   const nav = useNavigate();
   const defaults = useDefaults();
@@ -29,10 +34,15 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   const [drafting, setDrafting] = useState<number | null>(null);
   const [lessonNote, setLessonNote] = useState('');
   const [follow, setFollow] = useState('');
+  // Project extras step 1: files going with the next question of this chat, and where an answer was saved.
+  const [att, setAtt] = useState<Record<string, Picked[]>>({}), files = att[chat.id] ?? [], setFiles = (x: Picked[]) => setAtt((o) => ({ ...o, [chat.id]: x }));
+  const [spin, setSpin] = useState(''), [spunOff, setSpunOff] = useState<Record<string, string>>({}); // project extras step 2
+  const [savedTo, setSavedTo] = useState<Record<string, string>>({});
   const [edit, setEdit] = useState<Record<string, string>>({}); // "n:i:prompt" / "n:i:text" → draft
   const [paste, setPaste] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
   const [terms, setTerms] = useState<Record<string, { id: string; tool: TermToolName }>>({}); // this chat's terminals, one per seat
+  const [inPane, setInPane] = useState<string | null>(null); // the terminal opened from the 📁 pane
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [look, setLook] = useState('');
   // Phase 5a: the round-review card's draft per "entry:round", and which edited answers show their original.
@@ -63,8 +73,9 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     if (!isTerm(tt) || !a.prompt) return;
     try {
       setErr('');
-      const sk = a.seat ?? tt, id = terms[sk]?.id ?? (await cli.openTerminal(chat.id, tt, a.seat)).terminal.id;
-      if (!terms[sk]) setTerms((x) => ({ ...x, [sk]: { id, tool: tt } }));
+      // Asked every time: it is the same terminal while it is open, and a new one after it ended.
+      const sk = a.seat ?? tt, id = (await cli.openTerminal(chat.id, tt, a.seat)).terminal.id;
+      setTerms((x) => ({ ...x, [sk]: { id, tool: tt } }));
       const model = seatSlot(chat, a)?.model;
       const label = turnLabel(a, n), r = await cli.turn(id, label, a.prompt, model);
       setSent((x) => ({ ...x, [`${n}:${i}`]: { term: id, label, mode: r.mode, at: Date.now(), name: TERM[tt].name } }));
@@ -107,8 +118,11 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
           <span className="btn gh" onClick={() => draft(ek, a.text ?? '')}>✎ Fix capture</span>
           <span className="btn gh" onClick={async () => { if (await save(n, i, { state: a.kind === 'cloud' ? 'paste' : 'pending', text: '', by: null, ms: null, machine: '', error: '', kept: false, tokens: null, tokensIn: null, tokenSource: null })) run(chat.id, n); }}>↻ Redo</span>
           <span className="btn gh" onClick={() => copy(a.text ?? '')}>⧉ Copy</span>
-          {project && <span className="btn gh" onClick={() => nav(`/chats/new?project=${project.id}&q=${encodeURIComponent((a.text ?? '').slice(0, 300))}`)}>⤴ Spin off a thread</span>}
-        </div></>;
+          {project && (savedTo[`${chat.id}:${key}`] ? <span className="ok" style={{ fontSize: 12 }}>📁 saved: {savedTo[`${chat.id}:${key}`]}</span> : <span className="btn gh" data-guide="ch-save-answer" title="A new file in the project folder's answers; never over another" onClick={() => void pf.saveAnswer(project.id, chat.id, n, i).then((r) => setSavedTo((o) => ({ ...o, [`${chat.id}:${key}`]: r.path })), (e) => setErr(e instanceof Error ? e.message : String(e)))}>📁 Save to the folder</span>)}
+          {project && <span className="btn gh" data-guide="ch-spin" onClick={() => setSpin(spin === `${chat.id}:${key}` ? '' : `${chat.id}:${key}`)}>⤴ Spin off a thread</span>}
+          {spunOff[`${chat.id}:${key}`] && <span className="ok" style={{ fontSize: 12 }}>⤴ in the plan: {spunOff[`${chat.id}:${key}`]}</span>}
+        </div>
+        {project && spin === `${chat.id}:${key}` && <CardForm project={project} ais={ais} from={{ chatId: chat.id, n, i }} onCancel={() => setSpin('')} onDone={(_p, c, start) => { setSpin(''); setSpunOff((o) => ({ ...o, [`${chat.id}:${key}`]: c.name })); void Promise.resolve(reload()).then(() => { if (start) nav(`/chats/new?project=${project.id}&card=${c.id}`); }); }} />}</>;
     }
     if (a.state === 'error') return <><div style={{ color: '#ff9cf7' }}>⚠ {a.skipped ? 'Skipped by you · ' : ''}{a.error}</div><div className="acts" style={{ marginTop: 6 }}><span className="btn gh" onClick={() => redo(n, i)}>↻ Redo{a.kind === 'cloud' && !isTerm(cliOf(a.key)) ? ' (uses quota)' : ''}</span>{chained(chat.mode) && !a.skipped && <span className="btn gh" onClick={() => skip(n, i)}>⤼ Skip this seat</span>}</div></>;
     if (!ready(chat, n, i)) return <div className="dim">⧗ waits for the step before</div>;
@@ -133,7 +147,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
       <pre className="pv" data-guide="ch-live" style={{ maxHeight: 220, overflow: 'auto', fontFamily: 'JetBrains Mono, monospace', fontSize: 11, background: '#020608' }}>{lv.out || '…starting'}</pre>
       <div className="acts"><span className="btn gh" onClick={() => ws.stop(chat.id, n, i).then((r) => onChat(r.chat)).catch(() => {})}>■ Stop</span></div></>;
     if (edit[pk] !== undefined) return <><div className="dim" style={{ fontSize: 11 }}>Editing · only changes this turn</div><textarea className="pv" rows={4} value={edit[pk]} onChange={(e) => draft(pk, e.target.value)} aria-label="Edit the prompt" />
-      <div className="acts"><span className="btn pri" onClick={async () => { if (await save(n, i, { prompt: edit[pk] })) draft(pk, undefined); }}>✓ Done</span><span className="btn gh" onClick={() => draft(pk, promptFor(chat, n, i, project))}>↺ Reset to original</span><span className="btn gh" onClick={() => draft(pk, undefined)}>Cancel</span></div></>;
+      <div className="acts"><span className="btn pri" onClick={async () => { if (await save(n, i, { prompt: edit[pk] })) draft(pk, undefined); }}>✓ Done</span><span className="btn gh" onClick={() => void ws.prompt(chat.id, n, i).then((r) => draft(pk, r.prompt), (e) => setErr(e instanceof Error ? e.message : String(e)))}>↺ Reset to original</span><span className="btn gh" onClick={() => draft(pk, undefined)}>Cancel</span></div></>;
     return <>
       {a.state === 'paste' && a.error && <div className="warn" style={{ fontSize: 12, marginBottom: 4 }}>⚠ {a.error}</div>}
       <div className="dim" style={{ fontSize: 11 }}>Prompt NexusHub will paste{project ? <span style={{ color: 'var(--cy)' }}> (project brief added as background ✓)</span> : null}:</div>
@@ -152,7 +166,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
           <span className="btn gh" data-guide="ch-get" onClick={async () => { const r = await cli.answer(term, turnLabel(a, n), sent[key]?.at); if (r.text) { if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${TERM[tt].name} (you pressed Enter)`, tokens: r.usage?.outputTokens ?? null, tokensIn: r.usage?.inputTokens ?? null, tokenSource: r.usage ? 'attributed' : null })) run(chat.id, n); } else setLook(`No finished answer file yet (${r.file}).`); }}>⇣ Check now</span>
         </div>
         {look && <div className="dim" style={{ fontSize: 11 }}>{look}</div>}
-        {!(focus && `${focus.n}:${focus.i}` === key) && <Term id={term} />}</>}
+        {!(focus && `${focus.n}:${focus.i}` === key) && inPane !== term && <Term id={term} />}</>}
       <textarea className="pv" rows={3} style={{ marginTop: 8 }} placeholder={`Or paste ${tool}'s answer here yourself…`} value={paste[key] ?? ''} onChange={(e) => setPaste((p) => ({ ...p, [key]: e.target.value }))} aria-label="Paste the answer" />
       <div className="acts"><span className="btn pri" onClick={async () => { const t = (paste[key] ?? '').trim(); if (t && await save(n, i, { state: 'done', text: t, by: 'pasted' })) { setPaste((p) => ({ ...p, [key]: '' })); run(chat.id, n); } }}>⇣ Save the pasted answer</span></div>
       <div className="strip">{tt ? `⌨ one ${tool} terminal per chat, in its task folder · you start ${tool} and press Enter` : `☁ ${tool} answers in one-prompt mode in this chat's task folder · ✎ edit the prompt first if you like`}</div></>;
@@ -239,25 +253,25 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   const entryView = (e: Chat['entries'][number], n: number): ReactNode => {
     const idx = e.answers.map((_, i) => i);
     if (chat.mode === 'single') return (
-      <div className="nb" key={n}><div className="cell"><h5>You · Q{n + 1}</h5>{e.q}</div>
+      <div className="nb" key={n}><div className="cell"><h5>You · Q{n + 1}</h5>{e.q}<AttachedNote files={e.files} passed={e.passed} /></div>
         {idx.map((i) => { const a = e.answers[i]; return <div key={i} id={`tile-${n}-${i}`} className={`cell${a.kept ? ' k' : ''}`} style={a.state === 'paste' ? { borderLeftColor: 'var(--am)' } : undefined}><h5 style={a.state === 'paste' ? { color: 'var(--am)' } : undefined}>{a.kept ? '★ kept · ' : ''}{icn(a.kind)} {a.label} · answer to Q{n + 1}</h5>{sentence(n, i)}{spot(n, i)}</div>; })}</div>);
     if (chat.mode === 'duel') return (
-      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · turn {n + 1} · {e.q}</div>
+      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · turn {n + 1} · {e.q}<AttachedNote files={e.files} passed={e.passed} /></div>
         <div className="lanes" style={{ height: 'auto' }}>{idx.map((i) => { const a = e.answers[i]; return <div className="lane" key={i}><div className="lh" style={{ color: color(a.key) }}>{a.role} · {icn(a.kind)} {a.label}</div>{U(n, i, `turn ${n + 1}`)}</div>; })}</div></div>);
     if (chat.mode === 'debate') {
       const rounds = [...new Set(e.answers.filter((a) => a.role !== 'Judge').map((a) => a.round))], judge = idx.find((i) => e.answers[i].role === 'Judge');
       const score = (r: number) => idx.find((i) => e.answers[i].role === 'Score' && e.answers[i].round === r);
       const now = rounds.find((r) => e.answers.some((a) => a.round === r && a.role !== 'Judge' && a.state !== 'done'));
       return (
-        <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}</div>
+        <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}<AttachedNote files={e.files} passed={e.passed} /></div>
           {rounds.map((r) => <div key={r}><div className="rl">ROUND {r}{r === now ? ' · now' : ''}</div><div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.filter((i) => e.answers[i].round === r && !isJudgeTurn(e.answers[i])).map((i) => U(n, i, e.answers[i].role))}</div>{score(r) !== undefined && <div className="mon">{U(n, score(r) as number, `round ${r} score`)}</div>}{reviewCard(n, r)}</div>)}
           <div className="rl">VERDICT</div><div className="mon">{judge !== undefined ? U(n, judge, 'Judge') : <div className="u" style={{ borderTopColor: '#e8fffd' }}><div className="uh" style={{ color: '#e8fffd' }}>Judge · <span className="dim">you</span></div><span className="dim">{now ? `⧗ after round ${rounds.at(-1)} · judge: you` : 'Your call: ★ keep the side you agree with.'}</span></div>}</div>{board(n)}</div>);
     }
     if (chat.mode === 'recipe') return (
-      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}</div>
+      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · {e.q}<AttachedNote files={e.files} passed={e.passed} /></div>
         <div className="stg" style={{ height: 'auto' }}>{idx.map((i) => <div key={i} style={{ display: 'contents' }}>{i > 0 && <span className="arr">➜</span>}<div style={{ flex: 1, minWidth: 0, display: 'flex' }}>{U(n, i, `stage ${i + 1} · ${e.answers[i].role}`)}</div></div>)}</div></div>);
     return (
-      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · Q{n + 1} · {e.q}</div>
+      <div key={n} style={{ marginBottom: 14 }}><div className="q">You · Q{n + 1} · {e.q}{e.ask && <details style={{ fontSize: 11 }}><summary className="dim" style={{ cursor: 'pointer' }}>The answer shape asked for</summary><pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{e.ask}</pre></details>}<AttachedNote files={e.files} passed={e.passed} /></div>
         <div className="mon" style={{ gridTemplateColumns: '1fr 1fr' }}>{idx.map((i) => U(n, i, ''))}</div></div>);
   };
   const view = chat.entries.map((e, n) => <Fragment key={n}>{entryView(e, n)}{rateRow(n)}</Fragment>);
@@ -322,8 +336,8 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   const sending = !!busy;
   const send = async () => {
     const q = follow.trim();
-    if (!q) return;
-    try { const c = (await ws.ask(chat.id, q)).chat; setFollow(''); onChat(c); run(c.id, c.entries.length - 1); reload(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    if (!q || tooLong(files)) return;
+    try { const c = (await ws.ask(chat.id, q, toSend(files))).chat; setFollow(''); setFiles([]); onChat(c); run(c.id, c.entries.length - 1); reload(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   };
   const rename = async () => {
     if (!renaming?.trim()) return;
@@ -346,16 +360,16 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
       <button onClick={() => setPanel('slim')}>» slim strip</button>
     </div>
   ) : (
-    <div style={{ borderLeft: '1px solid var(--ln)', display: 'grid', gridTemplateRows: '30px minmax(0,1fr)', minHeight: 0 }}>
-      <div className="tt" style={{ display: 'flex', gap: 12, padding: '5px 10px', fontSize: 11, borderBottom: '1px solid var(--ln)', alignItems: 'center' }}><span style={{ color: 'var(--cy)' }}>📁 Workspace · {project?.folder || '—'}</span><button style={{ marginLeft: 'auto', color: '#ff9cf7', fontSize: 11, padding: '1px 6px' }} onClick={() => setPanel('slim')}>📁 ✕ close</button></div>
-      <div style={{ padding: 14, color: 'var(--dim)', lineHeight: 1.6 }}>The project folder's files and the terminals working in it show here.<br /><NotBuilt what="folder files and terminals" /></div>
+    <div style={{ borderLeft: '1px solid var(--ln)', display: 'grid', gridTemplateRows: '30px minmax(0,1fr)', gridTemplateColumns: 'minmax(0,1fr)', minHeight: 0, minWidth: 0 }}>
+      <div className="tt" style={{ display: 'flex', gap: 12, padding: '5px 10px', fontSize: 11, borderBottom: '1px solid var(--ln)', alignItems: 'center' }}><span title={project?.folder} style={{ color: 'var(--cy)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>📁 Workspace · {project?.folder || '—'}</span><button style={{ marginLeft: 'auto', color: '#ff9cf7', fontSize: 11, padding: '1px 6px', whiteSpace: 'nowrap' }} onClick={() => setPanel('slim')}>📁 ✕ close</button></div>
+      <div style={{ padding: 14, overflow: 'auto' }}>{project && <ProjectFiles key={project.id} project={project} picked={files} stamp={Object.keys(savedTo).length} onAttach={(x) => setFiles([...files.filter((f) => f.path !== x.path), x])} />}{project && <ProjectTerms key={`t:${project.id}`} project={project} chatId={chat.id} onShow={setInPane} />}</div>
     </div>
   );
 
   return (
     <div className="m-chat" style={{ display: 'contents' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: `minmax(0,1fr) ${panel === 'slim' ? 70 : panel === 'cards' ? 310 : 560}px`, minHeight: 0, minWidth: 0 }}>
-        <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr) 58px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `minmax(0,1fr) ${panel === 'slim' ? '70px' : panel === 'cards' ? '310px' : 'clamp(280px,38vw,560px)'}`, minHeight: 0, minWidth: 0 }}>
+        <div className={`main${panel === 'ws' ? ' wraptop' : ''}`} style={{ gridTemplateColumns: 'minmax(0,1fr)', gridTemplateRows: `${panel === 'ws' ? 'minmax(44px,auto)' : '44px'} minmax(0,1fr) ${files.length ? 'auto ' : ''}58px` }}>
           <Top>
             {project && <><a style={{ color: 'var(--cy)', cursor: 'pointer' }} onClick={() => nav(`/chats/p/${project.id}`)}>◂ {project.name}</a><span className="dim">›</span></>}
             {renaming === null ? <b style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 380 }}>{chat.title}</b>
@@ -386,6 +400,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
                 onChange={async (e) => { try { onChat((await ws.setContext(chat.id, e.target.value as 'full' | 'summary' | 'none')).chat); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } }}>
                 <option value="full">full answers</option><option value="summary">summaries (local)</option><option value="none">none</option>
               </select></label>
+            {project && <CardChip project={project} chatId={chat.id} onChanged={reload} onErr={setErr} />}
             {renaming === null && <button className="chip" data-guide="ch-rename" onClick={() => setRenaming(chat.title)}>✎ Rename</button>}
             <button className="chip mv" data-guide="ch-move" onClick={onMove}>↗ Move to…</button>
           </Top>
@@ -395,16 +410,20 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
             {err && <div className="q" role="alert">⚠ {err}</div>}
             {yourTurn}
             {lastN >= 0 && chat.entries[lastN].recipeWait && <div className="q" role="status" style={{ border: '1px solid var(--am)', padding: '6px 12px', color: 'var(--tx)' }}>⧗ {chat.entries[lastN].recipeWait}</div>}
+            {project && chat.planning && <SessionReview key={chat.id} project={project} chat={chat} ais={ais} onChat={onChat} onChanged={reload} />}
             {track}
             {gate}
             {view}
             {!chat.entries.length && <div className="dim">No questions yet. Ask one below.</div>}
+            {project && <ListNote key={project.id} id={project.id} />}
             {spotlight}
           </div></div>
+          {files.length > 0 && <AttachTray files={files} onChange={setFiles} ais={[...chat.slots.map((s) => `${s.label} (${s.role})`), ...(chat.judge ? [`${chat.judge.label} (judge)`] : [])]} cloud={[...new Set([...chat.slots, ...(chat.judge ? [chat.judge] : [])].filter((s) => s.kind === 'cloud').map((s) => s.label))]} />}
           <div className="composer">
+            {project && <button className="chip" data-guide="ch-attach" title="Attach a file from the project's folder" aria-label="Attach a file" onClick={() => setPanel('ws')}>📎{files.length ? ` ${files.length}` : ''}</button>}
             <input className="in" data-guide="ch-q" value={follow} onChange={(e) => setFollow(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} placeholder="Ask a follow-up…" aria-label="Ask a follow-up"
               style={{ background: 'transparent', color: 'var(--tx)', font: 'inherit', outline: 'none' }} />
-            <button className="chip" data-guide="ch-send" disabled={sending || !follow.trim()} onClick={send}>{sending ? 'Answering…' : 'Send ▸'}</button>
+            <button className="chip" data-guide="ch-send" disabled={sending || !follow.trim() || tooLong(files)} onClick={send}>{sending ? 'Answering…' : 'Send ▸'}</button>
           </div>
         </div>
         {side}

@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'child_process';
+import { execSync, spawn, type ChildProcess } from 'child_process';
 import fs from 'fs';
 import http from 'http';
 import type { AddressInfo } from 'net';
@@ -19,6 +19,9 @@ export const KIMI_KEY = 'test-kimi-key-do-not-leak';
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** A real folder for a project made in a test (project folders are checked). */
+export const projectFolder = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nx-proj-')));
+
 export interface TestServer {
   base: string;
   db: string;
@@ -35,6 +38,24 @@ export function testServer(port: number): TestServer {
     base,
     db,
     async start(extraEnv = {}) {
+      // A leftover server on this port (e.g. from a killed CI run) would answer instead of ours: refuse, loudly.
+      // A port can be held for a moment by another test's short-lived server; wait up to 20 s before calling it taken.
+      const busy = () => fetch(`${base}/api/v1/system/health`).then(() => true, () => false);
+      for (let i = 0; i < 40 && (await busy()); i++) await sleep(500);
+      if (await busy()) {
+        // Say who holds it (read-only listings; whichever this machine has).
+        let who = '';
+        for (const cmd of [`ss -ltnpH 'sport = :${port}'`, `lsof -nP -iTCP:${port} -sTCP:LISTEN`]) { try { who = execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); if (who) break; } catch { /* not on this machine */ } }
+        let cmdline = '';
+        const pid = who.match(/pid=(\d+)/)?.[1] ?? who.split('\n')[1]?.trim().split(/\s+/)[1];
+        if (pid) {
+          try { cmdline = execSync(`ps -o pid=,ppid=,etime=,args= -p ${pid}`, { encoding: 'utf8' }).trim(); } catch { /* no ps */ }
+          try { cmdline ||= `${fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ')} (cwd ${fs.readlinkSync(`/proc/${pid}/cwd`)}, started ${fs.statSync(`/proc/${pid}`).mtime.toISOString()})`; } catch { /* not Linux, or gone */ }
+        }
+        let range = '';
+        try { range = fs.readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf8').trim(); } catch { /* not Linux */ }
+        throw new Error(`port ${port} is already in use by another process: ${who || 'unknown'} ${cmdline}${range ? ` (this machine's random-port range: ${range})` : ''}`);
+      }
       // Own process group (detached), so stop() can signal the real server and
       // not just the `npx` wrapper — otherwise a "stopped" server can keep
       // answering on its port and a restart test talks to the old process.
@@ -51,6 +72,10 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_BACKUP_LOG: `${db}.backup.log`,
           NEXUSHUB_DEPLOYMENT_OVERRIDES: `${db}.deployment-overrides.json`,
           NEXUSHUB_LMS_BIN: "/nonexistent/lms", // tests never ask the real LM Studio
+          NEXUSHUB_GH_BIN: '/nonexistent/gh', // ...nor GitHub (the Machines CI tile)
+          NEXUSHUB_419C_SSH: '', // ...nor 419c over ssh (the Machines temperature tile)
+          NEXUSHUB_PLANNER_FILE: `${db}.planner.json`, // planner jobs made in tests never touch the real data/
+          NEXUSHUB_PLANNER_TICK: 'off', // ...and nothing starts on its own in a test
           NEXUSHUB_MODEL_STATUS: `${db}.model-status.json`, // retiring a model in a test never touches the real data/ // promotions never touch the real data/
           NEXUSHUB_PROVIDER_KEYS_DIR: `${db}.keys`, // a test never reads a real provider key file (W6)
           NEXUSHUB_CLOUD_USAGE: `${db}.cloud-usage.json`, // ...nor writes the real cloud token ledger
@@ -76,19 +101,35 @@ export function testServer(port: number): TestServer {
           // never make tests touch real machines. Tests that need local-only
           // mode pass it explicitly via extraEnv.
           NEXUSHUB_LOCAL_ONLY: 'false',
+          NEXUSHUB_QUIET: '{"ollama-419c":[]}', // no quiet hours unless a test sets them: a test never depends on the hour it runs
           NEXUSHUB_SIT: 'false', // a developer's .env must not switch tests into SIT mode
           NEXUSHUB_POC_FILE: `${db}.poc-tests.json`, // POC results never touch the real data/
           NEXUSHUB_SETTINGS_FILE: `${db}.studio-prefs.json`, // Settings changes in tests never touch the real data/
+          NEXUSHUB_CHAT_TEMPLATES_FILE: `${db}.chat-templates.json`, // New chat templates saved in tests never touch the real data/
           NEXUSHUB_WORKSPACE_FILE: `${db}.workspace.json`, // chats and projects made in tests never touch the real data/
+          NEXUSHUB_TOOLBELT_FILE: `${db}.toolbelt.json`, // add-ons and sources made in tests never touch the real data/
+          NEXUSHUB_ADDON_KEYS_DIR: `${db}.addon-keys`, // ...nor look at the owner's real key files
+          NEXUSHUB_CLAUDE_HOME: `${db}.claude-home`, // ...nor read the owner's real ~/.claude
+          NEXUSHUB_ADDON_CHECK_MS: '5000', // a stub add-on that hangs fails fast
           NEXUSHUB_TRASH_DIR: `${db}.trash`, // ...nor list the owner's real Trash
           NEXUSHUB_BOOKINGS_FILE: `${db}.bookings.json`, // windows booked in tests never reach the real calendar
           NEXUSHUB_PRODUCT_LAYOUTS_FILE: `${db}.product-layouts.json`, // product templates saved in tests never touch the real data/
+          NEXUSHUB_PRODUCT_HISTORY_FILE: `${db}.product-history.jsonl`,
+          NEXUSHUB_STAGE_RUNS_FILE: `${db}.stage-runs.jsonl`,
+          NEXUSHUB_GALLERY_RATINGS_FILE: `${db}.gallery-ratings.jsonl`,
+          NEXUSHUB_PRODUCT_WORK_FILE: `${db}.product-work.json`,
+          NEXUSHUB_PRODUCTS_FILE: `${db}.products.json`,
+          NEXUSHUB_RATED_EXAMPLES_FILE: `${db}.rated-examples.json`,
+          NEXUSHUB_PROJECT_FILES_FILE: `${db}.project-files.json`,
+          NEXUSHUB_PRODUCT_REQUESTS_FILE: `${db}.product-requests.json`,
+          NEXUSHUB_PRODUCT_SETTINGS_FILE: `${db}.product-setup.json`, // product recipes and toolbelts made in tests never touch the real data/
           LOCAL_BRAIN_PROVIDER: 'ollama-macbook',
           LOCAL_BRAIN_MODEL: 'stub-model',
           ALLOWED_PROVIDER_HOSTS: '',
           ...extraEnv,
         },
-        stdio: process.env.NX_TEST_VERBOSE ? 'inherit' : 'ignore',
+        // Not verbose: the server's output goes to <db>.stderr.log, so a dead test server can be read afterwards.
+        stdio: process.env.NX_TEST_VERBOSE ? 'inherit' : ['ignore', fs.openSync(`${db}.stderr.log`, 'a'), fs.openSync(`${db}.stderr.log`, 'a')],
       });
       for (let i = 0; i < 100; i++) {
         try {
@@ -197,6 +238,8 @@ export interface Stub {
   calls: () => number;
   /** Most chat calls answering at the same time (phase 3b: one turn per machine). */
   maxConcurrent: () => number;
+  /** Chat calls being answered right now. */
+  active: () => number;
   close: () => void;
 }
 
@@ -253,6 +296,7 @@ export async function openAiStub(opts: { delayMs?: number; reply?: string | ((bo
     auth,
     calls: () => chatCalls,
     maxConcurrent: () => maxActive,
+    active: () => active,
     close: () => server.close(),
   };
 }

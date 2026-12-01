@@ -5,9 +5,9 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { api, req, type Calendar, type Health, type LiveMetrics } from '@/lib/api';
 import { GUARDRAILS } from '../../../../shared/guardrails.ts';
-import { SETTINGS } from '../../../../shared/settings.ts';
+import { OWNER_SWITCHES, SETTINGS } from '../../../../shared/settings.ts';
 import { NotBuilt, Top } from '../frame';
-import { GUIDES } from '../guide/registry';
+import { GUIDE_LIST } from '../guide/registry';
 
 // Settings (spec: Settings FINAL layout SE1 + style switch + features, 19 Nov; mockup settings-guide.html).
 // Same markup and classes as the mockup. Guardrails come from the one list (shared/guardrails.ts) and are never
@@ -16,25 +16,28 @@ import { GUIDES } from '../guide/registry';
 const SEC: Array<[string, string]> = [['🔒 GUARDRAILS', '#ff3df2'], ['🧰 TOOLBELT LIBRARY', '#00fff0'], ['🔑 KEYS', '#ff5a7a'], ['⏱ SCHEDULES', '#9be7ff'], ['🔔 NOTIFICATIONS', '#ffd15a'], ['🎛 OWNER SWITCHES', '#ff9cf7'], ['👤 ACCESS', '#6fb6ff'], ['🗑 TRASH & BACKUPS', '#7fa9b2'], ['❓ GUIDES', '#00fff0'], ['🎨 APPEARANCE', '#7fa9b2'], ['ℹ ABOUT', '#7fa9b2'], ['🧠 MEMORY', '#ff9cf7'], ['📜 TERMS', '#ffd15a'], ['⚙ YOUR DEFAULTS', '#00fff0']];
 type Row = { t: string; v: ReactNode; k?: string; find?: string };
 type Log = { at: string; key: string; from: string; to: string; undoOf?: number; index: number };
+type Switch = { key: string; words: string; values: string[]; standing: string | null; now: string };
+type Version = { version: string; date: string; lines: string[] };
 type Data = {
-  values: Record<string, string>; log: Log[]; keys: Array<{ name: string; readable: boolean; ageDays: number }>; trash: Array<{ name: string; ageDays: number; folder: boolean }>;
+  values: Record<string, string>; log: Log[]; keys: Array<{ name: string; readable: boolean; ageDays: number }>; trash: Array<{ name: string; ageDays: number; folder: boolean; restorable: boolean }>;
+  quietHours: string | null; switches: Switch[]; changes: Version[];
   health: Health | null; cal: Calendar | null; live: LiveMetrics | null; poc: Record<string, Record<string, { result: string }>>; upcoming: number; auth: { authRequired: boolean; authenticated: boolean } | null;
 };
 const ago = (d: number) => (d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`);
-const words = (key: string) => SETTINGS.find((s) => s.key === key)?.words ?? key;
+const words = (key: string) => (key === 'notifications.quietHours' ? 'Alert quiet hours' : [...SETTINGS, ...OWNER_SWITCHES].find((s) => s.key === key)?.words ?? key);
 
 export function Settings() {
   const nav = useNavigate();
-  const [d, setD] = useState<Data>({ values: {}, log: [], keys: [], trash: [], health: null, cal: null, live: null, poc: {}, upcoming: 0, auth: null });
+  const [d, setD] = useState<Data>({ values: {}, log: [], keys: [], trash: [], quietHours: null, switches: [], changes: [], health: null, cal: null, live: null, poc: {}, upcoming: 0, auth: null });
   const load = useCallback(async () => {
     const r = await Promise.allSettled([
-      req<{ values: Record<string, string>; log: Log[] }>('/api/v1/settings'), req<{ files: Data['keys'] }>('/api/v1/settings/keys'), req<{ items: Data['trash'] }>('/api/v1/settings/trash'),
-      api.health(), api.calendar(), api.liveMetrics(), api.pocTests(), api.authStatus(),
+      req<{ values: Record<string, string>; log: Log[]; quietHours: string | null; switches: Switch[] }>('/api/v1/settings'), req<{ files: Data['keys'] }>('/api/v1/settings/keys'), req<{ items: Data['trash'] }>('/api/v1/settings/trash'),
+      api.health(), api.calendar(), api.liveMetrics(), api.pocTests(), api.authStatus(), req<{ versions: Version[] }>('/api/v1/settings/changes'),
     ]);
     const v = <T,>(x: PromiseSettledResult<T>, prev: T) => (x.status === 'fulfilled' ? x.value : prev);
     setD((p) => {
-      const s = v(r[0], { values: p.values, log: p.log });
-      return { values: s.values, log: s.log, keys: v(r[1], { files: p.keys }).files, trash: v(r[2], { items: p.trash }).items, health: v(r[3], p.health), cal: v(r[4], p.cal), upcoming: (v(r[4], p.cal)?.bookings ?? []).filter((b) => Date.parse(b.end) > Date.now()).length, live: v(r[5], p.live), poc: v(r[6], { pages: p.poc }).pages, auth: v(r[7], p.auth) };
+      const s = v(r[0], { values: p.values, log: p.log, quietHours: p.quietHours, switches: p.switches });
+      return { values: s.values, log: s.log, quietHours: s.quietHours, switches: s.switches, changes: v(r[8], { versions: p.changes }).versions, keys: v(r[1], { files: p.keys }).files, trash: v(r[2], { items: p.trash }).items, health: v(r[3], p.health), cal: v(r[4], p.cal), upcoming: (v(r[4], p.cal)?.bookings ?? []).filter((b) => Date.parse(b.end) > Date.now()).length, live: v(r[5], p.live), poc: v(r[6], { pages: p.poc }).pages, auth: v(r[7], p.auth) };
     });
   }, []);
   useEffect(() => { const t = setTimeout(load, 0); return () => clearTimeout(t); }, [load]);
@@ -45,6 +48,9 @@ export function Settings() {
   const [grx, setGrx] = useState('');
   const [kh, setKh] = useState('');
   const [toast, setToast] = useState('');
+  const [qh, setQh] = useState<null | { from: string; to: string }>(null);
+  const [sure, setSure] = useState('');
+  const [chg, setChg] = useState(false);
   const flash = (t: string) => { setToast(t); setTimeout(() => setToast(''), 10_000); };
   const set = async (key: string, value: string) => {
     try {
@@ -54,11 +60,27 @@ export function Settings() {
     } catch (e) { flash(`Not saved: ${e instanceof Error ? e.message : e}`); }
     await load();
   };
+  const saveQuiet = async () => {
+    try {
+      await req('/api/v1/settings/alert-quiet-hours', { method: 'PUT', body: JSON.stringify(qh) });
+      flash(`✓ Saved · alert quiet hours: ${qh!.from}–${qh!.to} UAE · undo from 🕘 Change log`); setQh(null);
+    } catch (e) { flash(`Not saved: ${e instanceof Error ? e.message : e}`); }
+    await load();
+  };
+  const restore = async (name: string) => {
+    try { const r = await req<{ to: string }>('/api/v1/settings/trash/restore', { method: 'POST', body: JSON.stringify({ name }) }); flash(`✓ Put back: ${r.to}`); }
+    catch (e) { flash(`Not restored: ${e instanceof Error ? e.message : e}`); }
+    await load();
+  };
+  const flip = async (w: Switch, value: string) => {
+    try { await req(`/api/v1/settings/${w.key}`, { method: 'PUT', body: JSON.stringify({ value, confirm: true }) }); flash(`✓ Saved · ${w.words}: ${value} · undo from 🕘 Change log`); }
+    catch (e) { flash(`Not saved: ${e instanceof Error ? e.message : e}`); }
+    setSure(''); await load();
+  };
   const val = (k: string) => d.values[k] ?? SETTINGS.find((s) => s.key === k)?.default ?? '';
   const ch = (k: string, label = 'Change…', onClick?: () => void) => <span className="tbtn" data-guide={k} style={{ fontSize: 11, marginLeft: 8, cursor: 'pointer' }} onClick={onClick}>{label}</span>;
   const lock = <span className="dim">🔒 owner rule</span>;
   const quiet419 = '04:30–07:45 and 18:10–18:45 UAE';
-  const guidePages: Array<[string, string, string]> = [['home', 'Home', '/'], ['workspace', 'Workspace', '/chats'], ['products', 'Products', '/products'], ['models', 'Models', '/models'], ['machines', 'Machines', '/machines'], ['recipes', 'Recipe studio', '/recipes'], ['settings', 'Settings', '/settings']];
 
   const rows = (i: number): Row[] => {
     switch (i) {
@@ -81,12 +103,9 @@ export function Settings() {
         { t: 'When you have time', v: 'stays in the app: never sent to your phone' },
         { t: 'To your phone', v: 'a machine down 15 min, and again when it is back' },
         { t: 'Phone channel', v: d.health ? ((d.health as Health & { phoneAlert?: { configured: boolean } }).phoneAlert?.configured ? 'set ✓ · address hidden, like a key' : 'not set (no alerts file in this copy)') : '—' },
-        { t: 'Alert quiet hours', v: <>set in the alerts file{ch('nt-qh', 'Change…', () => flash('Changing alert quiet hours from here is not built yet.'))}</>, find: 'alert quiet hours' },
+        { t: 'Alert quiet hours', v: <>{d.quietHours ? `${d.quietHours} UAE · the "down" alert waits until they end` : 'none set'}{ch('nt-qh', 'Change…', () => setQh(qh ? null : { from: d.quietHours?.slice(0, 5) ?? '23:00', to: d.quietHours?.slice(6) ?? '07:00' }))}</>, find: 'alert quiet hours' },
       ];
-      case 5: return [
-        { t: 'Kimi', v: <>{d.health?.localOnly ? 'local-only (off)' : 'on'}{ch('sw-kimi', 'Change…', () => setOv('switch'))}</> },
-        { t: 'Paid API scope', v: <>none{ch('sw-paid', 'Change…', () => setOv('switch'))}</> },
-      ];
+      case 5: return d.switches.map((w) => ({ t: w.words, v: <>{w.now} {w.standing && lock}{ch(w.key === 'switch.kimi' ? 'sw-kimi' : w.key === 'switch.paidApi' ? 'sw-paid' : `sw-${w.key}`, 'Change…', () => setOv('switch'))}</>, find: w.words }));
       case 6: return [
         { t: 'Signed in', v: d.auth ? (d.auth.authRequired ? (d.auth.authenticated ? 'yes, on this browser' : 'no') : 'no sign-in needed: this copy only listens on this Mac') : '—' },
         { t: 'Admin token', v: <>stored scrambled (hashed) <NotBuilt what="changing it here" /></> },
@@ -94,13 +113,15 @@ export function Settings() {
       ];
       case 7: return [
         { t: 'Trash folder', v: '~/.nexushub-trash · nothing is ever hard-deleted' },
-        ...d.trash.slice(0, 6).map((t, n) => ({ t: t.name, v: <>{ago(t.ageDays)}{ch(n === 0 ? 'tr-restore' : `tr-${n}`, 'Restore', () => flash('Restore is not built yet: the file is safe in ~/.nexushub-trash.'))}</>, find: t.name })),
+        ...d.trash.slice(0, 6).map((t, n) => ({ t: t.name, v: <>{ago(t.ageDays)}{t.restorable ? ch(n === 0 ? 'tr-restore' : `tr-${n}`, 'Restore', () => void restore(t.name)) : <span className="dim"> · where it came from was not recorded: it stays here</span>}</>, find: t.name })),
         { t: 'Last backup', v: d.live?.backup.at ? new Date(d.live.backup.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—' },
       ];
-      case 8: return guidePages.map(([p, name, to]) => {
-        const res = Object.values(d.poc[p] ?? {}), pass = res.filter((x) => x.result === 'pass').length, fail = res.filter((x) => x.result === 'fail').length;
-        return { t: name, v: <>{GUIDES[p]?.steps.length ?? '—'} steps · POC: {pass} passed, {fail} failed{ch(p === 'models' ? 'gd-models' : `gd-${p}`, '▶ Replay', () => nav(`${to}?guide=1`))}</> };
-      });
+      // Phase 12 (FG-2): one row per page guide; the same steps are the journey test, run on the real pages here.
+      case 8: return [{ t: 'Every guide', v: <>{GUIDE_LIST.reduce((n, g) => n + g.steps.length, 0)} steps on {GUIDE_LIST.length} pages{ch('gd-check', '▶ Check every guide', () => dispatchEvent(new Event('nx-journey')))}</> },
+        ...GUIDE_LIST.map((g) => {
+          const res = Object.values(d.poc[g.page] ?? {}), pass = res.filter((x) => x.result === 'pass').length, fail = res.filter((x) => x.result === 'fail').length;
+          return { t: g.label, v: <>{g.steps.length} steps · POC: {pass} passed, {fail} failed{ch(`gd-${g.page}`, '▶ Replay', () => nav(`${g.path}?guide=1`))}{ch(`gs-${g.page}`, '✦ Show me', () => nav(`${g.path}?show=1`))}</> };
+        })];
       case 11: case 12: case 13: return []; // Memory, Terms and Your defaults have their own panels
       case 9: return [
         { t: 'Style', v: <>H2 Holo Glass Noir {lock}</> },
@@ -113,7 +134,7 @@ export function Settings() {
       default: return [
         { t: 'Version', v: d.health ? `${d.health.version}${(d.health as Health & { commit?: string }).commit ? ` · ${(d.health as Health & { commit?: string }).commit}` : ''}` : '—' },
         { t: 'Last checks', v: '— (not recorded yet)' },
-        { t: 'Changes', v: <>what changed in each version <NotBuilt what="list of changes" /></> },
+        { t: 'Changes', v: <>{d.changes.length ? `${d.changes.length} versions · newest ${d.changes[0].version}, ${d.changes[0].date}` : '—'}{d.changes.length > 0 && ch('ab-chg', chg ? 'Hide' : 'Show ▸', () => setChg(!chg))}</> },
       ];
     }
   };
@@ -128,6 +149,12 @@ export function Settings() {
     <div className="gt"><span>1</span><span>Open <span className="mono">data/provider-keys/{kh}</span> in your editor. The value is never shown here.</span></div>
     <div className="gt"><span>2</span><span>Paste the new key there and save.</span></div>
     <div className="gt"><span>3</span><span>NexusHub reads it again; "last changed" updates here.</span></div></div>;
+  const qhBox = qh && <div className="cardx"><b style={{ color: 'var(--cy)' }}>Alert quiet hours (UAE time)</b>
+    <div className="gt"><span>⏱</span><span>From <input className="inp" data-guide="qh-from" style={{ width: 70, color: 'var(--tx)' }} value={qh.from} onChange={(e) => setQh({ ...qh, from: e.target.value })} /> to <input className="inp" style={{ width: 70, color: 'var(--tx)' }} value={qh.to} onChange={(e) => setQh({ ...qh, to: e.target.value })} /> as HH:MM</span></div>
+    <div className="gt"><span>ℹ</span><span>A "machine down" alert waits until quiet hours end; it is never dropped. The phone address is not shown or changed.</span></div>
+    <div style={{ marginTop: 8 }}><span className="tbtn p" data-guide="qh-save" onClick={() => void saveQuiet()}>✓ Confirm</span> <span className="tbtn" onClick={() => setQh(null)}>Cancel</span></div></div>;
+  const chgBox = chg && <div className="cardx">{d.changes.map((x) => <div key={x.version} style={{ marginBottom: 8 }}><b style={{ color: 'var(--cy)' }}>{x.version} · {x.date}</b>
+    {x.lines.map((l) => <div className="gt" key={l}><span>•</span><span>{l}</span></div>)}</div>)}<div className="dim" style={{ fontSize: 11 }}>From CHANGELOG.md</div></div>;
   const panel = mondrian
     ? <div className="pm" style={{ gridTemplateColumns: 'repeat(3,1fr)', gridAutoRows: 112, height: 'auto' }}>{R.map((r, i) => <div key={r.t} className="md" data-guide={r.k} style={{ borderTopColor: s[1], gridColumn: i === 0 ? 'span 2' : undefined }}><h4 style={{ color: s[1] }}>{r.t.toUpperCase()}</h4>{r.v}</div>)}</div>
     : R.map((r, i) => <div key={r.t}><div className="fr" data-guide={r.k} style={ss === 0 ? { cursor: 'pointer' } : undefined}
@@ -146,7 +173,7 @@ export function Settings() {
           <div style={{ padding: '16px 20px', overflow: 'auto' }}>
             <h2 style={{ fontFamily: 'Unbounded', fontWeight: 300, color: s[1] }}>{s[0]}</h2>
             <p className="dim" style={{ margin: '6px 0 12px' }}>{ss === 11 ? 'Lessons from your runs. A local model drafts them; only what you keep is stored, and only lessons you switch on go into prompts.' : ss === 0 ? 'Always-on rules. Watched on every action. Shown here, never switched off here.' : 'Every change asks you to Confirm and lands in the change log with ↶ Undo.'}</p>
-            {ss === 11 ? <MemoryPanel /> : ss === 12 ? <TermsPanel /> : ss === 13 ? <DefaultsPanel /> : panel}{ss === 7 && <ArchivePanel />}{ss === 9 && <ThemePanel />}{ss === 2 && khBox}
+            {ss === 11 ? <MemoryPanel /> : ss === 12 ? <TermsPanel /> : ss === 13 ? <DefaultsPanel /> : panel}{ss === 7 && <ArchivePanel />}{ss === 9 && <ThemePanel />}{ss === 2 && khBox}{ss === 4 && qhBox}{ss === 10 && chgBox}
           </div>
           {hits.length > 0 && <div style={{ position: 'absolute', left: 10, top: 52, width: 520, background: '#06141c', border: '1px solid var(--cy)', boxShadow: '0 8px 30px #000', padding: 6, zIndex: 4 }}>
             {hits.slice(0, 8).map((h, n) => <div key={h.sec + h.t} data-guide={n === 0 ? 'sr-1' : undefined} style={{ padding: '7px 8px', borderBottom: '1px solid var(--ln)', cursor: 'pointer' }} onClick={() => { setSs(h.i); setQ(''); }}><b>{h.sec} › {h.t}</b></div>)}
@@ -161,8 +188,11 @@ export function Settings() {
           {!d.log.length && <p className="dim">No changes yet.</p>}
           <div className="dim" style={{ marginTop: 10 }}>Every change made in Settings is listed here. Undo adds a new entry; nothing is erased.</div></div>}
         {ov === 'switch' && <><div className="shade" onClick={() => setOv(null)} /><div className="ov dlg"><h3>Owner switches</h3>
-          <div className="gt"><span>🔒</span><span>Kimi and the paid-API allowance change how NexusHub routes and spends. Today they change only when you ask Claude in chat, through a PR.</span></div>
-          <div className="gt"><span>⏳</span><span>Changing them here, with Confirm and a log entry, comes next. <NotBuilt what="owner switch changes" /></span></div>
+          {d.switches.map((w) => <div className="gt" key={w.key} style={w.standing ? { opacity: 0.55 } : undefined}><span>{w.standing ? '🔒' : '🎛'}</span><span><b>{w.words}</b>: {w.now}<br />
+            {w.standing ? <span className="dim">{w.standing} A standing rule: it changes only by telling Claude in a session.</span>
+              : sure === w.key ? <>Change to {w.values.find((x) => x !== w.now)}? <span className="tbtn p" onClick={() => void flip(w, w.values.find((x) => x !== w.now)!)}>✓ Confirm</span> <span className="tbtn" onClick={() => setSure('')}>Cancel</span></>
+              : <span className="tbtn" onClick={() => setSure(w.key)}>Change…</span>}</span></div>)}
+          <div className="dim" style={{ marginTop: 8 }}>A change made here asks you to Confirm and lands in the 🕘 Change log with ↶ Undo.</div>
           <div style={{ marginTop: 12 }}><span className="btn gh" data-guide="c-ok" style={{ fontSize: 12 }} onClick={() => setOv(null)}>Close</span></div></div></>}
         {toast && <div className="toast">{toast}</div>}
       </div>

@@ -8,6 +8,7 @@ import { loadedOn } from './modelPlatform.ts';
 import { sitDryRun } from '../sit.ts';
 import type { ModelProvider } from '../../shared/types.ts';
 import { lineup, moveToFront } from '../services/machineQueue.ts';
+import { ciStatus, gpu419c } from '../services/machineReadings.ts';
 
 // Studio v2 › Machines (spec: Machines FINAL features, owner 19 Nov):
 //  - Book a window: checks quiet hours and clashes, suggests the next free slot, saves only on the owner's Confirm.
@@ -38,6 +39,13 @@ function quietIn(provider: string, from: number, to: number): Array<[number, num
     }
   }
   return out;
+}
+/** Product extras step 3 (planner): the busy intervals on a machine between two times — quiet hours and every
+ *  booking (the owner's and the hand-written ones, e.g. Manifold's GPU window). */
+export function busyIn(provider: string, from: number, to: number): Array<[number, number]> {
+  const q = quietIn(provider, from, to);
+  const b = allBookings().filter((x) => x.provider === provider).map((x) => [Date.parse(x.start), Date.parse(x.end)] as [number, number]).filter(([a, z]) => a < to && from < z);
+  return [...q, ...b];
 }
 function checks(provider: string, from: number, to: number) {
   const quiet = quietIn(provider, from, to).some(([a, b]) => overlaps(from, to, a, b));
@@ -81,6 +89,11 @@ export async function turnFits(provider: ModelProvider, model: string): Promise<
 }
 
 export function registerMachineRoutes(app: Express) {
+  // 419c's GPU temperature/power (read at most once a minute) and the CI runner tile (cached 2 min); null = "—" + why.
+  app.get('/api/v1/system/machines/readings', async (_req: Request, res: Response) => {
+    const [gpu, ci] = await Promise.all([gpu419c(), ciStatus()]);
+    res.json({ gpu, ci });
+  });
   // Phase 3b: each machine's chat-turn line (what runs, what waits, why the head waits) and the owner's Move to front.
   app.get('/api/v1/system/lineup', (_req: Request, res: Response) => { res.json({ lanes: lineup() }); });
   app.post('/api/v1/system/lineup/:id/front', (req: Request, res: Response) => {

@@ -6,6 +6,7 @@ import { REFEREE_CONFIRMS } from '../engine/converge.ts';
 import { assertLocalOnly, assertModelAllowed, assertNotExcluded, deployments, isYugaModel, modelRegistry, promoteDeployment, rollbackDeployment } from '../modelRegistry.ts';
 import { promoteBlock, trialJobs } from '../services/trial.ts';
 import { state } from '../state.ts';
+import { productFor, recordDecision } from '../services/productHistory.ts';
 import { calendarSnapshot } from './services.ts';
 import { shadowSkips } from '../services/shadow.ts';
 import type { ServiceCall } from '../services/retention.ts';
@@ -182,7 +183,9 @@ export function registerTrainingRoutes(app: Express) {
       const target = { provider, model, ...(think ? { think } : {}) };
       const block = promoteBlock(key, target);
       if (block) throw new Error(block);
-      res.json({ key: req.params.key, deployment: promoteDeployment(key, target, state.providers.map((p) => p.id)) });
+      const deployment = promoteDeployment(key, target, state.providers.map((p) => p.id));
+      recordDecision(productFor(deployments()[key]?.useCase ?? key), `${key}: main model is now ${model}${think ? ` (${think})` : ''} on ${provider}`, typeof req.body?.why === 'string' ? req.body.why : null);
+      res.json({ key: req.params.key, deployment });
     } catch (e) {
       res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
     }
@@ -190,7 +193,9 @@ export function registerTrainingRoutes(app: Express) {
 
   app.post('/api/v1/deployments/:key/rollback', (req: Request, res: Response) => {
     try {
-      res.json({ key: req.params.key, deployment: rollbackDeployment(String(req.params.key), state.providers.map((p) => p.id)) });
+      const key = String(req.params.key), deployment = rollbackDeployment(key, state.providers.map((p) => p.id));
+      recordDecision(productFor(deployments()[key]?.useCase ?? key), `${key}: rolled back to ${deployment.primary?.model ?? 'the previous main'}`, typeof req.body?.why === 'string' ? req.body.why : null);
+      res.json({ key, deployment });
     } catch (e) {
       res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
     }

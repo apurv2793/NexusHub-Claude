@@ -1,6 +1,11 @@
+import type { AttachedFile } from '../../../../shared/projectFiles.ts';
+import type { Passed, PlanCard } from '../../../../shared/projectPlan.ts';
+import type { Planning } from '../../../../shared/planSession.ts';
 import { req } from '@/lib/api';
+import type { TermRow } from '../../../../shared/projectTerms.ts';
 import type { Defaults } from '../../../../shared/defaults.ts';
 import type { RecipeBody } from '../../../../shared/recipes.ts';
+import type { ChatTemplate, TemplateSetup } from '../../../../shared/chatTemplates.ts';
 
 // Studio v2 › Workspace calls (server/routes/workspace.ts). Local models answer through /api/v1/models/try.
 export type Mode = 'single' | 'duel' | 'debate' | 'all' | 'recipe';
@@ -9,11 +14,11 @@ export interface Answer extends Slot { seat?: string; round: number; from?: numb
 /** Phase 3b: one machine's chat-turn line (GET /api/v1/system/lineup). */
 export interface LineupTurn { id: string; chatId: string; n: number; i: number; label: string; provider: string }
 export interface LineupLane { lane: string; machine: string; running: LineupTurn | null; waiting: LineupTurn[]; parked: { reason: string; until: number | null } | null }
-export interface Entry { q: string; at: string; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> }
-export interface ChatBase { id: string; title: string; mode: Mode; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: 'full' | 'summary' | 'none'; review?: 'each' | 'auto'; judging?: 'standard' | 'thorough'; view?: 'sentences' | 'track'; recipe?: { id: string; title: string; label: string; body: RecipeBody }; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
+export interface Entry { q: string; at: string; files?: AttachedFile[]; passed?: Passed[]; ask?: string; merge?: boolean; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> }
+export interface ChatBase { id: string; title: string; mode: Mode; planning?: Planning; kimiOn?: boolean; autoSend?: boolean; started?: boolean; context?: 'full' | 'summary' | 'none'; review?: 'each' | 'auto'; judging?: 'standard' | 'thorough'; view?: 'sentences' | 'track'; recipe?: { id: string; title: string; label: string; body: RecipeBody }; mixedLineup?: boolean; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Chat extends ChatBase { entries: Entry[] }
 export interface ChatSummary extends ChatBase { asked: number; waiting: number; kept: number; running?: string | null }
-export interface Project { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; folder: string; rules: string[]; product: string | null; staysInside?: boolean; movedAt: string | null; createdAt: string; updatedAt: string }
+export interface Project { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; toolbeltItems?: string[]; folder: string; rules: string[]; product: string | null; staysInside?: boolean; plan?: PlanCard[]; movedAt: string | null; createdAt: string; updatedAt: string }
 export interface Listing { chats: ChatSummary[]; projects: Project[]; undo: { at: string; label: string } | null }
 export type MoveBody = { kind: 'chat'; id: string; to: 'new' | 'project' | 'product'; name?: string; projectId?: string; product?: string; ack?: boolean } | { kind: 'project'; id: string; product: string; ack?: boolean };
 
@@ -22,9 +27,13 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 /** Phase 5f (ST-4 A): "Your defaults", read by every page. */
 export const defaultsApi = { get: () => req<{ defaults: Defaults }>('/api/v1/defaults') };
 export const ws = {
+  /** New chat's saved templates (a plain JSON file under data/; delete = Trash). */
+  templates: () => req<{ templates: ChatTemplate[] }>(`${W}/templates`),
+  saveTemplate: (name: string, setup: TemplateSetup) => req<{ template: ChatTemplate; templates: ChatTemplate[] }>(`${W}/templates`, json('POST', { name, setup })),
+  trashTemplate: (id: string) => req<{ templates: ChatTemplate[] }>(`${W}/templates/${id}`, { method: 'DELETE' }),
   list: () => req<Listing>(W),
   chat: (id: string) => req<{ chat: Chat }>(`${W}/chats/${id}`),
-  createChat: (b: { title: string; mode: Mode; slots?: Slot[]; recipeId?: string; draft?: boolean; rounds?: number; judge?: Slot | null; projectId?: string | null; kimiOn?: boolean; autoSend?: boolean; view?: 'sentences' | 'track'; judging?: 'standard' | 'thorough'; review?: 'each' | 'auto' }) => req<{ chat: Chat }>(`${W}/chats`, json('POST', b)),
+  createChat: (b: { title: string; mode: Mode; slots?: Slot[]; recipeId?: string; draft?: boolean; rounds?: number; judge?: Slot | null; projectId?: string | null; kimiOn?: boolean; autoSend?: boolean; view?: 'sentences' | 'track'; judging?: 'standard' | 'thorough'; review?: 'each' | 'auto'; addons?: string[] }) => req<{ chat: Chat }>(`${W}/chats`, json('POST', b)),
   rename: (id: string, title: string) => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { title })),
   setAutoSend: (id: string, autoSend: boolean) => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { autoSend })),
   /** Phase 4 (RC-2 A): how much earlier work each turn sees. */
@@ -37,7 +46,10 @@ export const ws = {
   setView: (id: string, view: 'sentences' | 'track') => req<{ chat: Chat }>(`${W}/chats/${id}`, json('PATCH', { view })),
   rate: (id: string, n: number, rating: number | null) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/rating`, json('PUT', { rating })),
   review: (id: string, n: number, b: { round: number; steer?: string; swap?: Array<{ seat: string; slot: Slot }>; drop?: string[]; add?: Slot[] }) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/review`, json('POST', b)),
-  ask: (id: string, q: string) => req<{ chat: Chat }>(`${W}/chats/${id}/entries`, json('POST', { q })),
+  /** `start` = this first question starts that planned thread, with the answers passed on to it. */
+  ask: (id: string, q: string, files: AttachedFile[] = [], start?: { card: string; passed: Passed[] }) => req<{ chat: Chat }>(`${W}/chats/${id}/entries`, json('POST', { q, ...(files.length ? { files } : {}), ...(start ?? {}) })),
+  /** The turn's prompt as NexusHub builds it now (Reset to original). */
+  prompt: (id: string, n: number, a: number) => req<{ prompt: string }>(`${W}/chats/${id}/entries/${n}/answers/${a}/prompt`),
   answer: (id: string, n: number, a: number, b: Partial<Answer>) => req<{ chat: Chat }>(`${W}/chats/${id}/entries/${n}/answers/${a}`, json('PUT', b)),
   // Phase 3a: the server runs the turns; these wake it or record the owner's decision.
   run: (id: string, n: number) => req<{ chat: Chat }>(`${W}/chats/${id}/run`, json('POST', { n })),
@@ -49,6 +61,7 @@ export const ws = {
   front: (id: string) => req<{ lanes: LineupLane[] }>(`/api/v1/system/lineup/${id}/front`, json('POST', {})),
   createProject: (b: Partial<Project>) => req<{ project: Project }>(`${W}/projects`, json('POST', b)),
   /** Phase 5e: PJ-1 stays-inside switch; PJ-2 Open files (the run folder's list and one file). */
+  setProjectToolbelt: (id: string, toolbelt: 'all' | 'pick', toolbeltItems: string[]) => req<{ project: Project }>(`${W}/projects/${id}/toolbelt`, json('PATCH', { toolbelt, toolbeltItems })),
   setProjectStays: (id: string, staysInside: boolean) => req<{ project: Project }>(`${W}/projects/${id}`, json('PATCH', { staysInside })),
   files: (id: string) => req<{ files: Array<{ path: string; name: string; bytes: number }> }>(`${W}/chats/${id}/files`),
   readFile: (id: string, path: string) => req<{ text: string }>(`${W}/chats/${id}/files/read?path=${encodeURIComponent(path)}`),
@@ -82,6 +95,8 @@ export const cli = {
   run: (id: string) => req<{ run: CliRun }>(`${C}/runs/${id}`),
   stop: (id: string) => req<{ stopped: boolean }>(`${C}/runs/${id}/stop`, json('POST', {})),
   openTerminal: (chatId: string, tool: TermToolName, seat?: string) => req<{ terminal: { id: string; ended: boolean } }>(`${C}/terminals`, json('POST', { chatId, tool, seat })),
+  /** Project extras step 4: the open terminals of a project's chats. */
+  ofProject: (id: string) => req<{ terminals: TermRow[] }>(`/api/v1/workspace/projects/${id}/terminals`),
   type: (id: string, text: string) => req<{ ok: boolean }>(`${C}/terminals/${id}/type`, json('POST', { text })),
   /** Step 1: one turn for an owner-driven tool: the start command carrying the prompt, or a one-line pointer. Never sent. */
   turn: (id: string, label: string, prompt: string, model?: string) => req<{ mode: 'start' | 'pointer' | 'launch'; promptFile: string; answerFile: string; typed: string }>(`${C}/terminals/${id}/turn`, json('POST', { label, prompt, model })),
