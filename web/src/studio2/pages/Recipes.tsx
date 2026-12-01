@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { answerLayout, ARROWS, BLANKS, CHAT_FIELDS, checkRecipe, defaultPrompt, fillPrompt, hasPrompt, tidy, unknownBlanks, versionLabel, type BlockKind, type CheckLine, type Link, type RecipeAi, type RecipeBody, type Stage } from '../../../../shared/recipes.ts';
+import { answerLayout, ARROWS, BLANKS, CHAT_FIELDS, checkRecipe, defaultPrompt, fillPrompt, hasPrompt, tidy, unknownBlanks, usesAi, versionLabel, type BlockKind, type CheckLine, type Link, type RecipeAi, type RecipeBody, type Stage } from '../../../../shared/recipes.ts';
 import { useNavigate } from 'react-router';
 import { compareVersions, flagsText, scoreAvg, starsAvg, tokensPerRun, versionsOf, versionStats, type TrackRun } from '../../../../shared/trackRecord.ts';
 import { starsText, timeText } from '../../../../shared/history.ts';
 import { NotBuilt, Top } from '../frame';
 import { ws } from '../api/workspace';
-import { recipesApi, type FullRecipe, type RecipeRow, type Run } from '../api/recipes';
+import { AskBar, RuleCheck } from './RecipeAsk';
+import { recipesApi, type Asked, type FullRecipe, type RecipeRow, type Run } from '../api/recipes';
 import { req } from '@/lib/api';
 import { BUILTIN_TOOLS, type AddonState } from '../../../../shared/toolbelt.ts';
 
@@ -63,6 +64,11 @@ export function Recipes() {
   const pr = useRef<HTMLTextAreaElement>(null);
   const [drafting, setDrafting] = useState('');
   const [draftBy, setDraftBy] = useState<Record<string, string>>({});
+  // Area 4: what the local model changed on the canvas, until it is kept, undone or edited; and what is being waited for.
+  const [asked, setAsked] = useState<(Asked & { after: RecipeBody }) | null>(null);
+  const [waiting, setWaiting] = useState<'' | 'draft' | 'ask'>('');
+  const [askErr, setAskErr] = useState('');
+  const now = useRef<{ draft: RecipeBody; selId: string | null; token: number; stop: AbortController | null }>({ draft: EMPTY, selId: null, token: 0, stop: null });
   // track record (phase 6c, RC-3): the chats that ran this recipe; chips pick a version, ⇄ compares two
   const [track, setTrack] = useState<{ id: string; runs: TrackRun[]; err: string } | null>(null);
   const [ver, setVer] = useState(''); // '' = all versions
@@ -119,7 +125,7 @@ export function Recipes() {
   const st = draft.stages.filter((s) => s.kind !== 'note');
   const ai = (s: Stage) => ais.find((a) => a.key === s.ai);
   const color = (s: Stage) => ({ you: '#ff9cf7', decision: '#ff3df2', merge: '#9be7ff', tool: '#9be7ff', note: '#7fa9b2', ai: '' }[s.kind] || (!ai(s) ? '#7fa9b2' : ai(s)!.kind === 'local' ? LC : ai(s)!.kind === 'paid' ? '#ff5a7a' : SUB_C[s.ai] ?? LC));
-  const aiText = (s: Stage) => (s.kind === 'ai' ? ai(s)?.label ?? (s.ai || 'pick an AI ▾') : s.kind === 'you' ? 'You (judge)' : s.kind === 'decision' ? 'decision' : KIND[s.kind]);
+  const aiText = (s: Stage) => (s.kind === 'ai' ? ai(s)?.label ?? (s.ai || 'pick an AI ▾') : s.kind === 'you' ? 'You (judge)' : `${s.kind === 'decision' ? 'decision' : KIND[s.kind]}${usesAi(s) ? ` · ${ai(s)?.label ?? s.ai}` : s.kind === 'decision' ? ' · you' : s.kind === 'merge' ? ' · pick an AI' : ''}`);
   const pasteIdx = st.findIndex((s) => s.kind === 'ai' && ai(s)?.paste);
   const term = pasteIdx >= 0 ? `inline in Stage ${draft.stages.indexOf(st[pasteIdx]) + 1}` : 'none';
 
@@ -185,14 +191,44 @@ export function Recipes() {
     if (f.link !== undefined) { setMode('canvas'); setArrow(f.link); setDot(''); return; }
     if (f.stage) { setHl(`${f.stage}:${f.field ?? ''}`); setSel(f.stage); setOpen(f.stage); if (mode === 'canvas') setSide(''); else setMode('stages'); }
   };
-  const describe = async () => {
-    if (!said.trim()) return flash('Type what you want first, in plain words.');
+  /** A local model's answer is used only if the recipe on screen is still the one it was asked about. */
+  const fromLocal = async <T,>(what: 'draft' | 'ask', call: (s: AbortSignal) => Promise<T>, take: (x: T) => void) => {
+    const was = { ...now.current, token: ++now.current.token };
+    const stop = new AbortController();
+    now.current.stop = stop;
+    setWaiting(what); setAskErr('');
+    try {
+      const x = await call(stop.signal);
+      if (now.current.token !== was.token) return;
+      if (now.current.draft !== was.draft || now.current.selId !== was.selId) return setAskErr('The recipe on screen changed while the local model was working, so its answer was not used. Ask again.');
+      take(x);
+    } catch (e) { if (now.current.token === was.token) setAskErr(msg(e)); } finally { if (now.current.token === was.token) setWaiting(''); }
+  };
+  const stopWaiting = () => { now.current.token++; now.current.stop?.abort(); setWaiting(''); };
+  useEffect(() => () => now.current.stop?.abort(), []); // the page closed
+  const noAi = (u: string[]) => (u.length ? ` It named ${u.join(', ')}, which a stage can't use: pick an AI there.` : '');
+  const describe = () => {
+    if (!said.trim()) return setAskErr('Type what you want first, in plain words.');
+    if (!guard('describe')) return;
+    void fromLocal('draft', (s) => recipesApi.draft(said, s), (r) => {
+      setSelId(''); setCur(null); setDraft(r.recipe); setDirty(true); setChk(null); setChecked(false); setHist({ undo: [EMPTY], redo: [] }); setRuns([]); setOpen(''); setSel(''); setArrow(null); setDot(''); setAsked(null); setWarn('');
+      setMode('stages');
+      flash(`✦ ${r.by} (local) drafted ${r.recipe.stages.length} stages. Read them, set the tools, then Save draft.${noAi(r.unknown)}`);
+    });
+  };
+  const askChange = (say: string, done: () => void) => void fromLocal('ask', (s) => recipesApi.ask(draft, say, s), (r) => {
+    edit(() => r.recipe); setAsked({ ...r, after: r.recipe }); setArrow(null); setDot(''); setSel(''); done();
+    if (r.unknown.length) setAskErr(noAi(r.unknown).trim());
+  });
+  const describeByRules = async () => {
+    if (!said.trim()) return setAskErr('Type what you want first, in plain words.');
+    if (!guard('describe')) return;
     setBusy(true);
     try {
       const t = await recipesApi.draftFrom(said);
       const r = await recipesApi.get(t.template.id);
       show(r.recipe, r.runs); setMode('stages'); setSaid('');
-      flash(`✦ Drafted ${r.recipe.stages.length} stages from your words, by fixed rules (Claude drafting is not built yet). Adjust them here.`);
+      flash(`✦ Drafted ${r.recipe.stages.length} stages from your words, by fixed rules, with no AI. Adjust them here.`);
       await load();
     } catch (e) { flash(`No draft: ${msg(e)}`); } finally { setBusy(false); }
   };
@@ -236,14 +272,17 @@ export function Recipes() {
     return o;
   }, [draft]);
 
+  useEffect(() => { now.current.draft = draft; now.current.selId = selId; }, [draft, selId]);
+  const change = asked && asked.after === draft ? asked : null;
+
   // ---------- pieces
   const hs = (s: Stage, f: string): CSSProperties => (hl === `${s.id}:${f}` ? { ...IN, outline: '2px solid var(--mg)' } : IN);
   const row = (t: string, c: ReactNode) => <div className="fr" key={t} style={{ gridTemplateColumns: '80px 1fr', padding: '5px 0' }}><b>{t}</b><div>{c}</div></div>;
   const choices = (s: Stage) => ais.filter((a) => (a.kind === 'local' && a.status === 'live') || a.kind === 'subscription' || a.key === s.ai);
   const editor = (s: Stage) => <>
     {row(s.kind === 'note' ? 'Note' : 'Name', <input className="inp" style={hs(s, 'name')} value={s.name} onChange={(e) => setStage(s.id, { name: e.target.value })} />)}
-    {s.kind === 'ai' && row('AI', <select className="inp" style={hs(s, 'ai')} value={s.ai} onChange={(e) => setStage(s.id, { ai: e.target.value })}>
-      <option value="">pick an AI ▾</option>{choices(s).map((a) => <option key={a.key} value={a.key}>{a.label}{a.status !== 'live' ? ` (${a.status})` : ''}</option>)}</select>)}
+    {(s.kind === 'ai' || s.kind === 'merge' || s.kind === 'decision') && row('AI', <select className="inp" style={hs(s, 'ai')} value={s.ai} onChange={(e) => setStage(s.id, { ai: e.target.value })}>
+      <option value="">{s.kind === 'decision' ? 'you decide' : 'pick an AI ▾'}</option>{choices(s).map((a) => <option key={a.key} value={a.key}>{a.label}{a.status !== 'live' ? ` (${a.status})` : ''}</option>)}</select>)}
     {s.kind !== 'note' && row('Role', <input className="inp" style={hs(s, 'role')} value={s.role} onChange={(e) => setStage(s.id, { role: e.target.value })} />)}
     {s.kind !== 'note' && row('Gets', <input className="inp" style={IN} value={s.gets} onChange={(e) => setStage(s.id, { gets: e.target.value })} />)}
     {s.kind !== 'note' && row('Hands on', <input className="inp" style={IN} value={s.handsOn} onChange={(e) => setStage(s.id, { handsOn: e.target.value })} />)}
@@ -259,7 +298,7 @@ export function Recipes() {
       </div>
       {s.kind === 'ai' && s.ai && s.ai !== 'cloud:claude' && <div style={{ fontSize: 11, opacity: 0.6 }}>{!s.ai.startsWith('cloud:') ? 'Local models take no add-ons: built-in tools only.' : 'Only Claude takes add-ons for now: built-in tools only.'}</div>}
       <div style={{ fontSize: 11, opacity: 0.6 }}>{s.tools === null ? 'Not set yet.' : s.tools.length ? '' : 'No tools needed.'} A recipe runs on its own, so "Ask me" add-ons are asked once when you press Run.</div></>)}
-    {s.kind === 'decision' && row('Rule', <><input className="inp" style={hs(s, 'rule')} value={s.rule ?? ''} placeholder="If … then yes" onChange={(e) => setStage(s.id, { rule: e.target.value })} /><span style={{ opacity: 0.5 }}>✦ Claude checks it is clear</span><NotBuilt what="Claude's check of the rule" /></>)}
+    {s.kind === 'decision' && row('Rule', <><input className="inp" style={hs(s, 'rule')} value={s.rule ?? ''} placeholder="If … then yes" onChange={(e) => setStage(s.id, { rule: e.target.value })} /><RuleCheck key={`${s.id}:${s.rule ?? ''}`} rule={s.rule ?? ''} gets={s.gets} /></>)}
     {hasPrompt(s) && promptBox(s)}
     {s.kind !== 'note' && row('Time limit', <><input type="number" min={1} className="inp" style={{ ...IN, width: 70 }} value={s.timeLimitMin} onChange={(e) => setStage(s.id, { timeLimitMin: Number(e.target.value) || 1 })} /> min</>)}
   </>;
@@ -301,7 +340,7 @@ export function Recipes() {
 
   const startv = <div style={{ alignSelf: 'start' }}>
     <div style={{ textAlign: 'center', marginTop: 26, color: 'var(--cy)', fontFamily: 'Unbounded', fontWeight: 300, fontSize: 18 }}>How do you want to build it? Pick one.</div>
-    <div className="stc">{([['✦ Describe it', '#ff9a5a', 'Say what you want in plain words. Claude drafts the stages, AIs and tools. Opens in Stages.', 'describe'], ['▤ Build stages', '#00fff0', 'Start blank with linked stage blocks. Best for most recipes.', 'stages'], ['◇ Draw on canvas', '#ffd15a', 'Start blank with nodes and arrows. Best when it branches or loops.', 'canvas']] as const).map(([t, c, dsc, m]) =>
+    <div className="stc">{([['✦ Describe it', '#ff9a5a', 'Say what you want in plain words. A local model drafts the stages, AIs and arrows. Opens in Stages.', 'describe'], ['▤ Build stages', '#00fff0', 'Start blank with linked stage blocks. Best for most recipes.', 'stages'], ['◇ Draw on canvas', '#ffd15a', 'Start blank with nodes and arrows. Best when it branches or loops.', 'canvas']] as const).map(([t, c, dsc, m]) =>
       <div key={m} data-guide={`st-${m}`} style={{ borderTopColor: c, cursor: 'pointer' }} onClick={() => setMode(m)}><b style={{ color: c }}>{t}</b><p className="dim" style={{ marginTop: 8 }}>{dsc}</p></div>)}</div>
     <div className="dim" style={{ textAlign: 'center' }}>Pick one. Whichever you pick, it is the same recipe underneath, so you can still switch later with the chips on top.</div>
   </div>;
@@ -309,8 +348,10 @@ export function Recipes() {
   const describev = <div style={{ padding: '30px 60px', alignSelf: 'start' }}>
     <textarea className="big" data-guide="describe-box" style={{ ...IN, display: 'block', resize: 'vertical' }} value={said} onChange={(e) => setSaid(e.target.value)}
       placeholder="Every time we pick a seed count I want a draft from a local model, Claude to check it against the brief, Alibaba to find gaps, then me to decide." />
-    <div style={{ marginTop: 12 }}><span className="go" data-guide="draft-go" style={{ cursor: 'pointer' }} onClick={describe}>{busy ? 'Drafting…' : '✦ Draft recipe with Claude ▸'}</span><NotBuilt what="Claude writing it: today the draft comes from fixed rules" /></div>
-    <div className="cardx" style={{ marginTop: 16 }}>The draft becomes a new recipe and opens in ▤ Stages to edit. It uses only live local models: never YUGA, never a paid API.</div>
+    <div style={{ marginTop: 12 }}><span className="go" data-guide="draft-go" style={{ cursor: 'pointer' }} onClick={waiting ? undefined : describe}>{waiting === 'draft' ? '⧗ a local model is drafting…' : '✦ Draft recipe (local) ▸'}</span>
+      {waiting === 'draft' ? <span className="tbtn" style={{ marginLeft: 8 }} onClick={stopWaiting}>■ Stop</span> : <span className="tbtn" data-guide="draft-rules" style={{ marginLeft: 8 }} title="One stage per debate seat, chosen by words in your text. Saved as a new recipe at once." onClick={busy ? undefined : describeByRules}>{busy ? 'Drafting…' : 'By fixed rules, no AI'}</span>}</div>
+    {askErr && <div className="warn" role="alert" style={{ marginTop: 10 }}>⚠ {askErr}</div>}
+    <div className="cardx" style={{ marginTop: 16 }}>Your words go to a model on your own machines, nowhere else. It can take a minute or more. The draft becomes a new recipe in ▤ Stages and is not saved until you press Save draft. Its stages may use your live local models, Claude, Alibaba and Antigravity: never YUGA, never Kimi, never a paid API.</div>
   </div>;
 
   const stagesv = <div style={{ padding: '14px 18px', overflow: 'auto', minHeight: 0 }}>
@@ -427,7 +468,7 @@ export function Recipes() {
       onPointerUp={() => { drag.current = null; if (linking && linking !== s.id) connect(linking, s.id); }}
       onClick={() => { if (linking && linking !== s.id) return connect(linking, s.id); setSel(s.id); setDot(''); setArrow(null); setHl(''); }}
       style={{ position: 'absolute', left: s.x, top: s.y, width: NW, height: NH, background: '#0d2230', borderTop: `4px solid ${c}`, padding: '7px 10px', fontSize: 12, cursor: 'pointer', touchAction: 'none', overflow: 'hidden',
-        outline: s.id === sel ? '2px solid #e8fffd' : linking && linking !== s.id ? '1px dashed var(--cy)' : undefined, boxShadow: prev ? '0 0 14px rgba(0,255,240,.5)' : undefined,
+        outline: change?.ids.includes(s.id) ? '2px solid #ff9a5a' : s.id === sel ? '2px solid #e8fffd' : linking && linking !== s.id ? '1px dashed var(--cy)' : undefined, boxShadow: prev ? '0 0 14px rgba(0,255,240,.5)' : undefined,
         ...(dec ? { clipPath: 'polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%)', textAlign: 'center' } : {}) }}>
       <b>{s.name || KIND[s.kind]}</b><br /><span style={{ color: c }}>{aiText(s)}</span>
       {issues[s.id] && <span data-guide={s.id === firstDot ? 'dot' : undefined} title={issues[s.id].map((l) => l.t).join('; ')} onPointerDown={(e) => e.stopPropagation()}
@@ -475,7 +516,6 @@ export function Recipes() {
     <div style={{ display: 'grid', gridTemplateRows: '40px minmax(0,1fr)', minWidth: 0, minHeight: 0 }}>
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '0 10px', borderBottom: '1px solid var(--ln)', overflow: 'hidden', whiteSpace: 'nowrap' }}>
         {tb.map(([k, t, f, off]) => <button key={k} className="tbtn" data-guide={k} disabled={off} style={{ opacity: off ? 0.6 : 1, background: 'none' }} onClick={f}>{t}</button>)}
-        <span className="tbtn" data-guide="tb-ask" style={{ opacity: 0.5, cursor: 'pointer' }} onClick={() => flash('✦ Ask Claude is not built yet.')}>✦ Ask Claude</span><NotBuilt what="Ask Claude" />
       </div>
       <div style={{ position: 'relative', minHeight: 0 }}>
         <div ref={cv} style={{ position: 'absolute', inset: 0, overflow: 'auto', backgroundImage: 'radial-gradient(rgba(0,255,240,.13) 1px,transparent 1px)', backgroundSize: '20px 20px' }}
@@ -490,6 +530,7 @@ export function Recipes() {
           </div>
           {!draft.stages.length && <div className="dim" style={{ position: 'absolute', left: 30, top: 30 }}>Empty canvas: click or drag a block in from the palette.</div>}
         </div>
+        <AskBar change={change} busy={waiting === 'ask'} err={askErr} onAsk={askChange} onStop={stopWaiting} onKeep={() => setAsked(null)} onUndo={() => { setAsked(null); undo(); }} onErr={setAskErr} />
         {prev && <div style={{ position: 'absolute', left: 12, top: 8, right: 12, border: '1px solid var(--cy)', background: 'rgba(0,255,240,.08)', padding: '6px 10px', fontSize: 12, zIndex: 3 }}>▶ Preview: the order a run will take. Blocks with the same number run at the same time. No AI is called. Loops shown once.</div>}
         {dotPop || arrowPop}
         <div style={{ position: 'absolute', right: 10, bottom: 10, width: 120, height: 80, border: '1px solid var(--ln)', background: 'rgba(0,10,14,.8)' }}><span className="dim" style={{ fontSize: 9, padding: '2px 4px' }}>map</span>
@@ -516,7 +557,7 @@ export function Recipes() {
     : side === 'chatview' ? <div className="sp" style={{ overflow: 'auto' }}><h3>✱ Chat view</h3><p className="dim" style={{ fontSize: 12, marginBottom: 6 }}>How a run of this recipe looks in chat. Required before Publish.</p>
       {CHAT_FIELDS.map(([k, t]) => <div className="fr" key={k} style={{ gridTemplateColumns: '110px 1fr' }}><b>{t}</b><input className="inp" style={IN} value={draft.chatView[k]} placeholder={k === 'terminal' ? term : SUGGEST[k]} onChange={(e) => edit((b) => ({ ...b, chatView: { ...b.chatView, [k]: e.target.value } }))} /></div>)}
       <div className="cardx"><b style={{ color: '#ff9a5a' }}>✦ Suggestion</b> terminal {term}{pasteIdx >= 0 ? ": it's where the first paste-only AI is." : ': no stage needs a paste.'}{' '}
-        <span className="tbtn" style={{ fontSize: 11 }} onClick={() => edit((b) => ({ ...b, chatView: { turn: b.chatView.turn || SUGGEST.turn, view: b.chatView.view || SUGGEST.view, result: b.chatView.result || SUGGEST.result, terminal: b.chatView.terminal || term } }))}>Use suggestions</span><NotBuilt what="Claude's own suggestion (this one is by rule)" /></div>
+        <span className="tbtn" style={{ fontSize: 11 }} onClick={() => edit((b) => ({ ...b, chatView: { turn: b.chatView.turn || SUGGEST.turn, view: b.chatView.view || SUGGEST.view, result: b.chatView.result || SUGGEST.result, terminal: b.chatView.terminal || term } }))}>Use suggestions</span> <span className="dim">by fixed rules, no AI</span></div>
       <div style={{ marginTop: 10 }}><span className="tbtn" onClick={() => setSide('')}>Close</span></div></div>
     : side === 'publish' ? <div className="sp" style={{ overflow: 'auto' }}><h3>Publish v{(cur?.published ?? 0) + 1}?</h3>
       {([['Name', draft.title], ['Version', `v${(cur?.published ?? 0) + 1} (from ${label})`], ['Shows in', 'New chat → Recipe list, and ▶ Run with checks / ⚡ Run now here'],

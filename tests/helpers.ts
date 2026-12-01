@@ -238,6 +238,8 @@ export interface Stub {
   calls: () => number;
   /** Most chat calls answering at the same time (phase 3b: one turn per machine). */
   maxConcurrent: () => number;
+  /** Chat calls being answered right now. */
+  active: () => number;
   close: () => void;
 }
 
@@ -294,6 +296,7 @@ export async function openAiStub(opts: { delayMs?: number; reply?: string | ((bo
     auth,
     calls: () => chatCalls,
     maxConcurrent: () => maxActive,
+    active: () => active,
     close: () => server.close(),
   };
 }
