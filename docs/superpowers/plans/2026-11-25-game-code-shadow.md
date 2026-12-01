@@ -20,7 +20,7 @@
 - The caller always gets Laguna's answer, exactly as today, with no extra wait. Inkling runs after the reply is sent.
 - No Manifold request is ever shadowed. The code refuses `manifold.*`, on top of your decision.
 - Inkling's answers are never used for anything and never go into training files.
-- Inkling waits its turn: it runs only when no other live request is running, one at a time, so it doesn't slow Laguna's live work. (The exam today showed two models running at once slow each other down.)
+- Inkling waits its turn: it starts only when NexusHub has no other request, debate, exam or chat answer running, one at a time, and is stopped (within about a quarter of a second) when one arrives. Work that goes straight to LM Studio, outside NexusHub, isn't seen. (The exam today showed two models running at once slow each other down.)
 
 **Decisions for you** (my recommendation first):
 
@@ -340,3 +340,23 @@ test('summary pairs each shadow with its real call', async () => {
 - Shadow answers never get feedback, because callers only know the real request id. So `trainingRows` (which needs feedback) can't export them.
 - Measured numbers only. The summary returns counts. The UI shows "—" when a model has no pairs.
 - Known ceiling: one global shadow slot, and busy calls are skipped, not queued. Skips are counted, so lost samples are visible.
+
+---
+
+## Corrections, 1 Dec 2026 (owner: "Yes, fix them")
+
+A recheck of PR 209 found the recorder was not ready. Where the tasks above differ, the code and this list are right.
+
+| Was wrong | Now |
+|---|---|
+| Checked for other work only once, and only service calls | Watches the whole time, counts every kind of local model work and a deploy's drain, and stops Inkling |
+| Not counted as busy | `busy.shadow` in the health report; a deploy waits for it, then its drain stops it |
+| "Could not check" counted as a pass | `pass` is null; the pair never counts towards the 20 |
+| A broken machine or checker counted as Inkling failing | Recorded as not measured, with the reason. A timeout or an empty answer is still a failure |
+| Shadow answers in `service_calls` | Own table `shadow_calls`: not in statistics, the Gallery, feedback or training exports |
+| Different settings from the real call | Same temperature, JSON shape, length, time limit and thinking rule. Inkling's level is set: high |
+| Saved time included the check | The model's own time only |
+| `..` in a path became a false failure | Refused (400) |
+| Skips lost at a restart; pairs beside a backup or an older main model counted; thinking levels mixed | Skips are kept; only the current main model's pairs count; each level is its own row |
+
+Known limits: work sent straight to LM Studio or Ollama is not seen; a stopped model stays in memory until Ollama unloads it; requests Laguna itself could not answer are not compared (nothing is kept for them).

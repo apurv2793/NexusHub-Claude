@@ -30,8 +30,8 @@ export function lastBlock(text: string, langs: string[]): string | null {
 }
 
 const squash = (s: string) => s.replace(/\s+/g, ' ');
-const run = (bin: string, args: string[], cwd: string, ms: number) => new Promise<{ code: number | null; out: string }>((resolve) =>
-  execFile(bin, args, { cwd, timeout: ms, maxBuffer: 4_000_000, env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: os.tmpdir() } }, (err, stdout, stderr) =>
+const run = (bin: string, args: string[], cwd: string, ms: number, signal?: AbortSignal) => new Promise<{ code: number | null; out: string }>((resolve) =>
+  execFile(bin, args, { cwd, timeout: ms, signal, maxBuffer: 4_000_000, env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: os.tmpdir() } }, (err, stdout, stderr) =>
     resolve({ code: err ? (typeof (err as NodeJS.ErrnoException & { code?: unknown }).code === 'number' ? (err as unknown as { code: number }).code : 1) : 0, out: `${stdout}${stderr}` })));
 
 /** Static checks only (no game needed): block, rules, required parts. */
@@ -52,7 +52,7 @@ export function staticCheck(text: string, c: AshCase, def: AshDef): Omit<AshResu
 }
 
 /** Full check: static, then type-check in a throwaway copy of the game, then behaviour. */
-export async function checkAshbound(text: string, c: AshCase, def: AshDef): Promise<AshResult> {
+export async function checkAshbound(text: string, c: AshCase, def: AshDef, signal?: AbortSignal): Promise<AshResult> {
   const s = staticCheck(text, c, def);
   const base = { codeBlock: s.codeBlock, rulesClean: s.rulesClean, rulesBroken: s.rulesBroken, specComplete: s.specComplete, missing: s.missing };
   if (c.outputFormat === 'json' || !c.path) return { ...base, compiles: null, compileErrors: [], behaviour: null, behaviourSteps: [], behaviourNote: null };
@@ -69,7 +69,7 @@ export async function checkAshbound(text: string, c: AshCase, def: AshDef): Prom
     if (!file.startsWith(path.join(tmp, 'src') + path.sep)) throw new Error('answer path must stay inside src/');
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, s.code);
-    const tc = await run(path.join(project, 'node_modules', '.bin', 'tsc'), ['--noEmit', '-p', tmp], tmp, 180_000);
+    const tc = await run(path.join(project, 'node_modules', '.bin', 'tsc'), ['--noEmit', '-p', tmp], tmp, 180_000, signal);
     const compileErrors = tc.out.split('\n').filter((l) => /error TS\d+/.test(l)).map((l) => l.trim());
     const compiles = tc.code === 0 && compileErrors.length === 0;
     if (!compiles || !c.behaviour) return { ...base, compiles, compileErrors: compileErrors.slice(0, 8), behaviour: c.behaviour ? (compiles ? null : 0) : null, behaviourSteps: [], behaviourNote: null };
@@ -91,9 +91,12 @@ const examFile = () => JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'exams', '
 export const ashboundSystemPrompt = (): string => examFile().system;
 export const ashboundEngineRules = (): AshRule[] => examFile().engineRules ?? [];
 
-/** Live check for one engine file: block, engine rules, type check (no brief-specific parts or behaviour). */
-export async function checkAshboundFile(text: string, filePath: string) {
-  if (!/^src\/[\w./-]+\.tsx?$/.test(filePath) || filePath.includes('..')) throw new Error('path must be a .ts/.tsx file under src/');
-  const r = await checkAshbound(text, { id: 'live', kind: 'live', path: filePath, prompt: '' }, { engineRules: ashboundEngineRules() });
-  return { pass: r.codeBlock && r.rulesClean && r.compiles !== false, compiles: r.compiles, rulesBroken: r.rulesBroken, compileErrors: r.compileErrors, note: r.behaviourNote };
+export const ashboundPathOk = (p: string) => /^src\/[\w./-]+\.tsx?$/.test(p) && !p.includes('..');
+/** Live check for one engine file: block, engine rules, type check (no brief-specific parts or behaviour). `pass` is
+ *  null when the type check could not run (no game here, or the compiler itself stopped): not measured, never a pass. */
+export async function checkAshboundFile(text: string, filePath: string, signal?: AbortSignal) {
+  if (!ashboundPathOk(filePath)) throw new Error('path must be a .ts/.tsx file under src/');
+  const r = await checkAshbound(text, { id: 'live', kind: 'live', path: filePath, prompt: '' }, { engineRules: ashboundEngineRules() }, signal);
+  const compiles = r.compiles === false && r.codeBlock && !r.compileErrors.length ? null : r.compiles;
+  return { pass: !r.codeBlock || !r.rulesClean ? false : compiles, compiles, rulesBroken: r.rulesBroken, compileErrors: r.compileErrors, note: r.behaviourNote };
 }

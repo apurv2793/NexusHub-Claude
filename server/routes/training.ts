@@ -8,7 +8,7 @@ import { promoteBlock, trialJobs } from '../services/trial.ts';
 import { state } from '../state.ts';
 import { productFor, recordDecision } from '../services/productHistory.ts';
 import { calendarSnapshot } from './services.ts';
-import { shadowSkips } from '../services/shadow.ts';
+import type { ShadowCall } from '../services/shadow.ts';
 import type { ServiceCall } from '../services/retention.ts';
 
 // Training & versions + Calendar screens (docs/UI-MERGE-PLAN.md): read what training produced,
@@ -97,38 +97,40 @@ export function shadowSummary() {
 /** Owner, 25 Nov 2026 (G-2): a shadow model may be promoted after this many real requests, passing the check at least
  *  as often as the main model, with no engine-rule breaks. The owner still presses Promote. */
 export const SHADOW_PROMOTE_MIN_PAIRS = 20;
-type ModelTally = { n: number; checked: number; passed: number; rulesBroken: number; medianMs: number | null };
+type ShadowTally = { pairs: number; measured: number; passed: number; mainPassed: number; rulesBroken: number; notMeasured: number; skippedBusy: number; medianMs: number | null; mainMedianMs: number | null };
+const mid = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null);
 
-/** Shadow answers vs the real ones, per service and model. Measured counts only (the UI shows "—" when n = 0). */
-export function shadowModelsSummary(calls: ServiceCall[] = state.serviceCalls) {
+/** Shadow answers vs the real ones, per service and candidate (each thinking level is its own row). A pair counts only
+ *  when BOTH answers were really checked and the real one came from the job's current main model. `skippedBusy` and
+ *  `notMeasured` show what was lost. Measured counts only; null = not measured. */
+export function shadowModelsSummary(calls: ServiceCall[] = state.serviceCalls, shadows: ShadowCall[] = state.shadowCalls,
+  mainOf: (service: string) => string | null = (s) => deployments()[modelRegistry().services?.[s]?.deployment ?? '']?.primary?.model ?? null) {
   const byId = new Map(calls.map((c) => [c.id, c]));
-  const out: Record<string, { pairs: number; skippedBusy: number; main: string | null; models: Record<string, ModelTally>; readyToPromote: string[] }> = {};
-  const lat = new Map<string, number[]>();
-  const bump = (svc: string, c: ServiceCall) => {
-    const m = (out[svc].models[c.model] ??= { n: 0, checked: 0, passed: 0, rulesBroken: 0, medianMs: null });
-    m.n++;
-    if (c.check) { m.checked++; if (c.check.pass) m.passed++; if (c.check.rulesBroken.length) m.rulesBroken++; }
-    const k = `${svc}\u0000${c.model}`;
-    lat.set(k, [...(lat.get(k) ?? []), c.latencyMs]);
-  };
-  for (const sh of calls) {
-    const real = sh.shadowOf ? byId.get(sh.shadowOf) : undefined;
-    if (!real) continue;
-    const o = (out[sh.service] ??= { pairs: 0, skippedBusy: shadowSkips[sh.service] ?? 0, main: real.model, models: {}, readyToPromote: [] });
-    o.pairs++;
-    bump(sh.service, real);
-    bump(sh.service, sh);
+  const out: Record<string, { main: string | null; models: Record<string, ShadowTally>; readyToPromote: string[] }> = {};
+  const times = new Map<ShadowTally, { own: number[]; main: number[] }>();
+  for (const sh of shadows) {
+    const o = (out[sh.service] ??= { main: mainOf(sh.service), models: {}, readyToPromote: [] });
+    const real = byId.get(sh.shadowOf);
+    if (!sh.skipped && real?.model !== o.main) continue; // its real call expired, or another model was main then
+    const key = sh.options.think == null ? sh.model : `${sh.model} (thinking: ${sh.options.think})`;
+    const m = (o.models[key] ??= { pairs: 0, measured: 0, passed: 0, mainPassed: 0, rulesBroken: 0, notMeasured: 0, skippedBusy: 0, medianMs: null, mainMedianMs: null });
+    if (sh.skipped) { m.skippedBusy++; continue; }
+    m.pairs++;
+    if (sh.check?.rulesBroken.length) m.rulesBroken++;
+    if (typeof sh.check?.pass === 'boolean' && typeof real!.check?.pass === 'boolean') {
+      m.measured++;
+      if (sh.check.pass) m.passed++;
+      if (real!.check.pass) m.mainPassed++;
+    } else m.notMeasured++;
+    const t = times.get(m) ?? { own: [], main: [] };
+    times.set(m, t);
+    if (sh.output) { t.own.push(sh.latencyMs); t.main.push(real!.latencyMs); }
   }
-  for (const [k, v] of lat) {
-    const [svc, model] = k.split('\u0000');
-    v.sort((a, b) => a - b);
-    out[svc].models[model].medianMs = v[Math.floor(v.length / 2)];
-  }
+  for (const [m, t] of times) Object.assign(m, { medianMs: mid(t.own), mainMedianMs: mid(t.main) });
   for (const o of Object.values(out)) {
-    const main = o.main ? o.models[o.main] : undefined;
     o.readyToPromote = Object.entries(o.models)
-      .filter(([m, t]) => m !== o.main && main && t.n >= SHADOW_PROMOTE_MIN_PAIRS && t.checked === t.n && t.rulesBroken === 0 && t.passed / t.n >= main.passed / Math.max(1, main.n))
-      .map(([m]) => m);
+      .filter(([, m]) => m.measured >= SHADOW_PROMOTE_MIN_PAIRS && m.rulesBroken === 0 && m.passed >= m.mainPassed)
+      .map(([k]) => k);
   }
   return out;
 }

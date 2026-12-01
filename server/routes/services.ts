@@ -18,19 +18,20 @@ import {
   waitForRequest,
 } from '../services/apiGateway.ts';
 import { generateApiKey, keyPrefix, safeEqual, sha256 } from '../auth.ts';
-import { abortWorkflowExecution } from '../engine/orchestrator.ts';
-import { localComplete } from '../services/brain.ts';
-import { assertLocalOnly, assertModelAllowed, deployments, isCloudProvider, isLocalOnlyUseCase, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
+import { abortWorkflowExecution, debatesInFlight } from '../engine/orchestrator.ts';
+import { examsInFlight } from '../exams/runner.ts';
+import { localCallsInFlight, localComplete } from '../services/brain.ts';
+import { assertLocalOnly, assertModelAllowed, deployments, isCloudProvider, isExcluded, isLocalOnlyUseCase, isYugaModel, loadSchema, modelRegistry, pinDeployment, resolveDeployment, withMode, type ServiceCard } from '../modelRegistry.ts';
 import { answererFor } from '../services/productSettings.ts';
 import { answering, runRecipeLive } from '../services/recipeExec.ts';
 import { createTicket, ticketOf } from '../services/planner.ts';
 import { laneOf } from './planner.ts';
 import { compileGreyspace, projectScripts } from '../greyspace/compile.ts';
 import { unityRulesBroken } from '../exams/scoring.ts';
-import { ashboundSystemPrompt, checkAshboundFile } from '../exams/ashbound.ts';
+import { ashboundPathOk, ashboundSystemPrompt, checkAshboundFile } from '../exams/ashbound.ts';
 import { runShadow } from '../services/shadow.ts';
 import type { ContentJob, OrchestratorRequest, PublishedApi } from '../../shared/types.ts';
-import { beginCall, endCall } from '../services/activeWork.ts';
+import { activeCalls, beginCall, endCall } from '../services/activeWork.ts';
 import { cancelJob, createJob, fileFor, jobFor, putFile, queuePosition, resultFile, UPLOAD_MAX_BYTES, UPLOAD_MIME } from '../services/content.ts';
 import { uid } from '../util.ts';
 import { notForTraining, expired, feedbackProblem, LADDER, trainingRows, type FeedbackLevel, type ServiceCall } from '../services/retention.ts';
@@ -275,6 +276,22 @@ export function liveCallsInFlight(): number {
   return n;
 }
 
+/** Everything a shadow answer gives way to: service calls, the chat doorway, debates, exams, any other model call, and a
+ *  deploy's drain. Open Claude sessions are left out: they use no machine of ours, and one of them is the Ashbound caller. */
+const liveWork = () => Number(draining()) + serviceCallsInFlight() + activeCalls().length + debatesInFlight() + examsInFlight() + localCallsInFlight();
+
+/** The shadow candidates this service may ask: never YUGA's models, a role-locked or excluded model, a cloud or disabled
+ *  provider, or the model that already serves the job. */
+export function shadowTargets(id: string, key: string) {
+  const d = deployments()[key];
+  return (d?.candidates ?? []).filter((t) => {
+    const p = state.providers.find((x) => x.id === t.provider);
+    if (t.stage !== 'shadow' || !p || p.enabled === false || isCloudProvider(p) || isYugaModel(t.model) || isExcluded(t.model, id, key, d!.useCase)) return false;
+    if (d!.primary?.provider === t.provider && d!.primary.model === t.model) return false;
+    try { assertModelAllowed(t.model, id); return true; } catch { return false; }
+  });
+}
+
 async function runModel(req: Request, res: Response, id: string, c: ServiceCard) {
   const caller = authorise(req, id);
   const input = req.body?.input ?? {};
@@ -285,7 +302,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   // The Ashbound maker's default instructions are the exam's (one source, so exam scores describe live behaviour).
   const system = (sent.trim() || c.systemFromExam !== 'ashbound') ? sent : ashboundSystemPrompt();
   const filePath = typeof input.path === 'string' ? input.path : null;
-  if (c.shadowCheck && filePath !== null && !/^src\/[\w./-]+\.tsx?$/.test(filePath)) throw new GatewayError(400, 'input.path must be a .ts/.tsx file under src/ (e.g. src/engine/xpCurve.ts).');
+  if (c.shadowCheck && filePath !== null && !ashboundPathOk(filePath)) throw new GatewayError(400, 'input.path must be a .ts/.tsx file under src/ (e.g. src/engine/xpCurve.ts).');
   if (!prompt.trim()) throw new GatewayError(400, 'input.prompt (or input.messages with a user message) is required.');
 
   const limit = c.concurrency ?? 2;
@@ -383,6 +400,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
   inFlight.set(id, (inFlight.get(id) ?? 0) + 1); // nothing awaits between the wait loop and here, so the slot is ours
   const active = beginCall(id, r.provider, r.model); // Today page: what each machine is doing now
   try {
+    const schema = opts.json === true ? (callerSchema ?? (c.outputSchema ? loadSchema(c.outputSchema) : undefined)) : undefined;
     const text = await localComplete(provider, r.model, system || 'You are a helpful assistant.', withMode(r.model, r.modeTag, prompt), {
       useCase: id,
       timeoutMs: deadlineSeconds * 1000,
@@ -392,7 +410,7 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       // Caller's choice of reasoning (owner 2026-10-15: Ornith thinking on/off comparison). Unset = the model's default.
       think,
       // The card's answer format is enforced at generation time, not just checked afterwards.
-      schema: opts.json === true ? (callerSchema ?? (c.outputSchema ? loadSchema(c.outputSchema) : undefined)) : undefined,
+      schema,
       meta,
     });
     let json: unknown = null;
@@ -430,21 +448,23 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
       error: badJson ? 'JSON was requested but the model did not return valid JSON.'
         : inconsistent ? `Checker approved although its own check failed (${failed.join(', ')}); not a usable approval.` : null,
     });
-    // Shadow (owner, 25 Nov 2026): listed candidates answer the same request after the caller has this answer.
-    // A model the owner keeps off this job (excludeJobs, e.g. Inkling off manifold.*) is never asked, not even in shadow.
-    const cands = (deployments()[c.deployment!]?.candidates ?? []).filter((x) => !(modelRegistry().models[x.model.replace(/:latest$/, '')]?.excludeJobs ?? []).some((j) => id.startsWith(j)));
-    if (!pin && !badJson && cands.some((x) => x.stage === 'shadow')) {
-      const primary = state.serviceCalls.find((x) => x.id === requestId);
+    // Shadow (owner, 25 Nov 2026): listed candidates answer the same request, at the same settings, after the caller has
+    // this answer. Only the main model's kept answers are shadowed (and, where the service has a check, only checkable ones).
+    const primary = state.serviceCalls.find((x) => x.id === requestId);
+    if (primary && !pin && !r.usedFallback && (!c.shadowCheck || filePath)) {
+      const sys = system || 'You are a helpful assistant.', temperature = typeof opts.temperature === 'number' ? opts.temperature : undefined;
+      const targets = shadowTargets(id, c.deployment!).map((t) => ({ ...t, think: opts.think ?? t.think ?? c.defaultThink }));
       setImmediate(() => void runShadow(
-        { serviceId: id, deploymentKey: c.deployment!, primaryId: requestId, primaryOutput: text, system: system || 'You are a helpful assistant.', prompt, retainDays: c.retainDays ?? 30, candidates: cands },
+        { serviceId: id, deploymentKey: c.deployment!, useCase: deployments()[c.deployment!]?.useCase, primaryId: requestId, primaryOutput: text, system: sys, prompt,
+          retainDays: c.retainDays!, json: opts.json === true, temperature: temperature ?? null, targets },
         {
-          complete: (prov, model, sys, p, lvl) => localComplete(state.providers.find((x) => x.id === prov)!, model, sys, p, { useCase: id, timeoutMs: c.deadlineSeconds * 1000, maxTokens, ...(lvl ? { think: lvl } : {}) }),
-          save: (sh) => { if (primary) state.serviceCalls.push(sh); }, // no kept real call → nothing to pair with
-          busy: liveCallsInFlight,
-          cloud: (prov) => { const pv = state.providers.find((x) => x.id === prov); return !pv || isCloudProvider(pv); },
-          check: c.shadowCheck === 'ashbound.check' && filePath ? (t) => checkAshboundFile(t, filePath) : undefined,
+          complete: (t, signal) => localComplete(state.providers.find((x) => x.id === t.provider)!, t.model, sys, withMode(t.model, t.modeTag, prompt),
+            { useCase: id, timeoutMs: deadlineSeconds * 1000, temperature, json: opts.json === true, maxTokens, think: t.think, schema, signal, background: true }),
+          save: (sh) => { state.shadowCalls.push(sh); },
+          busy: liveWork,
+          check: c.shadowCheck && filePath ? (t, signal) => checkAshboundFile(t, filePath, signal) : undefined,
         },
-      ).then((r) => { if (primary && r.primaryCheck) primary.check = r.primaryCheck; }).catch(() => undefined));
+      ).then((x) => { if (x.primaryCheck) primary.check = x.primaryCheck; }).catch((e) => console.warn(`[shadow] ${id}: ${e instanceof Error ? e.message : String(e)}`)));
     }
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
@@ -462,17 +482,20 @@ async function runModel(req: Request, res: Response, id: string, c: ServiceCard)
 
 /** Delete unverified calls past their retention date; every batch is logged (count + ids, never text). */
 export function purgeExpiredCalls(now = new Date()): number {
-  const gone = expired(state.serviceCalls, now, keepsNegatives).filter((c) => !keepsForever(c.service));
-  if (!gone.length) return 0;
+  // Shadow answers have no feedback, so they always go on their date (each lives as long as the call it shadows).
+  const old = new Set(state.shadowCalls.filter((c) => Date.parse(c.expiresAt) <= now.getTime()));
+  for (let i = state.shadowCalls.length - 1; i >= 0; i--) if (old.has(state.shadowCalls[i])) state.shadowCalls.splice(i, 1);
+  const gone = expired(state.serviceCalls, now, keepsNegatives).filter((c) => !keepsForever(c.service)), purged = [...gone, ...old];
+  if (!purged.length) return 0;
   const ids = new Set(gone.map((c) => c.id));
   for (let i = state.serviceCalls.length - 1; i >= 0; i--) if (ids.has(state.serviceCalls[i].id)) state.serviceCalls.splice(i, 1);
   try {
-    fs.appendFileSync(path.join(path.dirname(config.dbPath), 'service-calls-purge.log'), JSON.stringify({ at: now.toISOString(), deleted: gone.length, ids: [...ids] }) + '\n');
+    fs.appendFileSync(path.join(path.dirname(config.dbPath), 'service-calls-purge.log'), JSON.stringify({ at: now.toISOString(), deleted: purged.length, ids: purged.map((c) => c.id) }) + '\n');
   } catch {
     /* the deletion happened; a missing log line is reported in the server log */
-    console.warn(`[services] purged ${gone.length} expired call(s); could not write the purge log`);
+    console.warn(`[services] purged ${purged.length} expired call(s); could not write the purge log`);
   }
-  return gone.length;
+  return purged.length;
 }
 
 function fail(res: Response, err: unknown): void {

@@ -674,6 +674,7 @@
           "provider": "ollama-macbook",
           "model": "inkling-2-mini:latest",
           "stage": "shadow",
+          "think": "high",
           "notes": "Owner, 25 Nov 2026: candidate maker. Answers each real request after the caller has Laguna's; recorded and checked beside it, never used, never trained on."
         }
       ]
@@ -881,7 +882,7 @@
       "stage": "live",
       "deadlineSeconds": 240,
       "dataRule": "No model. Reads the game and type-checks in a temp copy; the game folder is never written.",
-      "notes": "input {path: 'src/…/file.ts', text: '<answer with one ```ts block>'} → {pass, compiles, rulesBroken, compileErrors}. Compiles is null when the game isn't on this machine."
+      "notes": "input {path: 'src/…/file.ts', text: '<answer with one ```ts block>'} → {pass, compiles, rulesBroken, compileErrors}. pass and compiles are null when the type check could not run (the game isn't on this machine, or the compiler stopped): not measured, never a pass."
     }
   },
   "layaEndpoints": {
