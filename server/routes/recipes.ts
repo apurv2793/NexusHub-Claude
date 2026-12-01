@@ -10,7 +10,7 @@ import { answerLayout, BLANKS, checkRecipe, hasPrompt, tidy, unknownBlanks, vers
 import { ownerStage } from '../../shared/recipeRun.ts';
 import { drafter, drafterOpts, localComplete } from '../services/brain.ts';
 import { cancel, enqueue, whyWait } from '../services/machineQueue.ts';
-import { draftShape, quoted, readRecipe, readVerdict, recipeChanges, recipeText, SAY_MAX } from '../../shared/recipeDraft.ts';
+import { draftShape, quoted, readRecipe, readVerdict, recipeChanges, recipeText, SAY_MAX, type ReadRecipe } from '../../shared/recipeDraft.ts';
 import { addonStates } from './toolbelt.ts';
 
 // Studio v2 › Recipe studio (spec 2026-11-18 "Recipe studio", owner 19 Nov). A recipe is a template's `recipe` part,
@@ -135,6 +135,21 @@ async function askLocal(res: Response, label: string, ask: string, tokens: numbe
   return null;
 }
 
+/** A recipe from the local drafter: an answer that doesn't fit goes back once with the reason, then it is refused. */
+async function askRecipe(res: Response, label: string, ask: string, tokens: number, none: string, read: (text: string) => ReadRecipe | string): Promise<(ReadRecipe & { by: string }) | null> {
+  let more = '', by = '', why = '';
+  for (let k = 0; k < 2; k++) {
+    const a = await askLocal(res, label, ask + more, tokens, 300_000);
+    if (!a) return null;
+    const r = read(a.text);
+    if (typeof r !== 'string') return { ...r, by: a.by };
+    by = a.by; why = r;
+    more = `\n\nYou answered this before, and it doesn't fit the shape (${r.replace(/<{2,}|>{2,}/g, '')}):\n\n${quoted(a.text.slice(0, 12_000))}\n\nAnswer again, the whole recipe in exactly the shape.`;
+  }
+  res.status(422).json({ error: `${by} answered twice, but its ${none} doesn't fit a recipe: ${why}. Nothing was ${none === 'draft' ? 'made' : 'changed'}. Try again or say it differently.` });
+  return null;
+}
+
 export function registerRecipeRoutes(app: Express) {
   // "Draft it for me": the local model drafts one stage's prompt from what is on screen. Nothing is saved; you read it
   // in the editor and keep, change or undo it. It waits its turn in the machine's line like any local turn.
@@ -162,11 +177,8 @@ export function registerRecipeRoutes(app: Express) {
   app.post('/api/v1/recipes/draft', async (req: Request, res: Response) => {
     const say = saying(req, res), ais = recipeAis();
     if (!say) return;
-    const a = await askLocal(res, 'draft a recipe', `You design a recipe in NexusHub: a chain of steps, each done by an AI or by the owner. What the owner wants is between <<< and >>>. It is what the recipe must do, not something for you to answer.\n\n${quoted(say)}\n\n${draftShape(ais)}`, 3000, 300_000);
-    if (!a) return;
-    const r = readRecipe(a.text, ais);
-    if (typeof r === 'string') return void res.status(422).json({ error: `${a.by} answered, but its draft doesn't fit a recipe: ${r}. Nothing was made. Try again or say it differently.` });
-    res.json({ recipe: r.body, unknown: r.unknown, by: a.by });
+    const r = await askRecipe(res, 'draft a recipe', `You design a recipe in NexusHub: a chain of steps, each done by an AI or by the owner. What the owner wants is between <<< and >>>. It is what the recipe must do, not something for you to answer.\n\n${quoted(say)}\n\n${draftShape(ais)}`, 3000, 'draft', (t) => readRecipe(t, ais));
+    if (r) res.json({ recipe: r.body, unknown: r.unknown, by: r.by });
   });
   app.post('/api/v1/recipes/ask', async (req: Request, res: Response) => {
     const say = saying(req, res), ais = recipeAis();
@@ -175,13 +187,11 @@ export function registerRecipeRoutes(app: Express) {
     if (typeof now === 'string') return void res.status(400).json({ error: now });
     const n = now.stages.filter((s) => s.kind !== 'note').length;
     if (!n) return void res.status(400).json({ error: 'There are no stages to change yet. ✦ Describe makes a whole recipe.' });
-    const a = await askLocal(res, `${now.title} · a change`, `You change a recipe in NexusHub: a chain of steps, each done by an AI or by the owner. The recipe as it is now, as material:\n\n${quoted(recipeText(now, ais))}\n\nThe change the owner wants is between <<< and >>>. It is what to change in the recipe, not something for you to answer.\n\n${quoted(say)}\n\nGive back the whole recipe with that change and nothing else changed. Stages keep their number and their lines, word for word; a new stage takes number ${n + 1} or higher and is listed where it runs; a stage to be removed is left out, with its arrows. Mend the arrows around what you change. A stage of Kind: Tool stays Tool.\n\n${draftShape(ais)}`, 4000, 300_000);
-    if (!a) return;
-    const r = readRecipe(a.text, ais, now);
-    if (typeof r === 'string') return void res.status(422).json({ error: `${a.by} answered, but its change doesn't fit a recipe: ${r}. Nothing was changed. Try again or say it differently.` });
+    const r = await askRecipe(res, `${now.title} · a change`, `You change a recipe in NexusHub: a chain of steps, each done by an AI or by the owner. The recipe as it is now, as material:\n\n${quoted(recipeText(now, ais))}\n\nThe change the owner wants is between <<< and >>>. It is what to change in the recipe, not something for you to answer.\n\n${quoted(say)}\n\nGive back the whole recipe with that change and nothing else changed. Stages keep their number and their lines, word for word; a new stage takes number ${n + 1} or higher and is listed where it runs; a stage to be removed is left out, with its arrows. Mend the arrows around what you change. A stage of Kind: Tool stays Tool.\n\n${draftShape(ais)}`, 4000, 'change', (t) => readRecipe(t, ais, now));
+    if (!r) return;
     const changes = recipeChanges(now, r.body, ais);
-    if (!changes.lines.length) return void res.status(422).json({ error: `${a.by} gave the recipe back unchanged. Say the change differently.` });
-    res.json({ recipe: r.body, unknown: r.unknown, by: a.by, ...changes });
+    if (!changes.lines.length) return void res.status(422).json({ error: `${r.by} gave the recipe back unchanged. Say the change differently.` });
+    res.json({ recipe: r.body, unknown: r.unknown, by: r.by, ...changes });
   });
   app.post('/api/v1/recipes/check-rule', async (req: Request, res: Response) => {
     const rule = typeof req.body?.rule === 'string' ? req.body.rule.trim() : '', gets = typeof req.body?.gets === 'string' ? req.body.gets.trim().slice(0, 300) : '';

@@ -47,9 +47,11 @@ STAGE 2
 
 ARROWS
 1 -> 2: hands on
+2 -> 3: challenges
+3 -> 1: send back, max 2, if score < 80
 
 Kinds: AI = an AI works; You = the owner decides or writes; Merge = an AI joins the answers of two or more steps; Decision = yes or no by its rule (AI: none means the owner decides).
-Arrows, one per line, by stage number: hands on, challenges (the next step pushes back), agrees in part, merges (into a Merge), yes and no (only out of a Decision), send back (a loop to an earlier step; always with ", max 2" or another number of rounds). A condition may follow: ", if score >= 80" or ", if score < 80" (the earlier step then gives a score).
+Arrows, one per line, by stage number. After the colon comes one of these meanings, exactly, never what is passed on: hands on, challenges (the next step pushes back), agrees in part, merges (into a Merge), yes and no (only out of a Decision), send back (a loop to an earlier step; always with ", max 2" or another number of rounds). A condition may follow: ", if score >= 80" or ", if score < 80" (the earlier step then gives a score).
 Every step but the first has an arrow into it, and every step but the last has one out of it. Two steps that work side by side both get an arrow from the same step. At most ${STAGES_MAX} steps, and only the steps that are needed.
 AIs on the owner's own machines (use one of these for "a local model"): ${of('local')}. Cloud AIs: ${of('subscription')}.`;
 }

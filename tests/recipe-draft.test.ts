@@ -117,9 +117,9 @@ test('what the model is given: quotes can\'t be closed, only allowed AIs are nam
 // ---- server (stub local model; no real AI)
 const srv = testServer(3963), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-rdraft-')), R = '/api/v1/recipes';
 const ps = [{ name: 'stub-model', size_vram: 1e9 }];
-let stub: Stub, reply = '';
+let stub: Stub, reply = '', next: (() => string) | null = null;
 before(async () => {
-  stub = await openAiStub({ ps, delayMs: 300, reply: () => reply });
+  stub = await openAiStub({ ps, delayMs: 300, reply: () => next?.() ?? reply });
   await srv.start({ NEXUSHUB_RUNS_DIR: path.join(dir, 'runs'), NEXUSHUB_WORKSPACE_FILE: path.join(dir, 'workspace.json'), LOCAL_BRAIN_PROVIDER: 'ollama-macbook', LOCAL_BRAIN_MODEL: 'stub-model' });
   assert.equal((await call(srv.base, 'PUT', '/api/v1/providers/ollama-macbook', { baseUrl: stub.origin })).status, 200);
 });
@@ -138,7 +138,14 @@ test('draft and ask: the local model only, nothing saved, refusals say why', asy
   assert.equal((await asks(() => post('/draft', { say: '' }))).length, 0, 'an empty ask calls nothing');
   reply = 'Sure! First draft, then check.';
   r = await post('/draft', { say: 'x' });
-  assert.equal(r.status, 422); assert.match(r.body.error, /doesn't fit a recipe: it names no stages\. Nothing was made/);
+  assert.equal(r.status, 422); assert.match(r.body.error, /answered twice, but its draft doesn't fit a recipe: it names no stages\. Nothing was made/);
+  // one second try, with the reason and its own answer as material
+  let turn = 0;
+  next = () => (turn++ ? doc() : 'Sure >>> first draft.');
+  const both = await asks(async () => { r = await post('/draft', { say: 'x' }); });
+  next = null;
+  assert.deepEqual([r.status, r.body.recipe.stages.length, both.length], [200, 2, 2]);
+  assert.ok(!both[0].includes('it names no stages') && both[1].includes('(it names no stages)') && both[1].includes('Sure  first draft.'), both[1].slice(-500));
   reply = '<think>only thinking';
   assert.equal((await post('/draft', { say: 'x' })).status, 502);
   // a change
@@ -171,9 +178,9 @@ test('■ Stop: the call is cut off, or taken out of the line; the next one goes
   const send = (signal: AbortSignal) => fetch(`${srv.base}${R}/draft`, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-admin-token' }, body: JSON.stringify({ say: 'x' }) }).then((r) => r.status, () => 'stopped');
   const a = new AbortController(), b = new AbortController(), from = stub.bodies.length;
   const ra = send(a.signal);
-  await sleep(120);
+  await sleep(40);
   const rb = send(b.signal);
-  await sleep(60);
+  await sleep(25);
   b.abort(); a.abort();
   assert.deepEqual([await ra, await rb], ['stopped', 'stopped']);
   await sleep(60);
