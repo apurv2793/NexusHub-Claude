@@ -38,6 +38,7 @@ test('reading a draft: every kind, arrow and condition; only AIs a stage may use
   const deco = ok(`\`\`\`\n**Recipe:** Seeds\n\n### STAGE 1\n- **Name:** Draft\n- **Kind:** AI\n- **AI:** Laguna S\n**Role:** drafts\n**Gets:** none\n**Hands on:** a draft\n\n**STAGE 2**\nName: Decide\nKind: AI\nAI: You\n\n**ARROWS**\n* 1 -> 2: **hands on**\n\`\`\``);
   assert.deepEqual([deco.body.title, deco.body.stages.map((s) => [s.name, s.kind, s.ai, s.tools, s.gets])], ['Seeds', [['Draft', 'ai', 'laguna:s', null, ''], ['Decide', 'you', 'you', [], '']]], 'a model\'s usual decorations');
   assert.deepEqual(ok(doc('1 -> 2: yes', stage(1, { Kind: 'Decision', AI: 'You', Rule: 'r' }), stage(2))).unknown, [], '"You" is the owner, not an unknown AI');
+  assert.deepEqual(ok(doc('2 -> 1: hands on\n1 -> 3: hands on', stage(1), stage(2), stage(3))).body.stages.map((s) => s.name), ['S2', 'S1', 'S3'], 'the start comes first, wherever it was listed');
   assert.equal(ok('Recipe: One\n\n' + stage(1) + 'ARROWS\nnone').body.links.length, 0);
 });
 
@@ -105,6 +106,8 @@ test('asking for a change: what is given back word for word stays exactly as it 
   assert.equal(ok(recipeText(loose, AIS), loose).body.links.length, loose.links.length, 'a recipe that already had two starts can still be changed');
   no('a second start made by the change', t.replace('1 -> 2: hands on\n', ''), /only one step can start/, b);
   no('a new step left hanging', t.replace('\nARROWS', `\n${stage(6, { Name: 'Spell' })}ARROWS`).replace('1 -> 2: hands on', '1 -> 2: hands on\n1 -> 6: hands on'), /"Spell" hands nothing on/, b);
+  const late = ok(t.replace('\nARROWS', `\n${stage(6, { Name: 'Spell' })}ARROWS`).replace('1 -> 2: hands on', '1 -> 6: hands on\n6 -> 2: hands on'), b).body;
+  assert.deepEqual(late.stages.map((s) => s.name), ['Draft', 'Spell', 'Review', 'Fetch', 'Decide', 'Me', 'Remember'], 'a new stage listed last is put where it runs');
   ok(t.replace('\nARROWS', `\n${stage(6, { Name: 'Why not' })}ARROWS`).replace('4 -> 5: yes', '4 -> 5: yes\n4 -> 6: no'), b); // the end of a branch
   const fan = { ...base(), links: ['b', 't', 'd', 'y'].map((to) => ({ from: 'a', to, kind: 'hands on' })) };
   assert.equal(ok(recipeText(fan, AIS), fan).body.links.length, 4, 'loose ends that were already there can stay');

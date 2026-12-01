@@ -156,8 +156,11 @@ export function readRecipe(text: string, ais: RecipeAi[], base?: RecipeBody, new
   const keepNotes = base?.links.filter((l) => notes.some((n) => n.id === l.from || n.id === l.to)) ?? [];
   // Unchanged order keeps the notes where they are in the list too.
   const sameOrder = !moved && list.every((s, i) => s.id === was[i].id), stages = sameOrder && base ? base.stages.map((s) => list.find((x) => x.id === s.id) ?? s) : [...list, ...notes];
-  return { body: { title: base ? base.title : title, stages: moved ? tidy(stages, links) : stages, links: [...links, ...keepNotes.filter((l) => stages.some((s) => s.id === l.from) && stages.some((s) => s.id === l.to))], chatView: base?.chatView ?? { turn: '', view: '', result: '', terminal: '' } }, unknown: [...new Set(unknown)] };
+  return { body: { title: base ? base.title : title, stages: moved ? inOrder(tidy([...first.slice(0, 1), ...stages.filter((s) => s !== first[0])], links)) : stages, links: [...links, ...keepNotes.filter((l) => stages.some((s) => s.id === l.from) && stages.some((s) => s.id === l.to))], chatView: base?.chatView ?? { turn: '', view: '', result: '', terminal: '' } }, unknown: [...new Set(unknown)] };
 }
+
+/** In the order a run takes them (tidy's rows), notes last: ✓ Check and the stage numbers go by this order. */
+const inOrder = (stages: Stage[]) => [...stages].sort((a, b) => Number(a.kind === 'note') - Number(b.kind === 'note') || a.y - b.y);
 
 /** What changed, in words, and which blocks to light up. */
 export function recipeChanges(a: RecipeBody, b: RecipeBody, ais: RecipeAi[]): { lines: string[]; ids: string[] } {
