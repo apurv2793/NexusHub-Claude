@@ -51,7 +51,7 @@ ARROWS
 3 -> 1: send back, max 2, if score < 80
 
 Kinds: AI = an AI works; You = the owner decides or writes; Merge = an AI joins the answers of two or more steps; Decision = yes or no by its rule (AI: none means the owner decides).
-Arrows, one per line, by stage number. After the colon comes one of these meanings, exactly, never what is passed on: hands on, challenges (the next step pushes back), agrees in part, merges (into a Merge), yes and no (only out of a Decision), send back (a loop to an earlier step; always with ", max 2" or another number of rounds). A condition may follow: ", if score >= 80" or ", if score < 80" (the earlier step then gives a score).
+Arrows, one per line, by stage number. After the colon comes one of these meanings, exactly, never what is passed on: hands on, challenges (the next step pushes back), agrees in part, merges (into a Merge), yes and no (only out of a Decision), send back (a loop from an AI step, a Merge or You to an earlier step, never out of a Decision; always with ", max 2" or another number of rounds). A condition may follow: ", if score >= 80" or ", if score < 80" (the earlier step then gives a score).
 Every step but the first has an arrow into it, and every step but the last has one out of it. Two steps that work side by side both get an arrow from the same step. At most ${STAGES_MAX} steps, and only the steps that are needed.
 AIs on the owner's own machines (use one of these for "a local model"): ${of('local')}. Cloud AIs: ${of('subscription')}.`;
 }
@@ -72,19 +72,29 @@ export function readRecipe(text: string, ais: RecipeAi[], base?: RecipeBody, new
   if (at.length > Math.max(STAGES_MAX, base ? steps(base).length : 0)) return `it has more than ${STAGES_MAX} stages`;
   const was = base ? steps(base) : [], title = field(top.slice(0, at[0].index), 'Recipe') ?? '', byNo = new Map<number, Stage>(), unknown: string[] = [];
   if (!base && (none(title) || title.length > 120)) return 'it has no recipe name';
+  // Which stage each one is: models renumber when they put one in between (found on SIT), so its name counts first, then
+  // its number if nothing else took that stage (a rename). A stage's own prompt must never land on another stage.
+  const blockOf = (k: number) => top.slice(at[k].index + at[k][0].length, at[k + 1]?.index ?? top.length);
+  const said = at.map((m, k) => ({ no: Number(m[1]), name: own(field(blockOf(k), 'Name') ?? '').toLowerCase() })), olds = new Map<number, Stage>();
+  const pass = (fits: (x: { no: number; name: string }, s: Stage, i: number) => boolean) => said.forEach((x, k) => { if (!olds.has(k)) { const s = was.find((w, i) => ![...olds.values()].includes(w) && fits(x, w, i)); if (s) olds.set(k, s); } });
+  const named = (x: { name: string }, s: Stage) => !!x.name && x.name === own(s.name).toLowerCase();
+  pass((x, s, i) => named(x, s) && x.no === i + 1);
+  pass((x, s) => named(x, s));
+  pass((x, _s, i) => x.no === i + 1);
+  const oldOf = new Map<number, Stage | undefined>();
   for (const [k, m] of at.entries()) {
-    const no = Number(m[1]), block = top.slice(m.index + m[0].length, at[k + 1]?.index ?? top.length), old: Stage | undefined = was[no - 1];
+    const no = Number(m[1]), block = blockOf(k), old = olds.get(k);
     if (!no || byNo.has(no)) return `stage ${no} is there twice`;
     const get = (l: string) => { const v = field(block, l); return v === null || none(v) ? '' : v; };
-    const name = get('Name'), role = get('Role'), gets = get('Gets'), handsOn = get('Hands on'), rule = get('Rule'), said = KINDS[(field(block, 'Kind') ?? '').replace(/[.]/g, '').toLowerCase()];
+    const name = get('Name'), role = get('Role'), gets = get('Gets'), handsOn = get('Hands on'), rule = get('Rule'), word = KINDS[(field(block, 'Kind') ?? '').replace(/[.]/g, '').toLowerCase()];
     if (!name && !(old && !own(old.name))) return `stage ${no} has no name`;
-    if (!said) return `stage ${no} has no kind`;
-    if (said === 'tool' && old?.kind !== 'tool') return `stage ${no} is a tool step, which a draft can't add`;
+    if (!word) return `stage ${no} has no kind`;
+    if (word === 'tool' && old?.kind !== 'tool') return `stage ${no} is a tool step, which a draft can't add`;
     // Its AI: a name on the list, or the one this stage already has.
     const who = get('AI'), mine = old?.ai && old.ai !== 'you' ? ais.find((a) => a.key === old.ai) : undefined;
     const hit = who ? [...draftAis(ais), ...(mine ? [mine] : [])].find((a) => [aiName(a), a.key].some((x) => own(x).toLowerCase() === who.toLowerCase())) : undefined;
     const same = !!old?.ai && who.toLowerCase() === own(old.ai).toLowerCase(), isYou = /^(you|the owner|owner)$/i.test(who);
-    const kind: BlockKind = said === 'ai' && isYou ? 'you' : said;
+    const kind: BlockKind = word === 'ai' && isYou ? 'you' : word;
     const ai = kind === 'you' ? 'you' : kind === 'tool' ? old!.ai : isYou ? (kind === 'decision' ? (old?.kind === 'decision' && old.ai === 'you' ? 'you' : '') : '') : hit?.key ?? (same ? old!.ai : '');
     if (who && !isYou && !hit && !same && kind !== 'you' && kind !== 'tool') unknown.push(who);
     // A line the model gave back as it was keeps the stage's own text, long or spaced as it is.
@@ -96,9 +106,10 @@ export function readRecipe(text: string, ais: RecipeAi[], base?: RecipeBody, new
       const picked = BUILTIN_TOOLS.filter((b) => new RegExp(`\\b${b}\\b`, 'i').test(tw));
       return none(tw) || picked.length ? [...picked, ...addons] : before;
     };
+    oldOf.set(no, old);
     byNo.set(no, { ...(old ?? { id: newId(), timeLimitMin: 10, x: 0, y: 0 }), kind, ai, name: keep(name, old?.name), role: keep(role, old?.role) || (kind === 'you' && !old ? 'judge: pick or send back' : ''), gets: keep(gets, old?.gets), handsOn: keep(handsOn, old?.handsOn), tools: tools(), ...(kind === 'decision' ? { rule: keep(rule, old?.rule) } : old ? { rule: undefined } : {}) });
   }
-  const long = [...byNo].find(([no, s]) => { const o = was[no - 1]; return (s.name.length > 80 && s.name !== o?.name) || (['role', 'gets', 'handsOn'] as const).some((k) => s[k].length > TEXT_MAX && s[k] !== o?.[k]) || ((s.rule ?? '').length > TEXT_MAX && s.rule !== o?.rule); });
+  const long = [...byNo].find(([no, s]) => { const o = oldOf.get(no); return (s.name.length > 80 && s.name !== o?.name) || (['role', 'gets', 'handsOn'] as const).some((k) => s[k].length > TEXT_MAX && s[k] !== o?.[k]) || ((s.rule ?? '').length > TEXT_MAX && s.rule !== o?.rule); });
   if (long) return `stage ${long[0]} has a line that is too long`;
   const links: Link[] = [];
   for (const raw of tail.split('\n')) {
@@ -117,7 +128,8 @@ export function readRecipe(text: string, ais: RecipeAi[], base?: RecipeBody, new
     if (when) rest = rest.replace(/[,\s(]*if\s+(?:the\s+)?score\s*(>=|≥|<)\s*(\d{1,3})/, '');
     if (/[^\s,.;)]/.test(rest)) return `an arrow says more than NexusHub can do: "${line.slice(0, 60)}"`;
     const old = base?.links.find((l) => l.from === a.id && l.to === b.id && l.kind === kind), loop = kind === 'send back', yn = kind === 'yes' || kind === 'no';
-    if (!old && (yn !== (a.kind === 'decision') && !loop)) return `an arrow ${a.kind === 'decision' ? 'out of a Decision must be yes, no or send back' : 'yes or no comes only out of a Decision'}: "${line.slice(0, 60)}"`;
+    if (!old && (yn !== (a.kind === 'decision') && !loop)) return `an arrow ${a.kind === 'decision' ? 'out of a Decision must be yes or no' : 'yes or no comes only out of a Decision'}: "${line.slice(0, 60)}"`;
+    if (loop && a.kind === 'decision' && !old) return `a loop can't come out of a Decision: put it on the step before, with a score: "${line.slice(0, 60)}"`;
     if (loop !== !!max || (max && Number(max[1]) < 1)) return loop ? `a loop has no max rounds: "${line.slice(0, 60)}"` : `an arrow has rounds but is no loop: "${line.slice(0, 60)}"`;
     if (when && (yn || Number(when[2]) > 100)) return `an arrow has a condition it can't have: "${line.slice(0, 60)}"`;
     if (links.some((l) => l.from === a.id && l.to === b.id && l.kind === kind)) return `an arrow is there twice: "${line.slice(0, 60)}"`;
@@ -144,6 +156,7 @@ export function recipeChanges(a: RecipeBody, b: RecipeBody, ais: RecipeAi[]): { 
     const o = a.stages.find((x) => x.id === s.id);
     if (!o) { lines.push(`＋ ${nm(s)} (${KIND_WORD[s.kind] ?? s.kind}${s.kind === 'ai' ? `, ${ai(s)}` : ''})`); ids.push(s.id); continue; }
     const what = [o.name !== s.name ? `name: ${s.name}` : '', o.kind !== s.kind ? `now ${KIND_WORD[s.kind] ?? s.kind}` : '', o.ai !== s.ai && s.kind !== 'you' ? `AI: ${ai(s)}` : '', o.role !== s.role ? `role: ${s.role || 'none'}` : '', o.gets !== s.gets ? `gets: ${s.gets || 'nothing'}` : '', o.handsOn !== s.handsOn ? `hands on: ${s.handsOn || 'nothing'}` : '', (o.rule ?? '') !== (s.rule ?? '') && s.kind === 'decision' ? `rule: ${s.rule || 'none'}` : '', JSON.stringify(o.tools) !== JSON.stringify(s.tools) ? `tools: ${s.tools === null ? 'not set' : s.tools.join(', ') || 'none'}` : ''].filter(Boolean);
+    if (s.prompt?.trim() && (o.name !== s.name || o.role !== s.role || o.kind !== s.kind)) what.push('keeps its own prompt: read it');
     if (what.length) { lines.push(`✎ ${nm(o)}: ${what.join(' · ')}`); ids.push(s.id); }
   }
   for (const o of a.stages) if (!b.stages.some((s) => s.id === o.id)) lines.push(`✕ ${nm(o)}`);

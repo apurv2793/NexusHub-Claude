@@ -23,15 +23,16 @@ const ok = (t: string, base?: RecipeBody): ReadRecipe => { const r = read(t, bas
 const no = (why: string, t: string, re: RegExp, base?: RecipeBody) => { const r = read(t, base); assert.equal(typeof r, 'string', `${why}: ${JSON.stringify(r)}`); assert.match(r as string, re, why); };
 
 test('reading a draft: every kind, arrow and condition; only AIs a stage may use', () => {
-  const r = ok(doc('1 -> 2: hands on\n1 -> 3: challenges\n2 -> 4: merges\n- 3 → 4: merges\n4 -> 5: hands on, if score >= 80\n5 -> 1: send back, max 2 rounds, if score < 80\n5 -> 6: yes', stage(1), stage(2, { AI: 'claude', Tools: 'read files, search' }), stage(3, { AI: 'ALIBABA' }), stage(4, { Kind: 'Merge' }), stage(5, { Kind: 'Decision', AI: 'none', Rule: 'yes if no gap is left' }), stage(6, { Kind: 'You', AI: 'none', Role: 'none' }))).body;
+  const r = ok(doc('1 -> 2: hands on\n1 -> 3: challenges\n2 -> 4: merges\n- 3 → 4: merges\n4 -> 5: hands on, if score >= 80\n4 -> 1: send back, max 2 rounds, if score < 80\n5 -> 6: yes', stage(1), stage(2, { AI: 'claude', Tools: 'read files, search' }), stage(3, { AI: 'ALIBABA' }), stage(4, { Kind: 'Merge' }), stage(5, { Kind: 'Decision', AI: 'none', Rule: 'yes if no gap is left' }), stage(6, { Kind: 'You', AI: 'none', Role: 'none' }))).body;
   assert.equal(r.title, 'Seed count');
   assert.deepEqual(r.stages.map((s) => [s.kind, s.ai, s.tools]), [['ai', 'laguna:s', []], ['ai', 'cloud:claude', ['read files', 'search']], ['ai', 'cloud:alibaba', []], ['merge', 'laguna:s', []], ['decision', '', []], ['you', 'you', []]]);
   const [a, b, c, d, e, f] = r.stages.map((s) => s.id);
-  assert.deepEqual(r.links, [{ from: a, to: b, kind: 'hands on' }, { from: a, to: c, kind: 'challenges' }, { from: b, to: d, kind: 'merges' }, { from: c, to: d, kind: 'merges' }, { from: d, to: e, kind: 'hands on', when: { score: '>=', n: 80 } }, { from: e, to: a, kind: 'send back', maxRounds: 2, when: { score: '<', n: 80 } }, { from: e, to: f, kind: 'yes' }]);
+  assert.deepEqual(r.links, [{ from: a, to: b, kind: 'hands on' }, { from: a, to: c, kind: 'challenges' }, { from: b, to: d, kind: 'merges' }, { from: c, to: d, kind: 'merges' }, { from: d, to: e, kind: 'hands on', when: { score: '>=', n: 80 } }, { from: d, to: a, kind: 'send back', maxRounds: 2, when: { score: '<', n: 80 } }, { from: e, to: f, kind: 'yes' }]);
   assert.equal(r.stages[4].rule, 'yes if no gap is left');
   assert.equal(r.stages[5].role, 'judge: pick or send back', 'a You stage gets its usual role');
   assert.ok(new Set(r.stages.map((s) => `${s.x},${s.y}`)).size === 6, 'laid out, none on top of another');
   assert.deepEqual(checkRecipe(r, AIS).filter((l) => l.s === 'n').map((l) => l.t).filter((t) => !/Chat view/.test(t)), [], '✓ Check finds only the chat view to fill in');
+  assert.ok(checkRecipe(base(), AIS).some((l) => l.s === 'w' && /out of a Decision, where a run never takes it/.test(l.t)), '✓ Check says a loop out of a Decision is never taken');
   for (const bad of ['Kimi', 'Paid X', 'Old M', 'GPT-9', 'cloud:kimi']) { const x = ok(doc(undefined, stage(1, { AI: bad }), stage(2))); assert.equal(x.body.stages[0].ai, '', bad); assert.deepEqual(x.unknown, [bad]); }
   assert.deepEqual(draftAis(AIS).map((x) => x.key), ['laguna:s', 'cloud:claude', 'cloud:alibaba']);
   const deco = ok(`\`\`\`\n**Recipe:** Seeds\n\n### STAGE 1\n- **Name:** Draft\n- **Kind:** AI\n- **AI:** Laguna S\n**Role:** drafts\n**Gets:** none\n**Hands on:** a draft\n\n**STAGE 2**\nName: Decide\nKind: AI\nAI: You\n\n**ARROWS**\n* 1 -> 2: **hands on**\n\`\`\``);
@@ -56,6 +57,7 @@ test('a draft that does not fit is refused with the reason', () => {
   for (const [why, a, re] of [['prose arrow', 'then it goes on', /can't be read/], ['to nowhere', '1 -> 7: hands on', /nowhere/], ['to itself', '1 -> 1: hands on', /nowhere/], ['unknown meaning', '1 -> 2: inspires', /no known meaning/], ['a longer word', '1 -> 2: mergesort', /no known meaning/], ['a condition in words', '1 -> 2: hands on, if the reviewer agrees', /more than NexusHub can do/], ['a loop without max', '1 -> 2: hands on\n2 -> 1: send back', /no max/], ['max 0', '1 -> 2: hands on\n2 -> 1: send back, max 0', /no max/], ['rounds on a plain arrow', '1 -> 2: hands on, max 2', /no loop/], ['score over 100', '1 -> 2: hands on, if score >= 101', /condition/], ['twice', '1 -> 2: hands on\n1 -> 2: hands on', /twice/], ['a circle', '1 -> 2: hands on\n2 -> 1: challenges', /circle/], ['yes out of an AI', '1 -> 2: yes', /only out of a Decision/]] as const) no(why, doc(a), re);
   const dec = stage(1, { Kind: 'Decision', Rule: 'r' });
   no('hands on out of a decision', doc('1 -> 2: hands on', dec, stage(2)), /out of a Decision/);
+  no('a loop out of a decision, at the end', doc('1 -> 2: hands on\n2 -> 1: send back, max 2', stage(1), stage(2, { Kind: 'Decision', Rule: 'r' })), /can't come out of a Decision/);
   no('a condition on yes', doc('1 -> 2: yes, if score >= 80', dec, stage(2)), /condition/);
   no('a long circle', doc('1 -> 2: hands on\n2 -> 3: hands on\n3 -> 1: hands on', stage(1), stage(2), stage(3)), /circle/);
 });
@@ -83,6 +85,17 @@ test('asking for a change: what is given back word for word stays exactly as it 
   const ch = recipeChanges(b, add, AIS);
   assert.ok(ch.lines.includes('＋ Fact-check (AI, Claude)') && ch.lines.includes('✕ arrow Draft → Review: hands on') && ch.ids.length === 1, JSON.stringify(ch));
   assert.deepEqual(add.links.at(-1), { from: 'note', to: 'b', kind: 'hands on' }, 'a note keeps its arrow');
+  // a model that renumbers: a stage is still itself, with its own prompt and tools
+  const renum = ok(recipeText({ ...b, stages: [S('z', 'Plan'), ...b.stages], links: [{ from: 'z', to: 'a', kind: 'hands on' }, ...b.links.filter((l) => l.kind !== 'send back')] }, AIS), b).body;
+  assert.deepEqual(renum.stages.map((s) => [s.name, s.prompt ?? null]), [['Plan', null], ['Draft', 'My own {question}'], ['Review', null], ['Fetch', null], ['Decide', null], ['Me', null], ['Remember', null]]);
+  assert.deepEqual(renum.stages.map((s) => b.stages.some((w) => w.id === s.id)), [false, true, true, true, true, true, true]);
+  // two stages of one name: the number tells them apart
+  const twin: RecipeBody = { ...base(), stages: [S('p', 'Side', { prompt: 'P' }), S('q', 'Side', { prompt: 'Q' })], links: [{ from: 'p', to: 'q', kind: 'hands on' }] };
+  assert.deepEqual(ok(recipeText(twin, AIS).replace(/(STAGE 1[\s\S]*?)\n\n(STAGE 2[\s\S]*?)\n\nARROWS/, '$2\n\n$1\n\nARROWS'), twin).body.stages.map((s) => s.prompt), ['Q', 'P']);
+  // a rename keeps the stage, and says its own prompt came along
+  const ren = ok(t.replace('Name: Draft', 'Name: Outline'), b).body;
+  assert.equal(ren.stages[0].id, 'a');
+  assert.deepEqual(recipeChanges(b, ren, AIS).lines, ['✎ Draft: name: Outline · keeps its own prompt: read it']);
   // removed, with its arrows
   const cut = ok(t.replace(/\nSTAGE 3[\s\S]*?(?=\nSTAGE 4)/, '').replace('2 -> 3: not named\n3 -> 4: hands on, if score >= 70', '2 -> 4: hands on'), b).body;
   assert.ok(!cut.stages.some((s) => s.id === 't') && !cut.links.some((l) => l.from === 't' || l.to === 't'));

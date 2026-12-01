@@ -108,6 +108,7 @@ export function checkRecipe(r: RecipeBody, ais: RecipeAi[], addons?: AddonState[
     const a = r.stages.find((s) => s.id === l.from)?.name ?? '?', b = r.stages.find((s) => s.id === l.to)?.name ?? '?';
     if (!l.kind) L.push({ s: 'n', t: `The arrow ${a} → ${b} has no meaning`, fix: { link: i } });
     if (l.kind === 'send back' && !(Number(l.maxRounds) >= 1)) L.push({ s: 'n', t: `The loop ${a} → ${b} needs max rounds`, fix: { link: i } });
+    else if (l.kind === 'send back' && r.stages.find((s) => s.id === l.from)?.kind === 'decision') L.push({ s: 'w', t: `The loop ${a} → ${b} comes out of a Decision, where a run never takes it: put it on the step before, with a score`, fix: { link: i } });
     else if (l.kind === 'send back' && !l.when) L.push({ s: 'w', t: `The loop ${a} → ${b} has no condition, so a run always goes round it ${l.maxRounds} time${Number(l.maxRounds) === 1 ? '' : 's'}`, fix: { link: i } });
   });
   ok(n, 'Tools set, decisions have a rule, prompts use known blanks, every arrow has a meaning, every loop has max rounds');
