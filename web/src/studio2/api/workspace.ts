@@ -2,6 +2,7 @@ import type { AttachedFile } from '../../../../shared/projectFiles.ts';
 import type { Passed, PlanCard } from '../../../../shared/projectPlan.ts';
 import type { Planning } from '../../../../shared/planSession.ts';
 import { req } from '@/lib/api';
+import type { TermRow } from '../../../../shared/projectTerms.ts';
 import type { Defaults } from '../../../../shared/defaults.ts';
 import type { RecipeBody } from '../../../../shared/recipes.ts';
 import type { ChatTemplate, TemplateSetup } from '../../../../shared/chatTemplates.ts';
@@ -94,6 +95,8 @@ export const cli = {
   run: (id: string) => req<{ run: CliRun }>(`${C}/runs/${id}`),
   stop: (id: string) => req<{ stopped: boolean }>(`${C}/runs/${id}/stop`, json('POST', {})),
   openTerminal: (chatId: string, tool: TermToolName, seat?: string) => req<{ terminal: { id: string; ended: boolean } }>(`${C}/terminals`, json('POST', { chatId, tool, seat })),
+  /** Project extras step 4: the open terminals of a project's chats. */
+  ofProject: (id: string) => req<{ terminals: TermRow[] }>(`/api/v1/workspace/projects/${id}/terminals`),
   type: (id: string, text: string) => req<{ ok: boolean }>(`${C}/terminals/${id}/type`, json('POST', { text })),
   /** Step 1: one turn for an owner-driven tool: the start command carrying the prompt, or a one-line pointer. Never sent. */
   turn: (id: string, label: string, prompt: string, model?: string) => req<{ mode: 'start' | 'pointer' | 'launch'; promptFile: string; answerFile: string; typed: string }>(`${C}/terminals/${id}/turn`, json('POST', { label, prompt, model })),

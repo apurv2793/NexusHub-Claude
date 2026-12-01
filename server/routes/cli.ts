@@ -1,9 +1,10 @@
 import type { Express, Request, Response } from '../http.ts';
 import { CLI_TOOLS, type CliTool, getRun, listTools, startRun, stopRun } from '../services/cliTools.ts';
-import { answerFile, answerName, closeTerminal, deliverTurn, toolRunning, getTerminal, keys, openTerminal, NEVER_TYPES, resize, TERM_TOOLS, type TermTool, terminalInfo, typeInto } from '../services/terminals.ts';
+import { answerFile, answerName, closeTerminal, deliverTurn, toolRunning, getTerminal, keys, openTerminal, NEVER_TYPES, resize, TERM_TOOLS, type TermTool, terminalInfo, terminalsOf, typeInto } from '../services/terminals.ts';
 import { qwenUsageFor } from '../services/qwenUsage.ts';
 import { isSeat } from '../services/runs.ts';
-import { chatLocalOnly, workspaceChat } from './workspace.ts';
+import { sortTerms, termRow } from '../../shared/projectTerms.ts';
+import { chatLocalOnly, workspaceChat, workspaceChats, workspaceProjects } from './workspace.ts';
 
 const LOCAL_ONLY = 'This chat stays on your machines (Manifold): no cloud AI or terminal is used here.';
 
@@ -74,6 +75,13 @@ export function registerCliRoutes(app: Express) {
     const seat = req.body?.seat;
     if (seat !== undefined && !isSeat(seat)) return void res.status(400).json({ error: 'A seat is s1…s99 or judge.' });
     res.status(201).json({ terminal: terminalInfo(openTerminal(chat.id, tool, isSeat(seat) ? seat : null)) });
+  });
+  // Project extras step 4: the open terminals of a project's chats (a product's own session is not one of them).
+  app.get('/api/v1/workspace/projects/:id/terminals', (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    if (!workspaceProjects().some((p) => p.id === req.params.id)) return void res.status(404).json({ error: 'No such project.' });
+    res.json({ terminals: sortTerms(workspaceChats().filter((c) => c.projectId === req.params.id)
+      .flatMap((c) => terminalsOf(c.id).filter((t) => !t.ended && t.tool !== 'claude').map((t) => termRow(t, c, toolRunning(t))))) });
   });
   app.get('/api/v1/cli/terminals/:id/stream', (req: Request, res: Response) => {
     const t = term(req, res);

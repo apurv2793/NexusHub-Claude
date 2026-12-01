@@ -3,9 +3,10 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type LineupLane, type Answer, type Chat, type TermToolName } from '../../api/workspace';
 import { Term } from './Term';
-import { NotBuilt, Top } from '../../frame';
+import { Top } from '../../frame';
 import { pf, tooLong, toSend, type Picked } from '../../api/projectFiles';
 import { AttachedNote, AttachTray, ListNote, ProjectFiles } from './ProjectFiles';
+import { ProjectTerms } from './ProjectTerms';
 import { CardChip, CardForm } from './Plan';
 import { SessionReview } from './Session';
 import { chained, CRITERIA, icn, useDefaults, isJudgeTurn, MODES, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
@@ -41,6 +42,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   const [paste, setPaste] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
   const [terms, setTerms] = useState<Record<string, { id: string; tool: TermToolName }>>({}); // this chat's terminals, one per seat
+  const [inPane, setInPane] = useState<string | null>(null); // the terminal opened from the 📁 pane
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [look, setLook] = useState('');
   // Phase 5a: the round-review card's draft per "entry:round", and which edited answers show their original.
@@ -71,8 +73,9 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     if (!isTerm(tt) || !a.prompt) return;
     try {
       setErr('');
-      const sk = a.seat ?? tt, id = terms[sk]?.id ?? (await cli.openTerminal(chat.id, tt, a.seat)).terminal.id;
-      if (!terms[sk]) setTerms((x) => ({ ...x, [sk]: { id, tool: tt } }));
+      // Asked every time: it is the same terminal while it is open, and a new one after it ended.
+      const sk = a.seat ?? tt, id = (await cli.openTerminal(chat.id, tt, a.seat)).terminal.id;
+      setTerms((x) => ({ ...x, [sk]: { id, tool: tt } }));
       const model = seatSlot(chat, a)?.model;
       const label = turnLabel(a, n), r = await cli.turn(id, label, a.prompt, model);
       setSent((x) => ({ ...x, [`${n}:${i}`]: { term: id, label, mode: r.mode, at: Date.now(), name: TERM[tt].name } }));
@@ -163,7 +166,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
           <span className="btn gh" data-guide="ch-get" onClick={async () => { const r = await cli.answer(term, turnLabel(a, n), sent[key]?.at); if (r.text) { if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${TERM[tt].name} (you pressed Enter)`, tokens: r.usage?.outputTokens ?? null, tokensIn: r.usage?.inputTokens ?? null, tokenSource: r.usage ? 'attributed' : null })) run(chat.id, n); } else setLook(`No finished answer file yet (${r.file}).`); }}>⇣ Check now</span>
         </div>
         {look && <div className="dim" style={{ fontSize: 11 }}>{look}</div>}
-        {!(focus && `${focus.n}:${focus.i}` === key) && <Term id={term} />}</>}
+        {!(focus && `${focus.n}:${focus.i}` === key) && inPane !== term && <Term id={term} />}</>}
       <textarea className="pv" rows={3} style={{ marginTop: 8 }} placeholder={`Or paste ${tool}'s answer here yourself…`} value={paste[key] ?? ''} onChange={(e) => setPaste((p) => ({ ...p, [key]: e.target.value }))} aria-label="Paste the answer" />
       <div className="acts"><span className="btn pri" onClick={async () => { const t = (paste[key] ?? '').trim(); if (t && await save(n, i, { state: 'done', text: t, by: 'pasted' })) { setPaste((p) => ({ ...p, [key]: '' })); run(chat.id, n); } }}>⇣ Save the pasted answer</span></div>
       <div className="strip">{tt ? `⌨ one ${tool} terminal per chat, in its task folder · you start ${tool} and press Enter` : `☁ ${tool} answers in one-prompt mode in this chat's task folder · ✎ edit the prompt first if you like`}</div></>;
@@ -359,7 +362,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   ) : (
     <div style={{ borderLeft: '1px solid var(--ln)', display: 'grid', gridTemplateRows: '30px minmax(0,1fr)', gridTemplateColumns: 'minmax(0,1fr)', minHeight: 0, minWidth: 0 }}>
       <div className="tt" style={{ display: 'flex', gap: 12, padding: '5px 10px', fontSize: 11, borderBottom: '1px solid var(--ln)', alignItems: 'center' }}><span title={project?.folder} style={{ color: 'var(--cy)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>📁 Workspace · {project?.folder || '—'}</span><button style={{ marginLeft: 'auto', color: '#ff9cf7', fontSize: 11, padding: '1px 6px', whiteSpace: 'nowrap' }} onClick={() => setPanel('slim')}>📁 ✕ close</button></div>
-      <div style={{ padding: 14, overflow: 'auto' }}>{project && <ProjectFiles key={project.id} project={project} picked={files} stamp={Object.keys(savedTo).length} onAttach={(x) => setFiles([...files.filter((f) => f.path !== x.path), x])} />}<div className="dim" style={{ marginTop: 10, fontSize: 12 }}>The project's terminals show here later. <NotBuilt what="the pane's terminals" /></div></div>
+      <div style={{ padding: 14, overflow: 'auto' }}>{project && <ProjectFiles key={project.id} project={project} picked={files} stamp={Object.keys(savedTo).length} onAttach={(x) => setFiles([...files.filter((f) => f.path !== x.path), x])} />}{project && <ProjectTerms key={`t:${project.id}`} project={project} chatId={chat.id} onShow={setInPane} />}</div>
     </div>
   );
 

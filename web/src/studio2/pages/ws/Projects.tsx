@@ -5,6 +5,7 @@ import { ws, type Chat, type Mode } from '../../api/workspace';
 import { NotBuilt, Top } from '../../frame';
 import { pf, refuse } from '../../api/projectFiles';
 import { FileDrop, ProjectFiles } from './ProjectFiles';
+import { ProjectTerms } from './ProjectTerms';
 import { PlanBlock } from './Plan';
 import { SessionStart } from './Session';
 import { plan as planApi } from '../../api/projectPlan';
@@ -281,7 +282,7 @@ export function ProjectHome({ project, list, ais, now, banner, onMove, onChanged
           <span className="dim" style={{ whiteSpace: 'nowrap', fontSize: 11 }}>{tokensText(r)} tok</span>
           <span className="lnk" style={pick} onClick={(x) => { x.stopPropagation(); void openArch(r.chatId); }}>Open</span></div>)}
         {!shownRuns.length && !shownArch.length && <div className="dim" style={{ padding: 8 }}>{runs.length || shownArch.length ? 'No runs match these filters.' : showArch ? 'No runs yet, archived or not.' : 'No runs yet.'}</div>}</div></>, `${runs.length} run${runs.length === 1 ? '' : 's'}${kept ? ` · ${kept} ★` : ''}`],
-    ['WORKSPACE', () => <><ProjectFiles key={project.id} project={project} /><div className="dim" style={{ fontSize: 12, marginTop: 8 }}>Attach a file from inside a chat (📎). The project's terminals show here later. <NotBuilt what="the pane's terminals" /></div></>, project.folder || '—'],
+    ['WORKSPACE', () => <><ProjectFiles key={project.id} project={project} /><div className="dim" style={{ fontSize: 12, marginTop: 8 }}>Attach a file from inside a chat (📎).</div><ProjectTerms key={`t:${project.id}`} project={project} /></>, project.folder || '—'],
     ['TOOLBELT & RULES', () => <div style={{ fontSize: 12, lineHeight: 1.6 }}><b style={{ color: 'var(--cy)' }}>Toolbelt:</b> <span onClick={stop}>{(['all', 'pick'] as const).map((x) => <span key={x} className={`opt${project.toolbelt === x ? ' on' : ''}`} style={{ cursor: 'pointer' }} onClick={() => project.toolbelt !== x && void setTb(x, [])}>{x === 'all' ? 'Everything on' : 'Pick for this project'}</span>)}</span>
       <div onClick={stop} data-guide="pj-tools"><ToolbeltTicks product={project.product} tm={project.toolbelt} items={project.toolbeltItems ?? []} onChange={(x) => void setTb(project.toolbelt, x)} inside={staysInside(project)} /></div>
       <b style={{ color: 'var(--cy)' }}>Team:</b> {project.team.length ? project.team.map((t) => `${icn(t.kind)} ${t.label}`).join(' · ') : '—'} · {MODES[project.runType].l}{project.machines.length ? ` · ${project.machines.join(', ')}` : ''}<br />
