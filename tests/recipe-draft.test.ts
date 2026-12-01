@@ -58,6 +58,8 @@ test('a draft that does not fit is refused with the reason', () => {
   const dec = stage(1, { Kind: 'Decision', Rule: 'r' });
   no('hands on out of a decision', doc('1 -> 2: hands on', dec, stage(2)), /out of a Decision/);
   no('a loop out of a decision, at the end', doc('1 -> 2: hands on\n2 -> 1: send back, max 2', stage(1), stage(2, { Kind: 'Decision', Rule: 'r' })), /can't come out of a Decision/);
+  no('two starts', doc('1 -> 3: merges\n2 -> 3: merges', stage(1), stage(2), stage(3, { Kind: 'Merge' })), /only one step can start: "S2"/);
+  no('a step cut off', doc('1 -> 2: hands on\n3 -> 1: send back, max 1', stage(1), stage(2), stage(3)), /only one step can start: "S3"/);
   no('a condition on yes', doc('1 -> 2: yes, if score >= 80', dec, stage(2)), /condition/);
   no('a long circle', doc('1 -> 2: hands on\n2 -> 3: hands on\n3 -> 1: hands on', stage(1), stage(2), stage(3)), /circle/);
 });
@@ -96,6 +98,9 @@ test('asking for a change: what is given back word for word stays exactly as it 
   const ren = ok(t.replace('Name: Draft', 'Name: Outline'), b).body;
   assert.equal(ren.stages[0].id, 'a');
   assert.deepEqual(recipeChanges(b, ren, AIS).lines, ['✎ Draft: name: Outline · keeps its own prompt: read it']);
+  const loose = { ...base(), links: base().links.filter((l) => l.from !== 'a') };
+  assert.equal(ok(recipeText(loose, AIS), loose).body.links.length, loose.links.length, 'a recipe that already had two starts can still be changed');
+  no('a second start made by the change', t.replace('1 -> 2: hands on\n', ''), /only one step can start/, b);
   // removed, with its arrows
   const cut = ok(t.replace(/\nSTAGE 3[\s\S]*?(?=\nSTAGE 4)/, '').replace('2 -> 3: not named\n3 -> 4: hands on, if score >= 70', '2 -> 4: hands on'), b).body;
   assert.ok(!cut.stages.some((s) => s.id === 't') && !cut.links.some((l) => l.from === 't' || l.to === 't'));

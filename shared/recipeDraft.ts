@@ -52,7 +52,7 @@ ARROWS
 Kinds: AI = an AI works; You = the owner decides or writes; Merge = an AI joins the answers of two or more steps; Decision = yes or no by its rule (AI: none means the owner decides).
 Arrows, one per line, by stage number. After the colon comes one of these meanings, exactly, never what is passed on: hands on, challenges (the next step pushes back), agrees in part, merges (into a Merge), yes and no (only out of a Decision), send back (a loop to an earlier step, only when one is asked for; always with ", max 2" or another number of rounds). A condition may follow: ", if score >= 80" or ", if score < 80" (the step the arrow comes out of then gives the score).
 A loop and a score never come out of a Decision: they come out of the AI step that judges the work. So "review it, below 80 back to the draft, twice at most, then I approve" is: 1 AI (draft), 2 AI (review), 3 You; 1 -> 2: hands on; 2 -> 1: send back, max 2, if score < 80; 2 -> 3: hands on.
-Every step but the first has an arrow into it, and every step but the last has one out of it. Two steps that work side by side both get an arrow from the same step. At most ${STAGES_MAX} steps, and only the steps that are needed.
+Exactly one step starts: it alone has no arrow into it. Every other step has an arrow into it, and every step but the last has one out of it. Two steps that work side by side both get an arrow from the same step before them; when there is none, add a short first step that restates the task for both. At most ${STAGES_MAX} steps, and only the steps that are needed.
 AIs on the owner's own machines (use one of these for "a local model"): ${of('local')}. Cloud AIs: ${of('subscription')}.`;
 }
 
@@ -141,6 +141,10 @@ export function readRecipe(text: string, ais: RecipeAi[], base?: RecipeBody, new
   const reaches = (from: string, to: string, seen = new Set<string>()): boolean => next(from).some((n) => n === to || (!seen.has(n) && (seen.add(n), reaches(n, to, seen))));
   const ring = [...byNo.values()].find((s) => reaches(s.id, s.id));
   if (ring) return `its arrows go in a circle at "${ring.name}" without a send back`;
+  // A run starts at one stage; a second one with no arrow into it would never run (found on SIT).
+  const starts = (stages: Stage[], ls: Link[]) => stages.filter((s) => !ls.some((l) => l.to === s.id && l.kind !== 'send back' && stages.some((x) => x.id === l.from)));
+  const first = starts([...byNo.values()], links);
+  if (first.length > 1 && (!base || starts(was, base.links).length < 2)) return `only one step can start: "${first[1].name}" has no arrow into it. Steps side by side need a step before them`;
   const notes = base?.stages.filter((s) => s.kind === 'note') ?? [], list = [...byNo.values()];
   const moved = !base || list.length !== was.length || list.some((s) => !was.some((w) => w.id === s.id));
   const keepNotes = base?.links.filter((l) => notes.some((n) => n.id === l.from || n.id === l.to)) ?? [];
