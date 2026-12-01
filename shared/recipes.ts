@@ -65,6 +65,8 @@ export function answerLayout(R: RecipeBody, st: Stage | undefined): string {
 export const CHAT_FIELDS: Array<[keyof ChatView, string]> = [['turn', 'One turn is'], ['view', 'Default view'], ['result', 'Result'], ['terminal', 'Terminal']];
 export const versionLabel = (r: Pick<Recipe, 'published' | 'draft'>) => (r.draft > 0 ? `v${r.published}.${r.draft} draft` : `v${r.published} · published`);
 const needsAi = (s: Stage) => s.kind === 'ai';
+/** Every stage an AI answers in: a Merge or a Decision can name one too. */
+export const usesAi = (s: Stage) => s.kind === 'ai' || ((s.kind === 'merge' || s.kind === 'decision') && !!s.ai && s.ai !== 'you');
 const needsTools = (s: Stage) => s.kind === 'ai' || s.kind === 'tool';
 
 /** ✓ Check: ✗ must be fixed before Publish, ⚠ is for the owner to know. Guardrail lines are always there. */
@@ -113,18 +115,19 @@ export function checkRecipe(r: RecipeBody, ais: RecipeAi[], addons?: AddonState[
   });
   ok(n, 'Tools set, decisions have a rule, prompts use known blanks, every arrow has a meaning, every loop has max rounds');
   n = L.length;
-  for (const s of st.filter(needsAi).filter((x) => x.ai)) {
+  for (const s of st.filter(usesAi).filter((x) => x.ai)) {
     const a = ai(s);
     if (!a) L.push({ s: 'n', t: `${nm(s)} uses an AI NexusHub doesn't know (${s.ai}), or a YUGA model`, fix: { stage: s.id, field: 'ai' } });
     else if (a.kind === 'paid') L.push({ s: 'n', t: `${nm(s)} uses ${a.label}, a paid API`, fix: { stage: s.id, field: 'ai' } });
   }
   ok(n, 'Guardrails: no paid API, keys in files only, no YUGA models');
-  const used = st.filter(needsAi).map(ai).filter((a): a is RecipeAi => !!a);
+  const used = st.filter(usesAi).map(ai).filter((a): a is RecipeAi => !!a);
   n = L.length;
-  for (const s of st.filter(needsAi)) { const a = ai(s); if (a?.kind === 'local' && a.status !== 'live') L.push({ s: 'n', t: `${nm(s)} uses ${a.label}, which is ${a.status}`, fix: { stage: s.id, field: 'ai' } }); }
+  for (const s of st.filter(usesAi)) { const a = ai(s); if (a?.kind === 'local' && a.status !== 'live') L.push({ s: 'n', t: `${nm(s)} uses ${a.label}, which is ${a.status}`, fix: { stage: s.id, field: 'ai' } }); }
   ok(n, 'All AIs are live or subscriptions (no retired model)');
   L.push(used.some((a) => a.kind !== 'local') ? { s: 'w', t: 'It uses cloud AIs, so Manifold can\'t use it (Manifold data stays on your machines)' } : { s: 'y', t: 'Every AI is local, so Manifold can use it too' });
-  for (const s of st.filter(needsAi)) {
+  for (const s of st.filter((x) => x.kind === 'merge' && !x.ai)) L.push({ s: 'w', t: `${nm(s)} has no AI: pick one, or the run can't start by itself`, fix: { stage: s.id, field: 'ai' } });
+  for (const s of st.filter(usesAi)) {
     const a = ai(s);
     if (a?.paste) L.push({ s: 'w', t: `${nm(s)} uses a paste-only AI: the run will pause for you` });
     if (a?.kind === 'off') L.push({ s: 'w', t: `${nm(s)} uses ${a.label}, which is off: a local model answers instead` });

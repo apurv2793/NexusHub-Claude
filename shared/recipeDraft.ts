@@ -145,6 +145,12 @@ export function readRecipe(text: string, ais: RecipeAi[], base?: RecipeBody, new
   const starts = (stages: Stage[], ls: Link[]) => stages.filter((s) => !ls.some((l) => l.to === s.id && l.kind !== 'send back' && stages.some((x) => x.id === l.from)));
   const first = starts([...byNo.values()], links);
   if (first.length > 1 && (!base || starts(was, base.links).length < 2)) return `only one step can start: "${first[1].name}" has no arrow into it. Steps side by side need a step before them`;
+  // A step that hands nothing on and isn't the end of a branch would be left hanging, its work unused (found on SIT).
+  const ends = (stages: Stage[], ls: Link[]) => stages.filter((s) => !ls.some((l) => l.from === s.id && l.kind !== 'send back' && stages.some((x) => x.id === l.to)));
+  const branched = (id: string, seen = new Set<string>()): boolean => links.some((l) => l.to === id && l.kind !== 'send back' && (l.kind === 'yes' || l.kind === 'no' || !!l.when || (!seen.has(l.from) && (seen.add(l.from), branched(l.from, seen)))));
+  const last = ends([...byNo.values()], links), hang = last.filter((s) => !branched(s.id));
+  const before = base ? ends(was, base.links) : [];
+  if (last.length > Math.max(1, before.length) && hang.length) return `"${(hang.find((s) => !before.some((w) => w.id === s.id)) ?? hang[0]).name}" hands nothing on`;
   const notes = base?.stages.filter((s) => s.kind === 'note') ?? [], list = [...byNo.values()];
   const moved = !base || list.length !== was.length || list.some((s) => !was.some((w) => w.id === s.id));
   const keepNotes = base?.links.filter((l) => notes.some((n) => n.id === l.from || n.id === l.to)) ?? [];

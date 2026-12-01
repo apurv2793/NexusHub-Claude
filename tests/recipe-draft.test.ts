@@ -60,6 +60,9 @@ test('a draft that does not fit is refused with the reason', () => {
   no('a loop out of a decision, at the end', doc('1 -> 2: hands on\n2 -> 1: send back, max 2', stage(1), stage(2, { Kind: 'Decision', Rule: 'r' })), /can't come out of a Decision/);
   no('two starts', doc('1 -> 3: merges\n2 -> 3: merges', stage(1), stage(2), stage(3, { Kind: 'Merge' })), /only one step can start: "S2"/);
   no('a step cut off', doc('1 -> 2: hands on\n3 -> 1: send back, max 1', stage(1), stage(2), stage(3)), /only one step can start: "S3"/);
+  no('a step left hanging', doc('1 -> 2: hands on\n1 -> 3: hands on', stage(1), stage(2), stage(3)), /hands nothing on/);
+  ok(doc('1 -> 2: yes\n1 -> 3: no\n2 -> 4: hands on', dec, stage(2), stage(3), stage(4)));
+  ok(doc('1 -> 2: hands on, if score >= 80\n1 -> 3: hands on, if score < 80', stage(1), stage(2), stage(3)));
   no('a condition on yes', doc('1 -> 2: yes, if score >= 80', dec, stage(2)), /condition/);
   no('a long circle', doc('1 -> 2: hands on\n2 -> 3: hands on\n3 -> 1: hands on', stage(1), stage(2), stage(3)), /circle/);
 });
@@ -101,6 +104,10 @@ test('asking for a change: what is given back word for word stays exactly as it 
   const loose = { ...base(), links: base().links.filter((l) => l.from !== 'a') };
   assert.equal(ok(recipeText(loose, AIS), loose).body.links.length, loose.links.length, 'a recipe that already had two starts can still be changed');
   no('a second start made by the change', t.replace('1 -> 2: hands on\n', ''), /only one step can start/, b);
+  no('a new step left hanging', t.replace('\nARROWS', `\n${stage(6, { Name: 'Spell' })}ARROWS`).replace('1 -> 2: hands on', '1 -> 2: hands on\n1 -> 6: hands on'), /"Spell" hands nothing on/, b);
+  ok(t.replace('\nARROWS', `\n${stage(6, { Name: 'Why not' })}ARROWS`).replace('4 -> 5: yes', '4 -> 5: yes\n4 -> 6: no'), b); // the end of a branch
+  const fan = { ...base(), links: ['b', 't', 'd', 'y'].map((to) => ({ from: 'a', to, kind: 'hands on' })) };
+  assert.equal(ok(recipeText(fan, AIS), fan).body.links.length, 4, 'loose ends that were already there can stay');
   // removed, with its arrows
   const cut = ok(t.replace(/\nSTAGE 3[\s\S]*?(?=\nSTAGE 4)/, '').replace('2 -> 3: not named\n3 -> 4: hands on, if score >= 70', '2 -> 4: hands on'), b).body;
   assert.ok(!cut.stages.some((s) => s.id === 't') && !cut.links.some((l) => l.from === 't' || l.to === 't'));
@@ -119,6 +126,16 @@ test('asking for a change: what is given back word for word stays exactly as it 
   assert.ok(ok(recipeText(odd, AIS), odd).body.links.some((l) => l.from === 'd' && l.kind === 'agrees in part'), 'an odd arrow that was already there stays');
   const order = ok(t.replace(/(\nSTAGE 1[\s\S]*?)(\nSTAGE 2[\s\S]*?)(?=\nSTAGE 3)/, '$2$1'), b).body;
   assert.deepEqual(recipeChanges(b, order, AIS).lines, ['⇅ the order of the stages']);
+});
+
+test('a Merge or a Decision with an AI: ✓ Check counts it like any other', () => {
+  const r = (ai: string, kind: 'merge' | 'decision' = 'merge'): RecipeBody => ({ ...base(), stages: [S('a', 'Draft'), S('b', 'Side'), S('m', 'Join', { kind, ai, rule: 'r' })], links: [{ from: 'a', to: 'b', kind: 'hands on' }, { from: 'b', to: 'm', kind: 'merges' }] });
+  const says = (b: RecipeBody, s: string, re: RegExp) => checkRecipe(b, AIS).some((l) => l.s === s && re.test(l.t));
+  for (const k of ['merge', 'decision'] as const) {
+    assert.ok(says(r('cloud:claude', k), 'w', /Manifold can't use it/) && !says(r('cloud:claude', k), 'y', /Manifold can use it/), k);
+    assert.ok(says(r('old:m', k), 'n', /which is retired/) && says(r('paid:x', k), 'n', /a paid API/) && says(r('cloud:alibaba', k), 'w', /paste-only/), k);
+  }
+  assert.ok(says(r(''), 'w', /has no AI/) && says(r('laguna:s'), 'y', /Manifold can use it/) && !says(r('', 'decision'), 'w', /has no AI/));
 });
 
 test('what the model is given: quotes can\'t be closed, only allowed AIs are named; a rule verdict is read strictly', () => {

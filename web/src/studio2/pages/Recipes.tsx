@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { answerLayout, ARROWS, BLANKS, CHAT_FIELDS, checkRecipe, defaultPrompt, fillPrompt, hasPrompt, tidy, unknownBlanks, versionLabel, type BlockKind, type CheckLine, type Link, type RecipeAi, type RecipeBody, type Stage } from '../../../../shared/recipes.ts';
+import { answerLayout, ARROWS, BLANKS, CHAT_FIELDS, checkRecipe, defaultPrompt, fillPrompt, hasPrompt, tidy, unknownBlanks, usesAi, versionLabel, type BlockKind, type CheckLine, type Link, type RecipeAi, type RecipeBody, type Stage } from '../../../../shared/recipes.ts';
 import { useNavigate } from 'react-router';
 import { compareVersions, flagsText, scoreAvg, starsAvg, tokensPerRun, versionsOf, versionStats, type TrackRun } from '../../../../shared/trackRecord.ts';
 import { starsText, timeText } from '../../../../shared/history.ts';
@@ -125,7 +125,7 @@ export function Recipes() {
   const st = draft.stages.filter((s) => s.kind !== 'note');
   const ai = (s: Stage) => ais.find((a) => a.key === s.ai);
   const color = (s: Stage) => ({ you: '#ff9cf7', decision: '#ff3df2', merge: '#9be7ff', tool: '#9be7ff', note: '#7fa9b2', ai: '' }[s.kind] || (!ai(s) ? '#7fa9b2' : ai(s)!.kind === 'local' ? LC : ai(s)!.kind === 'paid' ? '#ff5a7a' : SUB_C[s.ai] ?? LC));
-  const aiText = (s: Stage) => (s.kind === 'ai' ? ai(s)?.label ?? (s.ai || 'pick an AI ▾') : s.kind === 'you' ? 'You (judge)' : s.kind === 'decision' ? 'decision' : KIND[s.kind]);
+  const aiText = (s: Stage) => (s.kind === 'ai' ? ai(s)?.label ?? (s.ai || 'pick an AI ▾') : s.kind === 'you' ? 'You (judge)' : `${s.kind === 'decision' ? 'decision' : KIND[s.kind]}${usesAi(s) ? ` · ${ai(s)?.label ?? s.ai}` : s.kind === 'decision' ? ' · you' : s.kind === 'merge' ? ' · pick an AI' : ''}`);
   const pasteIdx = st.findIndex((s) => s.kind === 'ai' && ai(s)?.paste);
   const term = pasteIdx >= 0 ? `inline in Stage ${draft.stages.indexOf(st[pasteIdx]) + 1}` : 'none';
 
@@ -281,8 +281,8 @@ export function Recipes() {
   const choices = (s: Stage) => ais.filter((a) => (a.kind === 'local' && a.status === 'live') || a.kind === 'subscription' || a.key === s.ai);
   const editor = (s: Stage) => <>
     {row(s.kind === 'note' ? 'Note' : 'Name', <input className="inp" style={hs(s, 'name')} value={s.name} onChange={(e) => setStage(s.id, { name: e.target.value })} />)}
-    {s.kind === 'ai' && row('AI', <select className="inp" style={hs(s, 'ai')} value={s.ai} onChange={(e) => setStage(s.id, { ai: e.target.value })}>
-      <option value="">pick an AI ▾</option>{choices(s).map((a) => <option key={a.key} value={a.key}>{a.label}{a.status !== 'live' ? ` (${a.status})` : ''}</option>)}</select>)}
+    {(s.kind === 'ai' || s.kind === 'merge' || s.kind === 'decision') && row('AI', <select className="inp" style={hs(s, 'ai')} value={s.ai} onChange={(e) => setStage(s.id, { ai: e.target.value })}>
+      <option value="">{s.kind === 'decision' ? 'you decide' : 'pick an AI ▾'}</option>{choices(s).map((a) => <option key={a.key} value={a.key}>{a.label}{a.status !== 'live' ? ` (${a.status})` : ''}</option>)}</select>)}
     {s.kind !== 'note' && row('Role', <input className="inp" style={hs(s, 'role')} value={s.role} onChange={(e) => setStage(s.id, { role: e.target.value })} />)}
     {s.kind !== 'note' && row('Gets', <input className="inp" style={IN} value={s.gets} onChange={(e) => setStage(s.id, { gets: e.target.value })} />)}
     {s.kind !== 'note' && row('Hands on', <input className="inp" style={IN} value={s.handsOn} onChange={(e) => setStage(s.id, { handsOn: e.target.value })} />)}
