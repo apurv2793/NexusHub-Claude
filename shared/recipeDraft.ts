@@ -50,7 +50,7 @@ ARROWS
 2 -> 3: challenges
 
 Kinds: AI = an AI works; You = the owner decides or writes; Merge = an AI joins the answers of two or more steps; Decision = yes or no by its rule (AI: none means the owner decides).
-Arrows, one per line, by stage number. After the colon comes one of these meanings, exactly, never what is passed on: hands on, challenges (the next step pushes back), agrees in part, merges (into a Merge), yes and no (only out of a Decision), send back (a loop to an earlier step, only when one is asked for; always with ", max 2" or another number of rounds). A condition may follow: ", if score >= 80" or ", if score < 80" (the step the arrow comes out of then gives the score).
+Arrows, one per line, by stage number. After the colon comes one of these meanings, exactly, never what is passed on: hands on, challenges (the next step pushes back), agrees in part, merges (into a Merge), yes or no (only out of a Decision, one line for each way: 2 -> 3: yes, then 2 -> 4: no), send back (a loop to an earlier step, only when one is asked for; always with ", max 2" or another number of rounds). A condition may follow: ", if score >= 80" or ", if score < 80" (the step the arrow comes out of then gives the score).
 A loop and a score never come out of a Decision: they come out of the AI step that judges the work. So "review it, below 80 back to the draft, twice at most, then I approve" is: 1 AI (draft), 2 AI (review), 3 You; 1 -> 2: hands on; 2 -> 1: send back, max 2, if score < 80; 2 -> 3: hands on.
 Exactly one step starts: it alone has no arrow into it. Every other step has an arrow into it, and every step but the last has one out of it. Two steps that work side by side both get an arrow from the same step before them; when there is none, add a short first step that restates the task for both. At most ${STAGES_MAX} steps, and only the steps that are needed.
 AIs on the owner's own machines (use one of these for "a local model"): ${of('local')}. Cloud AIs: ${of('subscription')}.`;
@@ -126,6 +126,7 @@ export function readRecipe(text: string, ais: RecipeAi[], base?: RecipeBody, new
     const max = /[,\s(]*max\s*(\d{1,2})(\s*rounds?)?/.exec(rest), when = /[,\s(]*if\s+(?:the\s+)?score\s*(>=|≥|<)\s*(\d{1,3})/.exec(rest);
     if (max) rest = rest.replace(max[0], '');
     if (when) rest = rest.replace(/[,\s(]*if\s+(?:the\s+)?score\s*(>=|≥|<)\s*(\d{1,3})/, '');
+    if (/\b(yes|no)\b/.test(rest)) return `an arrow is yes or no, never both; one line for each way, each to its own step: "${line.slice(0, 60)}"`;
     if (/[^\s,.;)]/.test(rest)) return `an arrow says more than NexusHub can do: "${line.slice(0, 60)}"`;
     const old = base?.links.find((l) => l.from === a.id && l.to === b.id && l.kind === kind), loop = kind === 'send back', yn = kind === 'yes' || kind === 'no';
     if (!old && (yn !== (a.kind === 'decision') && !loop)) return `an arrow ${a.kind === 'decision' ? 'out of a Decision must be yes or no' : 'yes or no comes only out of a Decision'}: "${line.slice(0, 60)}"`;

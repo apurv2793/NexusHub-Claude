@@ -64,6 +64,7 @@ test('a draft that does not fit is refused with the reason', () => {
   no('a step left hanging', doc('1 -> 2: hands on\n1 -> 3: hands on', stage(1), stage(2), stage(3)), /hands nothing on/);
   ok(doc('1 -> 2: yes\n1 -> 3: no\n2 -> 4: hands on', dec, stage(2), stage(3), stage(4)));
   ok(doc('1 -> 2: hands on, if score >= 80\n1 -> 3: hands on, if score < 80', stage(1), stage(2), stage(3)));
+  no('yes and no in one', doc('1 -> 2: yes and no', dec, stage(2)), /one line for each way/);
   no('a condition on yes', doc('1 -> 2: yes, if score >= 80', dec, stage(2)), /condition/);
   no('a long circle', doc('1 -> 2: hands on\n2 -> 3: hands on\n3 -> 1: hands on', stage(1), stage(2), stage(3)), /circle/);
 });
