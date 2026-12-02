@@ -4,6 +4,7 @@ import '../mockup-css/toolbelt-library.css';
 import './products.css';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { req } from '@/lib/api';
+import { ScoutTop } from './ToolbeltScout';
 import { showLaunch, type AddOn, type Perm, type Seat, type Source, type Trust } from '../../../../shared/toolbelt.ts';
 
 type Row = AddOn & { trust: Trust; sourceLabel: string | null; keyPath: string | null; keyPresent: boolean | null };
@@ -24,14 +25,6 @@ const dash = (v: ReactNode) => (v === null || v === undefined || v === '' ? '—
 
 const C: Record<string, string> = { claude: '#ff9a5a', alibaba: '#ffd15a', gemini: '#6fb6ff', kimi: '#3fe0d0', local: '#5affc0' };
 const PG: Array<[string, string]> = [['lib', 'Library'], ['inbox', 'Inbox'], ['scout', 'Scouting'], ['lab', 'Creator Lab']];
-// The agreed plan (spec), not results: who scouts, how often, where.
-const SC = [
-  ['claude', '☁ Claude', 'Claude Code, run on a schedule', 'Weekly', 'The official MCP registry, Anthropic skills and plugins, GitHub (signed releases)'],
-  ['gemini', '☁ Gemini', 'Gemini CLI, run on a schedule', 'Weekly', "Gemini CLI extensions, Google's official MCP servers"],
-  ['alibaba', '☁ Alibaba', 'Qwen Code · paste-only (you press Enter)', 'Monthly', 'Qwen Code releases, ModelScope MCP hub, Alibaba Cloud MCP market'],
-  ['kimi', '☁ Kimi', 'Kimi CLI', 'Off', 'Kimi CLI releases'],
-  ['local', '⌂ Local · Qwen 3.8 on 419c', 'after every scout run', 'after each', "Doesn't search. Removes duplicates, summarises each find, drops anything that doesn't match your projects"],
-];
 
 /** The start command and key, editable. Changing them turns the light grey until the next check. */
 function StartEdit({ a, onSave }: { a: AddOn; onSave: (b: { launch: string; keyEnv: string; keyFile: string | null }) => Promise<void> }) {
@@ -131,7 +124,7 @@ export function Toolbelt() {
     <>
       {errLine}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, height: 32 }}>
-        <span className="dim">{waiting.length} waiting · newest first ·</span><span className="opt on">All</span><span className="opt" style={{ opacity: 0.45 }}>Scout finds</span><span className="opt" style={{ opacity: 0.45 }}>Lab creations</span>
+        <span className="dim">{waiting.length} waiting · newest first ·</span><span className="opt on">All</span><span className="opt" style={{ opacity: 0.45 }}>Scout finds: {waiting.filter((a) => a.found).length}</span><span className="opt" style={{ opacity: 0.45 }}>Lab creations</span>
         <span className="dim" style={{ marginLeft: 'auto' }}>Approved items join the Library as "Ask me" · nothing runs before you approve</span>
       </div>
       <div className="cardx" style={{ marginBottom: 10 }}><b style={{ color: 'var(--cy)' }}>＋ Add one yourself</b>
@@ -139,10 +132,11 @@ export function Toolbelt() {
           <button className="btn gh" style={{ marginTop: 0 }} disabled={busy || !from.trim()} onClick={() => void add()}>{busy ? 'Reading…' : 'Read it'}</button></div>
         <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>NexusHub reads its description only; nothing is installed or run. A local model fills the checklist ("what it says"). It lands below, never straight in the Library.</div></div>
       <div className="ib" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>
-        {waiting.length === 0 && <div style={{ borderTopColor: 'var(--cy)' }}><b>Nothing waiting</b><div className="meta">add one above; scouts come later</div></div>}
+        {waiting.length === 0 && <div style={{ borderTopColor: 'var(--cy)' }}><b>Nothing waiting</b><div className="meta">add one above, or let the weekly scout find some (Scouting tab)</div></div>}
         {[...waiting].reverse().map((a, i) => (
           <div key={a.id} style={{ borderTopColor: a.trust === 'unknown' ? R : a.trust === 'known' ? 'var(--am)' : G }}>
-            <b style={{ fontSize: 13 }}>{a.name}</b> <span className="dim">{dash(a.kind)}</span><div className="meta">added by you · {a.addedAt.slice(11, 16)} · {trustTag(a.trust)}</div>
+            <b style={{ fontSize: 13 }}>{a.name}</b> <span className="dim">{dash(a.kind)}</span><div className="meta">{a.found ? `found by the weekly scout · ${a.found.week}` : `added by you · ${a.addedAt.slice(11, 16)}`} · {trustTag(a.trust)}</div>
+            {a.found && <div data-guide="ib-why" style={{ fontSize: 12, color: 'var(--cy)', marginTop: 4 }}>✦ {a.found.score}/10 · {a.found.why}{a.found.need ? <span className="dim"> · for {a.found.need}</span> : null}</div>}
             {ck([['Signed', a.signed === null ? '—' : a.signed ? 'yes' : 'no'], ['Says it reaches', dash(a.reaches)], ['Cost', a.cost === 'paid' ? <span style={{ color: R }}>paid per use</span> : a.cost === 'key' ? 'needs a key' : dash(a.cost)],
               ...(a.keyPath ? [['Key goes in', <code key="k">{a.keyPath}</code>] as [string, ReactNode]] : []),
               ...(!a.kind || a.kind === 'connector' ? [['Starts with', a.launch ? <code key="l">{showLaunch(a.launch)}</code> : '— (add it after approving)'] as [string, ReactNode]] : []),
@@ -165,16 +159,7 @@ export function Toolbelt() {
   );
   const scout = (
     <>
-      <table className="tb2" data-guide="tb-scouts"><thead><tr><th>SCOUT</th><th>HOW IT RUNS</th><th>HOW OFTEN</th><th>NEXT</th><th>WHERE IT LOOKS</th><th>STATUS</th></tr></thead><tbody>
-        {SC.map(([k, n, h, c, w]) => (
-          <tr key={k} style={c === 'Off' ? { opacity: 0.5 } : undefined}><td style={{ color: C[k] }}>{n}</td><td className="dim">{h}</td>
-            <td className="cad">{['Weekly', 'Monthly', 'Off'].map((x) => <span key={x} className={x === c ? 'on' : ''}>{x}</span>)}{c === 'after each' && <span className="on">after each</span>}</td>
-            <td>—</td><td className="dim">{w}</td><td>{c === 'Off' ? <span className="dim">○ off (local-only setting)</span> : <span className="dim">○ not running yet</span>}</td></tr>
-        ))}
-      </tbody></table>
-      <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>The agreed schedule; scouts use their own subscriptions, never pay-as-you-go keys. <NotBuilt what="running scouts" /></div>
-      <div className="fr" style={{ marginTop: 6 }}><b>Deep sweep</b><div><span className="opt on">Monthly · all scouts at once · 1st Saturday</span><span className="dim">compares what's new against everything already in the Library</span></div></div>
-      <div className="fr"><b>What scouts may do</b><div className="dim">Read public pages · download only into the sandbox · use their own subscriptions (no pay-as-you-go keys) · never install anything outside the sandbox</div></div>
+      <ScoutTop onInbox={load} />
       <div style={{ marginTop: 10, color: 'var(--cy)', fontSize: 12, letterSpacing: '.1em' }}>YOUR SOURCES <span className="dim" style={{ letterSpacing: 0 }}>· set the tag on every Inbox card · <span style={{ color: G }}>trusted</span> = normal checks · <span style={{ color: 'var(--am)' }}>known</span> = extra checks · not listed = ⚠ unknown, strictest</span></div>
       {errLine}
       <table className="tb2" data-guide="tb-sources"><thead><tr><th>PROVIDER</th><th>SOURCE</th><th>ADDRESS</th><th>LEVEL</th><th></th></tr></thead><tbody>

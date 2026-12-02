@@ -15,6 +15,7 @@ import { docUrl, allowedFor, draftPrompt, isLink, keyEnvOk, serverName, matchSou
 import { drafter, drafterOpts, localComplete, stripThinking } from '../services/brain.ts';
 import { enqueue } from '../services/machineQueue.ts';
 import { quietUntil } from './machines.ts';
+import { registerScoutRoutes } from './scout.ts';
 
 // Toolbelt Library step 1 (owner-approved design 29 Nov 2026, §3 §5 §6 §8.1-8.2): one file holds the owner's sources,
 // the add-ons (Inbox, Library, declined) and a log. Nothing here installs, starts or runs an add-on; keys are only
@@ -26,6 +27,7 @@ const id = (p: string) => `${p}-${randomUUID().slice(0, 8)}`;
 // Fixed ids, so a starting source can be changed before anything was ever saved.
 const seed = (): ToolbeltFile => ({ sources: START_SOURCES.map((s) => ({ ...s, match: norm(s.match), id: `src-${norm(s.match).replace(/[^a-z0-9]+/g, '-')}`, addedAt: '2026-11-29T00:00:00.000Z' })), addons: [], log: [] });
 export const read = (): ToolbeltFile => { try { return { ...seed(), ...JSON.parse(fs.readFileSync(FILE(), 'utf8')) }; } catch { return seed(); } };
+export const saveToolbelt = (s: ToolbeltFile, what: string, addon?: string) => save(s, what, addon);
 const save = (s: ToolbeltFile, what: string, addon?: string) => { s.log = [...s.log, { at: now(), what, ...(addon ? { addon } : {}) }].slice(-500); writeJsonAtomic(FILE(), s); };
 
 class Bad extends Error { constructor(msg: string, public status = 400) { super(msg); } }
@@ -78,6 +80,27 @@ async function draft(from: string, text: string): Promise<{ fields: ReturnType<t
   return done && out ? { fields: readDraft(out), by: `${brain.model} on ${brain.provider.name ?? brain.provider.id}` } : none;
 }
 const PERMS: Perm[] = ['ask', 'auto', 'off'];
+
+export class InboxError extends Error { constructor(msg: string, public status = 400) { super(msg); } }
+/** A link or a name, read and checklisted by the local drafter, as an Inbox card (never straight to the Library). The
+ *  owner's "Read it" and the scout's finds both come in here. */
+export async function addToInbox(from: string, found?: AddOn['found']) {
+  const before = read().addons.find((a) => norm(a.from) === norm(from));
+  if (before) throw new InboxError(before.state === 'declined' ? `You declined this on ${before.decidedAt?.slice(0, 10)}. It stays declined.` : `Already in the ${before.state === 'inbox' ? 'Inbox' : 'Library'}.`, 409);
+  let page = '';
+  if (isLink(from)) { try { page = await readPage(docUrl(from)); } catch (e) { throw new InboxError(`Couldn't read ${docUrl(from)} (${msg(e)}). Nothing was added.`, 502); } }
+  const { fields, by } = page ? await draft(from, page) : { fields: { kind: null, reaches: null, cost: null, launch: null, keyEnv: null }, by: null };
+  const s = read(); // read again: the model may have taken a while
+  if (s.addons.some((a) => norm(a.from) === norm(from))) throw new InboxError('Already in the Inbox.', 409);
+  const name = isLink(from) ? slug(from) : from.slice(0, 60);
+  const addon: AddOn = { id: id('ad'), name, kind: fields.kind, from, signed: null, reaches: fields.reaches, cost: fields.cost,
+    keyFile: fields.cost === 'key' ? slug(from) : null, launch: fields.kind === 'connector' ? fields.launch : null, keyEnv: fields.keyEnv, state: 'inbox', permission: 'ask',
+    health: { light: 'grey', why: 'not checked yet', at: null, actions: null },
+    worksWith: { claude: 'yes', qwen: 'unchecked', antigravity: 'unchecked', kimi: 'unchecked' }, drafted: by, ...(found ? { found } : {}), addedAt: now(), decidedAt: null };
+  s.addons.push(addon);
+  save(s, `${found ? 'The scout added' : 'Added'} to the Inbox: ${name}`, addon.id);
+  return view(s, addon);
+}
 
 // ---- Step 2: the health check (design §8.3). One check per add-on at a time; Mac only (this server).
 const checking = new Map<string, Promise<AddOn>>();
@@ -191,22 +214,10 @@ export function registerToolbeltRoutes(app: Express) {
   app.get('/api/v1/toolbelt/installed', route(() => ({ claude: claudeInstalled(), qwen: null, antigravity: null, kimi: null })));
 
   app.post('/api/v1/toolbelt/inbox', route(async (req) => {
-    const from = text(req.body?.from, 'A link or a name', 300);
-    const before = read().addons.find((a) => norm(a.from) === norm(from));
-    if (before) throw new Bad(before.state === 'declined' ? `You declined this on ${before.decidedAt?.slice(0, 10)}. It stays declined.` : `Already in the ${before.state === 'inbox' ? 'Inbox' : 'Library'}.`, 409);
-    let page = '';
-    if (isLink(from)) { try { page = await readPage(docUrl(from)); } catch (e) { throw new Bad(`Couldn't read ${docUrl(from)} (${msg(e)}). Nothing was added.`, 502); } }
-    const { fields, by } = page ? await draft(from, page) : { fields: { kind: null, reaches: null, cost: null, launch: null, keyEnv: null }, by: null };
-    const s = read(); // read again: the model may have taken a while
-    const name = isLink(from) ? slug(from) : from.slice(0, 60);
-    const addon: AddOn = { id: id('ad'), name, kind: fields.kind, from, signed: null, reaches: fields.reaches, cost: fields.cost,
-      keyFile: fields.cost === 'key' ? slug(from) : null, launch: fields.kind === 'connector' ? fields.launch : null, keyEnv: fields.keyEnv, state: 'inbox', permission: 'ask',
-      health: { light: 'grey', why: 'not checked yet', at: null, actions: null },
-      worksWith: { claude: 'yes', qwen: 'unchecked', antigravity: 'unchecked', kimi: 'unchecked' }, drafted: by, addedAt: now(), decidedAt: null };
-    s.addons.push(addon);
-    save(s, `Added to the Inbox: ${name}`, addon.id);
-    return { addon: view(s, addon) };
+    try { return { addon: await addToInbox(text(req.body?.from, 'A link or a name', 300)) }; } catch (e) { throw e instanceof InboxError ? new Bad(e.message, e.status) : e; }
   }));
+  registerScoutRoutes(app);
+
 
   app.post('/api/v1/toolbelt/:id/decide', route((req) => {
     const s = read(), a = find(s, req.params.id), action = req.body?.action;

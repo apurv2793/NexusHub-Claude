@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { useNavigate } from 'react-router';
 import { req, type FleetLoad } from '@/lib/api';
 import { ws, type Chat, type Mode } from '../../api/workspace';
-import { NotBuilt, Top } from '../../frame';
+import { Top } from '../../frame';
 import { pf, refuse } from '../../api/projectFiles';
 import { FileDrop, ProjectFiles } from './ProjectFiles';
 import { ProjectTerms } from './ProjectTerms';
@@ -147,7 +147,7 @@ export function NewProject({ ais, fleet, onCreated }: { ais: AI[]; fleet: FleetL
         <div className={tm === 'pick' ? 'on' : ''} aria-pressed={tm === 'pick'} onClick={() => setTm('pick')}><b>{tm === 'pick' ? '●' : '○'} Pick for this project</b><br /><span className="dim">Only the ticked items are plugged in. Tighter and more predictable, and the right choice for risky projects.</span></div>
       </div>
       <div className="fr"><b>{tm === 'all' ? 'Exceptions here' : 'Items'}</b><ToolbeltTicks tm={tm} items={tbItems} onChange={setTbItems} inside={stays} /></div>
-      <div className="lrn" style={{ marginTop: 8 }}>✦ <b>Library is learning:</b> new tools, connectors and skills wait for your OK. <NotBuilt what="Library scout" /></div></>,
+      <div className="lrn" style={{ marginTop: 8 }}>✦ <b>Library is learning:</b> the weekly scout also looks for what this project's goal needs; its finds wait in the Toolbelt Inbox for your OK.</div></>,
     () => <>
       <div className="fr"><b>Folder <em>*</em></b><input className="inp" style={inp} data-guide="np-folder" value={f.folder} onChange={set('folder')} placeholder="~/projects/…" aria-label="Project folder" /></div>
       <div className="fr"><b>Files to start with</b><div><FileDrop label="＋ Choose files" onFiles={(xs) => { const bad = xs.map(refuse).filter((x): x is string => !!x); setDrops((o) => [...o, ...xs.filter((x) => !refuse(x))].slice(0, FILES_MAX)); setErr(bad.join(' ')); }} />

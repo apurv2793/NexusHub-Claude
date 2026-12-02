@@ -1,3 +1,4 @@
+import type { ScoutState, Wish } from './scout.ts';
 // Toolbelt Library (owner-approved design 29 Nov 2026, docs/superpowers/specs/2026-11-29-toolbelt-library-design.md).
 // Pure rules shared by the server, the page and the tests. Trust is never stored: it comes from the owner's sources
 // list each time, so editing a source re-tags every card.
@@ -25,10 +26,12 @@ export interface AddOn {
   worksWith: Record<Seat, 'yes' | 'unchecked' | 'no'>;
   /** Which local model drafted the checklist, or null when nobody did. */
   drafted: string | null;
+  /** Scouts step 1: found by the weekly scout, and why (missing = added by the owner). */
+  found?: { by: 'scout'; week: string; why: string; need: string | null; score: number };
   addedAt: string; decidedAt: string | null;
 }
 export interface LogLine { at: string; what: string; addon?: string; chat?: string }
-export interface ToolbeltFile { sources: Source[]; addons: AddOn[]; log: LogLine[] }
+export interface ToolbeltFile { sources: Source[]; addons: AddOn[]; log: LogLine[]; /** Scouts step 1 */ wishlist?: Wish[]; scout?: ScoutState }
 
 export const norm = (s: string) => s.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
 export const isLink = (s: string) => /^https?:\/\/[^\s/]+\.[^\s/]+(\/\S*)?$/i.test(s.trim());
