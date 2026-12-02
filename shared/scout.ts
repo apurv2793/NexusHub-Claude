@@ -39,7 +39,13 @@ export function narrow(finds: Find[], needs: Need[], skip: Set<string>): Array<F
     }
     if (best) out.push({ ...f, need: best.n, hits: best.hits });
   }
-  return out.sort((a, b) => Number(b.need.kind === 'wish') - Number(a.need.kind === 'wish') || b.hits - a.hits).slice(0, KEEP_FOR);
+  // Every need gets its turn (found on SIT: one wish with many matches took all 100 places): wishes first, then the
+  // other needs, each giving its next-best find in turn.
+  const by = new Map<string, Array<Find & { need: Need; hits: number }>>();
+  for (const x of out.sort((a, b) => b.hits - a.hits)) by.set(x.need.id, [...(by.get(x.need.id) ?? []), x]);
+  const order = needs.filter((n) => by.has(n.id)).sort((a, b) => Number(b.kind === 'wish') - Number(a.kind === 'wish')), kept: typeof out = [];
+  for (let k = 0; kept.length < KEEP_FOR && order.some((n) => by.get(n.id)!.length > k); k++) for (const n of order) { const x = by.get(n.id)![k]; if (x && kept.length < KEEP_FOR) kept.push(x); }
+  return kept;
 }
 
 const clip = (s: string, n: number) => s.replace(/\s+/g, ' ').replace(/<{2,}|>{2,}/g, '').trim().slice(0, n);
@@ -60,7 +66,9 @@ export function readRank(text: string, batch: Array<Find & { need: Need }>, need
     if (!m) continue;
     const i = Number(m[1]) - 1, score = Number(m[2]), n = m[3] ? needs[Number(m[3]) - 1] : null;
     if (!batch[i] || score > 10 || got.has(i) || (m[3] && !n)) return null;
-    got.set(i, { ...batch[i], score, why: clip(m[4].replace(/[*_`]/g, ''), 140), need: n?.id ?? null });
+    // "N2" in its words becomes the need itself, so the card reads plainly.
+    const why = m[4].replace(/[*_`]/g, '').replace(/\bN(\d{1,2})\b/g, (x, d: string) => (needs[Number(d) - 1] ? `"${clip(needs[Number(d) - 1].text, 40)}"` : x));
+    got.set(i, { ...batch[i], score, why: clip(why, 160), need: n?.id ?? null });
   }
   return got.size === batch.length ? batch.map((_, i) => got.get(i)!) : null;
 }
