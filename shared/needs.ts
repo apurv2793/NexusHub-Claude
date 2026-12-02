@@ -8,7 +8,7 @@ export type Need = { key: string; stops: boolean; area: Area; at: string | null;
 
 type A = { role: string; round: number; key: string; label: string; kind: string; state: string; prompt: string | null; sentAt?: string | null; approved?: boolean };
 type E = { at: string; answers: A[]; recipeWait?: string | null; reviews?: Record<string, unknown> };
-type C = { id: string; title: string; mode: string; review?: string; autoSend?: boolean; started?: boolean; projectId: string | null; entries: E[] };
+type C = { id: string; title: string; mode: string; scout?: boolean; review?: string; autoSend?: boolean; started?: boolean; projectId: string | null; entries: E[] };
 
 const fin = (a: A) => a.state === 'done' || a.state === 'error';
 /** The debate round (1…) the owner must review before the next one starts, if any (same rule as the runner and the chat). */
@@ -28,7 +28,8 @@ function reviewDue(c: C, e: E): number | null {
  *  for ▶ Send, a recipe waiting for a decision, a debate round waiting for review. All stop their run. */
 export function chatNeeds(chats: C[], projects: Array<{ id: string; name: string }>): Need[] {
   const out: Need[] = [];
-  for (const c of chats) {
+  // A scouting chat (Toolbelt scouts step 2) is one "when you have time" item of its own, never a stopping one.
+  for (const c of chats.filter((x) => !x.scout)) {
     const area: Area = c.projectId && projects.some((p) => p.id === c.projectId) ? 'projects' : 'chats', link = `/chats/c/${c.id}`, base = { stops: true, area, link, chatId: c.id };
     c.entries.forEach((e, n) => {
       const q = `question ${n + 1} · ${c.title}`;

@@ -9,6 +9,7 @@ import { AttachedNote, AttachTray, ListNote, ProjectFiles } from './ProjectFiles
 import { ProjectTerms } from './ProjectTerms';
 import { CardChip, CardForm } from './Plan';
 import { SessionReview } from './Session';
+import { ScoutLinks } from './ScoutLinks';
 import { chained, CRITERIA, icn, useDefaults, isJudgeTurn, MODES, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
 
 // Existing chat (spec: Existing chat FINAL; mockup existing-chat-final.html): the view follows the run type (Single →
@@ -112,6 +113,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{a.text}{a.by === 'pasted' && <span className="ok"> ⇣ captured</span>}</div>
         <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{a.by === 'pasted' ? 'pasted by you' : `${a.machine ?? '—'} · ${a.ms === null ? 'time not measured' : `${(a.ms / 1000).toFixed(1)} s (measured)`} · tokens ${tokensText(a)}`}{a.original ? <> · <span className="pk">edited by you</span> · <span className="src" onClick={() => setOrig((o) => ({ ...o, [key]: !o[key] }))}>{orig[key] ? 'Hide original' : 'Show original'}</span></> : null}</div>
         {a.original && orig[key] && <div className="pv" style={{ marginTop: 4, opacity: 0.75 }}>Original: {a.original}</div>}
+        {chat.scout && <ScoutLinks text={a.text} />}
         {a.summary && <div className="dim" style={{ fontSize: 11, marginTop: 2 }} title={a.summary.text}>Summary for later turns (by {a.summary.by}): {a.summary.text.length > 160 ? `${a.summary.text.slice(0, 160)}…` : a.summary.text}</div>}
         <div className="acts" style={{ marginTop: 6 }}>
           <span className="btn gh" data-guide={n === 0 && i === 0 ? 'ch-keep' : undefined} aria-pressed={a.kept} onClick={() => save(n, i, { kept: !a.kept })}>{a.kept ? '★ kept' : '☆ Keep'}</span>
