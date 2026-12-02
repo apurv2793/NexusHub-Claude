@@ -159,6 +159,8 @@ test('no server code calls an Alibaba URL (the Model Studio trial is removed, ow
   assert.deepEqual(alibaba, [], 'no server code names an Alibaba host');
   for (const f of files) {
     const c = code(f);
+    // The one exception (Run console B, owner 2 Dec): seatTools.ts WRITES a project settings file in NexusHub's own seat folder.
+    if (path.relative(ROOT, f) === path.join('server', 'services', 'seatTools.ts')) { assert.doesNotMatch(c, /readFile|homedir|\.qwen['"`]\s*,\s*['"`]oauth|oauth_creds|~\//, 'seatTools.ts only writes in the seat folder'); continue; }
     assert.doesNotMatch(c, /settings\.json|oauth_creds/, `${path.relative(ROOT, f)} must not open Qwen Code's settings or keys`);
     assert.doesNotMatch(c, /(spawn|execFile|execFileSync|exec|execSync|fork)\s*\(\s*['"`][^'"`]*\bqwen\b/, `${path.relative(ROOT, f)} must not start qwen`);
     assert.doesNotMatch(c, /(spawn|execFile|execFileSync|exec|execSync|fork)\s*\(\s*['"`][^'"`]*\bagy\b/, `${path.relative(ROOT, f)} must not start agy (Antigravity is driven by the owner, 23 Nov)`);
