@@ -174,13 +174,20 @@ test('keys: no answer ever contains a key file', async () => {
   assert.doesNotMatch(r.text, /do-not-leak/);
 });
 
-test('Already installed: Claude Code add-on names only, never their settings; others "not read yet"', async () => {
+test('Already installed: names only, from each tool\'s own plugin lists, never its settings', async () => {
+  const none = (await call(srv.base, 'GET', '/api/v1/toolbelt/installed')).body;
+  assert.deepEqual([none.qwen, none.antigravity, none.kimi], [null, null, null], 'a tool that is not on this Mac');
+  const g = path.join(HOME, '.gemini', 'config'), k = path.join(HOME, '.kimi-code', 'plugins'), q = path.join(HOME, '.qwen');
+  for (const d of [path.join(g, 'plugins', 'firebase'), path.join(g, 'plugins', 'flutter'), path.join(g, 'plugins', '.cache'), k, path.join(q, 'extensions', 'pdf-ext')]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(g, 'mcp_config.json'), JSON.stringify({ mcpServers: { brave: { env: { BRAVE_API_KEY: 'secret-do-not-leak' } } } }));
+  fs.writeFileSync(path.join(k, 'installed.json'), JSON.stringify({ version: 1, plugins: [{ id: 'kimi-datasource', enabled: true }, { id: 'off-one', enabled: false }, { root: '/x' }] }));
+  fs.writeFileSync(path.join(q, 'settings.json'), JSON.stringify({ mcpServers: { hidden: { apiKey: 'secret-do-not-leak' } } }));
   const r = await call(srv.base, 'GET', '/api/v1/toolbelt/installed');
   assert.equal(r.status, 200, r.text);
   assert.deepEqual(r.body.claude, ['github', 'pdf-reader', 'superpowers']);
-  assert.equal(r.body.qwen, null);
-  assert.equal(r.body.antigravity, null);
-  assert.equal(r.body.kimi, null);
+  assert.deepEqual([r.body.antigravity, r.body.kimi, r.body.qwen], [['brave', 'firebase', 'flutter'], ['kimi-datasource'], ['pdf-ext']]);
+  assert.match(r.body.notes.qwen, /never opens/);
+  assert.doesNotMatch(r.text, /hidden/, "Qwen's settings file is never opened");
   assert.doesNotMatch(r.text, /secret-do-not-leak/);
 });
 

@@ -139,6 +139,26 @@ function claudeInstalled(): string[] {
   return [...new Set([...mcp, ...plugins, ...skills])].sort();
 }
 
+// Toolbelt step 5 (design §3.4): what Antigravity, Kimi and Qwen already have, by name, from their own plugin folders and
+// lists. Never their settings files (Qwen keeps its connectors in one, so those are not listed), never a value.
+const dirs = (d: string) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((x) => x.isDirectory() && !x.name.startsWith('.')).map((x) => x.name); } catch { return []; } };
+const there = (d: string) => fs.existsSync(d);
+function othersInstalled() {
+  const g = path.join(HOME(), '.gemini', 'config'), k = path.join(HOME(), '.kimi-code'), q = path.join(HOME(), '.qwen');
+  const kimiList = json(path.join(k, 'plugins', 'installed.json')).plugins;
+  return {
+    antigravity: there(g) ? [...new Set([...dirs(path.join(g, 'plugins')), ...Object.keys((json(path.join(g, 'mcp_config.json')).mcpServers as object) ?? {})])].sort() : null,
+    kimi: there(k) ? (Array.isArray(kimiList) ? kimiList : []).filter((p) => p?.enabled !== false && typeof p?.id === 'string').map((p) => String(p.id)).sort() : null,
+    qwen: there(q) ? dirs(path.join(q, 'extensions')).sort() : null,
+    notes: {
+      claude: 'connectors, plugins and skills',
+      antigravity: 'its plugins and connectors',
+      kimi: 'its plugins (its built-in search and fetch are not listed)',
+      qwen: "its extensions only: its connectors are kept in its settings file, which NexusHub never opens",
+    },
+  };
+}
+
 // ---- Step 3: hand-off to Claude (design §8.4). Allowed = Auto, plus the Ask me ones given to this chat; only
 // approved, green connectors with a start command, whose key file (if any) is there now. "Stays inside NexusHub"
 // projects get none. The config names each key as \${VAR}; the key itself goes only in Claude's environment.
@@ -188,7 +208,7 @@ export function addonStates(): AddonState[] {
 export function registerToolbeltRoutes(app: Express) {
   setHandOff(handOff);
   // Qwen, Antigravity and Kimi: null = "not read yet" until the owner's real-tools test shows where each keeps its add-ons.
-  app.get('/api/v1/toolbelt/installed', route(() => ({ claude: claudeInstalled(), qwen: null, antigravity: null, kimi: null })));
+  app.get('/api/v1/toolbelt/installed', route(() => ({ claude: claudeInstalled(), ...othersInstalled() })));
 
   app.post('/api/v1/toolbelt/inbox', route(async (req) => {
     const from = text(req.body?.from, 'A link or a name', 300);
