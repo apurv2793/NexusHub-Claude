@@ -105,11 +105,12 @@ export function pluginFrom(x: Record<string, unknown>): string {
 
 /** The scouting chat's question (design §4): the wishes, the needs that may leave this Mac, this week's local finds. */
 export function cloudQuestion(needs: Need[], finds: Array<{ name: string; from: string }>, ask?: string): string {
-  const out = needs.filter((n) => !n.local), wishes = out.filter((n) => n.kind === 'wish'), rest = out.filter((n) => n.kind !== 'wish').slice(0, 12);
+  // A Deep look is about the one thing asked (found on SIT: the whole wishlist made it noisy).
+  const out = ask ? [] : needs.filter((n) => !n.local), wishes = out.filter((n) => n.kind === 'wish'), rest = out.filter((n) => n.kind !== 'wish').slice(0, 12);
   return [ask ? `I'm looking for add-ons (MCP connectors, Claude plugins or skills) for this: ${clip(ask, SAY)}` : 'I keep a toolbelt of add-ons (MCP connectors, Claude plugins and skills) for my AI work. Find what is new or better than what my weekly scout found.',
     wishes.length ? `What I want:\n${wishes.map((w) => `- ${clip(w.text, WISH_LEN)}`).join('\n')}` : '',
     rest.length ? `Also useful for my work:\n${rest.map((n) => `- ${clip(n.text, 160)}`).join('\n')}` : '',
-    finds.length ? `My local scout already found these, so look for better or missing ones:\n${finds.slice(0, 15).map((f) => `- ${clip(f.name, 60)}: ${f.from}`).join('\n')}` : '',
+    finds.length && !ask ? `My local scout already found these, so look for better or missing ones:\n${finds.slice(0, 15).map((f) => `- ${clip(f.name, 60)}: ${f.from}`).join('\n')}` : '',
     'For each suggestion give its name, one line on what it does and why it fits, and a link to its own page (its repository or official listing). Only free ones or ones with a free tier; say if it needs a key. At most 8.'].filter(Boolean).join('\n\n');
 }
 export const SAY = 600;

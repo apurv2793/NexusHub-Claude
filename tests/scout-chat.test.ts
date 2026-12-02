@@ -14,7 +14,9 @@ test('the question: wishes and needs that may leave this Mac, the week\'s finds;
   const q = cloudQuestion([N('w', 'read PDF files', 'wish'), N('p', 'MANIFOLD SECRET GOAL', 'project', true), N('r', 'track gold prices', 'project')], [{ name: 'pdfops', from: 'https://github.com/x/pdfops' }]);
   assert.ok(q.includes('- read PDF files') && q.includes('- track gold prices') && q.includes('pdfops: https://github.com/x/pdfops'), q);
   assert.ok(!q.includes('MANIFOLD'), 'a project that stays inside NexusHub is never in a cloud question');
-  assert.match(cloudQuestion([], [], 'a calendar connector'), /^I'm looking for add-ons .*: a calendar connector/);
+  const deep = cloudQuestion([N('w', 'read PDF files', 'wish')], [{ name: 'pdfops', from: 'x' }], 'a calendar connector');
+  assert.match(deep, /^I'm looking for add-ons .*: a calendar connector/);
+  assert.ok(!/PDF|pdfops/.test(deep), 'a Deep look asks only about its own need');
   assert.deepEqual(linksIn('See https://github.com/a/b. Also (https://x.dev/y), **https://github.com/a/b** and http://z.io/p?q=1, not ftp://no'), ['https://github.com/a/b', 'https://x.dev/y', 'http://z.io/p?q=1']);
 });
 
