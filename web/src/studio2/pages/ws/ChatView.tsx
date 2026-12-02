@@ -335,7 +335,8 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
     if (k < 0) return launched[seat] && lastN < 0 ? { t: '↵ press Enter to start it', you: true } : { t: e?.answers.some((a) => a.seat === seat) ? '✓ answered' : '—', you: false };
     const a = e!.answers[k], s = sent[`${lastN}:${k}`];
     if (a.sentAt || s) return { t: s?.mode === 'launch' ? '↵ press Enter to start it' : '↵ press Enter', you: true };
-    return launched[seat] ? { t: '↵ press Enter to start it (before its turn)', you: true } : { t: 'waits its turn', you: false };
+    const started = chat.entries.some((x) => x.answers.some((y) => y.seat === seat && y.state === 'done')); // it ran before: it is running
+    return launched[seat] && !started ? { t: '↵ press Enter to start it (before its turn)', you: true } : { t: 'waits its turn', you: false };
   };
   const active = driven.find((d) => d.seat === tab && terms[d.seat]) ?? driven.find((d) => terms[d.seat] && seatNow(d.seat).you) ?? driven.find((d) => terms[d.seat]);
   const runConsole = active ? (

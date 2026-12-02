@@ -13,7 +13,7 @@ import { prepareQwenSeat } from './seatTools.ts';
 // (Token Plan), Antigravity (agy) and Kimi Code (owner, 26 Nov: D-7) are always started and driven by the owner.
 export const TERM_TOOLS = ['qwen', 'agy', 'kimi'] as const;
 export type TermTool = (typeof TERM_TOOLS)[number];
-type Term = { id: string; chatId: string; tool: TermTool | 'claude'; seat: string | null; folder: string; child: ChildProcess; buffer: string; listeners: Set<(b64: string) => void>; ended: boolean; bracketed: boolean; startedAt: string; lastAt: number; /** A (owner, 2 Dec): the start command was typed ahead, at Start. */ launched?: boolean };
+type Term = { id: string; chatId: string; tool: TermTool | 'claude'; seat: string | null; folder: string; child: ChildProcess; buffer: string; listeners: Set<(b64: string) => void>; ended: boolean; bracketed: boolean; startedAt: string; lastAt: number; /** A (owner, 2 Dec): the start command was typed ahead, at Start. */ launched?: boolean; /** Typed before the shell's first prompt: waits for it (else the shell echoes it twice). */ pending?: string };
 const terms = new Map<string, Term>();
 const BRIDGE = path.join(ROOT_DIR, 'scripts', 'pty-bridge.py');
 const shell = () => process.env.NEXUSHUB_TERMINAL_SHELL || process.env.SHELL || '/bin/zsh';
@@ -39,6 +39,7 @@ export function openProgram(x: { owner: string; tool: Term['tool']; seat?: strin
     if (on !== off) t.bracketed = on > off;
     t.lastAt = Date.now();
     t.buffer = (t.buffer + s).slice(-200_000);
+    if (t.pending) { const p = t.pending; t.pending = ''; setTimeout(() => { if (!t.ended) t.child.stdin!.write(t.bracketed ? `\x1b[200~${p}\x1b[201~` : p); }, 150); }
     const b64 = c.toString('base64');
     for (const l of t.listeners) l(b64);
   };
@@ -64,6 +65,7 @@ export function typeInto(t: Term, text: string) {
   if (t.tool === 'claude') throw new Error(NEVER_TYPES);
   if (t.ended) return;
   const clean = text.replace(/\r?\n+/g, ' ').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').trim();
+  if (!t.buffer) { t.pending = `${t.pending ?? ''}${clean}`; return; } // the shell hasn't shown its prompt yet
   t.child.stdin!.write(t.bracketed ? `\x1b[200~${clean}\x1b[201~` : clean);
 }
 export function resize(t: Term, cols: number, rows: number) { if (!t.ended) (t.child.stdio[3] as NodeJS.WritableStream).write(`\x00R${cols}x${rows}\n`); }
