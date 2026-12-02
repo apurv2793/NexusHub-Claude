@@ -5,6 +5,7 @@ import { ROOT_DIR } from '../config.ts';
 import { uid } from '../util.ts';
 import { TASKS_DIR } from './cliTools.ts';
 import { seatFolder } from './runs.ts';
+import { prepareQwenSeat } from './seatTools.ts';
 
 // Piece 3: a real terminal in a chat tile (spec: "Every tool window is a live terminal"; Qwen paste flow). It opens
 // the owner's shell in the chat's task folder through scripts/pty-bridge.py (Python's own pty, nothing native).
@@ -12,7 +13,7 @@ import { seatFolder } from './runs.ts';
 // (Token Plan), Antigravity (agy) and Kimi Code (owner, 26 Nov: D-7) are always started and driven by the owner.
 export const TERM_TOOLS = ['qwen', 'agy', 'kimi'] as const;
 export type TermTool = (typeof TERM_TOOLS)[number];
-type Term = { id: string; chatId: string; tool: TermTool | 'claude'; seat: string | null; folder: string; child: ChildProcess; buffer: string; listeners: Set<(b64: string) => void>; ended: boolean; bracketed: boolean; startedAt: string; lastAt: number };
+type Term = { id: string; chatId: string; tool: TermTool | 'claude'; seat: string | null; folder: string; child: ChildProcess; buffer: string; listeners: Set<(b64: string) => void>; ended: boolean; bracketed: boolean; startedAt: string; lastAt: number; /** A (owner, 2 Dec): the start command was typed ahead, at Start. */ launched?: boolean; /** Typed before the shell's first prompt: waits for it (else the shell echoes it twice). */ pending?: string };
 const terms = new Map<string, Term>();
 const BRIDGE = path.join(ROOT_DIR, 'scripts', 'pty-bridge.py');
 const shell = () => process.env.NEXUSHUB_TERMINAL_SHELL || process.env.SHELL || '/bin/zsh';
@@ -24,6 +25,7 @@ export function openTerminal(chatId: string, tool: TermTool = 'qwen', seat: stri
   if (live) return live;
   const folder = seat ? seatFolder(chatId, seat) : path.join(TASKS_DIR(), safe(chatId));
   fs.mkdirSync(folder, { recursive: true });
+  if (tool === 'qwen') prepareQwenSeat(folder); // B: it may save its answer file here without asking
   return openProgram({ owner: chatId, tool, seat, folder, env: process.env });
 }
 /** A terminal on the owner's shell, or on a program started through it (`program`: the shell's own options). */
@@ -37,6 +39,7 @@ export function openProgram(x: { owner: string; tool: Term['tool']; seat?: strin
     if (on !== off) t.bracketed = on > off;
     t.lastAt = Date.now();
     t.buffer = (t.buffer + s).slice(-200_000);
+    if (t.pending) { const p = t.pending; t.pending = ''; setTimeout(() => { if (!t.ended) t.child.stdin!.write(t.bracketed ? `\x1b[200~${p}\x1b[201~` : p); }, 150); }
     const b64 = c.toString('base64');
     for (const l of t.listeners) l(b64);
   };
@@ -62,6 +65,7 @@ export function typeInto(t: Term, text: string) {
   if (t.tool === 'claude') throw new Error(NEVER_TYPES);
   if (t.ended) return;
   const clean = text.replace(/\r?\n+/g, ' ').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').trim();
+  if (!t.buffer) { t.pending = `${t.pending ?? ''}${clean}`; return; } // the shell hasn't shown its prompt yet
   t.child.stdin!.write(t.bracketed ? `\x1b[200~${clean}\x1b[201~` : clean);
 }
 export function resize(t: Term, cols: number, rows: number) { if (!t.ended) (t.child.stdio[3] as NodeJS.WritableStream).write(`\x00R${cols}x${rows}\n`); }
@@ -84,7 +88,8 @@ const cmd = (t: TermTool) => { const c = process.env[CMD_ENV[t]] || t; return /\
 /** Tools that can start with the turn's prompt: one Enter starts them and sends the turn. */
 const START: Partial<Record<TermTool, (model: string, file: string) => string>> = {
   qwen: (m, f) => `${cmd('qwen')}${m ? ` -m ${m}` : ''} -i "$(cat '${f}')"`,
-  agy: (m, f) => `${cmd('agy')}${m ? ` --model ${m}` : ''} -i "$(cat '${f}')"`,
+  // B (owner, 2 Dec): accept-edits lets Antigravity save its answer in its working folder without asking; commands still ask.
+  agy: (m, f) => `${cmd('agy')} --mode=accept-edits${m ? ` --model ${m}` : ''} -i "$(cat '${f}')"`,
 };
 /** Tools with no start-with-a-prompt option (Kimi Code: only -p, which is headless). Their first turn types just the
  *  start command ("launch"); once the tool runs, ⤓ Type it in again sends the one-line pointer. Two Enters, once. */
@@ -92,6 +97,16 @@ const LAUNCH: Partial<Record<TermTool, (model: string) => string>> = {
   kimi: (m) => `${cmd('kimi')}${m ? ` -m ${m}` : ''}`,
 };
 export type TurnMode = 'start' | 'pointer' | 'launch';
+/** A (Run console): a tool that can't take its turn at start (Kimi) gets its start command typed when the chat opens,
+ *  so you can start it before its turn comes. Once only, and never while it already runs. Never Enter. */
+export function launchAhead(t: Term, model = ''): boolean {
+  const launch = t.tool === 'claude' ? undefined : LAUNCH[t.tool];
+  if (!launch || t.launched || toolRunning(t)) return false;
+  if (!/^[\w.:/-]*$/.test(model)) throw new Error('A model name is letters, digits and . : / - only.');
+  t.launched = true;
+  typeInto(t, launch(model));
+  return true;
+}
 /** One turn for an owner-driven tool. The whole prompt goes to a file in the task folder; what gets TYPED is short:
  *  the tool's start command carrying this prompt when the tool isn't running yet (one Enter starts it and sends the
  *  turn), the bare start command for a tool that can't take a prompt at start, or a one-line pointer to the file when
@@ -106,9 +121,9 @@ export function deliverTurn(t: Term, label: string, prompt: string, model = '') 
   let mode: TurnMode, line: string;
   if (toolRunning(t)) { mode = 'pointer'; line = `Read ${promptFile} in this folder and follow it. Save your full answer, and nothing else, to ${answer} in this folder.`; }
   else if (start) { mode = 'start'; line = start(model, promptFile); }
-  else if (launch) { mode = 'launch'; line = launch(model); }
+  else if (launch) { mode = 'launch'; line = t.launched ? '' : launch(model); t.launched = true; } // typed ahead already: never twice on one line
   else throw new Error(`NexusHub has no start command for ${t.tool}.`);
-  typeInto(t, line);
+  if (line) typeInto(t, line);
   return { mode, promptFile, answerFile: answer, typed: line };
 }
 const seen = new Map<string, { size: number; at: number }>();

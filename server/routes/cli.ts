@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from '../http.ts';
 import { CLI_TOOLS, type CliTool, getRun, listTools, startRun, stopRun } from '../services/cliTools.ts';
-import { answerFile, answerName, closeTerminal, deliverTurn, toolRunning, getTerminal, keys, openTerminal, NEVER_TYPES, resize, TERM_TOOLS, type TermTool, terminalInfo, terminalsOf, typeInto } from '../services/terminals.ts';
+import { answerFile, answerName, closeTerminal, deliverTurn, launchAhead, toolRunning, getTerminal, keys, openTerminal, NEVER_TYPES, resize, TERM_TOOLS, type TermTool, terminalInfo, terminalsOf, typeInto } from '../services/terminals.ts';
 import { qwenUsageFor } from '../services/qwenUsage.ts';
 import { isSeat } from '../services/runs.ts';
 import { sortTerms, termRow } from '../../shared/projectTerms.ts';
@@ -116,6 +116,12 @@ export function registerCliRoutes(app: Express) {
     if (typeof label !== 'string' || !label || typeof prompt !== 'string' || !prompt.trim()) return void res.status(400).json({ error: 'Send { label, prompt, model? }.' });
     if (prompt.length > TURN_MAX) return void res.status(400).json({ error: `This prompt is ${prompt.length} characters; at most ${TURN_MAX} go in one turn. Shorten it with ✎ Edit.` });
     try { res.json({ ...deliverTurn(t, label, prompt, typeof model === 'string' ? model : ''), sent: false }); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+  });
+  // A (Run console): start Kimi ahead of its turn (types its start command; you press Enter).
+  app.post('/api/v1/cli/terminals/:id/launch', (req: Request, res: Response) => {
+    const t = term(req, res);
+    if (!t) return;
+    try { res.json({ typed: launchAhead(t, typeof req.body?.model === 'string' ? req.body.model : ''), sent: false }); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
   });
   app.get('/api/v1/cli/terminals/:id/status', (req: Request, res: Response) => {
     const t = term(req, res);

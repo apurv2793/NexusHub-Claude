@@ -79,7 +79,7 @@ export type TermToolName = 'qwen' | 'agy' | 'kimi';
 /** Paste-only tools: lane in config/desk-lanes.json, how the owner starts it, its name. */
 export const TERM: Record<TermToolName, { lane: string; name: string; start: (model?: string) => string }> = {
   qwen: { lane: 'token-plan', name: 'Qwen Code', start: (m) => (m ? `qwen -m ${m}` : 'qwen') },
-  agy: { lane: 'antigravity', name: 'Antigravity', start: (m) => (m ? `agy --model ${m}` : 'agy') },
+  agy: { lane: 'antigravity', name: 'Antigravity', start: (m) => (m ? `agy --mode=accept-edits --model ${m}` : 'agy --mode=accept-edits') },
   // No desk lane: Kimi's models come from /cli/tools (its config.toml), so laneModels gives it an empty list.
   kimi: { lane: 'kimi-cli', name: 'Kimi Code', start: (m) => (m ? `kimi -m ${m}` : 'kimi') },
 };
@@ -100,6 +100,9 @@ export const cli = {
   type: (id: string, text: string) => req<{ ok: boolean }>(`${C}/terminals/${id}/type`, json('POST', { text })),
   /** Step 1: one turn for an owner-driven tool: the start command carrying the prompt, or a one-line pointer. Never sent. */
   turn: (id: string, label: string, prompt: string, model?: string) => req<{ mode: 'start' | 'pointer' | 'launch'; promptFile: string; answerFile: string; typed: string }>(`${C}/terminals/${id}/turn`, json('POST', { label, prompt, model })),
+  /** Run console: start Kimi ahead of its turn (its start command is typed; you press Enter). */
+  launch: (id: string, model?: string) => req<{ typed: boolean }>(`${C}/terminals/${id}/launch`, json('POST', { model })),
+  status: (id: string) => req<{ ended: boolean; toolRunning: boolean }>(`${C}/terminals/${id}/status`),
   keys: (id: string, data: string) => req<{ ok: boolean }>(`${C}/terminals/${id}/keys`, json('POST', { data })),
   resize: (id: string, cols: number, rows: number) => req<{ ok: boolean }>(`${C}/terminals/${id}/resize`, json('POST', { cols, rows })),
   answer: (id: string, label: string, since?: number) => req<{ file: string; text: string | null; usage: { requests: number; inputTokens: number; outputTokens: number; cachedInputTokens: number } | null }>(`${C}/terminals/${id}/answer?label=${encodeURIComponent(label)}${since ? `&since=${since}` : ''}`),

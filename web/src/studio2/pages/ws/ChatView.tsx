@@ -1,5 +1,5 @@
 import { memoryApi } from '../../api/memory';
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { cli, cliOf, isTerm, seatSlot, TERM, turnLabel, ws, type LineupLane, type Answer, type Chat, type TermToolName } from '../../api/workspace';
 import { Term } from './Term';
@@ -43,7 +43,9 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   const [paste, setPaste] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
   const [terms, setTerms] = useState<Record<string, { id: string; tool: TermToolName }>>({}); // this chat's terminals, one per seat
-  const [inPane, setInPane] = useState<string | null>(null); // the terminal opened from the 📁 pane
+  const [, setInPane] = useState<string | null>(null); // the terminal opened from the 📁 pane (kept for its callback)
+  const [tab, setTab] = useState(''), [consoleOn, setConsoleOn] = useState(true), [launched, setLaunched] = useState<Record<string, boolean>>({});
+  const auto = useRef(new Set<string>());
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [look, setLook] = useState('');
   // Phase 5a: the round-review card's draft per "entry:round", and which edited answers show their original.
@@ -80,7 +82,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
       const model = seatSlot(chat, a)?.model;
       const label = turnLabel(a, n), r = await cli.turn(id, label, a.prompt, model);
       setSent((x) => ({ ...x, [`${n}:${i}`]: { term: id, label, mode: r.mode, at: Date.now(), name: TERM[tt].name } }));
-      if (await save(n, i, { sentAt: new Date().toISOString() })) setFocus({ n, i });
+      if (await save(n, i, { sentAt: new Date().toISOString() })) setTab(sk); // Run console: its tab comes forward
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   };
   /** EC-5 B: NexusHub stops waiting at once; the owner stops the tool itself (Ctrl-C), shown in the spotlight. */
@@ -168,7 +170,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
           <span className="btn gh" data-guide="ch-get" onClick={async () => { const r = await cli.answer(term, turnLabel(a, n), sent[key]?.at); if (r.text) { if (await save(n, i, { state: 'done', text: r.text, by: 'model', machine: `${TERM[tt].name} (you pressed Enter)`, tokens: r.usage?.outputTokens ?? null, tokensIn: r.usage?.inputTokens ?? null, tokenSource: r.usage ? 'attributed' : null })) run(chat.id, n); } else setLook(`No finished answer file yet (${r.file}).`); }}>⇣ Check now</span>
         </div>
         {look && <div className="dim" style={{ fontSize: 11 }}>{look}</div>}
-        {!(focus && `${focus.n}:${focus.i}` === key) && inPane !== term && <Term id={term} />}</>}
+        <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>⌨ Its terminal is in the <button style={{ cursor: 'pointer', border: 0, padding: 0, background: 'none', color: 'var(--cy)', font: 'inherit' }} onClick={() => { setTab(a.seat ?? tt); setConsoleOn(true); }}>Run console ↓</button></div></>}
       <textarea className="pv" rows={3} style={{ marginTop: 8 }} placeholder={`Or paste ${tool}'s answer here yourself…`} value={paste[key] ?? ''} onChange={(e) => setPaste((p) => ({ ...p, [key]: e.target.value }))} aria-label="Paste the answer" />
       <div className="acts"><span className="btn pri" onClick={async () => { const t = (paste[key] ?? '').trim(); if (t && await save(n, i, { state: 'done', text: t, by: 'pasted' })) { setPaste((p) => ({ ...p, [key]: '' })); run(chat.id, n); } }}>⇣ Save the pasted answer</span></div>
       <div className="strip">{tt ? `⌨ one ${tool} terminal per chat, in its task folder · you start ${tool} and press Enter` : `☁ ${tool} answers in one-prompt mode in this chat's task folder · ✎ edit the prompt first if you like`}</div></>;
@@ -281,6 +283,74 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   // Ready check (owner, 23 Nov): with "send automatically", the CLIs wait until you have checked each one.
   const seats = [...chat.slots, ...(chat.judge ? [chat.judge] : [])].filter((s) => cliOf(s.key));
   const lastN = chat.entries.length - 1;
+  // Run console A (owner, 2 Dec): every seat you drive gets its terminal in one console under the chat, opened when the
+  // chat opens; a turn that is ready is typed by itself and its tab comes forward. You press Enter, always.
+  const driven = [...chat.slots.map((s, i) => ({ s, seat: s.seat ?? `s${i + 1}` })), ...(chat.judge ? [{ s: chat.judge, seat: 'judge' }] : [])]
+    .map(({ s, seat }) => ({ seat, tool: cliOf(s.key), model: s.model ?? '' }))
+    .filter((x): x is { seat: string; tool: TermToolName; model: string } => isTerm(x.tool) && (x.tool !== 'kimi' || !!chat.kimiOn));
+  const drivenKey = driven.map((d) => `${d.seat}:${d.tool}:${d.model}`).join();
+  const unfinished = lastN >= 0 && chat.entries[lastN].answers.some((a) => isTerm(cliOf(a.key)) && a.state !== 'done' && a.state !== 'error');
+  useEffect(() => {
+    if (!unfinished || !drivenKey) return;
+    let live = true;
+    void (async () => {
+      for (const d of drivenKey.split(',').map((x) => { const [seat, tool, ...m] = x.split(':'); return { seat, tool: tool as TermToolName, model: m.join(':') }; })) {
+        try {
+          const t = (await cli.openTerminal(chat.id, d.tool, d.seat)).terminal;
+          if (!live) return;
+          setTerms((x) => (x[d.seat]?.id === t.id ? x : { ...x, [d.seat]: { id: t.id, tool: d.tool } }));
+          if (d.tool === 'kimi' && (await cli.launch(t.id, d.model)).typed && live) setLaunched((x) => ({ ...x, [d.seat]: true }));
+        } catch (e) { if (live) setErr(e instanceof Error ? e.message : String(e)); }
+      }
+    })();
+    return () => { live = false; };
+  }, [chat.id, unfinished, drivenKey]);
+  // A turn that is ready is typed by itself, once (no click). In a debate one comes at a time; in Ask all, all at once.
+  useEffect(() => {
+    if (lastN < 0) return;
+    chat.entries[lastN].answers.forEach((a, i) => {
+      const tt = cliOf(a.key), k = `${chat.id}:${lastN}:${i}`;
+      if (!isTerm(tt) || a.sentAt || a.state !== 'paste' || !a.prompt || auto.current.has(k) || !terms[a.seat ?? tt]) return;
+      if (turnState(lastN, i).text !== 'your turn: ⤓ Type it in') return; // e.g. a round review still waits for you
+      auto.current.add(k);
+      void typeTurn(lastN, i);
+    });
+  });
+  // Kimi's start command went first: once you have started it, its turn's pointer is typed by itself.
+  const launchWait = Object.entries(sent).find(([, x]) => x.mode === 'launch');
+  const waitKey = launchWait ? `${launchWait[0]}@${launchWait[1].at}` : '';
+  useEffect(() => {
+    if (!waitKey) return;
+    const [key, at] = waitKey.split('@'), s0 = sent[key];
+    let fired = false;
+    const t = setInterval(() => { void cli.status(s0.term).then((st) => {
+      if (fired || !st.toolRunning) return;
+      fired = true; clearInterval(t);
+      setTimeout(() => { const [n, i] = key.split(':').map(Number); if (sent[key]?.at === Number(at)) void typeTurn(n, i); }, 4000); // Kimi takes a moment to open
+    }, () => undefined); }, 2000);
+    return () => clearInterval(t);
+  }, [waitKey]); // eslint-disable-line react-hooks/exhaustive-deps -- one watch per launch
+  const seatNow = (seat: string) => {
+    const e = lastN >= 0 ? chat.entries[lastN] : null, k = e ? e.answers.findIndex((a) => a.seat === seat && a.state !== 'done' && a.state !== 'error') : -1;
+    if (k < 0) return launched[seat] && lastN < 0 ? { t: '↵ press Enter to start it', you: true } : { t: e?.answers.some((a) => a.seat === seat) ? '✓ answered' : '—', you: false };
+    const a = e!.answers[k], s = sent[`${lastN}:${k}`];
+    if (a.sentAt || s) return { t: s?.mode === 'launch' ? '↵ press Enter to start it' : '↵ press Enter', you: true };
+    const started = chat.entries.some((x) => x.answers.some((y) => y.seat === seat && y.state === 'done')); // it ran before: it is running
+    return launched[seat] && !started ? { t: '↵ press Enter to start it (before its turn)', you: true } : { t: 'waits its turn', you: false };
+  };
+  const active = driven.find((d) => d.seat === tab && terms[d.seat]) ?? driven.find((d) => terms[d.seat] && seatNow(d.seat).you) ?? driven.find((d) => terms[d.seat]);
+  const runConsole = active ? (
+    <div data-guide="ch-console" style={{ borderTop: '1px solid var(--ln)', minWidth: 0, background: '#020608' }}>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '4px 8px', flexWrap: 'wrap', fontSize: 12 }}>
+        <b style={{ color: 'var(--cy)', fontSize: 11, letterSpacing: '.1em' }}>⌨ RUN CONSOLE</b>
+        {driven.filter((d) => terms[d.seat]).map((d) => { const st = seatNow(d.seat), on = d.seat === active.seat; return <button key={d.seat} data-guide="ch-console-tab" aria-pressed={on} onClick={() => { setTab(d.seat); setConsoleOn(true); }}
+          style={{ cursor: 'pointer', font: 'inherit', fontSize: 12, padding: '1px 8px', border: `1px solid ${on ? 'var(--cy)' : st.you ? '#ffd15a' : 'var(--ln)'}`, background: on ? 'rgba(0,255,240,.08)' : 'none', color: st.you ? '#ffd15a' : 'var(--tx)' }}>
+          {TERM[d.tool].name}{driven.filter((x) => x.tool === d.tool).length > 1 ? ` · ${d.seat}` : ''} <span className="dim">· {st.t}</span></button>; })}
+        <span className="dim" style={{ fontSize: 11 }}>NexusHub types; you press Enter</span>
+        <button style={{ marginLeft: 'auto', cursor: 'pointer', font: 'inherit', fontSize: 11, border: 0, background: 'none', color: 'var(--cy)' }} onClick={() => setConsoleOn(!consoleOn)}>{consoleOn ? '▾ Hide' : '▴ Show'}</button>
+      </div>
+      {consoleOn && <Term key={terms[active.seat].id} id={terms[active.seat].id} height={230} focus={seatNow(active.seat).you} />}
+    </div>) : null;
   const pendingCli = lastN >= 0 && chat.entries[lastN].answers.some((x) => cliOf(x.key) && x.state !== 'done');
   const gate = chat.autoSend && !started && seats.length > 0 && pendingCli ? (
     <div className="q" data-guide="ch-ready" style={{ border: '1px solid var(--mg)', padding: '8px 12px', color: 'var(--tx)' }}>
@@ -371,7 +441,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   return (
     <div className="m-chat" style={{ display: 'contents' }}>
       <div style={{ display: 'grid', gridTemplateColumns: `minmax(0,1fr) ${panel === 'slim' ? '70px' : panel === 'cards' ? '310px' : 'clamp(280px,38vw,560px)'}`, minHeight: 0, minWidth: 0 }}>
-        <div className={`main${panel === 'ws' ? ' wraptop' : ''}`} style={{ gridTemplateColumns: 'minmax(0,1fr)', gridTemplateRows: `${panel === 'ws' ? 'minmax(44px,auto)' : '44px'} minmax(0,1fr) ${files.length ? 'auto ' : ''}58px` }}>
+        <div className={`main${panel === 'ws' ? ' wraptop' : ''}`} style={{ gridTemplateColumns: 'minmax(0,1fr)', gridTemplateRows: `${panel === 'ws' ? 'minmax(44px,auto)' : '44px'} minmax(0,1fr) ${files.length ? 'auto ' : ''}${runConsole ? 'auto ' : ''}58px` }}>
           <Top>
             {project && <><a style={{ color: 'var(--cy)', cursor: 'pointer' }} onClick={() => nav(`/chats/p/${project.id}`)}>◂ {project.name}</a><span className="dim">›</span></>}
             {renaming === null ? <b style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 380 }}>{chat.title}</b>
@@ -421,6 +491,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
             {spotlight}
           </div></div>
           {files.length > 0 && <AttachTray files={files} onChange={setFiles} ais={[...chat.slots.map((s) => `${s.label} (${s.role})`), ...(chat.judge ? [`${chat.judge.label} (judge)`] : [])]} cloud={[...new Set([...chat.slots, ...(chat.judge ? [chat.judge] : [])].filter((s) => s.kind === 'cloud').map((s) => s.label))]} />}
+          {runConsole}
           <div className="composer">
             {project && <button className="chip" data-guide="ch-attach" title="Attach a file from the project's folder" aria-label="Attach a file" onClick={() => setPanel('ws')}>📎{files.length ? ` ${files.length}` : ''}</button>}
             <input className="in" data-guide="ch-q" value={follow} onChange={(e) => setFollow(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} placeholder="Ask a follow-up…" aria-label="Ask a follow-up"
