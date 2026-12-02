@@ -85,7 +85,7 @@ export function Settings() {
   const rows = (i: number): Row[] => {
     switch (i) {
       case 0: return GUARDRAILS.map((g, n) => ({ t: g.words, v: <>🔒 enforced · test ✓ <span className="dim">· click for where</span></>, k: n === 0 ? 'gr-1' : undefined, find: g.words }));
-      case 1: return [{ t: 'Toolbelt Library', v: <>Library · Inbox · Scouting · Creator Lab{ch('tb-open', 'Open ▸', () => nav('/toolbelt'))}</> }, { t: 'Scouts', v: <>— <NotBuilt what="scouts" /></> }, { t: 'Trial spending', v: <>no paid APIs {lock}</> }];
+      case 1: return [{ t: 'Toolbelt Library', v: <>Library · Inbox · Scouting · Creator Lab{ch('tb-open', 'Open ▸', () => nav('/toolbelt'))}</> }, { t: 'Scouts', v: <>weekly local scout · Saturdays 02:00{ch('tb-scout-open', 'Scouting ▸', () => nav('/toolbelt/scout'))}</> }, { t: 'Trial spending', v: <>no paid APIs {lock}</> }];
       case 2: return [
         { t: 'Claude', v: 'subscription login · no key file' }, { t: 'Gemini', v: 'Google login · no key file' },
         ...d.keys.map((f, n) => ({ t: f.name, v: <>file ✓ · {f.readable ? 'readable ✓' : <span className="n">not readable ✗</span>} · last changed {ago(f.ageDays)} {f.ageDays > 90 && <span className="w">⚠ old</span>}{ch(n === 0 ? 'k-how' : `k-how-${n}`, 'How to replace', () => setKh(kh === f.name ? '' : f.name))}</>, find: f.name })),

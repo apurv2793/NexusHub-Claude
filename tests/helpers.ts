@@ -107,6 +107,8 @@ export function testServer(port: number): TestServer {
           NEXUSHUB_SETTINGS_FILE: `${db}.studio-prefs.json`, // Settings changes in tests never touch the real data/
           NEXUSHUB_CHAT_TEMPLATES_FILE: `${db}.chat-templates.json`, // New chat templates saved in tests never touch the real data/
           NEXUSHUB_WORKSPACE_FILE: `${db}.workspace.json`, // chats and projects made in tests never touch the real data/
+          // the scout's public lists: never the internet in a test (a test points them at its own stub)
+          NEXUSHUB_SCOUT_REGISTRY_URL: 'http://127.0.0.1:9', NEXUSHUB_SCOUT_PLUGINS_URL: 'http://127.0.0.1:9/plugins.json', NEXUSHUB_SCOUT_GITHUB_URL: 'http://127.0.0.1:9',
           NEXUSHUB_TOOLBELT_FILE: `${db}.toolbelt.json`, // add-ons and sources made in tests never touch the real data/
           NEXUSHUB_ADDON_KEYS_DIR: `${db}.addon-keys`, // ...nor look at the owner's real key files
           NEXUSHUB_CLAUDE_HOME: `${db}.claude-home`, // ...nor read the owner's real ~/.claude
