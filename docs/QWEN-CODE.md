@@ -48,12 +48,16 @@ umask 077 && curl -s -X POST http://127.0.0.1:3200/api/v1/services/local.chat/ke
 `scripts/rotate-service-key.py local.chat qwen-code` swaps it for a new one later (then open a new terminal, so
 the line below reads the new key).
 
-Qwen Code only takes keys from the environment (`${NAME}` in its settings), so add this line to `~/.zshrc` and
-open a new terminal:
+Qwen Code 1.0.0-preview.1 does **not** fill in a `${NAME}` written in its settings (found when this was first set up,
+16 Nov 2026): it sends those letters as the key and NexusHub refuses them. So the key itself goes in `apiKey` below.
+`~/.qwen/settings.json` is readable only by you (`chmod 600 ~/.qwen/settings.json`), and NexusHub never opens it.
+Copy the key from the file into your clipboard without showing it, then paste it in place of `PASTE-THE-KEY-HERE`:
 
 ```bash
-export NEXUSHUB_LOCAL_CHAT_KEY="$(cat "/Users/apurv2793/Claude only/NexusHub/data/service-keys/local.chat.key")"
+pbcopy < "/Users/apurv2793/Claude only/NexusHub/data/service-keys/local.chat.key"
 ```
+
+After a rotation (`scripts/rotate-service-key.py local.chat qwen-code`), paste the new key the same way.
 
 ## 2. Add NexusHub as a provider in Qwen Code (owner)
 
@@ -65,7 +69,7 @@ In `~/.qwen/settings.json`, add a `nexushub` entry under `providers` (keep the e
     "nexushub": {
       "protocol": "openai",
       "baseUrl": "http://127.0.0.1:3200/v1",
-      "apiKey": "${NEXUSHUB_LOCAL_CHAT_KEY}",
+      "apiKey": "PASTE-THE-KEY-HERE",
       "displayName": "NexusHub (local models)",
       "model": "poolside/laguna-s-2.1",
       "models": [
