@@ -8,12 +8,15 @@ export type List = 'registry' | 'plugins' | 'github';
 /** One listing as read from a list: where it lives (the link the Inbox reads) and what it says about itself. */
 export interface Find { key: string; name: string; from: string; desc: string; list: List }
 /** What the scout looks for: the owner's wishes first, then needs read from the owner's own work. */
-export interface Need { id: string; text: string; kind: 'wish' | 'project' | 'recipe' | 'red'; label: string }
+export interface Need { id: string; text: string; kind: 'wish' | 'project' | 'recipe' | 'red'; label: string; /** From a project that stays inside NexusHub: never in a cloud question. */ local?: boolean }
 export interface Ranked extends Find { score: number; why: string; need: string | null }
 export interface Aside extends Ranked { week: string }
 export interface RunLog { at: string; ms: number; read: Record<List, number | string>; passed: number; ranked: number; cards: number; aside: number; skipped: string[]; by: string | null; /** Per wish: how many of its finds scored 5 or more (cards and kept aside). */ wishes?: Record<string, number> }
 export interface Wish { id: string; text: string; addedAt: string }
-export interface ScoutState { lastRunAt: string | null; seen: string[]; runs: RunLog[]; aside: Aside[] }
+export interface ScoutState { lastRunAt: string | null; seen: string[]; runs: RunLog[]; aside: Aside[]; /** Step 2: who the scouting chat asks (Claude by default), and this week's chat. */ seats?: CloudSeat[]; chat?: { id: string; at: string; skipped?: boolean } | null }
+/** Step 2 (design §4): the cloud AIs a scouting chat may ask. Kimi is never one; Qwen and Antigravity wait for your Enter. */
+export const CLOUD_SEATS = ['cloud:claude', 'cloud:alibaba', 'cloud:gemini'] as const;
+export type CloudSeat = (typeof CLOUD_SEATS)[number];
 
 const STOP = new Set('a an and are as at be by can for from get in into is it its me my of on or our the this that to use using with you your via mcp server tool tools ai agent agents plugin plugins skill skills claude model models app api data new official simple'.split(' '));
 /** The words that count: lower case, 3+ letters, no filler. */
@@ -99,3 +102,16 @@ export function pluginFrom(x: Record<string, unknown>): string {
   return link(x.homepage) || (o.source === 'github' && /^[\w.-]+\/[\w.-]+$/.test(str(o.repo)) ? `https://github.com/${str(o.repo)}` : link(o.url))
     || (typeof src === 'string' && /^\.?\/?[\w./-]+$/.test(src) && !src.includes('..') ? `https://github.com/anthropics/claude-plugins-official/tree/HEAD/${src.replace(/^\.?\//, '')}` : '');
 }
+
+/** The scouting chat's question (design §4): the wishes, the needs that may leave this Mac, this week's local finds. */
+export function cloudQuestion(needs: Need[], finds: Array<{ name: string; from: string }>, ask?: string): string {
+  const out = needs.filter((n) => !n.local), wishes = out.filter((n) => n.kind === 'wish'), rest = out.filter((n) => n.kind !== 'wish').slice(0, 12);
+  return [ask ? `I'm looking for add-ons (MCP connectors, Claude plugins or skills) for this: ${clip(ask, SAY)}` : 'I keep a toolbelt of add-ons (MCP connectors, Claude plugins and skills) for my AI work. Find what is new or better than what my weekly scout found.',
+    wishes.length ? `What I want:\n${wishes.map((w) => `- ${clip(w.text, WISH_LEN)}`).join('\n')}` : '',
+    rest.length ? `Also useful for my work:\n${rest.map((n) => `- ${clip(n.text, 160)}`).join('\n')}` : '',
+    finds.length ? `My local scout already found these, so look for better or missing ones:\n${finds.slice(0, 15).map((f) => `- ${clip(f.name, 60)}: ${f.from}`).join('\n')}` : '',
+    'For each suggestion give its name, one line on what it does and why it fits, and a link to its own page (its repository or official listing). Only free ones or ones with a free tier; say if it needs a key. At most 8.'].filter(Boolean).join('\n\n');
+}
+export const SAY = 600;
+/** The links in an answer, for ＋ To Inbox: http(s) only, without trailing punctuation, each once. */
+export const linksIn = (text: string | null | undefined) => [...new Set((text ?? '').match(/https?:\/\/[^\s)<>\]"'`]+/g) ?? [])].map((l) => l.replace(/[.,;:!?*_]+$/, '')).filter((l, i, xs) => xs.indexOf(l) === i).slice(0, 30);

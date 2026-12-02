@@ -41,7 +41,7 @@ type Mode = (typeof MODES)[number];
 type Answer = { lessons?: Array<{ id: string; text: string }>; seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local' | 'you'; stage?: string; from?: number | null; via?: number | null; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null; restartAt?: string | null; skipped?: boolean };
 type Entry = { q: string; at: string; files?: AttachedFile[]; passed?: Passed[]; /** The answer shape a planning session asks for; `merge` = the turn that merges the proposals. */ ask?: string; merge?: boolean; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
 export type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string; stage?: string };
-type Chat = { id: string; title: string; mode: Mode; /** Project extras step 3: thread 0. */ planning?: Planning; kimiOn?: boolean; /** Toolbelt step 3: the "Ask me" add-ons given to this chat. */ addons?: string[]; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
+type Chat = { id: string; title: string; mode: Mode; /** Project extras step 3: thread 0. */ planning?: Planning; /** Scouts step 2: a scouting chat (its links can go to the Toolbelt Inbox). */ scout?: boolean; kimiOn?: boolean; /** Toolbelt step 3: the "Ask me" add-ons given to this chat. */ addons?: string[]; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
 type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; /** Toolbelt step 4: exceptions under "all", the picked ones under "pick". */ toolbeltItems?: string[]; folder: string; rules: string[]; product: string | null; staysInside?: boolean; /** Project extras step 2: the planned threads, in order. */ plan?: PlanCard[]; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
@@ -192,6 +192,17 @@ function startCard(s: Store, c: Chat, cardId: unknown, given: unknown, files: At
   inHistory(p, `planned thread started, ${card.name}`);
   card.chatId = c.id; card.startedAt = p.updatedAt = now();
   return passed;
+}
+/** Toolbelt scouts step 2 (design §4): a scouting chat, standalone, asking the cloud AIs you ticked. Nothing is sent
+ *  before your ▶ Send (Claude) or Enter (Qwen, Antigravity). */
+export function newScoutChat(title: string, q: string, team: Slot[]): Chat {
+  const s = read(), d = readDefaults();
+  if (!team.length || team.some((t) => t.key === 'cloud:kimi' || t.kind !== 'cloud')) throw new Bad('A scouting chat asks Claude, Qwen or Antigravity.');
+  const c: Chat = { id: uid('chat'), title, mode: 'all', scout: true, autoSend: false, slots: team.map((x, i) => ({ ...x, role: String(i + 1), seat: `s${i + 1}` })), view: d.chatView, rounds: 1, judge: null, projectId: null, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] };
+  c.entries.push({ q, at: now(), answers: c.slots.map((sl, i) => spot(sl, seatId(sl, i), 1)) });
+  s.chats.unshift(c);
+  save(s, c);
+  return c;
 }
 /** Project extras step 3 (§7): thread 0, an Ask all run of the project's team that proposes the threads. */
 export function newPlanningChat(id: string, team: Slot[], left: string[], modes: PlanMode[]): Chat {

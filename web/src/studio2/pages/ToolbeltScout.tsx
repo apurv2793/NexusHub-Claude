@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { req } from '@/lib/api';
 import type { Aside, RunLog, Wish } from '../../../../shared/scout.ts';
 import { WISH_LEN, WISH_MAX } from '../../../../shared/scout.ts';
 
 // Toolbelt scouts step 1 (owner-approved design 2 Dec 2026, §2, §3, §6): the top of the Scouting tab. The weekly local
 // scout, your wishlist, and the finds kept aside. Nothing here downloads, installs or runs an add-on.
-type Scout = { wishlist: Wish[]; needs: Array<{ kind: string; label: string }>; lastRunAt: string | null; nextRunAt: string; running: boolean; runs: RunLog[]; aside: Aside[] };
+type Scout = { seats: string[]; chat: { id: string; at: string; skipped?: boolean } | null; wishlist: Wish[]; needs: Array<{ kind: string; label: string }>; lastRunAt: string | null; nextRunAt: string; running: boolean; runs: RunLog[]; aside: Aside[] };
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const lnk = { cursor: 'pointer', border: 0, padding: '0 4px', background: 'none', color: 'var(--cy)', font: 'inherit' } as const;
 const H = ({ t, d }: { t: string; d?: string }) => <div style={{ color: 'var(--cy)', fontSize: 12, letterSpacing: '.1em', margin: '14px 0 4px' }}>{t}{d && <span className="dim" style={{ letterSpacing: 0 }}> · {d}</span>}</div>;
+const SEATS: Array<[string, string]> = [['cloud:claude', 'Claude'], ['cloud:alibaba', 'Qwen (you press Enter)'], ['cloud:gemini', 'Antigravity (you press Enter)']];
 const readOf = (v: number | string) => (typeof v === 'number' ? `${v}` : <span className="warn">{v}</span>);
 
 export function ScoutTop({ onInbox }: { onInbox: () => void }) {
+  const nav = useNavigate();
+  const [deep, setDeep] = useState('');
   const [s, setS] = useState<Scout | null>(null), [err, setErr] = useState(''), [wish, setWish] = useState(''), [open, setOpen] = useState(false), [busy, setBusy] = useState('');
   const load = useCallback(async () => { try { setS(await req<Scout>('/api/v1/toolbelt/scout')); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } }, []);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
@@ -50,9 +54,12 @@ export function ScoutTop({ onInbox }: { onInbox: () => void }) {
     <H t="WHO SCOUTS" />
     <table className="tb2" data-guide="tb-scouts"><thead><tr><th>SCOUT</th><th>WHEN</th><th>WHAT IT DOES</th><th>STATUS</th></tr></thead><tbody>
       <tr><td style={{ color: '#5affc0' }}>⌂ Local scout</td><td>Saturdays 02:00, or ▶ Run now</td><td className="dim">Reads the MCP registry, Claude's plugin list and your GitHub sources; your local model ranks what fits</td><td>{s?.running ? '⧗ running' : s?.lastRunAt ? '● on' : '● on · not run yet'}</td></tr>
-      <tr style={{ opacity: 0.55 }}><td style={{ color: '#ff9a5a' }}>☁ Scouting chat</td><td>After each run, waits for your press</td><td className="dim">Claude (and Qwen or Antigravity if you tick them) look further; nothing goes before your ▶ Send</td><td className="dim">○ next step</td></tr>
-      <tr style={{ opacity: 0.55 }}><td style={{ color: '#ff9a5a' }}>☁ Deep look</td><td>Any time you press it</td><td className="dim">The same chat, for one need you name</td><td className="dim">○ next step</td></tr>
+      <tr data-guide="sc-chat"><td style={{ color: '#ff9a5a' }}>☁ Scouting chat</td><td>After each run, waits on Home for your press</td><td className="dim">Asks: {SEATS.map(([k, n]) => <label key={k} style={{ marginRight: 8, whiteSpace: 'nowrap' }}><input type="checkbox" checked={!!s?.seats.includes(k)} disabled={!s || (s.seats.length === 1 && s.seats.includes(k))} onChange={(e) => s && void act('seats', '/api/v1/toolbelt/scout/seats', 'PUT', { seats: e.target.checked ? [...s.seats, k] : s.seats.filter((x) => x !== k) })} /> {n}</label>)}<br />It gets your wishes and this week's finds (never a project that stays inside NexusHub); nothing goes before your ▶ Send or Enter.</td>
+        <td>{s?.chat && !s.chat.skipped ? <><button style={lnk} onClick={() => nav(`/chats/c/${s.chat!.id}`)}>Open ▸</button><button style={{ ...lnk, color: '#ff9cf7' }} onClick={() => void act('skip', '/api/v1/toolbelt/scout/chat/skip', 'POST')}>Skip this week</button></> : <span className="dim">{s?.chat?.skipped ? 'skipped this week' : 'after the next run'}</span>}</td></tr>
+      <tr data-guide="sc-deep"><td style={{ color: '#ff9a5a' }}>☁ Deep look</td><td>Any time</td><td><div style={{ display: 'flex', gap: 6 }}><input className="inp" style={{ flex: 1 }} maxLength={600} aria-label="What to look for" placeholder="e.g. a connector that reads my Google Calendar" value={deep} onChange={(e) => setDeep(e.target.value)} />
+        <button className="btn gh" style={{ marginTop: 0 }} disabled={!deep.trim() || busy === 'deep'} onClick={async () => { setBusy('deep'); setErr(''); try { const r = await req<{ chatId: string }>('/api/v1/toolbelt/scout/deep', { method: 'POST', body: JSON.stringify({ say: deep }) }); nav(`/chats/c/${r.chatId}`); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(''); } }}>☁ Deep look ▸</button></div>
+        <span className="dim">Opens a chat with the same AIs; nothing goes before your press.</span></td><td>● on</td></tr>
     </tbody></table>
-    <div className="fr" style={{ marginTop: 6 }}><b>What scouts may do</b><div className="dim">Read public lists and pages · ask your local model · put cards in your Inbox. Never download, install or run anything, never use a key, and never ask a cloud AI by themselves.</div></div>
+    <div className="fr" style={{ marginTop: 6 }}><b>What scouts may do</b><div className="dim">Read public lists and pages · ask your local model · put cards in your Inbox. Never download, install or run anything, never use a key. A cloud AI is asked only in a chat, after your ▶ Send or Enter.</div></div>
   </div>;
 }

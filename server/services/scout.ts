@@ -3,8 +3,13 @@ import { toTrash } from '../trash.ts';
 import { drafter, drafterOpts, localComplete } from './brain.ts';
 import { enqueue, whyWait } from './machineQueue.ts';
 import { addToInbox, read, saveToolbelt } from '../routes/toolbelt.ts';
-import { workspaceProjects } from '../routes/workspace.ts';
-import { ASIDE_DAYS, BATCH, findKey, pluginFrom, narrow, pick, rankAsk, readRank, type Find, type List, type Need, type Ranked, type RunLog, type ScoutState } from '../../shared/scout.ts';
+import { newScoutChat, workspaceChat, workspaceProjects } from '../routes/workspace.ts';
+import { kick } from './runner.ts';
+import { ROOT_DIR } from '../config.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import { staysInside } from '../../shared/runPlan.ts';
+import { ASIDE_DAYS, BATCH, CLOUD_SEATS, cloudQuestion, findKey, pluginFrom, type CloudSeat, narrow, pick, rankAsk, readRank, type Find, type List, type Need, type Ranked, type RunLog, type ScoutState } from '../../shared/scout.ts';
 import { BUILTIN_TOOLS, norm } from '../../shared/toolbelt.ts';
 
 // Toolbelt scouts step 1 (owner-approved design 2 Dec 2026, §2): the weekly local scout. It reads three public lists
@@ -55,7 +60,7 @@ async function github(since: string): Promise<Find[]> {
 export function needs(): Need[] {
   const s = read(), lib = s.addons.filter((a) => a.state === 'library');
   const wishes: Need[] = (s.wishlist ?? []).map((w) => ({ id: w.id, text: w.text, kind: 'wish', label: 'your wish' }));
-  const projects: Need[] = workspaceProjects().filter((p) => p.goal?.trim()).map((p) => ({ id: `proj:${p.id}`, text: p.goal, kind: 'project', label: `project ${p.name}'s goal` }));
+  const projects: Need[] = workspaceProjects().filter((p) => p.goal?.trim()).map((p) => ({ id: `proj:${p.id}`, text: p.goal, kind: 'project', label: `project ${p.name}'s goal`, ...(staysInside(p) ? { local: true } : {}) }));
   const missing = new Map<string, string>();
   for (const t of state.templates) for (const st of t.recipe?.stages ?? []) for (const x of st.tools ?? []) if (!BUILTIN_TOOLS.includes(x) && !s.addons.some((a) => a.id === x)) missing.set(x, t.recipe!.title);
   const recipes: Need[] = [...missing].map(([x, r]) => ({ id: `tool:${x}`, text: x, kind: 'recipe', label: `recipe ${r}, which asks for "${x}"` }));
@@ -116,7 +121,38 @@ async function doRun(t0: number): Promise<RunLog> {
   log.ms = Date.now() - t0;
   s.scout = { lastRunAt: log.at, seen: [...new Set([...cur.seen, ...ranked.map((r) => r.key)])].slice(-20_000), runs: [...cur.runs, log].slice(-20), aside: keepAside };
   saveToolbelt(s, `Scout ran: ${log.cards} card${log.cards === 1 ? '' : 's'}, ${log.aside} kept aside`);
+  // Step 2 (design §4, B2): the week's scouting chat, ready on Home. Nothing is sent before the owner's press.
+  try { prepareChat(want, [...cards, ...aside], new Date(t0)); } catch (e) { const s2 = read(); s2.scout!.runs.at(-1)!.skipped.push(`the scouting chat wasn't made: ${e instanceof Error ? e.message : String(e)}`); saveToolbelt(s2, 'Scouting chat not made'); }
   return log;
+}
+
+// ---- Step 2 (design §4): the cloud half. The scouting chat asks the AIs the owner ticked (Claude by default).
+const LANES = () => { try { return JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'config', 'desk-lanes.json'), 'utf8')).lanes ?? {}; } catch { return {}; } };
+export function seatSlot(k: CloudSeat) {
+  const l = LANES(), m = (lane: string) => `${l[lane]?.modelPrefix ?? ''}${l[lane]?.defaultModel ?? ''}`;
+  return k === 'cloud:claude' ? { role: '1', key: k, label: 'Claude', kind: 'cloud' as const, model: 'opus' }
+    : k === 'cloud:alibaba' ? { role: '1', key: k, label: 'Qwen · Alibaba', kind: 'cloud' as const, model: m('token-plan') }
+      : { role: '1', key: k, label: 'Antigravity', kind: 'cloud' as const, model: m('antigravity') };
+}
+export const seatsOf = (): CloudSeat[] => { const x = (read().scout?.seats ?? []).filter((k) => (CLOUD_SEATS as readonly string[]).includes(k)); return x.length ? x : ['cloud:claude']; };
+/** A chat with the cloud AIs ticked; `ask` = a Deep look's own question. */
+export function scoutChat(want: Need[], finds: Array<{ name: string; from: string }>, ask?: string) {
+  const c = newScoutChat(ask ? `Deep look: ${ask.slice(0, 60)}` : `Scouting · week of ${new Date().toISOString().slice(0, 10)}`, cloudQuestion(want, finds, ask), seatsOf().map(seatSlot));
+  kick(c.id, 0); // builds the prompts; each waits for ▶ Send or your Enter
+  return c;
+}
+function prepareChat(want: Need[], finds: Array<{ name: string; from: string }>, at: Date) {
+  if (!want.some((n) => !n.local)) return; // nothing that may leave this Mac
+  const c = scoutChat(want, finds), s = read();
+  s.scout = { ...(s.scout ?? { lastRunAt: null, seen: [], runs: [], aside: [] }), chat: { id: c.id, at: at.toISOString() } };
+  saveToolbelt(s, 'Scouting chat ready on Home');
+}
+/** Home's "when you have time" item: this week's scouting chat, until it is opened and asked, or skipped. */
+export function scoutChatWaiting(): { id: string; at: string } | null {
+  const ch = read().scout?.chat;
+  if (!ch || ch.skipped || Date.now() - Date.parse(ch.at) > 7 * DAY) return null;
+  const c = workspaceChat(ch.id);
+  return c && c.entries[0]?.answers.every((a) => a.state !== 'done' && !a.sentAt && !(a as { approved?: boolean }).approved) ? ch : null;
 }
 
 /** Saturday 02:00 (the Mac's clock is UAE time), outside quiet hours. ponytail: the last run day lives in memory and in
