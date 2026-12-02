@@ -11,7 +11,7 @@ export interface Find { key: string; name: string; from: string; desc: string; l
 export interface Need { id: string; text: string; kind: 'wish' | 'project' | 'recipe' | 'red'; label: string }
 export interface Ranked extends Find { score: number; why: string; need: string | null }
 export interface Aside extends Ranked { week: string }
-export interface RunLog { at: string; ms: number; read: Record<List, number | string>; passed: number; ranked: number; cards: number; aside: number; skipped: string[]; by: string | null }
+export interface RunLog { at: string; ms: number; read: Record<List, number | string>; passed: number; ranked: number; cards: number; aside: number; skipped: string[]; by: string | null; /** Per wish: how many of its finds scored 5 or more (cards and kept aside). */ wishes?: Record<string, number> }
 export interface Wish { id: string; text: string; addedAt: string }
 export interface ScoutState { lastRunAt: string | null; seen: string[]; runs: RunLog[]; aside: Aside[] }
 

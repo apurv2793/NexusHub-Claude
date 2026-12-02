@@ -123,6 +123,7 @@ test('a run: reads the three lists, narrows, ranks with the local model, 5 cards
   // a second run finds nothing new: what was seen (pdf-tools, scored 3) or is in the Inbox never comes back
   const again = await runIt();
   assert.deepEqual([again.passed, again.cards], [0, 0]);
+  assert.deepEqual(Object.values(r.wishes ?? {}), [2, 0], 'per wish: PDFs found two, gold nothing new');
   assert.ok(hits.filter((h) => h.startsWith('/v0/servers') && !h.includes('cursor=')).at(-1)!.includes(`updated_since=${encodeURIComponent(r.at)}`), 'only what changed since the last run');
 });
 

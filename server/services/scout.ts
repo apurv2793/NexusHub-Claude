@@ -112,6 +112,7 @@ async function doRun(t0: number): Promise<RunLog> {
   for (const a of cur.aside.filter(old)) toTrash('scout-aside', a.key.replace(/[^\w.-]/g, '_').slice(0, 60), a);
   const keepAside = [...cur.aside.filter((a) => !old(a)), ...aside.map((a) => ({ ...a, week }))];
   log.aside = aside.length;
+  log.wishes = Object.fromEntries(want.filter((n) => n.kind === 'wish').map((n) => [n.id, [...cards, ...aside].filter((x) => x.need === n.id).length]));
   log.ms = Date.now() - t0;
   s.scout = { lastRunAt: log.at, seen: [...new Set([...cur.seen, ...ranked.map((r) => r.key)])].slice(-20_000), runs: [...cur.runs, log].slice(-20), aside: keepAside };
   saveToolbelt(s, `Scout ran: ${log.cards} card${log.cards === 1 ? '' : 's'}, ${log.aside} kept aside`);
