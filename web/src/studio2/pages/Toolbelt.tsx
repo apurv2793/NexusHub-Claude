@@ -9,7 +9,7 @@ import { showLaunch, type AddOn, type Perm, type Seat, type Source, type Trust }
 
 type Row = AddOn & { trust: Trust; sourceLabel: string | null; keyPath: string | null; keyPresent: boolean | null };
 type Data = { sources: Source[]; addons: Row[]; declined: number; counts: { connectors: number; skills: number; fix: number; inbox: number } };
-type Installed = Record<Seat, string[] | null>;
+type Installed = Record<Seat, string[] | null> & { notes?: Partial<Record<Seat, string>> };
 const G = '#5affc0', R = '#ff5a7a';
 const PERM: Record<Perm, string> = { ask: 'Ask me', auto: 'Auto', off: 'Off' };
 const SEAT: Record<Seat, [string, string]> = { claude: ['Claude', 'claude'], qwen: ['Qwen', 'alibaba'], antigravity: ['Antigravity', 'gemini'], kimi: ['Kimi', 'kimi'] };
@@ -112,7 +112,8 @@ export function Toolbelt() {
       <div style={{ color: 'var(--cy)', fontSize: 12, letterSpacing: '.1em', margin: '14px 0 4px' }}>ALREADY INSTALLED IN EACH AI <span className="dim" style={{ letterSpacing: 0 }}>· read-only · NexusHub never changes these; change them in that tool</span></div>
       <div className="tr" data-guide="tb-installed">
         {(Object.keys(SEAT) as Seat[]).map((k) => <div key={k} style={{ borderTopColor: C[SEAT[k][1]] }}><h5 style={{ color: C[SEAT[k][1]] }}>☁ {SEAT[k][0]}</h5>
-          {inst?.[k] ? (inst[k]!.length ? inst[k]!.map((n) => <div key={n} className="t1">● {n}</div>) : <span className="dim">none</span>) : <span className="dim">— not read yet{k !== 'claude' ? ' (checked in your real-tools test)' : ''}</span>}</div>)}
+          {inst?.[k] ? (inst[k]!.length ? inst[k]!.map((n) => <div key={n} className="t1">● {n}</div>) : <span className="dim">none</span>) : <span className="dim">{inst ? '— not installed on this Mac' : '—'}</span>}
+          {inst?.notes?.[k] && <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{inst.notes[k]}</div>}</div>)}
       </div>
       <div className="cardx" data-guide="tb-guards" style={{ marginTop: 14 }}><b style={{ color: 'var(--cy)' }}>Guards that never switch off:</b> scouts and the Lab work only in the sandbox (no keys, no project files, no access to your accounts, no 419c for unvetted items) · nothing new joins without your OK · new items start as "Ask me" · always-on rules apply · every change is logged and can be undone · the Lab keeps the 419c 24 GB floor and quiet hours.</div>
     </>
