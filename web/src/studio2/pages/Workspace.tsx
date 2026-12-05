@@ -3,11 +3,14 @@ import { useLocation, useNavigate } from 'react-router';
 import { api, req, type FleetLoad, type Health, type RegisterModel, type ServiceOverview } from '@/lib/api';
 import { cli, ws, type Chat, type CliTool, type LineupLane, type Listing, type MoveBody } from '../api/workspace';
 import { NotBuilt, Top } from '../frame';
-import { aiList, ago, HOUSE_RULES, MODES, productsOf, threadsOf, type Project } from './ws/shared';
+import { aiList, ago, HOUSE_RULES, modeOf, productsOf, threadsOf, type Project } from './ws/shared';
 import { Launcher } from './ws/Launcher';
 import { cardState } from '../../../../shared/projectPlan.ts';
 import { productOf, productRules } from '../../../../shared/products.ts';
 import { ChatView } from './ws/ChatView';
+import { Dock } from './ws/Dock';
+import { RunView } from './ws/RunView';
+import { Start } from './ws/Start';
 import { NewProject, ProjectHome } from './ws/Projects';
 import '../mockup-css/new-chat-final.css';
 import '../mockup-css/existing-chat-final.css';
@@ -172,7 +175,7 @@ export function Workspace() {
         </div>
         {show && ts.map((c) => (
           <div key={c.id} className={`tn${kind === 'c' && id === c.id ? ' on' : ''}`} aria-current={(kind === 'c' && id === c.id) || undefined} style={{ '--d': dd + 1, fontSize: 12, color: '#9fc4cc' } as CSSProperties} onClick={() => nav(`/chats/c/${c.id}`)}>
-            <span className="ic" style={{ color: c.waiting ? 'var(--am)' : 'var(--dim)' }}>{busy[c.id] ? '▶' : c.waiting ? '⧗' : MODES[c.mode].ic}</span><span className="tl">{c.title}</span>
+            <span className="ic" style={{ color: c.waiting ? 'var(--am)' : 'var(--dim)' }}>{busy[c.id] ? '▶' : c.waiting ? '⧗' : modeOf(c.mode).ic}</span><span className="tl">{c.title}</span>
           </div>
         ))}
         {isT && ghost(dd + 1, `✎ ${pv.label} (new task)`)}
@@ -194,7 +197,7 @@ export function Workspace() {
         {(open.chats || q) && (more || q ? standalone : standalone.slice(0, 5)).map((c) => (
           <div key={c.id} className={`tn${kind === 'c' && id === c.id ? ' on' : ''}${dlg?.src.id === c.id ? ' target' : ''}`} aria-current={(kind === 'c' && id === c.id) || undefined} style={{ '--d': 1 } as CSSProperties}
             data-guide={c.id === standalone[0]?.id ? 'tr-chat' : undefined} {...dragProps({ k: 'chat', id: c.id })} onClick={() => nav(`/chats/c/${c.id}`)}>
-            <span className="ic">{MODES[c.mode].ic}</span><span className="tl">{c.title}</span><small>{busy[c.id] && <span className="run">▶ </span>}{c.waiting ? <span style={{ color: 'var(--am)' }}>⧗ </span> : null}{now ? ago(c.updatedAt, now) : ''}</small>
+            <span className="ic">{modeOf(c.mode).ic}</span><span className="tl">{c.title}</span><small>{busy[c.id] && <span className="run">▶ </span>}{c.waiting ? <span style={{ color: 'var(--am)' }}>⧗ </span> : null}{now ? ago(c.updatedAt, now) : ''}</small>
           </div>
         ))}
         {open.chats && !q && !standalone.length && <div className="tn" style={{ '--d': 1, color: 'var(--dim)', cursor: 'default' } as CSSProperties}>no standalone chats yet</div>}
@@ -290,18 +293,24 @@ export function Workspace() {
   useEffect(() => { if (reqId && reqProduct) void req<{ requests: Array<{ id: string; what: string }> }>(`/api/v1/products/${reqProduct}/requests`).then((r) => setAsked(r.requests.find((x) => x.id === reqId) ?? null), () => setAsked(null)); }, [reqId, reqProduct]);
   const fromReq = reqId && asked?.id === reqId ? asked : null, spin = fromReq?.what ?? sp.get('q');
   const started = (c: Chat) => { if (fromReq) void req(`/api/v1/products/${reqProduct}/requests/${fromReq.id}/route`, { method: 'PUT', body: JSON.stringify({ chatId: c.id }) }).catch(() => { /* its progress stays "chat not started" */ }); load(); nav(`/chats/c/${c.id}`); run(c.id, 0); };
-  const screen = kind === 'c' && id ? (chat && chat.id === id
+  const blocksChat = kind === 'c' && id ? list.chats.find((c) => c.id === id && c.mode === 'blocks') : undefined;
+  const screen = blocksChat ? <RunView key={blocksChat.id} chatId={blocksChat.id} title={blocksChat.title} ais={ais} onMove={() => openMove({ k: 'chat', id: blocksChat.id })} reload={load} />
+    : kind === 'c' && id ? (chat && chat.id === id
     ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} lanes={lanes} started={!!chat.started} sendCli={sendCli} startAuto={startAuto} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
     : <Msg text={list.chats.some((c) => c.id === id) || !now ? 'Opening the chat…' : 'This chat is not here (it may have been moved or the address is wrong).'} />)
     : kind === 'p' ? (project ? <ProjectHome project={project} list={list} ais={ais} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} onChanged={load} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
       : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p, session) => { await load(); if (session) setChat(session); nav(session ? `/chats/c/${session.id}` : `/chats/new?project=${p.id}`); }} />
         : sp.get('card') && !card ? <Msg text={now ? 'This planned thread has started already, or waits for another one. Open the project to see.' : 'Opening the plan…'} />
+        : !sp.get('old') && !card && !fromReq ? <Start key={(preProject?.id ?? 'new') + (spin ?? '')} ais={ais} chats={list.chats} project={preProject} initialQ={spin ?? undefined} onStarted={(cid) => { load(); nav(`/chats/c/${cid}`); }} />
         : <Launcher key={(preProject?.id ?? 'new') + (card?.id ?? '') + String(ais.some((a) => a.k === 'local')) + (spin ?? '') + (sp.get('recipe') ?? '')} ais={ais} fleet={fleet} project={preProject} card={card} initialQ={spin ?? undefined} initialRecipe={sp.get('recipe') ? { id: sp.get('recipe') as string, draft: sp.get('draft') === '1' } : undefined} onStart={started} />;
 
   return (
     <div style={{ gridRow: 'span 2', display: 'grid', gridTemplateColumns: '250px minmax(0,1fr)', minHeight: 0, minWidth: 0 }}>
       <div className="m-newchat" style={{ display: 'contents' }}>{tree}</div>
-      <div style={{ position: 'relative', display: 'grid', minHeight: 0, minWidth: 0 }}>{screen}{dialog}</div>
+      <div style={{ display: 'grid', gridTemplateRows: 'minmax(0,1fr) auto', minHeight: 0, minWidth: 0 }}>
+        <div style={{ position: 'relative', display: 'grid', minHeight: 0, minWidth: 0 }}>{screen}{dialog}</div>
+        <Dock chatId={kind === 'c' ? id ?? null : null} chatTitles={Object.fromEntries(list.chats.map((c) => [c.id, c.title]))} foldedHere={kind !== 'c'} />
+      </div>
     </div>
   );
 }

@@ -34,6 +34,12 @@ test('summaries and the step digest come from the local drafter; edited first tu
   const id = c.body.chat.id;
   assert.equal(await answerAs('qwen', id, '01-answers', 'Weekly is better.'), 'EDITED FIRST TURN');
   assert.match(await answerAs('agy', id, '01-answers', 'Monthly is safer.'), /# Question/);
+  // memory for the chat = note only: Qwen starts without its own session (no --session-id)
+  const m = await post(`${B}/chats`, { recipeId: 'single', question: 'Note only', ais: ['qwen'], memory: 'note' });
+  await until(async () => (await dock('qwen')).current?.owner === m.body.chat.id, 'note-only turn out');
+  assert.doesNotMatch((await dock('qwen')).current.typed, /--session-id/);
+  await answerAs('qwen', m.body.chat.id, '01-answer', 'ok');
+  assert.equal((await post(`${B}/chats`, { recipeId: 'single', question: 'Q', ais: ['qwen'], memory: 'magic' })).status, 400);
   await until(async () => !!(await run(id)).summaries?.['01-answers']?.agy, 'summaries');
   const r = await run(id);
   assert.match(r.summaries['01-answers'].qwen.text, /^Main point: weekly\./);

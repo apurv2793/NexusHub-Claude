@@ -1,6 +1,7 @@
 import { MemoryPanel } from './Memory';
 import { DefaultsPanel, TermsPanel, ThemePanel } from './SettingsMore';
 import { ArchivePanel } from './Archive';
+import { DockSettings } from './ws/Dock';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { api, req, type Calendar, type Health, type LiveMetrics } from '@/lib/api';
@@ -13,7 +14,7 @@ import { GUIDE_LIST } from '../guide/registry';
 // Same markup and classes as the mockup. Guardrails come from the one list (shared/guardrails.ts) and are never
 // switchable here. Key values are never shown. Every change made here is logged with Undo.
 
-const SEC: Array<[string, string]> = [['🔒 GUARDRAILS', '#ff3df2'], ['🧰 TOOLBELT LIBRARY', '#00fff0'], ['🔑 KEYS', '#ff5a7a'], ['⏱ SCHEDULES', '#9be7ff'], ['🔔 NOTIFICATIONS', '#ffd15a'], ['🎛 OWNER SWITCHES', '#ff9cf7'], ['👤 ACCESS', '#6fb6ff'], ['🗑 TRASH & BACKUPS', '#7fa9b2'], ['❓ GUIDES', '#00fff0'], ['🎨 APPEARANCE', '#7fa9b2'], ['ℹ ABOUT', '#7fa9b2'], ['🧠 MEMORY', '#ff9cf7'], ['📜 TERMS', '#ffd15a'], ['⚙ YOUR DEFAULTS', '#00fff0']];
+const SEC: Array<[string, string]> = [['🔒 GUARDRAILS', '#ff3df2'], ['🧰 TOOLBELT LIBRARY', '#00fff0'], ['🔑 KEYS', '#ff5a7a'], ['⏱ SCHEDULES', '#9be7ff'], ['🔔 NOTIFICATIONS', '#ffd15a'], ['🎛 OWNER SWITCHES', '#ff9cf7'], ['👤 ACCESS', '#6fb6ff'], ['🗑 TRASH & BACKUPS', '#7fa9b2'], ['❓ GUIDES', '#00fff0'], ['🎨 APPEARANCE', '#7fa9b2'], ['ℹ ABOUT', '#7fa9b2'], ['🧠 MEMORY', '#ff9cf7'], ['📜 TERMS', '#ffd15a'], ['⚙ YOUR DEFAULTS', '#00fff0'], ['🖥 DOCK', '#ffd15a']];
 type Row = { t: string; v: ReactNode; k?: string; find?: string };
 type Log = { at: string; key: string; from: string; to: string; undoOf?: number; index: number };
 type Switch = { key: string; words: string; values: string[]; standing: string | null; now: string };
@@ -173,7 +174,7 @@ export function Settings() {
           <div style={{ padding: '16px 20px', overflow: 'auto' }}>
             <h2 style={{ fontFamily: 'Unbounded', fontWeight: 300, color: s[1] }}>{s[0]}</h2>
             <p className="dim" style={{ margin: '6px 0 12px' }}>{ss === 11 ? 'Lessons from your runs. A local model drafts them; only what you keep is stored, and only lessons you switch on go into prompts.' : ss === 0 ? 'Always-on rules. Watched on every action. Shown here, never switched off here.' : 'Every change asks you to Confirm and lands in the change log with ↶ Undo.'}</p>
-            {ss === 11 ? <MemoryPanel /> : ss === 12 ? <TermsPanel /> : ss === 13 ? <DefaultsPanel /> : panel}{ss === 7 && <ArchivePanel />}{ss === 9 && <ThemePanel />}{ss === 2 && khBox}{ss === 4 && qhBox}{ss === 10 && chgBox}
+            {ss === 11 ? <MemoryPanel /> : ss === 12 ? <TermsPanel /> : ss === 13 ? <DefaultsPanel /> : ss === 14 ? <DockSettings /> : panel}{ss === 7 && <ArchivePanel />}{ss === 9 && <ThemePanel />}{ss === 2 && khBox}{ss === 4 && qhBox}{ss === 10 && chgBox}
           </div>
           {hits.length > 0 && <div style={{ position: 'absolute', left: 10, top: 52, width: 520, background: '#06141c', border: '1px solid var(--cy)', boxShadow: '0 8px 30px #000', padding: 6, zIndex: 4 }}>
             {hits.slice(0, 8).map((h, n) => <div key={h.sec + h.t} data-guide={n === 0 ? 'sr-1' : undefined} style={{ padding: '7px 8px', borderBottom: '1px solid var(--ln)', cursor: 'pointer' }} onClick={() => { setSs(h.i); setQ(''); }}><b>{h.sec} › {h.t}</b></div>)}

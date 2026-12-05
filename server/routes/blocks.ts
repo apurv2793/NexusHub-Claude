@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Express, Request, Response } from '../http.ts';
 import { BUILT_IN } from '../../shared/builtinRecipes.ts';
 import { begin, checkRecipe, type Recipe } from '../../shared/engine.ts';
+import { MEMORIES, type Memory } from '../../shared/dock.ts';
 import { fromStudio } from '../../shared/migrate.ts';
 import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
@@ -78,6 +79,7 @@ function filesOf(v: unknown): Record<string, string> {
 /** The AIs a recipe names itself (converted studio recipes fix each stage's AI); roles like "everyone" are not names. */
 const ROLES = ['everyone', 'drafters', 'drafter', 'others', 'judge', 'owner'];
 export const namedAis = (r: Recipe) => [...new Set(r.blocks.flatMap((x) => [...(x.who ?? []), ...(x.judge ? [x.judge] : [])]).filter((w) => !ROLES.includes(w)))];
+const memoryOf = (v: unknown): Memory | undefined => { if (v === undefined || v === 'card') return undefined; if (!MEMORIES.includes(v as Memory)) throw new Bad('memory is card, note, resume or both.'); return v as Memory; };
 const countdownOf = (v: unknown) => { if (v === undefined) return 0; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 60) throw new Bad('The countdown is 0–60 seconds.'); return n; };
 function editsOf(v: unknown): Record<string, string> {
   if (v === undefined) return {};
@@ -131,7 +133,7 @@ export function registerBlocksRoutes(app: Express) {
       const recipe = recipeFrom(b), question = text(b.question, 'The question', 20_000);
       const ais = checkAis(b.ais ?? namedAis(recipe), kimiOn, projectStaysInside(projectId));
       const chat = addBlocksChat({ title: typeof b.title === 'string' && b.title.trim() ? b.title : question.slice(0, 80), projectId, kimiOn, recipe: { id: recipe.id, name: recipe.name, version: recipe.version } });
-      const run = await startRun(chat.id, recipe, { question, fields: fieldsOf(b.fields), files: filesOf(b.files), ais, names: displayNames(ais), pauseBetween: b.pauseBetween === true, countdown: countdownOf(b.countdown) }, kimiOn, editsOf(b.firstInputs));
+      const run = await startRun(chat.id, recipe, { question, fields: fieldsOf(b.fields), files: filesOf(b.files), ais, names: displayNames(ais), pauseBetween: b.pauseBetween === true, countdown: countdownOf(b.countdown), earlier: b.earlier === 'summary' ? 'summary' : 'full' }, kimiOn, editsOf(b.firstInputs), memoryOf(b.memory));
       res.status(201).json({ chat, run });
     } catch (e) { fail(res, e); }
   });
@@ -147,6 +149,11 @@ export function registerBlocksRoutes(app: Express) {
     if (!['continue', 'yes', 'no', 'pick', 'stop', 'jump', 'hold'].includes(String(b.act))) return void res.status(400).json({ error: 'act is continue, yes, no, pick, stop, jump or hold.' });
     if (b.note !== undefined && (typeof b.note !== 'string' || b.note.length > 8000)) return void res.status(400).json({ error: 'A note is up to 8,000 characters.' });
     try { res.json({ run: await ownerAct(req.params.id, { act: b.act as 'continue', note: b.note as string | undefined, pick: typeof b.pick === 'string' ? b.pick : undefined, to: typeof b.to === 'string' ? b.to : undefined }) }); } catch (e) { fail(res, e); }
+  });
+  // Bring in an earlier chat: what a chained recipe would see of it.
+  app.get(`${R}/chats/:id/results`, (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    try { res.json({ text: resultsOf(req.params.id) }); } catch (e) { fail(res, e); }
   });
   app.post(`${R}/chats/:id/followup`, async (req: Request, res: Response) => {
     if (!loopbackOnly(req, res)) return;

@@ -44,6 +44,7 @@ export interface Ctx {
   names: Record<string, string>; // id → display name
   pauseBetween?: boolean; // wait for the owner (note, Continue) after each step
   countdown?: number; // when not pausing: seconds of "next step in…" with ✋ Hold (0 = straight on)
+  earlier?: 'full' | 'summary'; // earlier answers handed on in full, or as the local AI's two-line summaries where they exist
 }
 export interface Step { key: string; block: string; index: number; round: number; who: string[]; answers: Record<string, string>; inputs: Record<string, string>; done: boolean; outcome?: string }
 export type Waiting = { what: 'continue' | 'check' | 'pause' | 'verdict' | 'tie' | 'accept'; step: string; options?: string[]; picked?: string | null; says: string; /** countdown: goes on by itself unless held */ auto?: boolean };
@@ -55,6 +56,7 @@ export interface RunState {
   waiting?: Waiting; note?: string; next?: number; // where to go after the owner's Continue
   tally?: Tally; drafters?: string[]; drafts?: Record<string, string>; winner?: string | null; final?: string; log: string[];
   kept?: Record<string, { kept: number; of: number }>; objections?: string;
+  summaries?: Record<string, Record<string, { text: string; by: string }>>; // by step key and AI (written by the server)
 }
 export type Action =
   | { do: 'turn'; ai: string; label: string; input: string }
@@ -104,17 +106,19 @@ function brief(c: Ctx): string {
 }
 const block = (title: string, answers: Record<string, string>, c: Ctx, skip?: string) =>
   `# ${title}\n\n${Object.entries(answers).filter(([id]) => id !== skip).map(([id, t]) => `## ${name(c, id)}\n\n${t.trim()}`).join('\n\n')}`;
+/** A step's answers as handed on: in full, or (setting "earlier answers: summary") the local AI's summary where there is one. */
+const handed = (s: RunState, st: Step) => (s.ctx.earlier !== 'summary' ? st.answers : Object.fromEntries(Object.entries(st.answers).map(([id, t]) => [id, s.summaries?.[st.key]?.[id] ? `(summary) ${s.summaries[st.key][id].text}` : t])));
 
 /** What one AI gets for one step (its in.md before the dock adds its memory note and any code / project map). */
 export function compose(s: RunState, b: Block, ai: string): string {
   const c = s.ctx, parts = [brief(c)];
   const done = answered(s), last = done[done.length - 1];
   for (const see of b.sees ?? ['question']) {
-    if (see === 'last' && last) parts.push(block(`From the step before (${titleOf(s, last)})`, last.answers, c));
-    if (see === 'all') for (const st of done) parts.push(block(titleOf(s, st), st.answers, c));
+    if (see === 'last' && last) parts.push(block(`From the step before (${titleOf(s, last)})`, handed(s, last), c));
+    if (see === 'all') for (const st of done) parts.push(block(titleOf(s, st), handed(s, st), c));
     if (see === 'others-last') {
       const others: Record<string, string> = {};
-      for (const st of done) for (const [id, t] of Object.entries(st.answers)) if (id !== ai) others[id] = t; // each one's latest
+      for (const st of done) for (const [id, t] of Object.entries(handed(s, st))) if (id !== ai) others[id] = t; // each one's latest
       if (Object.keys(others).length) parts.push(block("The others' latest answers", others, c));
     }
     if (see === 'tally' && s.tally) {
@@ -285,7 +289,7 @@ function settleVote(s: RunState, st: Step): Out {
 }
 
 // ---- Standoff signatures (spec §3.2 step 8): yes · yes with objection · no ----
-function settleSign(s: RunState, b: Block, i: number, newStep: (who: string[]) => Step): Out {
+function settleSign(s: RunState, b: Block, _i: number, newStep: (who: string[]) => Step): Out {
   const who = resolveWho(s, { ...b, who: b.who ?? ['everyone'] }), st = newStep(who);
   const sb: Block = { ...b, ending: 'sign' };
   const actions: Action[] = who.map((ai) => { const input = compose(s, sb, ai); st.inputs[ai] = input; return { do: 'turn', ai, label: st.key, input }; });

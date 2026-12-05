@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import type { Memory } from '../../shared/dock.ts';
 import path from 'node:path';
 import { type Action, begin, type Ctx, followUp, onAnswer, onOwner, type Recipe, type RunState, swapAi, withFirstInputs } from '../../shared/engine.ts';
 import { assertModelAllowed, deployments, isCloudProvider, writeJsonAtomic } from '../modelRegistry.ts';
@@ -14,7 +15,7 @@ import { runFolder } from './runs.ts';
 // saved in the chat's run folder (recipe-run.json) after every event, so a restart picks up where it was.
 export class EngineError extends Error { constructor(msg: string, public status = 400) { super(msg); } }
 const FILE = (chat: string) => path.join(runFolder(chat), 'recipe-run.json');
-export type Saved = RunState & { chatId: string; kimiOn: boolean; updatedAt: string; autoAt?: number | null; summaries?: Record<string, Record<string, { text: string; by: string }>>; digests?: Record<string, { text: string; by: string }> };
+export type Saved = RunState & { chatId: string; kimiOn: boolean; updatedAt: string; memory?: Memory; autoAt?: number | null; digests?: Record<string, { text: string; by: string }> };
 
 export function loadRun(chat: string): Saved | null {
   try { return JSON.parse(fs.readFileSync(FILE(chat), 'utf8')); } catch { return null; }
@@ -61,10 +62,10 @@ export const displayNames = (ais: string[]) => Object.fromEntries(ais.map((a) =>
 /** Do what the engine asked; answers that come back synchronously (none today) loop through `event`. */
 function apply(s: Saved, actions: Action[]) {
   for (const a of actions) {
-    if (a.do === 'file') { const f = path.join(runFolder(s.chatId), a.path); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, a.text); }
+    if (a.do === 'file') { const f = path.join(runFolder(s.chatId), a.path); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, a.text); if (a.path === 'verdict.md' || a.path === 'final.md') void lessons(s.chatId, a.text); }
     if (a.do === 'turn' && a.ai.startsWith('local:')) void runLocal(s.chatId, a.ai, a.label, a.input);
     else if (a.do === 'turn') {
-      try { dockTurn(a.ai, { owner: s.chatId, label: a.label, input: a.input }); } catch (e) { s.log.push(`${a.label}: ${a.ai} could not take the turn: ${e instanceof DockError ? e.message : String(e)}`); }
+      try { dockTurn(a.ai, { owner: s.chatId, label: a.label, input: a.input, ...(s.memory ? { memory: s.memory } : {}) }); } catch (e) { s.log.push(`${a.label}: ${a.ai} could not take the turn: ${e instanceof DockError ? e.message : String(e)}`); }
     }
     if (a.do === 'done' && s.status === 'done') s.log.push(`finished ${new Date().toISOString()}`);
   }
@@ -105,11 +106,11 @@ export const answer = (chat: string, label: string, who: string, text: string) =
 });
 onFiled((job, provider, text) => { if (fs.existsSync(FILE(job.owner))) void answer(job.owner, job.label, provider, text); });
 
-export function startRun(chat: string, recipe: Recipe, ctx: Ctx, kimiOn: boolean, firstInputs: Record<string, string> = {}): Promise<Saved> {
+export function startRun(chat: string, recipe: Recipe, ctx: Ctx, kimiOn: boolean, firstInputs: Record<string, string> = {}, memory?: Memory): Promise<Saved> {
   return serial(chat, () => {
     let out;
     try { out = withFirstInputs(begin(recipe, ctx), firstInputs); } catch (e) { throw new EngineError(e instanceof Error ? e.message : String(e)); }
-    const s: Saved = { ...out.state, chatId: chat, kimiOn, updatedAt: '' };
+    const s: Saved = { ...out.state, chatId: chat, kimiOn, updatedAt: '', ...(memory ? { memory } : {}) };
     fs.mkdirSync(runFolder(chat), { recursive: true });
     fs.writeFileSync(path.join(runFolder(chat), 'brief.md'), `# ${recipe.name}\n\n${ctx.question.trim()}\n${Object.entries(ctx.fields ?? {}).map(([k, v]) => `\n## ${k}\n\n${v}\n`).join('')}${Object.keys(ctx.files ?? {}).length ? `\nBrought in: ${Object.keys(ctx.files ?? {}).join(', ')}\n` : ''}`);
     for (const [n, t] of Object.entries(ctx.files ?? {})) { const f = path.join(runFolder(chat), 'inputs', path.basename(n)); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t, { mode: 0o444 }); }
@@ -194,3 +195,12 @@ export const ownerSwap = (chat: string, from: string, to: string) => serial(chat
   apply(out.state as Saved, out.actions);
   return out.state as Saved;
 });
+
+/** Verdict sheet (spec part 10): up to three lessons from the run, drafted by the local drafter into lessons.md. */
+async function lessons(chat: string, outcome: string) {
+  const s = loadRun(chat);
+  if (!s) return;
+  const steps = s.steps.filter((x) => Object.keys(x.answers).length).map((x) => `${x.key}: ${Object.entries(x.answers).map(([a, t]) => `${s.ctx.names[a] ?? a}: ${t.slice(0, 1200)}`).join(' | ')}`).join('\n');
+  const r = await draft(chat, 'lessons', `From this run, draft at most three short lessons for next time (what worked, what to change), one per line starting with "- ".\nQuestion: ${s.ctx.question}\nOutcome:\n${outcome.slice(0, 3000)}\n\nSteps:\n${steps.slice(0, 12_000)}`, 300);
+  if (r) fs.writeFileSync(path.join(runFolder(chat), 'lessons.md'), `# Lessons (drafted by ${r.by}; yours to keep or bin)\n\n${r.text}\n`);
+}

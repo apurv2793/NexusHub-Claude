@@ -10,7 +10,7 @@ import { ProjectTerms } from './ProjectTerms';
 import { CardChip, CardForm } from './Plan';
 import { SessionReview } from './Session';
 import { ScoutLinks } from './ScoutLinks';
-import { chained, CRITERIA, icn, useDefaults, isJudgeTurn, MODES, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
+import { chained, CRITERIA, icn, useDefaults, isJudgeTurn, modeOf, readScores, ready, SIGN_OFF, slotOf, status, totalsLine, type AI, type Project } from './shared';
 
 // Existing chat (spec: Existing chat FINAL; mockup existing-chat-final.html): the view follows the run type (Single →
 // Notebook, Duel → Lanes, Debate / Ask all → Mondrian, Recipe → stages) with the E4 slim run strip on the right.
@@ -65,7 +65,7 @@ export function ChatView({ lanes = [], chat, project, ais, busy, live, started, 
   const save = async (n: number, i: number, b: Partial<Answer>) => { try { setErr(''); onChat((await ws.answer(chat.id, n, i, b)).chat); return true; } catch (e) { setErr(e instanceof Error ? e.message : String(e)); return false; } };
   const draft = (k: string, v: string | undefined) => setEdit((o) => { const x = { ...o }; if (v === undefined) delete x[k]; else x[k] = v; return x; });
   const copy = (t: string) => { navigator.clipboard?.writeText(t).catch(() => {}); };
-  const M = MODES[chat.mode];
+  const M = modeOf(chat.mode);
   // Step 1 (owner, 24 Nov): turns typed into an owner-driven terminal, waiting for the answer file (picked up by itself).
   const [sent, setSent] = useState<Record<string, { term: string; label: string; mode: 'start' | 'pointer' | 'launch'; at: number; name: string; late?: boolean }>>({});
   // Phase 3a: the server picks typed turns' answers up from the seat folder (survives a closed tab).

@@ -68,3 +68,19 @@ test('brought-in files reach the first step by default, later steps only by name
   for (const t of turns(o.actions)) o = onAnswer(o.state, t.label, t.ai, 'x');
   assert.ok(turns(o.actions).every((t) => !/EARLIER RESULTS/.test(t.input)));
 });
+
+test('earlier answers: summary hands on the local AI\'s summary where there is one, the full text where not', () => {
+  let o = begin(R('debate'), ctx({ earlier: 'summary' }));
+  for (const t of turns(o.actions)) o = onAnswer(o.state, t.label, t.ai, `${t.ai} LONG OPENING TEXT`);
+  // the rebuttals were composed before any summary existed: full text
+  assert.match(turns(o.actions)[0].input, /agy LONG OPENING TEXT/);
+  o.state.summaries = { '01-openings': { agy: { text: 'Main point: monthly.', by: 'stub' } } };
+  const again = begin(R('debate'), ctx({ earlier: 'summary' }));
+  let p = again;
+  for (const t of turns(p.actions)) p = onAnswer(p.state, t.label, t.ai, `${t.ai} LONG`);
+  p.state.summaries = { '01-openings': { agy: { text: 'Main point: monthly.', by: 'stub' } } };
+  p = followUp({ ...p.state, status: 'owner' }, 'Sum up.', ['qwen']);
+  const input = turns(p.actions)[0].input;
+  assert.match(input, /\(summary\) Main point: monthly\./);
+  assert.match(input, /qwen LONG/, 'no summary for Qwen yet: its full text');
+});
