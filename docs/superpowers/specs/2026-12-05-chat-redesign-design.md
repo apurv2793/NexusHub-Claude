@@ -70,8 +70,26 @@ Turn flow, identical for every recipe:
 Rules:
 - AIs never read each other's files; all cross-AI exchange goes through NexusHub-written `in.md`.
 - Turns **queue per AI** (one desk, one turn at a time). A busy AI finishes its current turn first.
-- **Memory switch**: when an AI moves to a different chat, NexusHub types that tool's resume command first (one extra Enter, once per AI per chat).
+- **Memory switch**: see §4.1 (memory note always; the tool's own resume where its card says so; quit then start/resume when an AI moves to another chat).
 - NexusHub never presses Enter, never starts Qwen / Antigravity / Kimi by itself, never runs `agy`. Kimi is off unless turned on for the chat. Claude answers only on the owner's Enter; Claude's and Kimi's answers stay out of training data.
+
+### 4.1 Memory and knowledge (owner, 5 Dec, replaces the session keeper)
+
+Terminals do **not** need to survive a NexusHub restart. What must survive is the work and each AI's memory of each chat.
+
+1. **Saved waiting line.** The dock's queue, the turn in progress, each provider's last filed answer and each chat's session ids are saved to a file after every change. After a restart NexusHub reopens the desks and re-types the waiting turn; an answer saved while it was down is still filed.
+2. **Memory note (every AI, the safety net).** `chats/<chat>/memory/<ai>.md`: that AI's earlier answers in this chat, newest last. When it grows past the limit, a local AI shortens the older part. It goes at the top of `in.md` under "Your memory of this chat". It is NexusHub's own file, so it survives anything and works for any tool.
+3. **The tool's own resume, where it works.** Each provider card says how it remembers: `note`, `resume` or `both`.
+   - Claude Code and Qwen Code: NexusHub gives each chat its own id at the first start (`--session-id <id>`) and reopens it later (`--resume <id>`).
+   - Kimi: memory note only (owner, 5 Dec: NexusHub never reads Kimi's own files).
+   - Antigravity: memory note until the owner has checked its resume flag (NexusHub and Claude never run `agy`).
+   - **Moving an AI to another chat:** NexusHub types the card's quit command (e.g. `/exit`), the owner presses Enter, then the start or resume line for the new chat, Enter again. A card with no quit command waits until the owner quits the tool by hand. A running tool never carries one chat's memory into another.
+4. **Memory test, then a standard per AI.** A short scripted chat plants facts in turn 1, takes a detour to another chat and a NexusHub restart, then asks for the facts in turn 3. Each AI runs it three ways (resume only, note only, both), scored on facts recalled, words sent, Enters needed and time. The winner becomes that card's standard. Real tools: the owner presses the Enters; Kimi is switched on for the test chat; Antigravity's run is the owner's.
+5. **Knowledge sources for a turn (Sees).** Besides question / last step / all answers / a file:
+   - **code** — CodeGraph: the relevant code and how it connects, for a project whose folder is indexed (`codegraph explore`). The index is synced first.
+   - **project map** — graphify: a plain explanation of a part of the project and its links (`graphify explain`), with the date the map was built.
+   Lines that look like keys are removed before anything reaches `in.md`. Both are read-only.
+6. **Obsidian copy.** Memory notes and final answers are copied, read-only, into the owner's vault (`NexusHub-Chats/<chat>/`) so they can be browsed and searched. The AIs never read the vault.
 
 ## 5. Screens
 
@@ -114,15 +132,15 @@ Spotlight pop-up, Run console strip, the 📁 pane's terminal list, terminal poi
 
 ## 7. Open items to settle before or during the build
 
-1. **Session keeper** (terminals must survive app restarts and deploys): A tmux (needs install) · B `screen` (built in, recommended earlier) · C NexusHub's own keeper. Owner decision.
-2. **Antigravity and Kimi:** whether their writes can be limited to the desk, and which command resumes a saved conversation per chat. The owner runs the checks (NexusHub and Claude never run `agy`). Until known, their provider cards fall back to instruction-only limits and fresh memory per chat.
+1. ~~Session keeper~~ — decided 5 Dec: no keeper; memory and the saved waiting line survive restarts instead (§4.1).
+2. **Antigravity:** whether its writes can be limited to the desk, and whether its resume flag works per chat. The owner runs the checks (NexusHub and Claude never run `agy`). Until known: instruction-only limit, memory note. **Kimi:** memory note only (owner, 5 Dec).
 3. **Claude:** desk write limit via a settings file in its desk folder; resume via its own resume command. To verify on SIT.
 4. Reads outside the desk are not technically blocked for any tool; AIs only *receive* what NexusHub puts in `in.md`. Accepted as the boundary.
 
 ## 8. Build order (each a separate PR, SIT-checked)
 
 1. **Desk + chat folder + provider cards** (server): desks, `in.md` writer, answer-file watcher and filing, per-AI turn queue, provider list. Tests offline with stand-in tools (`scripts/paste-standin.sh`).
-2. **Session keeper + memory switch** (after item 7.1 is decided).
+2. **Memory and knowledge** (§4.1): saved waiting line, memory note, resume per card, chat switch, memory test per AI, Sees code / project map, Obsidian copy.
 3. **Blocks engine:** recipes as block chains (Ask, Ask many, Round, Check, Pause, Tally, Verdict) with Who / Sees / Task; built-in recipes re-expressed as chains; existing run types and saved templates migrated.
 4. **Dock UI:** panes, Auto layout, Next Enter, size / fold / pop-out, busy handling.
 5. **Running page:** top rows, steps list with folded loops, digest + summary cards + board, between-steps box, verdict, follow-up with chaining.

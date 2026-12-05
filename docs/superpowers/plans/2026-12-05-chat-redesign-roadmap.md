@@ -34,17 +34,21 @@ Checklist (server, via tests and curl on SIT):
 - [x] Two turns for one AI queue; "do this first" reorders; a running turn is never interrupted.
 - [x] Kimi turns refused unless the caller passes the chat's Kimi switch.
 
-## Phase 2 — Session keeper + memory per chat
+## Phase 2 — Memory and knowledge (owner, 5 Dec: no session keeper)
 
-**Owner decision needed first:** keeper A tmux · B `screen` (recommended) · C own keeper. Asked when this phase starts.
+Detailed plan: `2026-12-05-chat-redesign-p2-memory.md`. Spec §4.1.
 
-Builds: dock terminals survive NexusHub restarts and deploys; on restart the dock re-attaches. Each provider card gains its resume command; when a provider moves to a different chat, the resume line is typed first (one Enter), and the pane's memory line updates. Antigravity / Kimi resume and write-limit checks are run by the owner (NexusHub never runs `agy`); until known, those cards use fresh memory per chat and instruction-only limits.
+Builds: saved waiting line (restored after a restart); memory note per chat per AI, shortened by a local AI, at the top of `in.md`; provider cards gain `memory` (note / resume / both), `sessionStart`, `resume`, `quit`; chat switch = quit → start/resume (or wait for the owner to quit); Sees code (CodeGraph) and project map (graphify) for a project's folder, keys removed; Obsidian copy of notes; memory test bench (stand-ins first, then the real tools with the owner) that sets each card's standard.
 
 Checklist:
-- [ ] Restart the SIT server mid-turn: terminals still there, the turn still finishes and files.
-- [ ] Deploy-style restart: same.
-- [ ] Provider moves from chat A to chat B: resume line typed first, memory line shows B; back to A shows A.
-- [ ] Owner-run checks recorded in the provider cards.
+- [ ] Restart the SIT server mid-turn and with turns waiting: queue restored, the waiting turn re-typed in a fresh desk, the answer filed; an answer saved while it was down is filed.
+- [ ] Memory note grows with each filed answer, is in the next `in.md`, and is shortened by the local AI past the limit (and by plain trimming when the local AI is out).
+- [ ] Claude / Qwen: first turn in a chat starts with `--session-id`, a later one after a restart uses `--resume` with the same id; two chats get two ids.
+- [ ] Chat switch: quit typed; once the tool has stopped, the new chat's line typed; a card with no quit waits for the owner; back to the first chat resumes it.
+- [ ] Sees code and project map: the excerpt is in `in.md`; a key line is removed; a project with no folder / no index gives a plain message; nothing in the project folder changes.
+- [ ] Obsidian copy appears in the vault folder, read-only mirror.
+- [ ] Memory bench with stand-ins on SIT (note mode recalls, resume-only with the stand-in does not: the bench can tell them apart).
+- [ ] **Memory bench with the real tools (owner at the keyboard):** Qwen, Claude, Kimi (switched on); Antigravity run by the owner. Results table saved; each card's standard set from it.
 
 ## Phase 3 — Blocks engine + recipes as block chains
 
