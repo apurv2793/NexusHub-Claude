@@ -11,6 +11,7 @@ import { ChatView } from './ws/ChatView';
 import { Dock } from './ws/Dock';
 import { RunView } from './ws/RunView';
 import { Start } from './ws/Start';
+import { Builder } from './ws/Builder';
 import { NewProject, ProjectHome } from './ws/Projects';
 import '../mockup-css/new-chat-final.css';
 import '../mockup-css/existing-chat-final.css';
@@ -302,6 +303,7 @@ export function Workspace() {
     : kind === 'p' ? (project ? <ProjectHome project={project} list={list} ais={ais} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} onChanged={load} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
       : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p, session) => { await load(); if (session) setChat(session); nav(session ? `/chats/c/${session.id}` : `/chats/new?project=${p.id}`); }} />
         : sp.get('card') && !card ? <Msg text={now ? 'This planned thread has started already, or waits for another one. Open the project to see.' : 'Opening the plan…'} />
+        : kind === 'builder' ? <Builder key={sp.get('recipe') ?? 'new'} ais={ais} initial={sp.get('recipe')} />
         : !sp.get('old') && !card && !fromReq ? <Start key={(preProject?.id ?? 'new') + (spin ?? '')} ais={ais} chats={list.chats} project={preProject} initialQ={spin ?? undefined} onStarted={(cid) => { load(); nav(`/chats/c/${cid}`); }} />
         : <Launcher key={(preProject?.id ?? 'new') + (card?.id ?? '') + String(ais.some((a) => a.k === 'local')) + (spin ?? '') + (sp.get('recipe') ?? '')} ais={ais} fleet={fleet} project={preProject} card={card} initialQ={spin ?? undefined} initialRecipe={sp.get('recipe') ? { id: sp.get('recipe') as string, draft: sp.get('draft') === '1' } : undefined} onStart={started} />;
 

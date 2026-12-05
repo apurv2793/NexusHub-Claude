@@ -7,6 +7,8 @@ import { MEMORIES, type Memory } from '../../shared/dock.ts';
 import { fromStudio } from '../../shared/migrate.ts';
 import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
+import { drafter, drafterOpts, localComplete, stripThinking } from '../services/brain.ts';
+import { cards } from '../services/dock.ts';
 import { checkAis, displayNames, EngineError, loadRun, ownerAct, ownerFollowUp, ownerSwap, startAutos, startRun } from '../services/engine.ts';
 import { dropQueued } from '../services/dock.ts';
 import { runFolder } from '../services/runs.ts';
@@ -194,6 +196,45 @@ export function registerBlocksRoutes(app: Express) {
       dropQueued(req.params.id, () => false);
       trashBlocksChat(req.params.id);
       res.json({ ok: true });
+    } catch (e) { fail(res, e); }
+  });
+  // Phase 8: the versions of one of your recipes (newest last), for history and roll back.
+  app.get(`${R}/recipes/:id/versions`, (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    const x = readOwn().find((r) => r.id === req.params.id);
+    if (!x) return void res.status(404).json({ error: 'Only your own saved recipes have versions.' });
+    res.json({ versions: x.versions });
+  });
+  // Phase 8 (part 18): the recipe helper. A local model edits the recipe from your words; NexusHub checks what comes
+  // back before you see it (it is never saved by the helper; you Keep or Undo).
+  app.post(`${R}/helper`, async (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    try {
+      const b = (req.body ?? {}) as Record<string, unknown>, now = b.recipe as Recipe;
+      const message = text(b.message, 'What you want', 4000);
+      const ids = cards().map((c) => c.id);
+      const ask = `You edit a NexusHub recipe: a chain of steps several AIs work through.
+A recipe is JSON: {"id","name","version","fields"?:[{"name","label"}],"blocks":[{"id","kind","title","who"?,"sees"?,"task"?,"words"?,"ending"?,"rule"?,"of"?,"back"?,"max"?,"by"?,"judge"?,"drafts"?}]}.
+kind: ask (one AI) · askMany (several, same task) · round (each sees the others' last answers) · check (rule: ready | owner | ai; back = the id of an EARLIER step to go back to; max = round limit 1–20; judge = an AI id for rule ai) · pause (waits for the owner's note) · tally · verdict (by: owner | judge | vote).
+who: a list of AI ids from [${ids.join(', ')}] or "everyone". sees: any of "question", "last", "all", "others-last", "file:<name>". ending: "ready" | "vote" | "sign" | any short words. ids: lowercase letters, digits, dashes.
+Reply with ONLY one JSON object: {"said": "<one sentence: what you changed>", "recipe": <the whole recipe>}.
+
+The owner says: ${message}
+
+The recipe now:
+${JSON.stringify(now && typeof now === 'object' ? now : { id: 'new', name: 'New recipe', version: 0, blocks: [] })}`;
+      const d = drafter();
+      let out: string;
+      try { out = stripThinking(await localComplete(d.provider, d.model, '', ask, { timeoutMs: 120_000, ...drafterOpts(d, 2500) })); } catch (e) { throw new EngineError(`The recipe helper (${d.model}) did not answer: ${e instanceof Error ? e.message : String(e)}. Edit the steps yourself meanwhile.`, 502); }
+      let parsed: { said?: unknown; recipe?: Recipe };
+      try { parsed = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)); } catch { throw new EngineError("The helper's answer could not be read as a recipe. Try saying it differently, or edit the steps yourself.", 502); }
+      const r = parsed.recipe;
+      if (!r || !Array.isArray(r.blocks)) throw new EngineError('The helper did not send a recipe back. Try again.', 502);
+      const bad = r.blocks.flatMap((x) => [...(x.who ?? []), ...(x.judge ? [x.judge] : [])]).find((w) => !ids.includes(w) && !['everyone', 'drafters', 'drafter', 'others', 'judge'].includes(w) && !String(w).startsWith('local:'));
+      if (bad) throw new EngineError(`The helper named an AI that is not in the dock ("${bad}"). Try again.`, 502);
+      const e = checkRecipe(r);
+      if (e) throw new EngineError(`The helper's recipe has a problem: ${e} Try again, or fix it yourself.`, 502);
+      res.json({ recipe: { ...r, id: now?.id ?? r.id, version: now?.version ?? 0 }, said: typeof parsed.said === 'string' ? parsed.said.slice(0, 400) : 'Changed the recipe.', by: d.model });
     } catch (e) { fail(res, e); }
   });
 }
