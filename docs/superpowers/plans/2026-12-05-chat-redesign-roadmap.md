@@ -41,13 +41,13 @@ Detailed plan: `2026-12-05-chat-redesign-p2-memory.md`. Spec §4.1.
 Builds: saved waiting line (restored after a restart); memory note per chat per AI, shortened by a local AI, at the top of `in.md`; provider cards gain `memory` (note / resume / both), `sessionStart`, `resume`, `quit`; chat switch = quit → start/resume (or wait for the owner to quit); Sees code (CodeGraph) and project map (graphify) for a project's folder, keys removed; Obsidian copy of notes; memory test bench (stand-ins first, then the real tools with the owner) that sets each card's standard.
 
 Checklist:
-- [ ] Restart the SIT server mid-turn and with turns waiting: queue restored, the waiting turn re-typed in a fresh desk, the answer filed; an answer saved while it was down is filed.
-- [ ] Memory note grows with each filed answer, is in the next `in.md`, and is shortened by the local AI past the limit (and by plain trimming when the local AI is out).
-- [ ] Claude / Qwen: first turn in a chat starts with `--session-id`, a later one after a restart uses `--resume` with the same id; two chats get two ids.
-- [ ] Chat switch: quit typed; once the tool has stopped, the new chat's line typed; a card with no quit waits for the owner; back to the first chat resumes it.
-- [ ] Sees code and project map: the excerpt is in `in.md`; a key line is removed; a project with no folder / no index gives a plain message; nothing in the project folder changes.
-- [ ] Obsidian copy appears in the vault folder, read-only mirror.
-- [ ] Memory bench with stand-ins on SIT (note mode recalls, resume-only with the stand-in does not: the bench can tell them apart).
+- [x] Restart the SIT server mid-turn and with turns waiting: queue restored, the waiting turn re-typed in a fresh desk, the answer filed; an answer saved while it was down is filed.
+- [x] Memory note grows with each filed answer, is in the next `in.md`, and is shortened by the local AI past the limit (and by plain trimming when the local AI is out).
+- [x] Claude / Qwen: first turn in a chat starts with `--session-id`, a later one after a restart uses `--resume` with the same id; two chats get two ids.
+- [x] Chat switch: quit typed; once the tool has stopped, the new chat's line typed; a card with no quit waits for the owner; back to the first chat resumes it.
+- [x] Sees code and project map: the excerpt is in `in.md`; a key line is removed; a project with no folder / no index gives a plain message; nothing in the project folder changes.
+- [x] Obsidian copy appears in the vault folder, read-only mirror.
+- [x] Memory bench with stand-ins on SIT (note mode recalls, resume-only with the stand-in does not: the bench can tell them apart).
 - [ ] **Memory bench with the real tools (owner at the keyboard):** Qwen, Claude, Kimi (switched on); Antigravity run by the owner. Results table saved; each card's standard set from it.
 
 ## Phase 3 — Blocks engine + recipes as block chains
@@ -55,10 +55,10 @@ Checklist:
 Builds: blocks Ask, Ask many, Round, Check (owner / one AI / all AIs READY), Pause, Tally, Verdict (owner / judge / AI vote); Who / Sees / Task; extras (word limit, ask-me-before-start fields, repeat/loop limit, required answer ending); the engine that turns a step into dock turns and advances on filed answers; built-in Single, Duel, Debate, Ask all as chains; existing saved recipes and run types migrated (old chats keep opening read-only).
 
 Checklist:
-- [ ] Each block type runs on its own with stand-ins (one test per block).
-- [ ] "Sees" rules: question only / last step / all answers / a file — each AI's `in.md` holds exactly that and nothing more.
-- [ ] Loop + cap; Check by owner, by AI, by all AIs.
-- [ ] Single, Duel, Debate, Ask all run end to end with stand-ins.
+- [x] Each block type runs on its own with stand-ins (one test per block).
+- [x] "Sees" rules: question only / last step / all answers / a file — each AI's `in.md` holds exactly that and nothing more.
+- [x] Loop + cap; Check by owner, by AI, by all AIs.
+- [x] Single, Duel, Debate, Ask all run end to end with stand-ins.
 - [ ] Every existing saved recipe opens and runs after migration; old chats still open.
 
 ## Phase 4 — Dock UI
@@ -84,8 +84,8 @@ Checklist: every chip and menu; preview edits reach the first `in.md`; saved rec
 Builds the built-in recipe exactly as spec §3.2: positions; standoff rounds with READY / NOT YET + "I accept" lines; ceasefire when all ready (cap 5, Draft treaty now); Tally; adaptive drafts (≥3 points, min 2, max 3, keep-or-drop check "n of m kept"); vote (not own, tie → owner); one amendment each, drafter accepts / rejects with reasons; sign (yes / yes with objection / no); objections → one fix pass; 2+ no → back to standoff; owner accepts or edits → `final.md`; `treaty/` files.
 
 Checklist:
-- [ ] Every branch with stand-ins whose answers are scripted per test: all ready at round 1; not ready → round 2; cap reached; Draft treaty now; only 1 qualifies (top 2 draft); 4 qualify (max 3); tie vote → owner picks; amendment rejected with reason; one objection → fix pass; two "no" → back to standoff; owner edits before accepting.
-- [ ] **Sample execution 1 (stand-ins, SIT):** a full Standoff on a small question, watched in the browser end to end, every screen and button used; timing and Enter count recorded.
+- [x] Every branch with stand-ins whose answers are scripted per test: all ready at round 1; not ready → round 2; cap reached; Draft treaty now; only 1 qualifies (top 2 draft); 4 qualify (max 3); tie vote → owner picks; amendment rejected with reason; one objection → fix pass; two "no" → back to standoff; owner edits before accepting.
+- [x] **Sample execution 1 (stand-ins, SIT):** a full Standoff on a small question, watched in the browser end to end, every screen and button used; timing and Enter count recorded.
 
 ## Phase 8 — Recipe builder
 
@@ -98,6 +98,24 @@ Checklist: build Code review from words; edit each clickable part; test run pass
 Removes: spotlight pop-up, Run console strip, 📁 pane terminal list, tile terminal pointers, right-hand run strip / cards, Track view, 3-step wizard, run-type system (now recipes), auto-send / view chips, Claude's in-tile prompt + paste box (paste-by-hand stays under ⋯). Guide texts and Home items updated.
 
 Checklist:
-- [ ] Nothing in the UI still points at a removed piece (grep + click-through).
-- [ ] **Sample execution 2 (full, SIT):** Single, Duel, Debate, Ask all, Code review (custom) and Standoff → Treaty each run end to end with stand-ins; chaining Debate → Standoff works.
+- [x] Nothing in the UI still points at a removed piece (grep + click-through).
+- [x] **Sample execution 2 (full, SIT):** Single, Duel, Debate, Ask all, Code review (custom) and Standoff → Treaty each run end to end with stand-ins; chaining Debate → Standoff works.
 - [ ] Deploy; then the owner's real exercise: refresh main / SIT / repos, snapshot NexusHub's code, specs and to-dos into the run's inputs, and run Standoff → Treaty with the real Qwen, Antigravity, Kimi (switched on for that chat) and Claude.
+
+---
+
+## Status (5 Dec, end of build)
+
+Built and checked on SIT, one PR per stage, stacked: #255 (phase 1, merged) ← #256 phase 2 ← #257 phase 3 ← #258 phase 7 engine ← #259 phases 4–6 ← #260 phase 8 ← #261 phase 9. Each is waiting for the owner's word to merge and deploy, in that order.
+
+- **Sample execution 1** (#259): full Standoff → Treaty in the browser with stand-ins — 13 steps, 22 turns, 22 Enters; not ready → round 2 → all READY → 3 drafters (9 of 9 kept) → vote 2–1 → 1 amendment accepted / 1 rejected → one objection → fix pass → accepted with an owner edit; then a follow-up and a chained Debate.
+- **Sample execution 2** (#261): Single, Duel, Debate, Ask all (Kimi on), Code review (built in the builder) and Standoff → Treaty at once on the same four AIs — all done in 47 s; Debate → Standoff chain done in 41 s.
+- Bugs found on SIT and fixed are listed in each PR.
+
+**Before the owner's real exercise**
+1. Owner's word to merge #256 → #261 in order, then deploy (outside the freeze windows).
+2. Memory bench with the real tools, owner at the keyboard (`scripts/memory-bench.ts`), then set each card's memory standard.
+3. Refresh NexusHub's graphify map (built 23 Nov) so "Sees: project map" is current; CodeGraph syncs itself.
+4. Refresh main / SIT / repos; start Standoff → Treaty with the real Qwen, Antigravity, Kimi (switched on) and Claude, NexusHub project folder in Sees code / map.
+
+**Open owner decision**: the weekly scouting chat and planning chats are older-style chats; after #261 their cloud seats are answered by pasting under ⋯. Moving them onto the dock is a follow-up.
