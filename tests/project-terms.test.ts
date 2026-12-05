@@ -31,11 +31,11 @@ test('where a terminal stands: only what NexusHub knows', () => {
   const says = (r: ReturnType<typeof row>, w: boolean, s: RegExp) => { assert.equal(r.waits, w, r.state); assert.match(r.state, s); };
   says(row([]), false, /^no turn waiting, Qwen Code isn't running$/);
   says(row([], true), false, /^Qwen Code is running, no turn waiting$/);
-  says(row([[A()]]), true, /Type it in, in the chat/);
+  says(row([[A()]]), true, /paste its answer in the chat/);
   says(row([[A({ sentAt: sent })]]), true, /^typed: press Enter there$/);
   says(row([[A({ sentAt: sent })]], true), true, /^Qwen Code is running: if it isn't answering, press Enter there$/);
-  says(row([[A({ key: 'cloud:kimi', sentAt: sent })]], true, { tool: 'kimi' }), true, /Type it in again in the chat, then press Enter/);
-  says(row([[A({ sentAt: '2026-12-01T09:00:00Z' })]]), true, /Type it in, in the chat/); // typed into a terminal that has ended
+  says(row([[A({ key: 'cloud:kimi', sentAt: sent })]], true, { tool: 'kimi' }), true, /^Kimi Code is running: if it isn't answering, press Enter there$/);
+  says(row([[A({ sentAt: '2026-12-01T09:00:00Z' })]]), true, /paste its answer in the chat/); // typed into a terminal that has ended
   for (const [why, a] of [['answered', { state: 'done' }], ['stopped', { state: 'error' }], ['no prompt yet', { prompt: null }], ['another seat', { seat: 's2' }], ['another tool', { key: 'cloud:gemini' }]] as const) assert.equal(row([[A({ sentAt: sent, ...a })]]).waits, false, why);
   assert.equal(row([[A({ seat: undefined })]], false, { seat: null }).waits, true, 'an older turn has no seat');
   assert.equal(row([[A()]], false, { seat: null }).waits, false, 'a seat\'s turn is not the seatless terminal\'s');
@@ -60,7 +60,7 @@ test('a project\'s list: the open terminals of its own chats, and nothing else',
   await post(`${W}/chats/${c1}/start`, { n: 0 });
   assert.ok(await until(async () => (await list(p))[0].waits), 'its turn is ready');
   const ready = (await list(p)).find((r) => r.id === q)!;
-  assert.match(ready.state, /Type it in/);
+  assert.match(ready.state, /paste its answer in the chat/);
   await post(`${C}/terminals/${q}/type`, { text: 'touch ran-by-itself' });
   await call(srv.base, 'PUT', `${W}/chats/${c1}/entries/0/answers/0`, { sentAt: new Date().toISOString() });
   for (let i = 0; i < 3; i++) await list(p);

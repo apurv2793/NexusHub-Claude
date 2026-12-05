@@ -24,8 +24,8 @@ function reviewDue(c: C, e: E): number | null {
   return null;
 }
 
-/** Turns in the workspace that wait for the owner: an owner-driven turn whose prompt is ready, a Claude prompt waiting
- *  for ▶ Send, a recipe waiting for a decision, a debate round waiting for review. All stop their run. */
+/** Turns in the workspace that wait for the owner: a cloud turn of an older chat whose answer is pasted by hand (under
+ *  ⋯ on its tile), a recipe waiting for a decision, a debate round waiting for review. All stop their run. */
 export function chatNeeds(chats: C[], projects: Array<{ id: string; name: string }>): Need[] {
   const out: Need[] = [];
   // A scouting chat (Toolbelt scouts step 2) is one "when you have time" item of its own, never a stopping one.
@@ -37,9 +37,9 @@ export function chatNeeds(chats: C[], projects: Array<{ id: string; name: string
         if (a.state === 'paste' && a.prompt) {
           const who = a.kind === 'you' ? 'Your' : `${OWNER_DRIVEN[a.key] ?? a.label.split(' · ')[0]}'s`;
           out.push({ ...base, tool: a.key, key: `turn_waiting:${c.id}:${n}:${i}`, at: a.sentAt ?? e.at, title: `${who} turn waits for you · ${q}`,
-            why: a.sentAt ? 'typed in its terminal: press Enter there' : 'its prompt is ready: open the chat to send it' });
+            why: a.kind === 'you' ? 'open the chat and write your answer' : a.sentAt ? 'typed in its terminal: press Enter there, or paste its answer under ⋯ in the chat' : 'older chat: paste its answer under ⋯ in the chat' });
         } else if (a.key === 'cloud:claude' && a.state === 'pending' && a.prompt && !a.approved && !(c.autoSend && c.started)) {
-          out.push({ ...base, tool: a.key, key: `claude_send:${c.id}:${n}:${i}`, at: e.at, title: `Claude's prompt waits for ▶ Send · ${q}`, why: 'review it, then send' });
+          out.push({ ...base, tool: a.key, key: `claude_send:${c.id}:${n}:${i}`, at: e.at, title: `Claude's turn waits for its answer · ${q}`, why: 'older chat: paste its answer under ⋯ in the chat' });
         }
       }
       if (e.recipeWait) out.push({ ...base, key: `recipe_wait:${c.id}:${n}`, at: e.at, title: `The recipe waits for you · ${q}`, why: e.recipeWait });

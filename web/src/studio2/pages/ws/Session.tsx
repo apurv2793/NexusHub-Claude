@@ -23,7 +23,7 @@ export function SessionStart({ project, ais, onChanged }: { project: Project; ai
       <div>{s.team.length ? <>Asks <b>{s.team.map((t) => `${icn(t.kind)} ${t.label}`).join(', ')}</b> to {again ? 'propose additions and changes to the threads that have not started' : 'propose the threads this project needs'}.{project.team.length ? '' : ' (The project has no team, so local AIs.)'}</> : 'None of this project\'s AIs can run right now.'}</div>
       {s.left.length > 0 && <div className="warn">Can't run right now, so left out: {s.left.join(', ')}.</div>}
       {cloud.length > 0 && <div className="warn">☁ The brief, the file names, kept summaries{again ? ' and the plan' : ''} go to {cloud.map((t) => t.label).join(', ')}.</div>}
-      {(claude || mine.length > 0) && <div className="dim">{[claude ? 'Claude waits for your ▶ Send (or your Ready check)' : '', mine.length ? `${mine.map((t) => OWNER_DRIVEN[t.key]).join(' and ')}: you press Enter` : ''].filter(Boolean).join(' · ')}.</div>}
+      {(claude || mine.length > 0) && <div className="dim">{[...(claude ? ['Claude'] : []), ...mine.map((t) => OWNER_DRIVEN[t.key])].join(' and ')}: you paste {claude && !mine.length ? 'its answer' : 'their answers'} by hand (under ⋯ on each turn).</div>}
       <div className="dim">Nothing is added to the plan until you press Add to project.</div>
       {err && <div className="warn" role="alert">⚠ {err}</div>}
       <button data-guide="pl-session-go" disabled={busy || !s.team.length} style={{ borderColor: 'var(--cy)', color: 'var(--cy)' }} onClick={() => void go()}>{busy ? 'Starting…' : '▶ Ask them'}</button> <button onClick={() => setOpen(false)}>Cancel</button>

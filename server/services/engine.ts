@@ -6,7 +6,7 @@ import { assertModelAllowed, deployments, isCloudProvider, writeJsonAtomic } fro
 import { state } from '../state.ts';
 import { drafter, drafterOpts, localComplete, stripThinking } from './brain.ts';
 import { cards, DockError, dropJob, dropQueued, enqueue as dockTurn, isOut, onFiled } from './dock.ts';
-import { enqueue as machineTurn } from './machineQueue.ts';
+import { cancel as cancelMachine, enqueue as machineTurn } from './machineQueue.ts';
 import { runFolder } from './runs.ts';
 
 // Chat redesign phase 3 (owner, 5 Dec; spec §3, §4): carries out what the blocks engine (shared/engine.ts) decides.
@@ -72,6 +72,7 @@ function apply(s: Saved, actions: Action[]) {
   // A left step (Draft treaty now, a stop): its turns still waiting in a queue are taken out.
   const open = new Set(s.steps.filter((x) => !x.done).map((x) => x.key));
   const dropped = dropQueued(s.chatId, (label) => s.status !== 'stopped' && open.has(label));
+  if (s.status === 'stopped') while (cancelMachine(s.chatId, 0, 0)) { /* its local turns and summaries waiting in a machine's line go too */ }
   if (dropped) s.log.push(`${dropped} waiting turn${dropped === 1 ? '' : 's'} taken out of the queue`);
   // Countdown (spec part 9): the run goes on by itself unless the owner holds it.
   s.autoAt = s.status === 'owner' && s.waiting?.auto ? s.autoAt ?? Date.now() + (s.ctx.countdown ?? 10) * 1000 : null;
@@ -85,8 +86,9 @@ async function runLocal(chat: string, who: string, label: string, input: string)
   let text: string;
   try {
     const { provider, model } = localOf(who);
-    let out = '';
-    await machineTurn({ chatId: chat, n: 0, i: 0, label: `${label} · ${model}`, provider, model, run: async () => { out = await localComplete(provider, model, '', input, { timeoutMs: 300_000, maxTokens: 3000 }); } });
+    let out = '', ran = false;
+    await machineTurn({ chatId: chat, n: 0, i: 0, label: `${label} · ${model}`, provider, model, run: async () => { if (loadRun(chat)?.status === 'stopped') return; ran = true; out = await localComplete(provider, model, '', input, { timeoutMs: 300_000, maxTokens: 3000 }); } });
+    if (!ran || loadRun(chat)?.status === 'stopped') return; // taken out of the line, or stopped while it ran: nothing to file
     text = out.trim() || '(empty answer)';
   } catch (e) { text = `(${who} did not answer: ${e instanceof Error ? e.message : String(e)})`; }
   const dir = path.join(runFolder(chat), 'steps', label);

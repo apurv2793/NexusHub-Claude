@@ -53,8 +53,6 @@ export function Workspace() {
   const [lanes, setLanes] = useState<LineupLane[]>([]);
   const put = useCallback((c: Chat) => setChat((o) => (o?.id === c.id ? c : o)), []);
   const run = useCallback(async (chatId: string, n: number) => { try { put((await ws.run(chatId, n)).chat); } catch { /* shown on the next refresh */ } }, [put]);
-  const sendCli = useCallback((chatId: string, n: number, i: number) => { ws.send(chatId, n, i).then((r) => put(r.chat)).catch(() => {}); }, [put]);
-  const startAuto = useCallback((chatId: string, n: number) => { ws.start(chatId, n).then((r) => put(r.chat)).catch(() => {}); }, [put]);
   const openId = chat?.id;
   // Phase 3c: the server pushes the open chat as it changes; the rail list is refreshed when a run ends.
   const wasRunning = useRef(false);
@@ -293,19 +291,22 @@ export function Workspace() {
   const reqId = sp.get('request'), reqProduct = productOf(preProject?.product)?.id, [asked, setAsked] = useState<{ id: string; what: string } | null>(null);
   useEffect(() => { if (reqId && reqProduct) void req<{ requests: Array<{ id: string; what: string }> }>(`/api/v1/products/${reqProduct}/requests`).then((r) => setAsked(r.requests.find((x) => x.id === reqId) ?? null), () => setAsked(null)); }, [reqId, reqProduct]);
   const fromReq = reqId && asked?.id === reqId ? asked : null, spin = fromReq?.what ?? sp.get('q');
-  const started = (c: Chat) => { if (fromReq) void req(`/api/v1/products/${reqProduct}/requests/${fromReq.id}/route`, { method: 'PUT', body: JSON.stringify({ chatId: c.id }) }).catch(() => { /* its progress stays "chat not started" */ }); load(); nav(`/chats/c/${c.id}`); run(c.id, 0); };
+  // A chat started for a product request is linked back to it (its progress shows the chat).
+  const startedNew = (chatId: string) => { if (fromReq) void req(`/api/v1/products/${reqProduct}/requests/${fromReq.id}/route`, { method: 'PUT', body: JSON.stringify({ chatId }) }).catch(() => { /* its progress stays "chat not started" */ }); load(); nav(`/chats/c/${chatId}`); };
+  const startedCard = (c: Chat) => { load(); nav(`/chats/c/${c.id}`); run(c.id, 0); };
   // A block chat is known from the list or from the chat itself (whichever arrives first when its address is opened).
   const blocksChat = kind === 'c' && id ? list.chats.find((c) => c.id === id && c.mode === 'blocks') ?? (chat?.id === id && chat.mode === 'blocks' ? chat : undefined) : undefined;
   const screen = blocksChat ? <RunView key={blocksChat.id} chatId={blocksChat.id} title={blocksChat.title} ais={ais} chatTitles={Object.fromEntries(list.chats.map((c) => [c.id, c.title]))} onMove={() => openMove({ k: 'chat', id: blocksChat.id })} reload={load} />
     : kind === 'c' && id ? (chat && chat.id === id
-    ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} lanes={lanes} started={!!chat.started} sendCli={sendCli} startAuto={startAuto} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
+    ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} lanes={lanes} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
     : <Msg text={list.chats.some((c) => c.id === id) || !now ? 'Opening the chat…' : 'This chat is not here (it may have been moved or the address is wrong).'} />)
     : kind === 'p' ? (project ? <ProjectHome project={project} list={list} ais={ais} now={now} banner={banner} onMove={() => openMove({ k: 'project', id: project.id })} onChanged={load} /> : <Msg text={now ? 'This project is not here.' : 'Opening the project…'} />)
       : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p, session) => { await load(); if (session) setChat(session); nav(session ? `/chats/c/${session.id}` : `/chats/new?project=${p.id}`); }} />
         : sp.get('card') && !card ? <Msg text={now ? 'This planned thread has started already, or waits for another one. Open the project to see.' : 'Opening the plan…'} />
         : kind === 'builder' ? <Builder key={sp.get('recipe') ?? 'new'} ais={ais} initial={sp.get('recipe')} />
-        : !sp.get('old') && !card && !fromReq ? <Start key={(preProject?.id ?? 'new') + (spin ?? '')} ais={ais} chats={list.chats} project={preProject} initialQ={spin ?? undefined} onStarted={(cid) => { load(); nav(`/chats/c/${cid}`); }} />
-        : <Launcher key={(preProject?.id ?? 'new') + (card?.id ?? '') + String(ais.some((a) => a.k === 'local')) + (spin ?? '') + (sp.get('recipe') ?? '')} ais={ais} fleet={fleet} project={preProject} card={card} initialQ={spin ?? undefined} initialRecipe={sp.get('recipe') ? { id: sp.get('recipe') as string, draft: sp.get('draft') === '1' } : undefined} onStart={started} />;
+        : !card ? <Start key={(preProject?.id ?? 'new') + (spin ?? '') + (sp.get('recipe') ?? '')} initialRecipe={sp.get('recipe')} ais={ais} chats={list.chats} project={preProject} initialQ={spin ?? undefined} onStarted={startedNew} />
+        // ponytail: planned threads still start through the old launcher (plan-card linking); move to Start when cards link to block chats
+        : <Launcher key={(preProject?.id ?? 'new') + card.id + String(ais.some((a) => a.k === 'local')) + (spin ?? '')} ais={ais} fleet={fleet} project={preProject} card={card} initialQ={spin ?? undefined} onStart={startedCard} />;
 
   return (
     <div style={{ gridRow: 'span 2', display: 'grid', gridTemplateColumns: '250px minmax(0,1fr)', minHeight: 0, minWidth: 0 }}>
