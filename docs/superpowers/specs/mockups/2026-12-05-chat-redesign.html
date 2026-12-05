@@ -1,0 +1,1038 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chat redesign · compare</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--cy:#00fff0;--mg:#ff3df2;--tx:#dffcff;--dim:#7fa9b2;--ln:rgba(0,255,240,.18);--am:#ffd15a;--ok:#5affc0;
+--claude:#ff9a5a;--qwen:#ffd15a;--agy:#6fb6ff;--kimi:#3fe0d0;--local:#5affc0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#010204;color:var(--tx);font-family:"Chakra Petch",system-ui,sans-serif;font-size:13px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--ln);padding:5px 10px;cursor:pointer}
+button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,240,.08)}
+/* compare chrome */
+.cmp{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--ln);position:sticky;top:0;background:#010204;z-index:20}
+.cmp h1{font-family:Unbounded;font-weight:300;font-size:15px;color:var(--cy)}
+.cmp .grp{display:flex;gap:4px;align-items:center}
+.cmp .grp span{color:var(--dim);margin-right:4px}
+.cmp .hint{color:var(--dim);font-size:12px;margin-left:auto}
+.stage{display:flex;gap:12px;padding:12px 16px}
+.col{flex:1;min-width:0}
+.col .lab{font-size:11px;letter-spacing:.12em;margin-bottom:6px}
+.col .lab.t{color:#ff6b8a}.col .lab.p{color:var(--ok)}
+.fit{position:relative;overflow:hidden;border:1px solid #234}
+.fit>.scaled{width:1440px;height:900px;transform-origin:top left;position:absolute;top:0;left:0}
+iframe{width:1440px;height:900px;border:0;background:#03050a}
+/* app shell (proposed) */
+.app{width:1440px;height:900px;display:grid;grid-template-columns:44px 230px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
+ background:radial-gradient(ellipse at 50% 20%,#0f2840,#03050a 70%);overflow:hidden}
+.rail{grid-row:1/3;border-right:1px solid var(--ln);background:rgba(0,20,26,.5);display:flex;flex-direction:column;align-items:center;gap:20px;padding:12px 0;color:#6fc4cc}
+.rail .lg{font-family:Unbounded;color:var(--cy);font-size:15px}
+.rail i{width:18px;height:18px;border:1.5px solid #6fc4cc;border-radius:3px;display:block;opacity:.8}
+.rail i.on{border-color:var(--cy);box-shadow:0 0 8px rgba(0,255,240,.5)}
+.tree{border-right:1px solid var(--ln);background:rgba(0,16,22,.45);padding:10px;overflow:hidden}
+.tree .nb{display:flex;gap:6px;margin-bottom:10px}.tree .nb button{flex:1;font-size:12px;color:var(--cy);border-color:var(--cy)}
+.tree .srch{border:1px solid var(--ln);padding:6px 8px;color:var(--dim);font-size:12px;margin-bottom:10px}
+.tree h4{font-size:10px;letter-spacing:.12em;color:var(--dim);margin:12px 0 6px;font-weight:500}
+.tree .it{padding:5px 8px;color:#bfe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.tree .it.on{background:rgba(0,255,240,.1);box-shadow:inset 2px 0 0 var(--cy);color:var(--cy)}
+.tree .it .w{color:var(--am);float:right;font-size:11px}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.main>.main{flex:1}
+.top{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--ln);background:rgba(0,20,26,.5)}
+.top .tt{font-weight:600}
+.top .rt{color:var(--cy);border:1px solid var(--ln);padding:2px 8px;font-size:12px}
+.top .r{margin-left:auto;display:flex;gap:6px}
+.top .r button{font-size:12px}
+.pg{flex:1;min-height:0;overflow:hidden;padding:22px 28px}
+h2{font-family:Unbounded;font-weight:300;font-size:19px;color:var(--cy);margin-bottom:4px}
+.sub{color:var(--dim);margin-bottom:16px}
+/* start */
+.recipes{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:18px}
+.rc{border:1px solid var(--ln);background:rgba(0,20,26,.55);padding:12px;cursor:pointer;min-height:118px;display:flex;flex-direction:column;gap:6px}
+.rc b{font-size:14px}
+.rc .d{color:var(--dim);font-size:12px}
+.rc .ch{margin-top:auto;display:flex;flex-wrap:wrap;gap:3px;font-size:10px;color:#9fc4cc}
+.rc .ch span{border:1px solid var(--ln);padding:1px 5px}
+.rc.on{border-color:var(--cy);background:rgba(0,255,240,.08);box-shadow:0 0 14px rgba(0,255,240,.15)}
+.rc.on b{color:var(--cy)}
+.rc.new{border-style:dashed;align-items:center;justify-content:center;color:var(--dim)}
+.rc .mine{font-size:10px;color:var(--mg)}
+.qbox{border:1px solid var(--ln);background:rgba(0,20,26,.6);padding:16px;min-height:80px;color:var(--dim);font-size:15px;position:relative;margin-bottom:12px}
+.qbox .at{position:absolute;right:12px;bottom:10px;font-size:13px}
+.who{border:1px solid var(--ln);background:rgba(0,16,22,.5);padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.who .k{color:var(--dim);margin-right:2px}
+.seat{border:1px solid;padding:2px 8px;font-size:12px}
+.who .chg{margin-left:auto;color:var(--cy);cursor:pointer}
+.seats{display:none;border:1px solid var(--ln);border-top:0;padding:8px 14px;background:rgba(0,16,22,.5)}
+.seats.open{display:block}
+.sr{display:grid;grid-template-columns:110px 180px 140px 1fr 30px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--ln);font-size:12px}
+.sr .sel{border:1px solid var(--ln);padding:4px 8px;color:var(--tx)}
+.sr .x{color:var(--dim);text-align:center}
+.mem{color:var(--dim);font-size:12px;margin-top:10px}
+.mem b{color:var(--ok);font-weight:500}
+.go{display:flex;justify-content:flex-end;margin-top:14px;gap:10px;align-items:center}
+.go .start{background:var(--cy);color:#012;border-color:var(--cy);font-weight:600;padding:8px 22px}
+/* run */
+.run{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px;height:100%}
+.steps{display:flex;flex-direction:column;gap:8px}
+.steps h4{font-size:10px;letter-spacing:.12em;color:var(--dim);font-weight:500;margin-bottom:2px}
+.st{border:1px solid var(--ln);padding:9px 10px;background:rgba(0,20,26,.5);cursor:pointer}
+.st b{display:block;font-weight:500}
+.st small{color:var(--dim);font-size:11px}
+.st.done b{color:var(--ok)}
+.st.now{border-color:var(--am);box-shadow:0 0 0 1px rgba(255,209,90,.25)}
+.st.now b{color:var(--am)}
+.st.view{outline:1px solid var(--cy)}
+.st .blk{float:right;font-size:10px;color:var(--dim);border:1px solid var(--ln);padding:0 4px}
+.steps .more{margin-top:auto;color:var(--dim);font-size:12px;line-height:1.7}
+.ans{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr);gap:10px;min-height:0;height:100%}
+.wrapans{display:flex;flex-direction:column;gap:10px;min-height:0}
+.u{border-top:3px solid;padding:10px 12px;background:rgba(0,20,26,.55);display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.u .uh{font-size:12px;margin-bottom:6px;display:flex;gap:8px;align-items:center}
+.u .uh .s{margin-left:auto;font-size:11px}
+.u .tx{color:#cfe;line-height:1.5;font-size:12.5px;overflow:hidden;flex:1}
+.u .ft{display:flex;gap:6px;margin-top:8px}
+.u .ft button{font-size:11px;padding:3px 8px}
+.u.wait{outline:1px dashed var(--am);align-items:center;justify-content:center;text-align:center;gap:6px}
+.u.wait .big{color:var(--am);font-size:14px}
+.u.wait .dim{color:var(--dim);font-size:12px}
+.between{border:1px dashed var(--ln);padding:8px 12px;color:var(--dim);display:flex;gap:10px;align-items:center;font-size:12px}
+.between button{font-size:12px}
+.between .cont{margin-left:auto;color:var(--cy);border-color:var(--cy)}
+/* dock */
+.dock{grid-column:2/4;border-top:1px solid var(--am);background:#020608}
+.dock .dt{display:flex;align-items:center;gap:6px;padding:0 10px;height:32px;border-bottom:1px solid var(--ln)}
+.dock .dt .nm{font-size:10px;letter-spacing:.12em;color:var(--dim);margin-right:6px}
+.tab{font-size:12px;padding:3px 10px;border:1px solid var(--ln);cursor:pointer;display:flex;gap:6px;align-items:center}
+.tab .dot{width:7px;height:7px;border-radius:50%}
+.tab.on{background:rgba(255,255,255,.04)}
+.tab.lit{border-color:var(--am);color:var(--am);box-shadow:0 0 8px rgba(255,209,90,.25)}
+.dock .fold{margin-left:auto;font-size:11px;color:var(--dim)}
+.tb{height:170px;padding:8px 14px;font:12px/18px "JetBrains Mono",monospace;color:#cfe;overflow:hidden;white-space:pre-wrap}
+.tb .p{color:var(--ok)}.tb .d{color:var(--dim)}.tb .typed{background:rgba(255,209,90,.12);color:#ffe9a8}
+.tb .cur{background:#cfe;color:#000}
+.dock.folded .tb{display:none}
+.composer{display:flex;gap:10px;align-items:center;padding:10px 16px;border-top:1px solid var(--ln);background:rgba(0,20,26,.5);flex:none}
+.composer .in{flex:1;border:1px solid var(--ln);padding:9px 12px;color:var(--dim)}
+/* builder */
+.bld{display:grid;grid-template-columns:210px minmax(0,1fr) 300px;gap:18px;height:100%}
+.pal h4,.side h4{font-size:10px;letter-spacing:.12em;color:var(--dim);font-weight:500;margin:0 0 8px}
+.pb{border:1px solid var(--ln);background:rgba(0,20,26,.5);padding:8px 10px;margin-bottom:6px;cursor:grab}
+.pb b{font-weight:500;color:var(--cy)}
+.pb small{display:block;color:var(--dim);font-size:11px}
+.pb.new{border-color:var(--mg)}.pb.new b{color:#ff9cf7}
+.pb .tagn{float:right;font-size:9px;color:#ff9cf7;border:1px solid var(--mg);padding:0 4px}
+.chain{display:flex;flex-direction:column;align-items:stretch;gap:0;overflow:hidden}
+.bk{border:1px solid var(--ln);border-left:3px solid var(--cy);background:rgba(0,20,26,.55);padding:9px 12px}
+.bk .h{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.bk .h b{color:var(--cy);font-weight:500}
+.bk .h .n{color:var(--dim)}
+.bk .h .x{margin-left:auto;color:var(--dim);font-size:12px}
+.bk .f{display:grid;grid-template-columns:60px 1fr;gap:4px 10px;font-size:12px}
+.bk .f .k{color:var(--dim)}
+.bk .f .v{display:flex;flex-wrap:wrap;gap:4px}
+.bk .f .pill{border:1px solid var(--ln);padding:0 6px}
+.bk .f .pill.sees{border-color:var(--mg);color:#ff9cf7}
+.bk.check{border-left-color:var(--am)}.bk.check .h b{color:var(--am)}
+.bk.verd{border-left-color:var(--ok)}.bk.verd .h b{color:var(--ok)}
+.ar{text-align:center;color:var(--dim);font-size:12px;padding:3px 0}
+.ar.loop{color:var(--am)}
+.side .words{border:1px solid var(--ln);background:rgba(0,20,26,.6);padding:10px;color:#cfe;font-size:12px;line-height:1.5;min-height:110px}
+.side .draft{margin-top:8px;color:var(--dim);font-size:12px;line-height:1.5}
+.side .save{margin-top:16px;border:1px solid var(--ln);padding:10px}
+.side .save .inp{border:1px solid var(--ln);padding:6px 8px;margin:6px 0;color:var(--tx)}
+.side .save button.s{background:var(--cy);color:#012;border-color:var(--cy);font-weight:600;width:100%;margin-top:4px}
+.side .def{margin-top:12px;color:var(--dim);font-size:12px;line-height:1.6}
+.hidden{display:none!important}
+
+.rl{font-size:10px;letter-spacing:.12em;color:var(--dim);margin:0 0 6px}
+.rc .pin{float:right;color:var(--dim);font-size:13px}.rc .pin.on{color:var(--am)}
+.rc .use{font-size:10px;color:var(--dim)}
+.rc.all{border-style:dashed;align-items:center;justify-content:center;color:var(--cy)}
+.allp{position:absolute;right:0;top:128px;width:420px;background:#04101a;border:1px solid var(--cy);box-shadow:0 10px 30px rgba(0,0,0,.6);padding:10px;z-index:9}
+.allp .s{border:1px solid var(--ln);padding:6px 8px;color:var(--dim);margin-bottom:8px}
+.allp .li{display:flex;gap:8px;padding:5px 4px;border-bottom:1px solid var(--ln);font-size:12px}
+.allp .li .k{color:var(--dim);margin-left:auto;font-size:11px}
+.cmp .ch2{border-color:var(--mg);color:#ff9cf7}
+.cmp .ch2.on{background:rgba(255,61,242,.12);border-color:var(--mg);color:#ff9cf7}
+.cmp .cd{color:#ff9cf7;font-size:12px;max-width:380px}
+
+.tally{border:1px solid var(--ln);background:rgba(0,20,26,.5);padding:10px 12px;margin-bottom:10px}
+.tally h5{font-size:10px;letter-spacing:.12em;color:var(--dim);font-weight:500;margin-bottom:6px}
+.tr{display:grid;grid-template-columns:110px 1fr 40px 120px;gap:10px;align-items:center;font-size:12px;padding:2px 0}
+.tr i{display:block;height:8px;background:var(--ok);box-shadow:0 0 6px rgba(90,255,192,.4)}
+.tr i.lo{background:#2a4450;box-shadow:none}
+.tr .go2{color:var(--ok);font-size:11px}
+.drafts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dr{border:1px solid var(--ln);border-top:3px solid;background:rgba(0,20,26,.55);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.dr.win{box-shadow:0 0 0 1px var(--ok),0 0 18px rgba(90,255,192,.15)}
+.dr .dh{display:flex;font-size:12px}.dr .dh .r2{margin-left:auto}
+.dr .tx{color:#cfe;font-size:12.5px;line-height:1.55}
+.dr .chk{font-size:11px;color:var(--ok)}.dr .chk.w{color:var(--am)}
+.votes{display:flex;gap:6px;flex-wrap:wrap;font-size:11px}
+.votes span{border:1px solid var(--ln);padding:1px 6px}
+.rules{margin-top:10px;color:var(--dim);font-size:11.5px;line-height:1.6}
+
+.cl{display:grid;grid-template-columns:1fr 150px;gap:10px;border-bottom:1px solid var(--ln);padding:6px 0;font-size:12.5px;color:#cfe}
+.cl .vv{font-size:11px;color:var(--dim)}
+.am{border-left:2px solid;padding:4px 8px;margin:4px 0;font-size:12px;color:#cfe;background:rgba(0,20,26,.4)}
+.cb{display:inline-block;width:12px;height:12px;border:1px solid var(--cy);margin-right:6px;vertical-align:-2px}
+.cb.on{background:var(--cy)}
+
+.qx{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px}
+.qx span{border:1px solid var(--ln);padding:3px 9px;font-size:12px;color:#bfe}
+.qx span.add{border-style:dashed;color:var(--cy)}
+.qx span.f{border-color:var(--am);color:var(--am)}
+.rf{border:1px solid var(--ln);border-top:0;margin:-12px 0 12px;padding:8px 14px;background:rgba(0,16,22,.5)}
+.rf .h5{font-size:10px;letter-spacing:.12em;color:var(--dim);margin-bottom:6px}
+.rf .row2{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center;padding:4px 0;font-size:12px}
+.rf .row2 .inp2{border:1px solid var(--ln);padding:5px 8px;color:var(--dim)}
+
+.chipw{position:relative;display:inline-flex;align-items:center;gap:5px}
+.sd{width:7px;height:7px;border-radius:50%;display:inline-block}
+.menu{position:absolute;top:26px;left:0;background:#04101a;border:1px solid var(--cy);padding:6px;z-index:9;width:210px;box-shadow:0 8px 24px rgba(0,0,0,.6)}
+.menu div{padding:4px 6px;font-size:12px;color:#cfe}
+.menu div.h{color:var(--dim);font-size:10px;letter-spacing:.1em}
+.scards{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.scard{border:1px solid var(--ln);border-top:3px solid;background:rgba(0,20,26,.55);padding:8px 10px;font-size:12px;display:flex;flex-direction:column;gap:4px}
+.scard .m{color:var(--dim);font-size:11px}
+.scard .sel{border:1px solid var(--ln);padding:2px 6px;font-size:11px}
+.drawer2{display:grid;grid-template-columns:1fr 300px;gap:10px}
+.dside{border:1px solid var(--cy);background:#04101a;padding:10px;font-size:12px}
+.dside .ln2{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--ln)}
+
+.sch{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:12px}
+.sch .k{color:var(--dim)}
+.sch span.c{border:1px solid var(--ln);padding:3px 9px;color:#bfe;cursor:pointer}
+.sch span.c.ch{border-color:var(--am);color:var(--am)}
+.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.sbox{border:1px solid var(--ln);padding:8px 10px;background:rgba(0,16,22,.5);font-size:12px}
+.sbox b{display:block;color:var(--cy);font-weight:500;margin-bottom:4px}
+.sbox .o{display:inline-block;border:1px solid var(--ln);padding:1px 7px;margin:2px 4px 0 0;font-size:11px}
+.sbox .o.on{border-color:var(--cy);color:var(--cy)}
+.sdrw{position:absolute;right:-28px;top:-300px;width:340px;height:640px;background:#04101a;border-left:1px solid var(--cy);padding:14px;z-index:8;box-shadow:-10px 0 30px rgba(0,0,0,.5)}
+
+.pv2{border:1px dashed rgba(255,209,90,.5);background:#05090c;padding:8px 10px;font:11px/16px "JetBrains Mono",monospace;color:#cfe;margin-top:8px}
+.pv2 b{color:var(--am);font-weight:400}
+
+.rtb{border:1px solid var(--ln);background:rgba(0,20,26,.6);padding:10px;margin-bottom:10px}
+.rtb .t2{font-weight:600;line-height:1.35;margin-bottom:6px}
+.rtb .bb{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.rtb .bb button{font-size:11px;padding:3px 7px}
+.fbar{position:absolute;right:-12px;top:0;display:flex;flex-direction:column;gap:6px;z-index:4}
+.fbar button{width:38px;height:38px;padding:0;background:#04101a;font-size:15px}
+.row2b{display:flex;gap:6px;padding:6px 16px;border-bottom:1px solid var(--ln);background:rgba(0,16,22,.4)}
+.row2b button{font-size:12px}
+
+.hsteps{display:flex;gap:4px;align-items:stretch;overflow:hidden}
+.hsteps .st{flex:1;min-width:0;padding:6px 8px}
+.hsteps .st small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hsteps .ar2{align-self:center;color:var(--dim)}
+.thin .st{padding:8px 0;text-align:center}
+.grp{border:1px solid var(--ln);padding:6px;background:rgba(0,16,22,.4)}
+.grp .gh{font-size:11px;color:var(--dim);margin-bottom:4px;display:flex;justify-content:space-between}
+.grp .st{margin-top:4px}
+
+.ansB{grid-template-columns:minmax(0,1fr) 240px!important;grid-template-rows:repeat(3,minmax(0,1fr))!important}
+.ansB .big2{grid-row:1/4}
+.ansB .mini .tx{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.ansC{grid-template-columns:1fr!important;grid-auto-rows:auto!important;overflow:auto}
+.ansD{grid-template-columns:90px repeat(4,minmax(0,1fr))!important;grid-auto-rows:auto!important;gap:6px!important;align-content:start}
+.ansD .rh{color:var(--dim);font-size:11px;padding-top:8px}
+.ansD .hd2{font-size:12px;padding:4px 6px;border-bottom:2px solid}
+.ansD .u .tx{font-size:11.5px}
+
+.sm{font-size:12.5px;line-height:1.5;color:#cfe}
+.sm .k3{color:var(--dim);font-size:11px;letter-spacing:.06em;margin-right:4px}
+.sm div{margin-bottom:3px}
+.cur8{font-size:10px;color:var(--ok);border:1px solid rgba(90,255,192,.35);padding:0 5px;margin-left:6px}
+.mt{background:#020608;border:1px solid rgba(255,209,90,.35);font:11px/15px "JetBrains Mono",monospace;color:#9fe7c2;padding:5px 8px;margin-top:8px;white-space:pre-wrap}
+.mt.lit{border-color:var(--am);box-shadow:0 0 8px rgba(255,209,90,.2)}
+.dig{border:1px solid var(--cy);background:rgba(0,255,240,.05);padding:10px 12px;margin-bottom:10px;font-size:12.5px;line-height:1.6}
+.dig b{color:var(--cy);font-weight:500}
+.ol{display:grid;grid-template-columns:150px 1fr 120px;gap:10px;align-items:center;border:1px solid var(--ln);border-left:3px solid;background:rgba(0,20,26,.55);padding:9px 12px;margin-bottom:6px;font-size:12.5px}
+.ol .r3{text-align:right;font-size:11px}
+.flip{display:inline-flex;border:1px solid var(--ln);margin-left:auto}
+.flip span{padding:1px 7px;font-size:11px}
+.flip span.on{background:rgba(0,255,240,.12);color:var(--cy)}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:10px;height:100%}
+.colh{font-size:12px;padding:4px 0;border-bottom:2px solid;margin-bottom:6px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.inp3{border:1px dashed var(--ln);padding:8px 10px;font-size:12px;color:var(--dim);margin-bottom:8px}
+.inp3 b{color:var(--qwen);font-weight:500}
+
+.btw2{border:1px solid var(--am);background:rgba(255,209,90,.06);padding:8px 10px;margin-top:4px;font-size:12px}
+.btw2 .bb{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.btw2 .bb button{font-size:11px;padding:3px 7px}
+.cnt{color:var(--am);font-family:"JetBrains Mono",monospace}
+
+.lvwrap{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px;border-bottom:1px solid var(--ln)}
+.lvchat{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;padding:12px 16px;min-height:0;overflow:hidden}
+.lvmain{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
+.lvevent{border:1px solid var(--cy);background:rgba(0,255,240,.06);padding:8px 12px;font-size:13px;line-height:1.5}
+.lvevent b{color:var(--cy);font-weight:500}
+.lvcards{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start}
+.lvc{border:1px solid var(--ln);border-top:3px solid;background:rgba(0,20,26,.55);padding:7px 10px;font-size:12px;min-height:66px}
+.lvc .h{display:flex;font-size:12px;margin-bottom:3px}.lvc .h span:last-child{margin-left:auto;font-size:11px}
+.lvc .b{color:#cfe;line-height:1.45}
+.lvc.idle{opacity:.45}
+.lvfiles{border-left:1px solid var(--ln);background:rgba(0,16,22,.5);padding:12px;overflow:hidden;font-size:12px}
+.lvfiles h4{font-size:10px;letter-spacing:.12em;color:var(--dim);font-weight:500;margin-bottom:6px}
+.fl{font-family:"JetBrains Mono",monospace;font-size:11px;padding:1px 0;color:#9fc4cc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl.new{color:var(--ok)}.fl.new::after{content:"  ← new";color:var(--ok);font-family:"Chakra Petch"}
+.fl.ro{color:var(--dim)}
+.lvrules{color:#bfe;font-size:11.5px;line-height:1.55}.lvrules b{color:var(--am);font-weight:500}
+.lvdock{border-top:1px solid var(--am);background:#020608;flex:none}
+.lvdh{display:flex;align-items:center;gap:10px;padding:0 12px;height:28px;border-bottom:1px solid var(--ln)}
+.lvdh .nm{font-size:10px;letter-spacing:.12em;color:var(--dim)}
+.dmode{display:flex;border:1px solid var(--ln)}.dmode span{font-size:11px;padding:1px 8px}.dmode span.on{background:rgba(0,255,240,.12);color:var(--cy)}
+.lvterms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:250px}
+.lt{border-right:1px solid var(--ln);display:flex;flex-direction:column;min-width:0}
+.lt .th2{display:flex;gap:6px;align-items:center;font-size:11px;padding:3px 8px;border-bottom:1px solid var(--ln)}
+.lt .th2 .st2{margin-left:auto;font-size:10px}
+.lt.lit{box-shadow:inset 0 0 0 1px var(--am)}
+.lt .tb2{flex:1;padding:6px 8px;font:10.5px/15px "JetBrains Mono",monospace;color:#cfe;white-space:pre-wrap;overflow:hidden}
+.lt .tb2 .d{color:var(--dim)}.lt .tb2 .p{color:var(--ok)}.lt .tb2 .y{background:rgba(255,209,90,.12);color:#ffe9a8}.lt .tb2 .sw{color:#ff9cf7}
+
+.vq{border:1px solid var(--ok);background:rgba(90,255,192,.05);padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.vq .q2{font-size:14px;margin-right:6px}
+.vq button.pk{font-size:13px;padding:6px 14px}
+.vq button.pk.on{border-color:var(--ok);color:var(--ok);background:rgba(90,255,192,.1)}
+.stars{color:var(--am);letter-spacing:2px;font-size:15px}
+.vsheet{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.vcol{border:1px solid var(--ln);background:rgba(0,20,26,.55);padding:10px 12px;font-size:12.5px;line-height:1.5}
+.vcol h5{font-size:12px;margin-bottom:6px;font-weight:500}
+.sc{display:grid;grid-template-columns:110px 1fr;gap:6px;align-items:center;margin-top:4px;font-size:12px}
+.sc .dots span{display:inline-block;width:14px;height:14px;border:1px solid var(--ln);margin-right:3px}
+.sc .dots span.f{background:var(--cy);border-color:var(--cy)}
+.less{border:1px dashed var(--ln);padding:8px 12px;margin-top:10px;font-size:12px;color:#cfe;line-height:1.6}
+.less b{color:var(--local);font-weight:500}
+.jcard{border:1px solid var(--claude);border-top:3px solid var(--claude);background:rgba(0,20,26,.55);padding:10px 12px;font-size:12.5px;line-height:1.55;margin-bottom:10px}
+
+.to{border:1px solid var(--cy);color:var(--cy);padding:6px 10px;font-size:12px;white-space:nowrap;position:relative}
+.tomenu{position:absolute;bottom:34px;left:0;background:#04101a;border:1px solid var(--cy);padding:6px;width:240px;z-index:9;color:#cfe}
+.tomenu div{padding:3px 6px;font-size:12px}.tomenu .h{color:var(--dim);font-size:10px;letter-spacing:.1em}
+.chainb{border:1px dashed var(--mg);color:#ff9cf7;padding:6px 10px;font-size:12px;white-space:nowrap}
+
+.nxe{background:var(--am);color:#120c00;border-color:var(--am);font-weight:600;font-size:12px;padding:3px 10px}
+.dock .lvterms{height:190px}
+
+.lt .mem2{font-size:10px;color:#ff9cf7;padding:2px 8px;border-bottom:1px solid var(--ln);display:flex;gap:8px}
+.lt .mem2 .q{color:var(--dim);margin-left:auto}
+.lt .ctx{font-size:10px;color:var(--am);padding:2px 8px;background:rgba(255,209,90,.07);border-bottom:1px solid rgba(255,209,90,.25)}
+.lt .ctx a{color:var(--cy)}
+.lt .filed{font-size:10.5px;color:var(--ok);padding:3px 8px;background:rgba(90,255,192,.07);border-top:1px solid rgba(90,255,192,.3)}
+.lt.dimmed .tb2{opacity:.5}
+.lt .pm{margin-left:6px;color:var(--dim);cursor:pointer}
+.pmenu{position:absolute;right:4px;top:22px;background:#04101a;border:1px solid var(--cy);padding:5px;z-index:9;width:190px}
+.pmenu div{font-size:11px;padding:2px 5px;color:#cfe}
+
+.grip{height:8px;cursor:ns-resize;display:flex;justify-content:center;align-items:center;border-top:1px solid var(--am)}
+.grip i{width:44px;height:3px;border-radius:2px;background:var(--am);opacity:.7}
+.fbar2{display:flex;align-items:center;gap:8px;padding:0 12px;height:30px;font-size:12px}
+.fbar2 .w{color:var(--am)}
+.pop{font-size:11px;color:var(--cy);margin-left:8px;cursor:pointer}
+
+.busy{outline:1px dashed #ff9cf7;align-items:stretch!important;justify-content:flex-start!important;text-align:left!important}
+.busy .bh{color:#ff9cf7;font-size:13px;margin:4px 0}
+.busy .bd{color:var(--dim);font-size:12px;line-height:1.5}
+.busy .bb2{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.busy .bb2 button{font-size:11px;padding:3px 8px}
+.qline{font-size:11px;font-family:"JetBrains Mono",monospace;color:#cfe;background:#020608;border:1px solid var(--ln);padding:5px 8px;margin-top:8px}
+
+.addst{display:flex;justify-content:center;padding:2px 0}
+.addst span{border:1px dashed var(--cy);color:var(--cy);font-size:11px;padding:1px 10px;position:relative}
+.pick{position:absolute;left:50%;transform:translateX(-50%);top:22px;width:330px;background:#04101a;border:1px solid var(--cy);padding:8px;z-index:9;text-align:left}
+.pick div{padding:4px 6px;font-size:12px;color:#cfe;border-bottom:1px solid var(--ln)}
+.pick div b{color:var(--cy);font-weight:500;margin-right:6px}
+.tpl{display:grid;grid-template-columns:1fr;gap:6px}
+.tpl .rc{min-height:auto;padding:8px 10px}
+
+.sent{font-size:13.5px;line-height:1.7;color:#cfe}
+.sent u{text-decoration:none;border-bottom:1px dashed var(--cy);color:var(--cy);cursor:pointer}
+.sent u.s{border-color:var(--mg);color:#ff9cf7}
+.more{margin-top:6px;font-size:11.5px;color:var(--dim)}
+.adv{margin-top:6px;display:grid;grid-template-columns:150px 1fr;gap:4px 10px;font-size:11.5px;border-top:1px solid var(--ln);padding-top:6px}
+.adv .k{color:var(--dim)}.adv .v{color:#cfe}
+
+.msg{font-size:12px;line-height:1.5;padding:6px 8px;margin-bottom:6px;border:1px solid var(--ln)}
+.msg.me{border-color:var(--cy);color:#cfe;margin-left:24px}
+.msg.ai{border-color:rgba(90,255,192,.4);color:#cfe;margin-right:24px}
+.msg.ai b{color:var(--local);font-weight:500}
+.chg2{font-size:11.5px;line-height:1.6;border:1px dashed var(--am);padding:6px 8px;margin-top:6px;color:#cfe}
+.chg2 .p{color:var(--ok)}.chg2 .m{color:#ff6b8a}
+.rb{border:1px solid var(--ln);background:rgba(0,16,22,.5);padding:8px 10px;font-size:12px;line-height:1.6;color:#cfe;margin-top:10px}
+.rb b{color:var(--cy);font-weight:500}
+
+.sv{border:1px solid var(--ln);padding:10px;margin-top:10px}
+.sv h4{margin-bottom:6px}
+.sv .inp{border:1px solid var(--ln);padding:6px 8px;color:var(--tx);margin-bottom:6px}
+.sv button.s{background:var(--cy);color:#012;border-color:var(--cy);font-weight:600;width:100%;margin-top:4px}
+.sv .ln3{font-size:11.5px;color:var(--dim);line-height:1.6}
+.dry{border:1px solid rgba(90,255,192,.4);background:rgba(90,255,192,.05);padding:8px;margin:6px 0;font-size:11.5px;line-height:1.6;color:#cfe}
+.dry b{color:var(--ok);font-weight:500}
+.vh{font-size:11.5px;line-height:1.7;color:#cfe;margin-top:6px;border-top:1px solid var(--ln);padding-top:6px}
+.vh span{color:var(--dim)}
+</style></head><body>
+
+<div class="cmp">
+  <h1>Chat redesign · compare</h1>
+  <div class="grp"><span>Screen</span>
+    <button data-scr="start" class="on">1 · Start a chat</button>
+    <button data-scr="run">2 · Running the debate</button>
+    <button data-scr="standoff">2b · Standoff: ceasefire check</button>
+    <button data-scr="treaty">2c · Treaty: drafts + vote</button>
+    <button data-scr="sign">2d · Sign + accept</button>
+    <button data-scr="recipes">2e · Across recipes</button>
+    <button data-scr="verdict">2g · Verdict</button>
+    <button data-scr="live">2f · Live: 4 terminals + chat</button>
+    <button data-scr="build">3 · Build a recipe</button></div>
+  <div class="grp"><span>View</span>
+    <button data-view="both" class="on">Side by side</button>
+    <button data-view="today">Today only</button>
+    <button data-view="new">Proposed only</button></div>
+  <div class="grp" id="choice"></div>
+  <div class="hint">Left is the real live app (click around). Right is the proposed mockup (tabs, steps and "change who" are clickable).</div>
+</div>
+
+<div class="stage">
+  <div class="col" id="colT"><div class="lab t">TODAY · LIVE APP</div><div class="fit"><div class="scaled"><iframe id="live" src="http://127.0.0.1:3200/chats/new"></iframe></div></div></div>
+  <div class="col" id="colP"><div class="lab p">PROPOSED · MOCKUP</div><div class="fit"><div class="scaled">
+
+<div class="app">
+  <div class="rail"><div class="lg">N</div><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="tree">
+    <div class="nb"><button>+ New chat</button><button>+ New project</button></div>
+    <div class="srch">Search chats, projects, products</div>
+    <h4>CHATS</h4>
+    <div class="it on" id="treeChat">Ship weekly or monthly? <span class="w">⚔ 1 ↵</span></div>
+    <div class="it">Scout: tools for Inkling</div>
+    <h4>PROJECTS</h4><div class="it" style="color:var(--dim)">0 standalone</div>
+    <h4>PRODUCTS</h4>
+    <div class="it">• Manifold</div><div class="it">• Ashbound</div><div class="it">• Greyspace</div><div class="it">• CineForge</div><div class="it">• SIDESHOW</div>
+  </div>
+
+  <div class="main">
+    <!-- START -->
+    <div data-p="start" class="main">
+      <div class="top"><span class="tt">New chat</span><div class="r"><button>? Guide</button><button>⌘/ Ask</button></div></div>
+      <div class="pg">
+        <h2>What do you want to run?</h2>
+        <div class="sub">Pick a recipe, ask your question, start. Speakers come from the recipe.</div>
+        <div id="recipes" style="position:relative"></div>
+        <div id="qwrap"></div>
+        <div id="whowrap"></div>
+        <div id="setwrap"></div>
+        <div id="gowrap"></div>
+      </div>
+    </div>
+
+    <!-- RUN -->
+    <div data-p="run" class="main hidden">
+      <div class="top" id="runtop"></div>
+      <div class="pg" style="padding:16px 20px">
+        <div class="run">
+          <div class="steps"><div id="railtop"></div><h4>STEPS</h4>
+            <div class="st done" data-step="1"><span class="blk">Ask many</span><b>✓ Openings</b><small>4 of 4 answered</small></div>
+            <div class="st now view" data-step="2"><span class="blk">Round</span><b>● Rebuttals</b><small>3 of 4 · Claude waits in dock</small></div>
+            <div class="st" data-step="3"><span class="blk">Verdict</span><b>○ Verdict</b><small>you judge</small></div>
+            <div class="more">Click a step to see its answers.<br>📖 Read all = the whole debate as one clean text.</div>
+          </div>
+          <div class="wrapans" style="position:relative">
+            <div id="floatbar"></div>
+            <div class="ans" id="ans"></div>
+            <div class="between" id="between"><span>After Rebuttals:</span><button>✎ Add a note</button><button>⇄ Swap a speaker</button><button class="cont">Go to Verdict ▸</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="composer" id="runComp"><div class="in">Ask a follow-up…</div><span>📎</span><button>Send ▸</button></div>
+    </div>
+
+    <!-- STANDOFF -->
+    <div data-p="standoff" class="main hidden">
+      <div class="top"><span class="tt">How should we roll out the new pricing?</span><span class="rt">✶ Standoff → Treaty</span>
+        <div class="r"><button>⚙ Settings</button><button>📖 Read all</button><button>📁 Files</button><button>⋯</button></div></div>
+      <div class="pg" style="padding:16px 20px">
+        <div class="run" id="soGrid">
+          <div class="steps" id="sosteps"></div>
+          <div class="wrapans">
+            <div class="ans">
+              <div class="u" style="border-top-color:var(--qwen)"><div class="uh"><span style="color:var(--qwen)">Qwen · stance: "all customers at once"</span><span class="s" style="color:var(--ok)">✓ READY TO AGREE</span></div><div class="tx">Round 2 rebuttal… I accept Antigravity's point that existing customers need 60 days' notice. I still hold that a single launch date beats a slow regional rollout.<br><br><span style="color:var(--ok)">READY — common ground: one launch date, 60-day notice for existing customers.</span></div><div class="ft"><button>★ Keep</button><button>⌨ See in dock</button><button>⋯</button></div></div>
+              <div class="u" style="border-top-color:var(--agy)"><div class="uh"><span style="color:var(--agy)">Antigravity · stance: "grandfather old plans"</span><span class="s" style="color:var(--ok)">✓ READY TO AGREE</span></div><div class="tx">Round 2 rebuttal… Kimi is right that grandfathering forever splits the product. I can live with grandfathering for 12 months, not forever.<br><br><span style="color:var(--ok)">READY — common ground: 12-month grandfathering, then everyone moves.</span></div><div class="ft"><button>★ Keep</button><button>⌨ See in dock</button><button>⋯</button></div></div>
+              <div class="u" style="border-top-color:var(--kimi)"><div class="uh"><span style="color:var(--kimi)">Kimi · stance: "test with 10% first"</span><span class="s" style="color:var(--ok)">✓ READY TO AGREE</span></div><div class="tx">Round 2 rebuttal… A single launch date works if we test with new sign-ups first for 30 days. That keeps my safety point without delaying everyone.<br><br><span style="color:var(--ok)">READY — common ground: 30-day test on new sign-ups, then one date.</span></div><div class="ft"><button>★ Keep</button><button>⌨ See in dock</button><button>⋯</button></div></div>
+              <div class="u wait" style="border-top-color:var(--claude)"><div class="uh" style="color:var(--claude)">Claude · stance: "raise prices only on new tiers"</div><div class="big">Typed in the dock · press Enter ↵</div><div class="dim">Every turn in this step ends with<br><b style="color:var(--tx)">READY</b> or <b style="color:var(--tx)">NOT YET</b> + one line why.</div></div>
+            </div>
+            <div class="between"><span>Ceasefire needs all 4 ready · round 2 of max 5</span><span style="color:var(--dim)">If anyone says NOT YET → another standoff round</span><button class="cont">Draft treaty now ▸</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="composer"><div class="in">Ask a follow-up…</div><span>📎</span><button>Send ▸</button></div>
+    </div>
+
+    <!-- TREATY -->
+    <div data-p="treaty" class="main hidden">
+      <div class="top"><span class="tt">How should we roll out the new pricing?</span><span class="rt">✶ Standoff → Treaty</span>
+        <div class="r"><button>⚙ Settings</button><button>📖 Read all</button><button>📁 Files</button><button>⋯</button></div></div>
+      <div class="pg" style="padding:16px 20px">
+        <div class="run">
+          <div class="steps"><h4>STEPS</h4>
+            <div class="st done"><b>✓ Positions</b></div>
+            <div class="st done"><b>✓ Standoff · 2 rounds</b><small>ceasefire after round 2</small></div>
+            <div class="st done"><span class="blk">Check</span><b>✓ Ceasefire · 4 of 4</b><small>11 points accepted</small></div>
+            <div class="st done"><span class="blk">auto</span><b>✓ Tally</b><small>top 2: Antigravity, Qwen</small></div>
+            <div class="st done"><span class="blk">Ask many</span><b>✓ Two drafts</b></div>
+            <div class="st now view"><span class="blk">Round</span><b>● Vote · 4 of 4</b><small>Antigravity's draft wins 3–1</small></div>
+            <div class="st"><span class="blk">Round</span><b>○ Sign</b></div>
+            <div class="st"><span class="blk">Verdict</span><b>○ You accept</b></div>
+          </div>
+          <div class="wrapans">
+            <div id="treatyBody"></div>
+            <div class="between"><span>Next: each AI signs Draft A, or signs with one short objection.</span><button>Pick Draft B instead</button><button class="cont">Go to Sign ▸</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="composer"><div class="in">Ask a follow-up…</div><span>📎</span><button>Send ▸</button></div>
+    </div>
+
+    <!-- SIGN -->
+    <div data-p="sign" class="main hidden">
+      <div class="top"><span class="tt">How should we roll out the new pricing?</span><span class="rt">✶ Standoff → Treaty</span>
+        <div class="r"><button>⚙ Settings</button><button>📖 Read all</button><button>📁 Files</button><button>⋯</button></div></div>
+      <div class="pg" style="padding:16px 20px">
+        <div class="run">
+          <div class="steps" id="signSteps"></div>
+          <div class="wrapans"><div id="signBody"></div></div>
+        </div>
+      </div>
+      <div class="composer"><div class="in">Ask a follow-up…</div><span>📎</span><button>Send ▸</button></div>
+    </div>
+
+    <!-- RECIPES VIEW -->
+    <div data-p="recipes" class="main hidden">
+      <div class="top" id="recTop"></div>
+      <div class="row2b"><button>⚙ Settings</button><button>📖 Read all</button><button>📁 Files</button><button>⋯</button></div>
+      <div class="pg" style="padding:16px 20px"><div class="run"><div class="steps" id="recSteps"></div><div class="wrapans" id="recBody"></div></div></div>
+      <div class="composer"><div class="in">Ask a follow-up…</div><span>📎</span><button>Send ▸</button></div>
+    </div>
+
+    <!-- LIVE -->
+    <div data-p="live" class="main hidden">
+      <div class="top"><span class="tt" id="lvTitle"></span><span class="rt" id="lvRecipe"></span>
+        <div class="r"><button id="lvPrev">◀ Back</button><span id="lvCount" style="color:var(--dim);font-size:12px;align-self:center;padding:0 8px"></span><button id="lvNext" class="on">Next event ▶</button></div></div>
+      <div class="lvwrap">
+        <div class="lvchat"><div class="steps" id="lvSteps"></div><div class="lvmain"><div class="lvevent" id="lvEvent"></div><div id="lvCards" class="lvcards"></div></div></div>
+        <div class="lvfiles"><h4>THIS CHAT'S FOLDER</h4><div id="lvFiles"></div><h4 style="margin-top:12px">BOUNDARIES</h4><div class="lvrules">
+          • Each AI works in its <b>desk</b> folder only.<br>• It reads <b>desk/in.md</b> (written by NexusHub) and writes <b>desk/&lt;ai&gt;.answer.md</b>. Nothing else.<br>• AIs never read each other's files. NexusHub copies what each one may see into its in.md (the block's "Sees").<br>• Answers are filed into the chat folder; the desk is cleared for the next turn.<br>• You press every Enter.</div></div>
+      </div>
+      <div class="lvdock"><div class="lvdh"><span class="nm">DOCK · ALL 4</span><span class="dmode"><span class="on">▦ All 4</span><span>▭ Tabs</span></span><span style="margin-left:auto;color:var(--dim);font-size:11px">one terminal per AI · shared by all chats · memory switches per chat</span></div><div class="lvterms" id="lvTerms"></div></div>
+    </div>
+
+    <!-- VERDICT -->
+    <div data-p="verdict" class="main hidden">
+      <div class="top"><span class="tt">Should a small team ship every week or every month?</span><span class="rt">⚔ Debate</span></div>
+      <div class="row2b"><button>⚙ Settings</button><button>📖 Read all</button><button>📁 Files</button><button>⋯</button></div>
+      <div class="pg" style="padding:16px 20px"><div class="run"><div class="steps"><h4>STEPS</h4><div class="st done"><b>✓ Openings</b></div><div class="st done"><b>✓ Rebuttals</b></div><div class="st now view"><span class="blk">Verdict</span><b>● Verdict</b><small id="vdJudge">you judge</small></div></div><div class="wrapans" id="vdBody"></div></div></div>
+      <div class="composer" id="vdComp"><div class="in">Ask a follow-up…</div><span>📎</span><button>Send ▸</button></div>
+    </div>
+
+    <!-- BUILD -->
+    <div data-p="build" class="main hidden">
+      <div class="top"><span class="tt">New recipe</span><span class="rt">Code review</span><div class="r"><button>⟲ Try it</button><button>⋯</button></div></div>
+      <div class="pg">
+        <div class="bld">
+          <div class="pal" id="palBox"><h4>BLOCKS · drag in</h4>
+            <div class="pb"><b>Ask</b><small>one AI answers</small></div>
+            <div class="pb"><b>Ask many</b><small>several answer the same task</small></div>
+            <div class="pb"><b>Round</b><small>each sees the others' last answers</small></div>
+            <div class="pb"><b style="color:var(--am)">Check</b><small>yes → on · no → back</small></div>
+            <div class="pb new"><span class="tagn">NEW</span><b>Pause</b><small>waits for your note or file</small></div>
+            <div class="pb"><b style="color:var(--ok)">Verdict</b><small>you · one judge · AI vote <span style="color:#ff9cf7">(new)</span></small></div>
+            <h4 style="margin-top:14px">EVERY BLOCK HAS</h4>
+            <div class="pb" style="cursor:default"><b>Who</b><small>which AI(s), or you</small></div>
+            <div class="pb new" style="cursor:default"><span class="tagn">NEW</span><b>Sees</b><small>question · last step · all answers · a file</small></div>
+            <div class="pb" style="cursor:default"><b>Task</b><small>what to do, in words</small></div>
+          </div>
+          <div class="chain" id="chainBox">
+            <h4 style="font-size:10px;letter-spacing:.12em;color:var(--dim);font-weight:500;margin-bottom:8px">RECIPE · 5 BLOCKS</h4>
+            <div class="bk"><div class="h"><span class="n">1</span><b>Ask</b><span class="x">✕</span></div><div class="f"><span class="k">Who</span><span class="v"><span class="pill" style="color:var(--qwen)">Qwen</span></span><span class="k">Sees</span><span class="v"><span class="pill">question</span><span class="pill">📎 files</span></span><span class="k">Task</span><span class="v">Write the fix.</span></div></div>
+            <div class="ar">↓</div>
+            <div class="bk"><div class="h"><span class="n">2</span><b>Ask many</b><span class="x">✕</span></div><div class="f"><span class="k">Who</span><span class="v"><span class="pill" style="color:var(--agy)">Antigravity</span><span class="pill" style="color:var(--kimi)">Kimi</span></span><span class="k">Sees</span><span class="v"><span class="pill sees">last step</span> <span style="color:var(--dim)">= hand off</span></span><span class="k">Task</span><span class="v">Find bugs in this fix.</span></div></div>
+            <div class="ar">↓</div>
+            <div class="bk"><div class="h"><span class="n">3</span><b>Ask</b><span class="x">✕</span></div><div class="f"><span class="k">Who</span><span class="v"><span class="pill" style="color:var(--qwen)">Qwen</span></span><span class="k">Sees</span><span class="v"><span class="pill sees">all answers</span> <span style="color:var(--dim)">= merge</span></span><span class="k">Task</span><span class="v">Merge into one fix.</span></div></div>
+            <div class="ar">↓</div>
+            <div class="bk check"><div class="h"><span class="n">4</span><b>Check</b><span class="x">✕</span></div><div class="f"><span class="k">Who</span><span class="v"><span class="pill">You</span></span><span class="k">Task</span><span class="v">Good enough?</span></div></div>
+            <div class="ar loop">no → back to 2 (max 3 times) · yes ↓</div>
+            <div class="bk verd"><div class="h"><span class="n">5</span><b>Verdict</b><span class="x">✕</span></div><div class="f"><span class="k">Who</span><span class="v"><span class="pill">You</span></span><span class="k">Then</span><span class="v">rate · lessons drafted by a local AI</span></div></div>
+          </div>
+          <div class="side" id="sideBox"><h4>OR DESCRIBE IT IN WORDS</h4>
+            <div class="words">Qwen writes the fix, Antigravity and Kimi hunt bugs, Qwen merges, I check. If not good, back to the bug hunt.</div>
+            <div class="draft">↳ A local AI drafts the blocks on the left. You tweak them. (This exists today on the Recipes page.)</div>
+            <div class="save"><h4>SAVE</h4><div class="inp">Code review</div><button class="s">Save recipe</button>
+              <div class="def">Shows up as a card on the start screen.<br>Defaults: memory per chat · you press Enter.</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DOCK (every page) -->
+  <div class="dock" id="dock"><div id="dockAlt"></div><div id="dockStd">
+    <div class="dt"><span class="nm">DOCK</span>
+      <span class="tab" data-t="qwen"><span class="dot" style="background:var(--qwen)"></span>Qwen ✓</span>
+      <span class="tab" data-t="agy"><span class="dot" style="background:var(--agy)"></span>Antigravity ✓</span>
+      <span class="tab" data-t="kimi"><span class="dot" style="background:var(--kimi)"></span>Kimi ✓</span>
+      <span class="tab lit on" data-t="claude"><span class="dot" style="background:var(--claude)"></span>Claude · press Enter ↵</span>
+      <span class="fold" id="fold">▾ fold dock</span></div>
+    <div class="tb" id="tb"></div>
+  </div></div>
+</div>
+
+  </div></div></div>
+</div>
+
+<script>
+const LIVE={start:'http://127.0.0.1:3200/chats/new',run:'http://127.0.0.1:3200/chats/c/chat-1daf7e16-19ee-49b0-b8d6-3dde8932d14c',build:'http://127.0.0.1:3200/recipes',verdict:'http://127.0.0.1:3200/chats/c/chat-1daf7e16-19ee-49b0-b8d6-3dde8932d14c',live:'http://127.0.0.1:3200/chats/c/chat-1daf7e16-19ee-49b0-b8d6-3dde8932d14c',recipes:'http://127.0.0.1:3200/chats/new',sign:'http://127.0.0.1:3200/chats/c/chat-1daf7e16-19ee-49b0-b8d6-3dde8932d14c',treaty:'http://127.0.0.1:3200/chats/c/chat-1daf7e16-19ee-49b0-b8d6-3dde8932d14c',standoff:'http://127.0.0.1:3200/chats/c/chat-1daf7e16-19ee-49b0-b8d6-3dde8932d14c'};
+const A={
+1:[['qwen','Qwen · For','“For: ship every week.” Weekly shipping turns release from an event into a habit. Small batches mean small diffs, small diffs mean cheap reviews, fast rollbacks, and bugs you can bisect to a single day\'s work. A month-long batch hides risk until the worst possible moment.'],
+   ['agy','Antigravity · Against','“Against: ship every month.” This conflates deploying code with shipping product. A small team doesn\'t need weekly releases for small diffs or fast rollbacks. Merge small PRs daily behind feature flags and deploy continuously, without forcing a customer release every Friday.'],
+   ['kimi','Kimi · For','“For: ship weekly.” My opponent argues release ceremony drains a small team, but that\'s exactly why weekly cadence matters: repeated weekly, that ceremony shrinks from a ceremony into a checklist.'],
+   ['claude','Claude · Against','“Against: ship monthly.” My opponent says repetition turns ceremony into a checklist. That only works when releases are mostly ceremony. A team of three to five people rarely has that.']],
+2:[['qwen','Qwen · For','“For: ship weekly — rebuttal.” My opponent\'s cost argument is backwards. Manual release work hurts precisely because it\'s rare: once a month, nobody remembers the steps. Weekly pain is what forces a small team to script the deploy and template the notes.'],
+   ['agy','Antigravity · Against','“Against: ship monthly — rebuttal.” Automation removes deploy clicks, not product overhead. Monthly teams can script CI/CD too, without paying the weekly toll on customer communication, support prep, cross-feature QA and slicing coherent work into five-day fragments.'],
+   ['kimi','Kimi · For','“For: ship weekly — rebuttal.” My opponent\'s flag argument actually concedes our case. If code deploys continuously behind flags, the release decision is already weekly-sized; holding user-facing releases for a month just delays feedback.'],
+   null],
+3:null};
+const C={qwen:'var(--qwen)',agy:'var(--agy)',kimi:'var(--kimi)',claude:'var(--claude)'};
+function card(a,i){
+  if(!a) return `<div class="u wait" style="border-top-color:var(--claude)"><div class="uh" style="color:var(--claude)">Claude · Against</div><div class="big">Typed in the dock · press Enter ↵</div><div class="dim">Claude's turn is ready in its dock terminal below.<br>It never sends by itself.</div></div>`;
+  return `<div class="u" style="border-top-color:${C[a[0]]}"><div class="uh"><span style="color:${C[a[0]]}">${a[1]}</span><span class="s" style="color:var(--ok)">✓ answered</span></div><div class="tx">${a[2]}</div><div class="ft"><button>★ Keep</button><button>↻ Redo</button><button>⌨ See in dock</button><button>⋯</button></div></div>`;}
+function showStep(n){
+  document.querySelectorAll('.st').forEach(s=>s.classList.toggle('view',s.dataset.step==n));
+  const el=document.getElementById('ans'),bt=document.getElementById('between');
+  if(n==3){el.innerHTML=`<div class="u wait" style="grid-column:1/-1;grid-row:1/3;border-top-color:var(--ok)"><div class="big" style="color:var(--ok)">Verdict · you</div><div class="dim">Opens after Rebuttals: both sides side by side, pick a winner, score, rate.<br>A local AI drafts the lessons.</div></div>`;bt.classList.add('hidden');return;}
+  el.innerHTML=A[n].map(card).join('');bt.classList.toggle('hidden',n!=2);}
+const T={
+claude:`<span class="d">claude · opus · memory: "Ship weekly or monthly?" (this chat) · running since Mon 09:12</span>
+<span class="p">></span> <span class="typed">[Debate · Against · round 2 of 2] Question: Should a small team ship every week or every month? Answer in under 120 words.
+Kimi (For) said: <<<My opponent's flag argument actually concedes our case…>>>
+Reply to that point. Under 150 words.</span><span class="cur"> </span>
+<span class="d">NexusHub typed this. Press Enter to send. (Claude never sends by itself.)</span>`,
+qwen:`<span class="d">qwen · qwen3.6-max-preview · memory: this chat · running since Mon 09:10</span>
+<span class="p">></span> [Debate · For · round 2 of 2] …
+✦ Wrote answer to debate-r2.answer.md
+<span class="p">></span> <span class="cur"> </span>
+<span class="d">Idle. Type here yourself any time, like a normal terminal.</span>`,
+agy:`<span class="d">antigravity · gemini-4-neon-high · memory: this chat · running since Mon 09:10</span>
+<span class="p">></span> [Debate · Against · round 2 of 2] …
+✓ Edited debate-r2.answer.md
+<span class="p">></span> <span class="cur"> </span>`,
+kimi:`<span class="d">kimi · kimi-for-coding · on for this chat only · memory: this chat</span>
+<span class="p">></span> [Debate · For · round 2 of 2] …
+✓ answer saved
+<span class="p">></span> <span class="cur"> </span>`};
+const T2=`<span class="d">claude · opus · memory: "Pricing rollout" (this chat)</span>
+<span class="p">></span> <span class="typed">[Standoff · ceasefire check · round 2] Qwen, Antigravity and Kimi say READY with these common grounds: … Do you agree? Reply READY or NOT YET, then one line why.</span><span class="cur"> </span>
+<span class="d">NexusHub typed this. Press Enter to send.</span>`;
+function tab(t){if(scr==='treaty'){document.querySelectorAll('.tab').forEach(x=>{x.classList.toggle('on',x.dataset.t==t);x.classList.remove('lit');});document.getElementById('tb').innerHTML=`<span class="d">${t} · memory: "Pricing rollout" (this chat)</span>\n<span class="p">></span> [Standoff · vote] … VOTE: A — keeps every accepted point.\n<span class="p">></span> <span class="cur"> </span>`;return;}
+  document.querySelector('.tab[data-t=claude]').classList.add('lit');
+  if(scr==='standoff'&&t==='claude'){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.t==t));document.getElementById('tb').innerHTML=T2;return;}document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.t==t));document.getElementById('tb').innerHTML=T[t];}
+let scr='start',view='both';
+function fit(){
+  const cols=[...document.querySelectorAll('.col')].filter(c=>!c.classList.contains('hidden'));
+  cols.forEach(c=>{const f=c.querySelector('.fit'),s=f.querySelector('.scaled');const k=f.clientWidth/1440;s.style.transform=`scale(${k})`;f.style.height=(900*k)+'px';});}
+function go(s){scr=s;document.querySelectorAll('[data-scr]').forEach(b=>b.classList.toggle('on',b.dataset.scr==s));
+  document.querySelectorAll('[data-p]').forEach(p=>p.classList.toggle('hidden',p.dataset.p!=s));
+  const f=document.getElementById('live');if(f.src!==LIVE[s])f.src=LIVE[s];
+  if(s==='run')showStep(2);
+  tab('claude');
+  {const d=document.getElementById('dock'),f=(s==='start'||s==='build');d.style.display=s==='live'?'none':'';d.classList.toggle('folded',f);document.getElementById('fold').textContent=f?'▴ open dock · 1 turn waiting (Claude)':'▾ fold dock';}
+  const pk=Object.keys(PARTS).reverse().find(k=>PARTS[k].screen===s);if(pk&&pk!==part){part=pk;renderPart();}}
+function setView(v){view=v;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view==v));
+  document.getElementById('colT').classList.toggle('hidden',v=='new');document.getElementById('colP').classList.toggle('hidden',v=='today');fit();}
+document.querySelectorAll('[data-scr]').forEach(b=>b.onclick=()=>go(b.dataset.scr));
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+document.querySelectorAll('.st').forEach(s=>s.onclick=()=>showStep(+s.dataset.step));
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>tab(t.dataset.t));
+document.getElementById('fold').onclick=()=>{const d=document.getElementById('dock');d.classList.toggle('folded');document.getElementById('fold').textContent=d.classList.contains('folded')?'▴ open dock':'▾ fold dock';};
+document.addEventListener('click',e=>{if(e.target.id==='chg'){const x=document.getElementById('seats');if(x)x.classList.toggle('open');}});
+document.querySelectorAll('.rc:not(.new)').forEach(r=>r.onclick=()=>{document.querySelectorAll('.rc').forEach(x=>x.classList.remove('on'));r.classList.add('on');});
+window.addEventListener('resize',fit);
+
+const BUILT=[['Single','One AI answers.',['Ask']],['Duel','Two side by side, you pick.',['Ask many','Verdict']],['⚔ Debate','For vs Against, rebuttal, you judge.',['Ask many','Round','Verdict']],['✶ Standoff','Every AI for itself, everyone attacks everyone.',['Ask many','Round','Verdict']],['Ask all','Everyone answers the same thing.',['Ask many']]];
+const MINE=['Code review','Bug hunt','Story check','Release notes','Lore check','Pitch review','Test writer','Translate','Log summary','Scout follow-up','Design critique','Exam prep','Plan review','Refactor pair','Name ideas'].map(n=>[n,'Your recipe.',['Ask','…']]);
+const rc=(r,o={})=>`<div class="rc${o.on?' on':''}">${o.mine?'<span class="mine">YOUR RECIPE</span>':''}${o.pin!==undefined?`<span class="pin${o.pin?' on':''}">${o.pin?'★':'☆'}</span>`:''}<b>${r[0]}</b><span class="d">${r[1]}</span>${o.use?`<span class="use">used ${o.use}× this month</span>`:''}<div class="ch">${r[2].map(x=>`<span>${x}</span>`).join('')}</div></div>`;
+const NEW='<div class="rc new" data-go="build">+ New recipe</div>';
+var PARTS={p1:{label:'Part 1 · Recipe cards',screen:'start',el:'recipes',v:{
+ A:['One row, everything','Every recipe as an equal card. Watch it push the question box down as your recipes grow.',()=>`<div class="recipes">${BUILT.map((r,i)=>rc(r,{on:i==2})).join('')}${MINE.map(r=>rc(r,{mine:1})).join('')}${NEW}</div>`],
+ B:['Built-in / yours','Built-ins never move. Your recipes in a second row, rest behind "All 15 ▾".',()=>`<div class="rl">BUILT-IN</div><div class="recipes" style="grid-template-columns:repeat(6,1fr)">${BUILT.map((r,i)=>rc(r,{on:i==2})).join('')}</div><div class="rl">YOURS</div><div class="recipes">${MINE.slice(0,4).map(r=>rc(r,{mine:1})).join('')}<div class="rc all" onclick="allp()">All 15 ▾</div>${NEW}</div>`],
+ C:['Your 6 most used','Always 6 cards, ordered by use. ★ pins a card. "All recipes" opens a searchable list.',()=>`<div class="recipes" style="grid-template-columns:repeat(8,1fr)">${rc(BUILT[2],{on:1,pin:1,use:9})}${rc(MINE[0],{mine:1,pin:1,use:7})}${rc(BUILT[0],{pin:0,use:6})}${rc(MINE[1],{mine:1,pin:0,use:4})}${rc(BUILT[1],{pin:0,use:3})}${rc(BUILT[3],{pin:0,use:2})}<div class="rc all" onclick="allp()">All recipes ▾<span class="d">19</span></div>${NEW}</div>`]}}};
+let part='p1',pick={p1:'B'};
+function allp(){const r=document.getElementById('recipes');let x=r.querySelector('.allp');if(x){x.remove();return;}
+ r.insertAdjacentHTML('beforeend',`<div class="allp"><div class="s">Search recipes…</div>${[...BUILT,...MINE].map((q,i)=>`<div class="li"><span>${i<5?'':'★ '}${q[0]}</span><span class="k">${i<5?'built-in':'yours'}</span></div>`).slice(0,12).join('')}<div class="li" style="color:var(--dim)">…7 more</div></div>`);}
+function renderPart(){const P=PARTS[part],k=pick[part];
+ document.getElementById('choice').innerHTML=`<span>Deciding: ${P.label}</span>${Object.keys(P.v).map(x=>`<button class="ch2${x==k?' on':''}" data-v="${x}">${x} · ${P.v[x][0]}</button>`).join('')}<span class="cd">${P.v[k][1]}</span>`;
+ document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{pick[part]=b.dataset.v;renderPart();});
+ for(const q of Object.keys(PARTS)){const Q=PARTS[q];if(Q.screen===P.screen)document.getElementById(Q.el).innerHTML=Q.v[pick[q]][2]();}
+ document.querySelectorAll('#'+P.el+' [data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+ document.querySelectorAll('#'+P.el+' .rc:not(.new):not(.all)').forEach(r=>r.onclick=()=>{document.querySelectorAll('#'+P.el+' .rc').forEach(x=>x.classList.remove('on'));r.classList.add('on');});
+ if(scr!==P.screen)go(P.screen);}
+
+
+const AI={agy:['Antigravity','var(--agy)',5],qwen:['Qwen','var(--qwen)',4],kimi:['Kimi','var(--kimi)',2],claude:['Claude','var(--claude)',1],local:['Gemma 4 (local, neutral)','var(--local)',0]};
+const tally=(lab)=>`<div class="tally"><h5>POINTS ACCEPTED BY THE OTHERS</h5>${['agy','qwen','kimi','claude'].map(k=>`<div class="tr"><span style="color:${AI[k][1]}">${AI[k][0]}</span><i class="${AI[k][2]<3?'lo':''}" style="width:${AI[k][2]*20}%"></i><span>${AI[k][2]}</span><span class="go2" style="${(lab[k]||'').startsWith('→')?'':'color:var(--dim)'}">${lab[k]||''}</span></div>`).join('')}</div>`;
+const TX={agy:'1. Test on new sign-ups for 30 days (Kimi).<br>2. One launch date after the test (Qwen).<br>3. 60 days\' notice + 12-month grace for existing customers.<br>4. New tiers priced first (Claude).',
+ qwen:'1. One launch date in 45 days.<br>2. 60 days\' notice + 12-month grace.<br>3. New tiers at new price on day one.',
+ kimi:'1. 10% test group for 30 days.<br>2. Roll out by region if churn stays flat.<br>3. 12-month grace.',
+ local:'1. 30-day test on new sign-ups.<br>2. One date after.<br>3. 60-day notice, 12-month grace.<br>4. New tiers first.'};
+const dr=(k,o={})=>`<div class="dr${o.win?' win':''}" style="border-top-color:${AI[k][1]}"><div class="dh"><span style="color:${AI[k][1]}">${o.t||'Draft · '+AI[k][0]}</span><span class="r2" style="color:${o.win?'var(--ok)':'var(--dim)'}">${o.r||''}</span></div><div class="tx">${o.tx||TX[k]}</div>${o.chk?`<div class="chk${o.chk.startsWith('⚠')?' w':''}">${o.chk}</div>`:''}${o.v?`<div class="votes">${o.v.map(x=>`<span>${x}</span>`).join('')}</div>`:''}</div>`;
+const rules=t=>`<div class="rules">${t}</div>`;
+PARTS.p2={label:'Who writes the treaty',screen:'treaty',el:'treatyBody',v:{
+A:['Top 2 → vote','The 2 most convincing each write a draft; all vote; nobody votes for their own; tie → you.',()=>tally({agy:'→ writes a draft',qwen:'→ writes a draft',kimi:'votes',claude:'votes'})+`<div class="drafts">${dr('agy',{win:1,r:'★ WINS 3–1',chk:'✓ 11 of 11 points kept',v:['Qwen → A','Kimi → A','Claude → A']})}${dr('qwen',{r:'1 vote',chk:'⚠ 9 of 11 kept · dropped "30-day test" — "slows launch"',v:['Antigravity → B']})}</div>`+rules('Turns: 2 drafts + 4 votes.')],
+B:['Top 3 → vote','3 drafts, everyone votes. With 4 AIs, Claude is the only voter without a draft.',()=>tally({agy:'→ writes a draft',qwen:'→ writes a draft',kimi:'→ writes a draft',claude:'votes'})+`<div class="drafts" style="grid-template-columns:1fr 1fr 1fr">${dr('agy',{win:1,r:'★ 2 votes',chk:'✓ 11 of 11',v:['Kimi → A','Claude → A']})}${dr('qwen',{r:'1 vote',chk:'⚠ 9 of 11',v:['Antigravity → B']})}${dr('kimi',{r:'1 vote',chk:'⚠ 8 of 11',v:['Qwen → C']})}</div>`+rules('Turns: 3 drafts + 4 votes. Votes split more often → more ties for you.')],
+C:['Everyone with 3+ points','Number of drafts adapts. Here only 2 qualify; if just 1 qualifies, there is no vote.',()=>tally({agy:'→ 5 ≥ 3 · drafts',qwen:'→ 4 ≥ 3 · drafts',kimi:'below 3 · votes',claude:'below 3 · votes'})+`<div class="drafts">${dr('agy',{win:1,r:'★ WINS 3–1',chk:'✓ 11 of 11',v:['Qwen → A','Kimi → A','Claude → A']})}${dr('qwen',{r:'1 vote',chk:'⚠ 9 of 11',v:['Antigravity → B']})}</div>`+rules('Threshold set in ⚙ (default 3). Turns vary: 1–4 drafts.')],
+D:['Top 1 drafts, others amend','Only the top scorer drafts. Each other AI proposes one amendment; the drafter accepts or rejects each with a reason; then all vote yes/no.',()=>tally({agy:'→ writes the draft',qwen:'amends',kimi:'amends',claude:'amends'})+`<div class="drafts" style="grid-template-columns:1.3fr 1fr">${dr('agy',{win:1,r:'✓ approved 4–0',t:'Draft · Antigravity (amended)'})}<div class="dr" style="border-top-color:var(--am)"><div class="dh"><span style="color:var(--am)">Amendments</span></div><div class="am" style="border-color:var(--qwen)">Qwen: "Fix the launch date: day 45" <span style="color:var(--ok)">✓ accepted</span></div><div class="am" style="border-color:var(--kimi)">Kimi: "Stop the rollout if churn rises 2%" <span style="color:var(--ok)">✓ accepted</span></div><div class="am" style="border-color:var(--claude)">Claude: "Drop the grace period" <span style="color:#ff6b8a">✗ rejected — breaks Antigravity's accepted point</span></div></div></div>`+rules('Turns: 1 draft + 3 amendments + 1 reply + 4 yes/no. No competing drafts; improvements still come from everyone.')],
+E:['Top 2 co-write one draft','The top 2 write a single joint draft, taking turns section by section. Others approve or object.',()=>tally({agy:'→ co-writes',qwen:'→ co-writes',kimi:'approves',claude:'approves'})+`<div class="dr win" style="border-top-color:var(--cy)"><div class="dh"><span style="color:var(--cy)">Joint draft · Antigravity + Qwen</span><span class="r2" style="color:var(--ok)">✓ Kimi, Claude approve</span></div><div class="tx"><span style="color:var(--agy)">§1 (Antigravity)</span> Test on new sign-ups for 30 days.<br><span style="color:var(--qwen)">§2 (Qwen)</span> One launch date, day 45.<br><span style="color:var(--agy)">§3 (Antigravity)</span> 60 days' notice + 12-month grace.<br><span style="color:var(--qwen)">§4 (Qwen)</span> New tiers priced first.</div><div class="chk">✓ 11 of 11 points kept</div></div>`+rules('Turns: ~4 back-and-forth + 2 approvals. Most "treaty-like"; slower; the two can deadlock (cap: 3 passes, then you decide).')],
+F:['Clause by clause','No single drafter. Every accepted point becomes a clause; all AIs vote keep/drop on each; kept clauses form the treaty.',()=>tally({agy:'5 clauses',qwen:'4 clauses',kimi:'2 clauses',claude:'1 clause'})+`<div class="dr win" style="border-top-color:var(--cy)"><div class="dh"><span style="color:var(--cy)">Treaty · built from clauses</span><span class="r2" style="color:var(--ok)">10 of 12 kept</span></div>${[['30-day test on new sign-ups (Kimi)','✓✓✓✓ keep'],['One launch date (Qwen)','✓✓✓✗ keep'],['60 days\' notice (Antigravity)','✓✓✓✓ keep'],['12-month grace (Antigravity)','✓✓✓✗ keep'],['Grandfather forever (Antigravity)','✗✗✗✓ drop'],['New tiers first (Claude)','✓✓✓✓ keep']].map(c=>`<div class="cl"><span>${c[0]}</span><span class="vv" style="color:${c[1].includes('drop')?'#ff6b8a':'var(--ok)'}">${c[1]}</span></div>`).join('')}<div class="cl" style="border:0"><span style="color:var(--dim)">…6 more</span><span></span></div></div>`+rules('Turns: 1 vote turn each (all clauses at once). Fairest; result can read like a list rather than one flowing answer — a local AI can smooth the wording at the end.')],
+G:['You pick the drafters','NexusHub shows the tally; you tick who writes drafts; then all vote as in A.',()=>`<div class="tally"><h5>POINTS ACCEPTED BY THE OTHERS · TICK WHO DRAFTS</h5>${['agy','qwen','kimi','claude'].map((k,i)=>`<div class="tr"><span style="color:${AI[k][1]}"><span class="cb${i<2?' on':''}"></span>${AI[k][0]}</span><i class="${AI[k][2]<3?'lo':''}" style="width:${AI[k][2]*20}%"></i><span>${AI[k][2]}</span><span class="go2">${i<2?'→ drafts':''}</span></div>`).join('')}<div style="margin-top:8px;text-align:right"><button class="on">Write drafts ▸</button></div></div>`+rules('Adds one click for you each time. Top 2 are ticked by default.')],
+H:['Top 2 + a neutral draft','The top 2 draft, plus a local model that didn\'t fight writes a third, neutral draft. All vote among 3.',()=>tally({agy:'→ writes a draft',qwen:'→ writes a draft',kimi:'votes',claude:'votes'})+`<div class="drafts" style="grid-template-columns:1fr 1fr 1fr">${dr('agy',{r:'1 vote',chk:'✓ 11 of 11',v:['Qwen → A']})}${dr('qwen',{r:'0 votes',chk:'⚠ 9 of 11'})}${dr('local',{win:1,r:'★ 3 votes',t:'Draft · Gemma 4 (local, neutral)',chk:'✓ 11 of 11',v:['Antigravity → C','Kimi → C','Claude → C']})}</div>`+rules('Turns: 2 drafts + 1 free local draft + 4 votes. A tie-breaker draft nobody "owns".')],
+I:['Draft + red team','The top scorer drafts; the runner-up attacks it; the drafter revises once; then all vote yes/no.',()=>tally({agy:'→ drafts',qwen:'→ red-teams',kimi:'votes',claude:'votes'})+`<div class="drafts">${dr('agy',{win:1,r:'✓ approved 4–0',t:'Draft · Antigravity (revised)',chk:'✓ 11 of 11 · revised after 2 objections'})}<div class="dr" style="border-top-color:var(--qwen)"><div class="dh"><span style="color:var(--qwen)">Red team · Qwen</span></div><div class="am" style="border-color:#ff6b8a">"Clause 3 lets the grace period overlap the launch — ambiguous." <span style="color:var(--ok)">fixed</span></div><div class="am" style="border-color:#ff6b8a">"No rule for what happens if the test fails." <span style="color:var(--ok)">fixed: stop + rethink</span></div></div></div>`+rules('Turns: 1 draft + 1 attack + 1 revision + 4 yes/no. Best for catching holes; one author\'s voice.')]}};
+
+const amend=(from)=>`<div class="dr" style="border-top-color:var(--am)"><div class="dh"><span style="color:var(--am)">Then: amendments to the winner</span><span class="r2" style="color:var(--ok)">✓ approved 4–0</span></div>${from.map(a=>`<div class="am" style="border-color:${AI[a[0]][1]}">${AI[a[0]][0]}: "${a[1]}" <span style="color:${a[2]?'var(--ok)':'#ff6b8a'}">${a[2]?'✓ accepted':'✗ rejected — '+a[3]}</span></div>`).join('')}<div class="chk" style="margin-top:4px">Drafter accepts/rejects each with a reason → all vote yes/no → Sign</div></div>`;
+const tal2=(pts,lab)=>`<div class="tally"><h5>POINTS ACCEPTED BY THE OTHERS</h5>${['agy','qwen','kimi','claude'].map(k=>`<div class="tr"><span style="color:${AI[k][1]}">${AI[k][0]}</span><i class="${lab[k].startsWith('→')?'':'lo'}" style="width:${pts[k]*20}%"></i><span>${pts[k]}</span><span class="go2" style="${lab[k].startsWith('→')?'':'color:var(--dim)'}">${lab[k]}</span></div>`).join('')}</div>`;
+const P0={agy:5,qwen:4,kimi:2,claude:1},P3={agy:5,qwen:4,kimi:3,claude:1};
+Object.assign(PARTS.p2.v,{
+'A+D':['Top 2 → vote → amend','Top 2 draft, all vote, then each loser proposes one amendment to the winner.',()=>tal2(P0,{agy:'→ drafts',qwen:'→ drafts',kimi:'votes, amends',claude:'votes, amends'})+`<div class="drafts" style="grid-template-columns:1fr 1fr 1.1fr">${dr('agy',{win:1,r:'★ WINS 3–1',chk:'✓ 11 of 11'})}${dr('qwen',{r:'1 vote',chk:'⚠ 9 of 11'})}${amend([['qwen','Fix the launch date: day 45',1],['kimi','Stop if churn rises 2%',1],['claude','Drop the grace period',0,'breaks an accepted point']])}</div>`+rules('Turns: 2 drafts + 4 votes + 3 amendments + 1 reply + 4 yes/no.')],
+'B+D':['Top 3 → vote → amend','Top 3 draft, all vote, then the others amend the winner.',()=>tal2(P0,{agy:'→ drafts',qwen:'→ drafts',kimi:'→ drafts',claude:'votes, amends'})+`<div class="drafts" style="grid-template-columns:1fr 1fr 1fr 1.1fr">${dr('agy',{win:1,r:'★ 2 votes',chk:'✓ 11 of 11'})}${dr('qwen',{r:'1 vote',chk:'⚠ 9 of 11'})}${dr('kimi',{r:'1 vote',chk:'⚠ 8 of 11'})}${amend([['qwen','Fix the launch date: day 45',1],['kimi','Stop if churn rises 2%',1],['claude','Drop the grace period',0,'breaks an accepted point']])}</div>`+rules('Turns: 3 drafts + 4 votes + 3 amendments + 1 reply + 4 yes/no. Split votes → more ties for you.')],
+'C+D':['3+ points → vote → amend','Everyone with 3+ points drafts. If only 1 qualifies: no vote, straight to amendments.',()=>tal2(P0,{agy:'→ 5 ≥ 3 · drafts',qwen:'→ 4 ≥ 3 · drafts',kimi:'below 3 · amends',claude:'below 3 · amends'})+`<div class="drafts" style="grid-template-columns:1fr 1fr 1.1fr">${dr('agy',{win:1,r:'★ WINS 3–1',chk:'✓ 11 of 11'})}${dr('qwen',{r:'1 vote',chk:'⚠ 9 of 11'})}${amend([['qwen','Fix the launch date: day 45',1],['kimi','Stop if churn rises 2%',1],['claude','Drop the grace period',0,'breaks an accepted point']])}</div>`+rules('Turns vary with the fight: 1–4 drafts.')],
+'A+B+C+D':['Adaptive: 2–3 drafts → vote → amend','Everyone with 3+ points drafts, but never fewer than 2 (top 2 always) and never more than 3. All vote, then the others amend the winner. Here Kimi reached 3 points, so 3 drafts.',()=>tal2(P3,{agy:'→ 5 ≥ 3 · drafts',qwen:'→ 4 ≥ 3 · drafts',kimi:'→ 3 ≥ 3 · drafts',claude:'below 3 · votes, amends'})+`<div class="drafts" style="grid-template-columns:1fr 1fr 1fr 1.1fr">${dr('agy',{win:1,r:'★ 2 votes',chk:'✓ 11 of 11',v:['Kimi → A','Claude → A']})}${dr('qwen',{r:'1 vote',chk:'⚠ 9 of 11',v:['Antigravity → B']})}${dr('kimi',{r:'1 vote',chk:'⚠ 8 of 11',v:['Qwen → C']})}${amend([['qwen','Fix the launch date: day 45',1],['kimi','Stop if churn rises 2%',1],['claude','Drop the grace period',0,'breaks an accepted point']])}</div>`+rules('Rule: drafters = everyone with 3+ points · at least 2 (A) · at most 3 (B) · threshold (C) · then amendments (D). Turns: 2–3 drafts + 4 votes + amendments + yes/no. Threshold, min and max live in ⚙.')]});
+pick.p2='A+B+C+D';
+
+const TREATY=`<b style="color:var(--ok)">Treaty · pricing rollout</b><br>1. Test new prices on new sign-ups for 30 days. Stop if churn rises 2%.<br>2. One launch date for everyone: day 45.<br>3. Existing customers: 60 days' notice, old plan kept 12 months.<br>4. New tiers get the new price first.`;
+const sg=(k,st,txt)=>`<div class="tr" style="grid-template-columns:110px 150px 1fr"><span style="color:${AI[k][1]}">${AI[k][0]}</span><span style="color:${st=='yes'?'var(--ok)':st=='no'?'#ff6b8a':'var(--am)'}">${st=='yes'?'✓ signs':st=='no'?'✗ refuses':'✓ signs with objection'}</span><span style="color:var(--dim)">${txt||''}</span></div>`;
+const stp=(arr)=>'<h4>STEPS</h4>'+arr.map(a=>`<div class="st ${a[0]}"><span class="blk">${a[2]||''}</span><b>${a[1]}</b>${a[3]?`<small>${a[3]}</small>`:''}</div>`).join('');
+const base=[['done','✓ Positions'],['done','✓ Standoff · 2 rounds'],['done','✓ Ceasefire · 4 of 4','Check'],['done','✓ Tally','auto'],['done','✓ 3 drafts → vote','','Antigravity wins'],['done','✓ Amendments','','2 of 3 accepted']];
+const box=(inner,foot)=>`<div class="dr win" style="border-top-color:var(--ok);margin-bottom:10px"><div class="tx">${TREATY}</div>${foot||''}</div><div class="tally"><h5>SIGNATURES</h5>${inner}</div>`;
+const acc=(extra)=>`<div class="between"><span>You decide:</span>${extra||''}<button>✎ Edit before accepting</button><button class="cont">✓ Accept as final answer</button></div>`;
+const objs=`<div class="chk w" style="margin-top:6px">Objections kept with the answer: Claude — "12 months is too long for tiny plans."</div>`;
+PARTS.p3={label:'Signing',screen:'sign',el:'signBody',v:{
+A:['Merge: yes/no = sign','The final yes/no vote IS the signing: yes · yes with one objection · no. Majority yes → you accept. Objections stay attached.',()=>{document.getElementById('signSteps').innerHTML=stp([...base,['now view','● Sign (= final vote) · 4 of 4','Round','3 yes · 1 with objection'],['','○ You accept','Verdict']]);return box(sg('agy','yes')+sg('qwen','yes')+sg('kimi','yes')+sg('claude','obj','"12 months is too long for tiny plans."'),objs)+acc()+rules('Turns: 1 per AI. No repeat questions.');}],
+B:['Separate Sign step','Keep the yes/no vote, then a second Sign round after it.',()=>{document.getElementById('signSteps').innerHTML=stp([...base,['done','✓ Yes/no vote · 4–0','Round'],['now view','● Sign · 4 of 4','Round'],['','○ You accept','Verdict']]);return box(sg('agy','yes')+sg('qwen','yes')+sg('kimi','yes')+sg('claude','obj','"12 months is too long for tiny plans."'),objs)+acc()+rules('Turns: 2 per AI (vote, then sign). Same answers twice in most cases.');}],
+C:['Merge + one fix pass','As A, but if anyone objects, the drafter gets one turn to fix the objections, then it goes straight to you (no re-vote).',()=>{document.getElementById('signSteps').innerHTML=stp([...base,['done','✓ Sign · 3 yes · 1 objection','Round'],['done','✓ Fix pass · Antigravity','Ask','addressed 1 objection'],['now view','● You accept','Verdict']]);return box(sg('agy','yes')+sg('qwen','yes')+sg('kimi','yes')+sg('claude','obj','"12 months is too long for tiny plans." → fixed: tiny plans get 6 months'),`<div class="chk" style="margin-top:6px">✓ Fix pass: clause 3 now says "6 months for plans under $10".</div>`)+acc()+rules('Turns: 1 per AI + 1 fix turn, only when someone objects.');}],
+D:['Merge + veto','As A, but 2 or more "no" sends everyone back to the standoff (the 5-round cap still applies).',()=>{document.getElementById('signSteps').innerHTML=stp([...base,['now view','● Sign · 2 refuse','Round','back to standoff?'],['','○ Standoff · round 3','Round'],['','○ You accept','Verdict']]);return box(sg('agy','yes')+sg('qwen','yes')+sg('kimi','no','"Churn stop at 2% is too loose."')+sg('claude','no','"Grace period too long."'),`<div class="chk w" style="margin-top:6px">⚠ 2 refusals → the treaty fails. Round 3 of max 5 next.</div>`)+`<div class="between"><span>You decide:</span><button>Accept anyway</button><button class="cont">Back to standoff ▸</button></div>`+rules('Turns: 1 per AI; a failed treaty costs a full extra round.');}],
+'C+D':['Fix pass + veto','Objections → one fix pass. 2+ refusals → back to the standoff.',()=>{document.getElementById('signSteps').innerHTML=stp([...base,['done','✓ Sign · 3 yes · 1 objection','Round','0 refusals'],['done','✓ Fix pass · Antigravity','Ask'],['now view','● You accept','Verdict']]);return box(sg('agy','yes')+sg('qwen','yes')+sg('kimi','yes')+sg('claude','obj','"12 months is too long for tiny plans." → fixed'),`<div class="chk" style="margin-top:6px">✓ Fix pass applied. Had 2+ refused, it would go back to the standoff.</div>`)+acc()+rules('Turns: 1 per AI + 1 fix turn if objections; a full round if 2+ refuse.');}]}};
+pick.p3='C+D';
+
+const QB='<div class="qbox">Should a small team ship every week or every month?<span class="at">📎</span></div>';
+const EXTRA='<div class="qx"><span class="f">📎 release-checklist.md ✕</span><span>↩ Earlier work: "Release cadence notes" chat ✕</span><span class="add">+ Project files</span><span class="add">+ Earlier chat</span><span class="add">+ Paste link</span></div>';
+const RF='<div class="rf"><div class="h5">THIS RECIPE ASKS FOR · ⚔ DEBATE</div><div class="row2"><span>For side argues</span><span class="inp2">ship every week (filled from your question — edit)</span></div><div class="row2"><span>Against side argues</span><span class="inp2">ship every month</span></div><div class="row2"><span>Word limit per turn</span><span class="inp2">120 words</span></div></div>';
+PARTS.p4={label:'Part 2 · Question box',screen:'start',el:'qwrap',v:{
+A:['Plain box + 📎','Just the question and attach. Everything else from the recipe or ⚙.',()=>QB],
+B:['Box + "bring in" chips','Under the box: attached files, earlier chats or project files you want the AIs to see, as removable chips.',()=>QB+EXTRA],
+C:['Box + recipe\'s own fields','Each recipe can ask for a few extra fields (Debate: what each side argues; Standoff: optional stances; Code review: which files). Pre-filled where possible.',()=>QB+RF],
+'B+C':['Chips + recipe fields','Both: bring-in chips and the recipe\'s own fields.',()=>QB+EXTRA+RF]}};
+pick.p4='B+C';
+
+const ORIG_WHO=`<div class="who"><span class="k">For</span><span class="seat" style="border-color:var(--qwen);color:var(--qwen)">Qwen</span><span class="seat" style="border-color:var(--kimi);color:var(--kimi)">Kimi</span>
+          <span class="k" style="margin-left:10px">Against</span><span class="seat" style="border-color:var(--agy);color:var(--agy)">Antigravity</span><span class="seat" style="border-color:var(--claude);color:var(--claude)">Claude</span>
+          <span class="k" style="margin-left:10px">Judge</span><span class="seat" style="border-color:var(--ln)">You</span><span class="k" style="margin-left:10px">Rounds</span><span class="seat" style="border-color:var(--ln)">2</span>
+          <span class="chg" id="chg">change who ▾</span></div>
+        <div class="seats" id="seats">
+          <div class="sr"><span style="color:var(--qwen)">Qwen</span><span class="sel">qwen3.6-max-preview ▾</span><span class="sel">For ▾</span><span class="dim" style="color:var(--dim)">dock terminal · this chat's memory</span><span class="x">✕</span></div>
+          <div class="sr"><span style="color:var(--agy)">Antigravity</span><span class="sel">gemini-4-neon-high ▾</span><span class="sel">Against ▾</span><span style="color:var(--dim)">dock terminal · this chat's memory</span><span class="x">✕</span></div>
+          <div class="sr"><span style="color:var(--kimi)">Kimi</span><span class="sel">kimi-for-coding ▾</span><span class="sel">For ▾</span><span style="color:var(--dim)">dock terminal · on for this chat only</span><span class="x">✕</span></div>
+          <div class="sr"><span style="color:var(--claude)">Claude</span><span class="sel">opus ▾</span><span class="sel">Against ▾</span><span style="color:var(--dim)">dock terminal · this chat's memory</span><span class="x">✕</span></div>
+          <div class="sr" style="border:0"><span style="color:var(--cy)">+ Add a speaker</span><span></span><span></span><span></span><span></span></div>
+        </div>
+        `;
+const ST={qwen:['var(--ok)','idle'],agy:['var(--am)','busy · Scout chat · you\'re 2nd in line'],kimi:['#556','off · turn on for this chat'],claude:['var(--ok)','idle']};
+const chip=(k,name,open)=>`<span class="chipw"><span class="seat" style="border-color:${AI[k][1]};color:${AI[k][1]}"><span class="sd" style="background:${ST[k][0]}"></span> ${name}</span>${open?`<div class="menu"><div class="h">${name.toUpperCase()} · ${ST[k][1]}</div><div>⇄ Swap with…</div><div>⚙ Model: ${k=='qwen'?'qwen3.6-max-preview':'—'} ▾</div><div>↔ Move to other side</div><div>✕ Remove</div></div>`:''}</span>`;
+const line=(open)=>`<div class="who"><span class="k">For</span>${chip('qwen','Qwen',open)}${chip('kimi','Kimi')}<span class="k" style="margin-left:10px">Against</span>${chip('agy','Antigravity')}${chip('claude','Claude')}<span class="k" style="margin-left:10px">Judge</span><span class="seat" style="border-color:var(--ln)">You</span><span class="k" style="margin-left:10px">Rounds</span><span class="seat" style="border-color:var(--ln)">2</span><span class="chg">+ add</span></div><div class="mem" style="margin-top:6px">● idle &nbsp; <span style="color:var(--am)">●</span> busy in another chat (waits in line) &nbsp; <span style="color:#556">●</span> off</div>`;
+PARTS.p5={label:'Part 3 · Who line',screen:'start',el:'whowrap',v:{
+A:['Summary + "change who ▾"','One line; "change who" opens full seat rows (model, side, remove, add).',()=>ORIG_WHO],
+B:['Seat cards','Each AI as a small card, always visible: side, model, status.',()=>`<div class="scards">${[['qwen','Qwen','For','qwen3.6-max-preview'],['kimi','Kimi','For','kimi-for-coding'],['agy','Antigravity','Against','gemini-4-neon-high'],['claude','Claude','Against','opus']].map(c=>`<div class="scard" style="border-top-color:${AI[c[0]][1]}"><b style="color:${AI[c[0]][1]}">${c[1]}</b><span class="sel">${c[2]} ▾</span><span class="sel">${c[3]} ▾</span><span class="m"><span class="sd" style="background:${ST[c[0]][0]}"></span> ${ST[c[0]][1]}</span></div>`).join('')}<div class="scard" style="border-top-color:var(--ln);border-style:dashed;align-items:center;justify-content:center;color:var(--cy)">+ Add a speaker<span class="m">Judge: You · Rounds: 2</span></div></div>`],
+C:['Summary + dock drawer','"change who" opens a side drawer that shows each AI\'s dock status and lets you swap.',()=>`<div class="drawer2"><div>${ORIG_WHO.replace('<div class="seats" id="seats">','<div class="seats">')}</div><div class="dside"><b style="color:var(--cy)">Who's free in the dock</b>${['qwen','agy','kimi','claude'].map(k=>`<div class="ln2"><span style="color:${AI[k][1]}">${AI[k][0]}</span><span style="color:var(--dim)">${ST[k][1]}</span></div>`).join('')}<div class="ln2" style="border:0"><span style="color:var(--dim)">Local: Gemma 4 · Laguna</span><span style="color:var(--ok)">free</span></div></div></div>`],
+D:['Chips + status dots + tap menu','One line. Each chip shows a status dot (idle / busy in another chat / off). Tap a chip → swap, model, move side, remove. (Qwen\'s menu is open here.)',()=>line(false)]}};
+pick.p5='D';
+
+const MEMN='<div class="mem">Each AI answers in <b>its one dock terminal</b>, in this chat\'s own memory. You press Enter; NexusHub never does.</div>';
+const STARTB=(left)=>left?`<div class="mem" style="margin-top:8px">${left}</div>`:'';
+const SETS=[['Pause between steps',['Yes, let me review','No, run on'],0],['Memory',['This chat\'s own','Fresh each step'],0],['Each AI sees earlier answers',['Full','Short summary','None'],0],['Safety cap on rounds',['3','5','8'],1],['Ready check for Claude\'s turn',['Show me first','Type it straight in'],1],['Local models',['Run on their own','Wait for my OK'],0]];
+PARTS.p6={label:'Part 4 · Settings + memory note',screen:'start',el:'setwrap',v:{
+A:['Hidden in ⚙ only','Recipe sets everything. One memory line. Change anything via ⚙ at the top.',()=>MEMN+STARTB('⚙ Settings at the top of the chat')],
+B:['All settings visible','Every setting as a small box above Start.',()=>`<div class="sgrid">${SETS.map(x=>`<div class="sbox"><b>${x[0]}</b>${x[1].map((o,i)=>`<span class="o${i==x[2]?' on':''}">${o}</span>`).join('')}</div>`).join('')}</div>`+MEMN+STARTB()],
+C:['Only what differs from the recipe','One quiet line of chips. Shows the recipe\'s key settings; anything you change turns amber. "⚙ all" opens the rest.',()=>`<div class="sch"><span class="k">This run:</span><span class="c">⏸ Pause between steps</span><span class="c">🧠 This chat\'s memory</span><span class="c ch">↩ Earlier answers: short summary (changed)</span><span class="c">🛡 Cap 5 rounds</span><span class="c" style="border-style:dashed;color:var(--cy)">⚙ all settings</span></div>`+STARTB('You press Enter in the dock; NexusHub never does.')],
+D:['Settings drawer','"⚙ Run settings" next to Start opens a side drawer with every setting, grouped.',()=>`<div style="position:relative">${MEMN}${STARTB('<span style="border:1px solid var(--cy);color:var(--cy);padding:4px 10px">⚙ Run settings ▸</span>')}<div class="sdrw"><b style="color:var(--cy)">Run settings · ⚔ Debate</b>${SETS.map(x=>`<div class="sbox" style="margin-top:8px"><b>${x[0]}</b>${x[1].map((o,i)=>`<span class="o${i==x[2]?' on':''}">${o}</span>`).join('')}</div>`).join('')}</div></div>`]}};
+pick.p6='C';
+
+const SB=`<button class="start" onclick="go('run')">Start ▸</button>`;
+const PRE=`<div class="pv2"><b>Qwen · For · Openings</b> → [Debate · For] Question: Should a small team ship every week or every month? Argue: ship every week. Under 120 words. Files: release-checklist.md<br><b>Antigravity · Against · Openings</b> → [Debate · Against] … Argue: ship every month …<br><span style="color:var(--dim)">+ 2 more · ✎ edit any turn before it is typed into the dock</span></div>`;
+PARTS.p7={label:'Part 5 · Start button',screen:'start',el:'gowrap',v:{
+A:['Start only','One button. ⌘↵ also starts.',()=>`<div class="go">${SB}</div>`],
+B:['Start + preview turns','"👁 Preview turns" shows the exact text each AI will get, editable, before anything is typed.',()=>`<div class="go"><button>👁 Preview turns</button>${SB}</div>${PRE}`],
+C:['Start + save as recipe','"☆ Save as my recipe" keeps this setup (speakers, fields, settings) as a new card under YOURS.',()=>`<div class="go"><button>☆ Save as my recipe</button>${SB}</div>`],
+'B+C':['Preview + save + start','Both small buttons beside Start.',()=>`<div class="go"><button>👁 Preview turns</button><button>☆ Save as my recipe</button>${SB}</div>`]}};
+pick.p7='B+C';
+
+const TT='Should a small team ship every week or every month?';
+const MORE='<div class="menu" style="top:34px;left:auto;right:0"><div class="h">⋯ MORE</div><div>✎ Rename</div><div>↗ Move to project / product</div><div>☆ Save as my recipe</div><div>⧉ Duplicate with new question</div><div>⏹ Stop the run</div><div>🗑 Move to Trash</div></div>';
+PARTS.p8={label:'Part 6 · Top bar placement (contents = A)',screen:'run',el:'runtop',v:(()=>{
+const B4='<button>⚙ Settings</button><button>📖 Read all</button><button>📁 Files</button><button>⋯</button>';
+const set=(rt,rl,fb)=>{setTimeout(()=>{document.getElementById('runtop').style.display=rl?'none':'';});document.getElementById('railtop').innerHTML=rl||'';document.getElementById('floatbar').innerHTML=fb||'';const r2=document.getElementById('row2b');if(r2)r2.remove();return rt;};
+return {
+P1:['One bar across the top','Title + recipe on the left, 4 buttons on the right. Like today\'s top bar.',()=>set(`<span class="tt">${TT}</span><span class="rt">⚔ Debate</span><div class="r">${B4}</div>`)],
+P2:['Two slim rows','Row 1: title + recipe. Row 2: the 4 buttons, left-aligned under the title.',()=>{const h=set(`<span class="tt">${TT}</span><span class="rt">⚔ Debate</span>`);setTimeout(()=>{const t=document.getElementById('runtop');if(!document.getElementById('row2b'))t.insertAdjacentHTML('afterend',`<div class="row2b" id="row2b">${B4}</div>`);});return h;}],
+P3:['Head of the steps list','No top bar. Title, recipe and buttons sit above the steps on the left; answers get the full height.',()=>set(`<span class="tt" style="color:var(--dim);font-weight:400">⚔ Debate</span>`,`<div class="rtb"><div class="t2">${TT}</div><span class="rt">⚔ Debate</span><div class="bb">${B4}</div></div>`)],
+P4:['Floating side buttons','Title + recipe across the top; the 4 buttons float as icons down the right edge.',()=>set(`<span class="tt">${TT}</span><span class="rt">⚔ Debate</span>`,'','<div class="fbar"><button title="Settings">⚙</button><button title="Read all">📖</button><button title="Files">📁</button><button title="More">⋯</button></div>')]};})()};
+pick.p8='P2';
+
+const S_=(c,b,blk,sm)=>`<div class="st ${c}">${blk?`<span class="blk">${blk}</span>`:''}<b>${b}</b>${sm?`<small>${sm}</small>`:''}</div>`;
+const FULL=[S_('done','✓ Positions','Ask many','4 stances'),S_('done','✓ Standoff · round 1','Round','everyone vs everyone'),`<div class="st done" style="border-color:rgba(255,107,138,.5)"><span class="blk">Check</span><b style="color:#ff6b8a">✗ Ceasefire? · 1 of 4</b><small>back to the standoff</small></div>`,S_('done','✓ Standoff · round 2','Round','everyone vs everyone'),S_('now view','● Ceasefire? · 3 of 4','Check','Claude still to answer'),S_('','○ Draft treaty','Ask','after all 4 are ready'),S_('','○ Sign','Round','each signs or objects'),S_('','○ You accept','Verdict','final way forward')];
+const soGrid=(cols)=>{const g=document.getElementById('soGrid');g.style.gridTemplateColumns=cols;g.style.gridTemplateRows=cols==='1fr'?'auto minmax(0,1fr)':'';};
+PARTS.p9={label:'Part 7 · Steps list',screen:'standoff',el:'sosteps',v:{
+A:['Full list on the left','Every step and every repeat listed. Long for looping recipes.',()=>{soGrid('200px minmax(0,1fr)');document.getElementById('sosteps').className='steps';return '<h4>STEPS</h4>'+FULL.join('');}],
+B:['Across the top','A horizontal step bar above the answers; answers get the full width. Repeats squeeze together.',()=>{soGrid('1fr');document.getElementById('sosteps').className='hsteps';return ['✓ Positions','✓ Standoff ×2','✗ Ceasefire 1','● Ceasefire 3/4','○ Treaty','○ Sign','○ Accept'].map((t,i)=>`<div class="st ${t.startsWith('●')?'now view':t.startsWith('○')?'':'done'}"><b>${t}</b></div>`).join('<span class="ar2">›</span>');}],
+C:['Thin icon rail','Steps shrink to small icons; hover or click to see names. Most room for answers.',()=>{soGrid('54px minmax(0,1fr)');document.getElementById('sosteps').className='steps thin';return ['✓','⚔','✗','⚔','●','○','○','○'].map((t,i)=>`<div class="st ${t=='●'?'now view':t=='○'?'':'done'}" title="step ${i+1}"><b>${t}</b></div>`).join('');}],
+D:['Left list, repeats folded','As A, but each loop is one group ("Standoff → Ceasefire · ×2") you can open. The list stays the same length however many rounds happen.',()=>{soGrid('200px minmax(0,1fr)');document.getElementById('sosteps').className='steps';return '<h4>STEPS</h4>'+S_('done','✓ Positions','Ask many','4 stances')+`<div class="grp"><div class="gh"><span>↻ Standoff → Ceasefire</span><span>round 2 of max 5 ▾</span></div>${S_('done','✓ Round 1 · ✗ 1 of 4 ready','','')}${S_('now view','● Round 2 · 3 of 4 ready','','Claude still to answer')}</div>`+S_('','○ Draft treaty','Ask','after all 4 are ready')+S_('','○ Sign','Round','')+S_('','○ You accept','Verdict','');}]}};
+pick.p9='D';
+
+const MENU3='<div class="menu" style="top:auto;bottom:34px;left:auto;right:0"><div class="h">⋯ ON THIS ANSWER</div><div>⧉ Copy</div><div>✎ Fix capture</div><div>⇆ Show original</div><div>💾 Save to folder</div><div>↳ Spin off a thread</div><div>✎ Edit the prompt & redo</div><div>📋 Paste answer by hand</div></div>';
+const ansEl=()=>{const e=document.getElementById('ans');e.style.gridTemplateRows='';return e;};
+const cardX=(a,cls,menu)=>a?card(a).replace('<div class="u"',`<div class="u ${cls||''}"`).replace('<button>⋯</button></div></div>',`<span style="position:relative"><button>⋯</button>${menu?MENU3:''}</span></div></div>`):card(a).replace('class="u wait"',`class="u wait ${cls||''}"`);
+PARTS.p10={label:'Part 8 · Answer cards',screen:'run',el:'ans',v:{
+A:['2×2 grid','Equal cards; long text is cut; footer ★ Keep · ↻ Redo · ⌨ See in dock · ⋯ (menu shown open on Qwen).',()=>{ansEl().className='ans';return A[2].map((a,i)=>cardX(a,'',i==0)).join('');}],
+B:['Grid, click to expand','Click a card: it opens big with the full text; the others become small cards on the right. Click again to go back.',()=>{ansEl().className='ans ansB';return cardX(A[2][0],'big2',false)+[A[2][1],A[2][2],A[2][3]].map(a=>cardX(a,'mini')).join('');}],
+C:['One column, full text','Answers stacked one under another, full length, scroll down. Like reading a transcript of this step.',()=>{ansEl().className='ans ansC';return A[2].map(a=>cardX(a)).join('');}],
+D:['Board: AIs × steps','Columns = AIs, rows = steps. See how each AI\'s position moved from openings to rebuttals at a glance.',()=>{ansEl().className='ans ansD';const ks=['qwen','agy','kimi','claude'],nm=['Qwen · For','Antigravity · Against','Kimi · For','Claude · Against'];return '<span></span>'+ks.map((k,i)=>`<div class="hd2" style="border-color:${C[k]};color:${C[k]}">${nm[i]}</div>`).join('')+[1,2].map(n=>`<div class="rh">${n==1?'Openings':'Rebuttals'}</div>`+A[n].map(a=>a?`<div class="u" style="border-top-width:1px;border-top-color:${C[a[0]]}"><div class="tx">${a[2].slice(0,150)}…</div></div>`:`<div class="u wait"><div class="dim" style="color:var(--am)">waiting in dock ↵</div></div>`).join('')).join('');}]}};
+pick.p10='B';
+
+const SUM={qwen:['Weekly pain forces automation; monthly hides the steps.','Agrees releases cost effort; says that\'s a reason to do it more.'],
+agy:['Automation cuts deploy clicks, not customer comms, QA and support prep.','Concedes CI/CD; disputes that it removes product overhead.'],
+kimi:['Flags already make releases weekly-sized; holding a month only delays feedback.','Turns Antigravity\'s flag point against them.'],
+claude:null};
+const NAME={qwen:'Qwen · For',agy:'Antigravity · Against',kimi:'Kimi · For',claude:'Claude · Against'};
+const TERM={qwen:'> [Debate · For · R2] …\n✦ Wrote debate-r2.answer.md\n> _',agy:'> [Debate · Against · R2] …\n✓ Edited debate-r2.answer.md\n> _',kimi:'> [Debate · For · R2] …\n✓ answer saved\n> _',claude:'> [Debate · Against · R2] Kimi (For) said: <<<…>>> Reply to that point. Under 150 words.▌'};
+const sumBody=k=>SUM[k]?`<div class="sm"><div><span class="k3">MAIN POINT</span>${SUM[k][0]}</div><div><span class="k3">VS OTHERS</span>${SUM[k][1]}</div></div>`:'';
+const scard=(k,o={})=>{if(!SUM[k])return `<div class="u wait ${o.cls||''}" style="border-top-color:var(--claude)"><div class="uh" style="color:var(--claude)">${NAME[k]}</div><div class="big">Typed in the dock · press Enter ↵</div>${o.term?`<div class="mt lit" style="text-align:left;width:100%">${TERM[k]}</div>`:''}</div>`;
+ return `<div class="u ${o.cls||''}" style="border-top-color:${C[k]}"><div class="uh"><span style="color:${C[k]}">${NAME[k]}</span>${o.flip?`<span class="flip"><span class="${o.flip=='a'?'on':''}">☰ answer</span><span class="${o.flip=='t'?'on':''}">⌨ terminal</span></span>`:`<span class="s" style="color:var(--ok)">✓</span>`}</div>${o.flip=='t'?`<div class="mt" style="flex:1;margin:0">${TERM[k]}\n\n(read-only mirror — type in the dock)</div>`:(o.full?`<div class="tx">${A[2].find(x=>x&&x[0]==k)[2]}</div>`:sumBody(k))}${o.term?`<div class="mt">${TERM[k]}</div>`:''}<div class="ft"><button>★</button><button>↻</button>${o.full?'':'<button>Full text ▾</button>'}<button>⋯</button></div></div>`;};
+const KS=['qwen','agy','kimi','claude'];
+PARTS.p11={label:'Part 8+ · Summaries & terminals',screen:'run',el:'ans',v:{
+B:['B as chosen','Grid, click to expand (full text). Shown for comparison.',()=>{ansEl().className='ans ansB';return cardX(A[2][0],'big2',false)+[A[2][1],A[2][2],A[2][3]].map(a=>cardX(a,'mini')).join('');}],
+E:['Summary cards','Each card shows a 2-line summary written by a local AI (main point · vs others). "Full text ▾" opens the B view.',()=>{ansEl().className='ans';return KS.map(k=>scard(k)).join('');}],
+F:['Summary + live terminal strip','Summary on top, the last 3 lines of that AI\'s dock terminal at the bottom of its card. Claude\'s card shows its typed turn waiting.',()=>{ansEl().className='ans';return KS.map(k=>scard(k,{term:1})).join('');}],
+G:['Digest + one-liners','A local AI writes "where it stands" on top; each AI is one line; click a line to open its full card.',()=>{ansEl().className='ans ansC';return `<div class="dig"><b>Where it stands after rebuttals</b><br>For (Qwen, Kimi): weekly forces automation and fast feedback.<br>Against (Antigravity; Claude pending): automation doesn't remove customer-facing overhead.<br><b>Agree:</b> deploy continuously behind flags. <b>Split:</b> whether customer releases should be weekly.</div>`+KS.map(k=>`<div class="ol" style="border-left-color:${C[k]}"><span style="color:${C[k]}">${NAME[k]}</span><span>${SUM[k]?SUM[k][0]:'<span style="color:var(--am)">Typed in the dock · press Enter ↵</span>'}</span><span class="r3" style="color:${SUM[k]?'var(--ok)':'var(--am)'}">${SUM[k]?'✓ open ▸':'waiting'}</span></div>`).join('');}],
+H:['Flip each card: answer ⇄ terminal','Each card has ☰ answer | ⌨ terminal. Terminal side is a read-only mirror; typing stays in the dock. (Antigravity flipped here.)',()=>{ansEl().className='ans';return scard('qwen',{flip:'a'})+scard('agy',{flip:'t'})+scard('kimi',{flip:'a'})+scard('claude',{term:1});}],
+'B+E+G':['Digest + summary cards + expand','Digest line on top, summary cards below, click any card to expand to full text (B). Board (D) under 📖 Read all.',()=>{ansEl().className='ans';ansEl().style.gridTemplateRows='auto 1fr 1fr';return `<div class="dig" style="grid-column:1/-1;margin:0"><b>Where it stands:</b> For says weekly forces automation · Against says overhead isn't only deploys · <b>Agree:</b> flags · <b>Split:</b> customer cadence</div>`+KS.map(k=>scard(k)).join('');}]}};
+pick.p11='B+E+G';
+// recipes screen
+const stp2=(arr)=>'<h4>STEPS</h4>'+arr.map(a=>`<div class="st ${a[0]}"><span class="blk">${a[2]||''}</span><b>${a[1]}</b>${a[3]?`<small>${a[3]}</small>`:''}</div>`).join('');
+const rtop=(t,r)=>{document.getElementById('recTop').innerHTML=`<span class="tt">${t}</span><span class="rt">${r}</span>`;};
+const setS=(a)=>{document.getElementById('recSteps').innerHTML=stp2(a);};
+const bigCard=(k,title,body,extra)=>`<div class="u" style="border-top-color:${C[k]||'var(--local)'};height:100%"><div class="uh"><span style="color:${C[k]||'var(--local)'}">${title}</span><span class="s" style="color:var(--ok)">✓</span></div>${body}${extra||''}<div class="ft"><button>★</button><button>↻</button><button>Full text ▾</button><button>⋯</button></div></div>`;
+const sm2=(a,b)=>`<div class="sm"><div><span class="k3">MAIN POINT</span>${a}</div>${b?`<div><span class="k3">VS OTHERS</span>${b}</div>`:''}</div>`;
+PARTS.p12={label:'Across recipes (answer area adapts to the step\'s block)',screen:'recipes',el:'recBody',v:{
+Single:['Single · Ask','1 AI → one big card with summary + full text open by default, its terminal strip under it.',()=>{rtop('Explain the save-file bug','Single');setS([['now view','● Answer','Ask','Qwen']]);return bigCard('qwen','Qwen',`<div class="tx" style="flex:none">The bug is in save(): it writes the file before the folder exists. On a fresh install the folder is missing, so the first save fails silently. Fix: create the folder first (mkdir with recursive), then write. Add a test that saves into an empty temp folder.</div>`,`<div class="mt">> fix the save-file bug…\n✦ Wrote answer\n> _</div>`);}],
+Duel:['Duel · Ask many (2) → Verdict','2 AIs → two columns side by side, then "Pick the better one" under them.',()=>{rtop('Name for the new scout feature','Duel');setS([['done','✓ Two answers','Ask many'],['now view','● You pick','Verdict']]);return `<div class="cols2" style="height:auto">${bigCard('agy','Antigravity',sm2('"Scouts": short, matches the toolbelt idea.','Says "Finder" is too generic.'))}${bigCard('kimi','Kimi',sm2('"Lookout": friendly, says what it does.','Says "Scouts" clashes with Greyspace names.'))}</div><div class="between" style="margin-top:10px"><span>Which one?</span><button>◀ Antigravity</button><button>Kimi ▶</button><button>Neither — redo</button></div>`;}],
+Debate:['Debate · Ask many → Round → Verdict','Sides become columns: For on the left, Against on the right. Each card = summary; click to expand.',()=>{rtop('Should a small team ship every week or every month?','⚔ Debate');setS([['done','✓ Openings','Ask many'],['now view','● Rebuttals · 3 of 4','Round'],['','○ Verdict','Verdict']]);return `<div class="cols2"><div><div class="colh" style="border-color:var(--ok);color:var(--ok)">FOR · ship weekly</div>${scard('qwen')}<div style="height:8px"></div>${scard('kimi')}</div><div><div class="colh" style="border-color:#ff6b8a;color:#ff6b8a">AGAINST · ship monthly</div>${scard('agy')}<div style="height:8px"></div>${scard('claude')}</div></div>`;}],
+Standoff:['Standoff · Round + Check loop','4 cards, each with its READY/NOT YET badge and "common ground" line; the loop box sits in the steps list.',()=>{rtop('How should we roll out the new pricing?','✶ Standoff → Treaty');setS([['done','✓ Positions','Ask many'],['now view','↻ Standoff → Ceasefire · round 2','Round','3 of 4 ready'],['','○ Treaty → Sign → Accept','']]);return `<div class="ans">${[['qwen','one launch date, 60-day notice'],['agy','12-month grandfathering, then everyone moves'],['kimi','30-day test on new sign-ups, then one date']].map(x=>`<div class="u" style="border-top-color:${C[x[0]]}"><div class="uh"><span style="color:${C[x[0]]}">${AI[x[0]][0]}</span><span class="s" style="color:var(--ok)">✓ READY</span></div><div class="sm"><div><span class="k3">COMMON GROUND</span>${x[1]}</div></div><div class="ft"><button>Full text ▾</button><button>⋯</button></div></div>`).join('')}${scard('claude')}</div>`;}],
+'Ask all':['Ask all · Ask many (6)','6 AIs (cloud + local) → 3×2 small summary cards, plus a one-line digest of agreement on top.',()=>{rtop('Best way to cache model downloads?','Ask all');setS([['now view','● Everyone answers · 6 of 6','Ask many']]);const six=[['qwen','Qwen','Content-hash cache in ~/.cache, shared'],['agy','Antigravity','Same, plus a size cap with LRU'],['kimi','Kimi','Use the tool\'s own cache dir; don\'t invent one'],['claude','Claude','Hash cache + lock file for parallel pulls'],['local','Gemma 4 (local)','Hash cache; skip LRU until needed'],['local','Laguna (local)','Symlink into one store']];return `<div class="dig"><b>Agreement:</b> 5 of 6 say one shared, content-hash cache. <b>Differs:</b> size cap (2 yes), lock file (1).</div><div class="g3">${six.map(x=>`<div class="u" style="border-top-color:${C[x[0]]||'var(--local)'}"><div class="uh"><span style="color:${C[x[0]]||'var(--local)'}">${x[1]}</span><span class="s" style="color:var(--ok)">✓</span></div><div class="sm">${x[2]}</div><div class="ft"><button>Full ▾</button><button>⋯</button></div></div>`).join('')}</div>`;}],
+'Code review':['Your recipe · hand-off chain','Step 2 shows what it was handed (Qwen\'s fix from step 1) as an input strip on top, then the bug-hunters\' cards.',()=>{rtop('Fix: settings page crashes on empty name','Code review · yours');setS([['done','✓ Write the fix','Ask','Qwen'],['now view','● Find bugs · 1 of 2','Ask many','sees: last step'],['','○ Merge','Ask','sees: all answers'],['','○ Good enough?','Check'],['','○ Verdict','Verdict']]);return `<div class="inp3">HANDED IN FROM STEP 1 · <b>Qwen's fix</b> — guards empty name, adds a test · <span style="color:var(--cy)">view ▾</span></div><div class="cols2" style="height:auto">${bigCard('agy','Antigravity · bug hunt',sm2('Test misses whitespace-only names ("   ").','Fix itself looks right.'))}<div class="u wait" style="border-top-color:var(--kimi)"><div class="uh" style="color:var(--kimi)">Kimi · bug hunt</div><div class="big">Typed in the dock · press Enter ↵</div></div></div>`;}]}};
+pick.p12='Debate';
+
+const COMP0='<div class="in">Ask a follow-up…</div><span>📎</span><button>Send ▸</button>';
+const setB=(bt,comp,rail)=>{const b=document.getElementById('between');b.classList.remove('hidden');b.style.display=bt===null?'none':'';if(bt!==null)b.innerHTML=bt;document.getElementById('runComp').innerHTML=comp||COMP0;const st=document.querySelector('[data-p=run] .st.now');document.querySelectorAll('.btw2').forEach(x=>x.remove());if(rail&&st)st.insertAdjacentHTML('afterend',rail);};
+PARTS.p13={label:'Part 9 · Between steps',screen:'run',el:'between',v:{
+A:['Bar under the answers','After the step: ✎ Add a note · ⇄ Swap a speaker · Continue ▸ — a bar under the cards.',()=>{setTimeout(()=>setB('<span>After Rebuttals:</span><button>✎ Add a note</button><button>⇄ Swap a speaker</button><button class="cont">Go to Verdict ▸</button>'));return document.getElementById('between').innerHTML;}],
+B:['Pause box in the steps list','A "⏸ Your turn" box appears in the steps list right after the step; answers area stays clean.',()=>{setTimeout(()=>setB(null,null,'<div class="btw2"><b style="color:var(--am)">⏸ Your turn</b><div style="color:var(--dim);margin-top:2px">before Verdict</div><div class="bb"><button>✎ Note</button><button>⇄ Swap</button><button style="color:var(--cy);border-color:var(--cy)">Continue ▸</button></div></div>'));return '';}],
+C:['The bottom box becomes the note box','Between steps, the follow-up box at the bottom turns into "Note for the next step…" with Continue ▸ next to it. One place to type.',()=>{setTimeout(()=>setB(null,'<span style="color:var(--am);font-size:12px;white-space:nowrap">⏸ Before Verdict</span><div class="in" style="border-color:var(--am)">Note for the next step (optional)… e.g. "judge on cost, not speed"</div><button>⇄ Swap</button><button class="cont" style="color:var(--cy);border-color:var(--cy)">Continue ▸</button>'));return '';}],
+D:['Auto-continue with a countdown','If "Pause between steps" is off: a short countdown, then it moves on. "Hold" stops it.',()=>{setTimeout(()=>setB('<span>Next: Verdict in <span class="cnt">0:20</span></span><button>✋ Hold</button><button>✎ Add a note</button><button class="cont">Go now ▸</button>'));return document.getElementById('between').innerHTML;}],
+'C+D':['Note box + countdown when not pausing','C when "Pause between steps" is on (default); D when it is off.',()=>{setTimeout(()=>setB(null,'<span style="color:var(--am);font-size:12px;white-space:nowrap">⏸ Before Verdict</span><div class="in" style="border-color:var(--am)">Note for the next step (optional)…</div><button>⇄ Swap</button><button class="cont" style="color:var(--cy);border-color:var(--cy)">Continue ▸</button>'));return '';}]}};
+pick.p13='C';
+
+// ===== LIVE WALKTHROUGH =====
+const LK=['qwen','agy','kimi','claude'],LN={qwen:'Qwen',agy:'Antigravity',kimi:'Kimi',claude:'Claude'};
+const T_=(o)=>o; // event: {ev, steps:[[cls,label]], cards:{k:[status,text]}, files:[[path,flag]], term:{k:[state,text]}}
+const RUNS={
+Debate:{title:'Should a small team ship every week or every month?',rc:'⚔ Debate',ev:[
+{ev:'<b>You pressed Start.</b> NexusHub creates the chat folder, writes <b>brief.md</b> (question + recipe fields) and copies your attached file into <b>inputs/</b> (read-only).',steps:[['now view','● Openings · 0 of 4'],['','○ Rebuttals'],['','○ Verdict']],cards:{},files:[['chat-ship-weekly/','dir'],['  brief.md','new'],['  inputs/release-checklist.md','new']],term:{qwen:['idle','<span class="d">qwen · idle · last used in "Scout" chat</span>\n> _'],agy:['idle','<span class="d">antigravity · idle</span>\n> _'],kimi:['off','<span class="d">kimi · off · turned on for this chat</span>\n$ kimi_'],claude:['idle','<span class="d">claude · idle</span>\n> _']}},
+{ev:'<b>Memory switch.</b> Qwen\'s terminal was last used by another chat, so NexusHub types the switch to <b>this chat\'s memory</b> first. Kimi needs its start. These are the only "extra" Enters — once per AI per chat.',steps:[['now view','● Openings · 0 of 4'],['','○ Rebuttals'],['','○ Verdict']],cards:{},files:[['chat-ship-weekly/','dir'],['  brief.md',''],['  inputs/release-checklist.md','ro']],term:{qwen:['enter','<span class="d">qwen · switching memory</span>\n> <span class="y">/chat resume ship-weekly</span>▌\n<span class="d">press Enter</span>'],agy:['idle','<span class="d">antigravity · new to this chat → fresh memory, no switch needed</span>\n> _'],kimi:['enter','$ <span class="y">kimi</span>▌\n<span class="d">press Enter to start (your rule)</span>'],claude:['idle','<span class="d">claude · fresh memory for this chat</span>\n> _']}},
+{ev:'<b>Openings typed.</b> For each AI NexusHub writes <b>desk/in.md</b> (question, its side, the attached file) and types one short line. Every pane is lit: you press Enter in each.',steps:[['now view','● Openings · typed, 4 Enters'],['','○ Rebuttals'],['','○ Verdict']],cards:{qwen:['in dock ↵','For · waiting for your Enter'],agy:['in dock ↵','Against · waiting'],kimi:['in dock ↵','For · waiting'],claude:['in dock ↵','Against · waiting']},files:[['chat-ship-weekly/','dir'],['  brief.md',''],['  inputs/release-checklist.md','ro'],['desks/qwen/in.md','new'],['desks/antigravity/in.md','new'],['desks/kimi/in.md','new'],['desks/claude/in.md','new']],term:{qwen:['enter','<span class="sw">↺ memory: ship-weekly</span>\n> <span class="y">[Debate · For · Openings] Read desk/in.md. Write your answer to desk/qwen.answer.md.</span>▌'],agy:['enter','> <span class="y">[Debate · Against · Openings] Read desk/in.md. Write your answer to desk/antigravity.answer.md.</span>▌'],kimi:['enter','> <span class="y">[Debate · For · Openings] Read desk/in.md. Write desk/kimi.answer.md.</span>▌'],claude:['enter','> <span class="y">[Debate · Against · Openings] Read desk/in.md. Write desk/claude.answer.md.</span>▌']}},
+{ev:'<b>Answers land.</b> Each AI writes only its own answer file. NexusHub files them into <b>steps/01-openings/</b>, clears the desks, and a local AI writes the 2-line summaries + the "where it stands" digest.',steps:[['done','✓ Openings · 4 of 4'],['now view','● Rebuttals · preparing'],['','○ Verdict']],cards:{qwen:['✓','Weekly turns release into a habit; small diffs, fast rollbacks.'],agy:['✓','Deploy continuously behind flags; release to customers monthly.'],kimi:['✓','Ceremony shrinks to a checklist when done weekly.'],claude:['✓','A 3–5 person team has little ceremony to shrink.']},files:[['chat-ship-weekly/','dir'],['  brief.md',''],['  steps/01-openings/qwen.md','new'],['  steps/01-openings/antigravity.md','new'],['  steps/01-openings/kimi.md','new'],['  steps/01-openings/claude.md','new'],['  steps/01-openings/summary.md','new']],term:{qwen:['done','> [Debate · For · Openings] …\n✦ Wrote desk/qwen.answer.md\n> _'],agy:['done','> [Debate · Against · Openings] …\n✓ Edited desk/antigravity.answer.md\n> _'],kimi:['done','> …\n✓ answer saved\n> _'],claude:['done','> …\n⏺ Wrote desk/claude.answer.md\n> _']}},
+{ev:'<b>Hand-off (cross-AI).</b> Rebuttals "see" the other side\'s openings. NexusHub copies <b>only</b> those into each desk/in.md — Qwen gets Antigravity\'s + Claude\'s openings, never its teammate\'s files directly.',steps:[['done','✓ Openings · 4 of 4'],['now view','● Rebuttals · typed, 4 Enters'],['','○ Verdict']],cards:{qwen:['in dock ↵','sees: Antigravity + Claude openings'],agy:['in dock ↵','sees: Qwen + Kimi openings'],kimi:['in dock ↵','sees: Antigravity + Claude openings'],claude:['in dock ↵','sees: Qwen + Kimi openings']},files:[['chat-ship-weekly/','dir'],['  steps/01-openings/ (4 + summary)',''],['desks/qwen/in.md  ← opp. openings','new'],['desks/antigravity/in.md','new'],['desks/kimi/in.md','new'],['desks/claude/in.md','new']],term:{qwen:['enter','> <span class="y">[Debate · For · Rebuttals] Read desk/in.md (the other side\'s openings). Reply. Write desk/qwen.answer.md.</span>▌'],agy:['enter','> <span class="y">[Debate · Against · Rebuttals] Read desk/in.md. Reply. Write desk/antigravity.answer.md.</span>▌'],kimi:['enter','> <span class="y">[… Rebuttals] Read desk/in.md …</span>▌'],claude:['enter','> <span class="y">[… Rebuttals] Read desk/in.md …</span>▌']}},
+{ev:'<b>Rebuttals land</b> → steps/02-rebuttals/. Digest updates. The chat pauses for you (note box at the bottom → Continue).',steps:[['done','✓ Openings'],['done','✓ Rebuttals · 4 of 4'],['now view','⏸ Your turn → Verdict']],cards:{qwen:['✓','Weekly pain forces automation.'],agy:['✓','Automation cuts clicks, not customer overhead.'],kimi:['✓','Flags already make releases weekly-sized.'],claude:['✓','Weekly cadence taxes support and QA.']},files:[['chat-ship-weekly/','dir'],['  steps/01-openings/ (4 + summary)',''],['  steps/02-rebuttals/ (4 + summary)','new']],term:{qwen:['done','✦ Wrote desk/qwen.answer.md\n> _'],agy:['done','✓ Edited desk/antigravity.answer.md\n> _'],kimi:['done','✓ answer saved\n> _'],claude:['done','⏺ Wrote desk/claude.answer.md\n> _']}},
+{ev:'<b>Verdict · you.</b> You pick and score; a local AI drafts lessons. <b>final.md</b> is written. Terminals go idle but keep this chat\'s memory for follow-ups — and are free for other chats right away.',steps:[['done','✓ Openings'],['done','✓ Rebuttals'],['done','✓ Verdict · For wins']],cards:{qwen:['✓','winner side'],agy:['✓',''],kimi:['✓','winner side'],claude:['✓','']},files:[['chat-ship-weekly/','dir'],['  steps/01-openings/',''],['  steps/02-rebuttals/',''],['  verdict.md','new'],['  lessons.md (local draft)','new'],['  final.md','new']],term:{qwen:['idle','<span class="d">idle · memory kept: ship-weekly</span>\n> _'],agy:['busy','<span class="sw">↺ memory: scout-tools</span> (another chat)\n> [Scout · …] ▌'],kimi:['idle','<span class="d">idle · kimi stays on for this chat only</span>\n> _'],claude:['idle','<span class="d">idle · memory kept</span>\n> _']}}]},
+Standoff:{title:'How should we roll out the new pricing?',rc:'✶ Standoff → Treaty',ev:[
+{ev:'<b>Positions.</b> Same as openings: each AI gets desk/in.md with the question and writes its own stance.',steps:[['now view','● Positions · typed'],['','○ ↻ Standoff → Ceasefire'],['','○ Treaty → Sign → Accept']],cards:{qwen:['in dock ↵','stance'],agy:['in dock ↵','stance'],kimi:['in dock ↵','stance'],claude:['in dock ↵','stance']},files:[['chat-pricing/','dir'],['  brief.md','new'],['desks/*/in.md (4)','new']],term:Object.fromEntries(LK.map(k=>[k,['enter',`> <span class="y">[Standoff · Positions] Read desk/in.md. State your stance. Write desk/${k}.answer.md.</span>▌`]]))},
+{ev:'<b>Standoff round.</b> Everyone sees <b>everyone else\'s</b> last answer (Sees: all answers, minus own). Each attacks and defends.',steps:[['done','✓ Positions'],['now view','● ↻ Round 1 · typed'],['','○ Treaty → Sign → Accept']],cards:{qwen:['in dock ↵','sees 3 stances'],agy:['in dock ↵','sees 3 stances'],kimi:['in dock ↵','sees 3 stances'],claude:['in dock ↵','sees 3 stances']},files:[['chat-pricing/','dir'],['  steps/01-positions/ (4)',''],['desks/*/in.md ← 3 others each','new']],term:Object.fromEntries(LK.map(k=>[k,['enter','> <span class="y">[Standoff · Round 1] Read desk/in.md (the other 3). Attack, defend. End with READY or NOT YET + "I accept: AI – point" lines.</span>▌']]))},
+{ev:'<b>Ceasefire check (automatic).</b> NexusHub reads the READY / NOT YET line and the "I accept" lines from each answer file and writes <b>ceasefire-1.json</b>. Only 1 of 4 ready → back to the standoff (round 2 of max 5).',steps:[['done','✓ Positions'],['now view','● ↻ Round 1 · ✗ 1 of 4 ready'],['','○ Treaty → Sign → Accept']],cards:{qwen:['NOT YET','won\'t accept regional rollout'],agy:['READY','accepts: 60-day notice'],kimi:['NOT YET','needs a test phase'],claude:['NOT YET','tiers first']},files:[['chat-pricing/','dir'],['  steps/02-round-1/ (4)','new'],['  steps/02-round-1/ceasefire.json','new']],term:Object.fromEntries(LK.map(k=>[k,['done','✓ Wrote desk/'+k+'.answer.md\n> _']]))},
+{ev:'<b>Round 2 → all 4 READY.</b> The tally counts accepted points per AI from the answer files: Antigravity 5, Qwen 4, Kimi 3, Claude 1 → <b>3 drafters</b> (3+ points, max 3).',steps:[['done','✓ Positions'],['done','✓ ↻ 2 rounds · 4 of 4 ready'],['now view','● Treaty: 3 drafts typed']],cards:{qwen:['drafting ↵','4 points'],agy:['drafting ↵','5 points'],kimi:['drafting ↵','3 points'],claude:['waits','1 point · votes later']},files:[['chat-pricing/','dir'],['  steps/03-round-2/ (4)',''],['  treaty/tally.json','new'],['desks/{agy,qwen,kimi}/in.md ← all accepted points','new']],term:{qwen:['enter','> <span class="y">[Treaty · Draft] Read desk/in.md (all accepted points). Keep each or drop it with a reason. Write desk/qwen.answer.md.</span>▌'],agy:['enter','> <span class="y">[Treaty · Draft] …</span>▌'],kimi:['enter','> <span class="y">[Treaty · Draft] …</span>▌'],claude:['idle','<span class="d">not drafting · free for other chats</span>\n> _']}},
+{ev:'<b>Vote → amend → sign.</b> Drafts filed to treaty/drafts/. Each AI gets the other drafts (not its own) and votes; then each loser proposes one amendment; the winner answers; then sign / object. Each is one short typed turn.',steps:[['done','✓ Positions · ↻ 2 rounds'],['done','✓ Drafts · vote · amend'],['now view','● Sign · 3 yes · 1 objection']],cards:{qwen:['✓ signs',''],agy:['✓ signs','(drafter)'],kimi:['✓ signs',''],claude:['objects','"12 months too long for tiny plans"']},files:[['chat-pricing/treaty/','dir'],['  drafts/antigravity.md · qwen.md · kimi.md','new'],['  votes.json','new'],['  amendments.md','new'],['  signatures.json','new']],term:Object.fromEntries(LK.map(k=>[k,['done','> [Treaty · Sign] …\n✓ Wrote desk/'+k+'.answer.md\n> _']]))},
+{ev:'<b>Fix pass → you accept.</b> Antigravity gets Claude\'s objection and fixes clause 3 once. You accept → <b>final.md</b> (treaty + any objections attached).',steps:[['done','✓ Positions · ↻ 2 rounds'],['done','✓ Treaty · signed'],['done','✓ You accepted']],cards:{qwen:['✓',''],agy:['✓ fixed','clause 3: 6 months for small plans'],kimi:['✓',''],claude:['✓','objection resolved']},files:[['chat-pricing/','dir'],['  treaty/fix-pass.md','new'],['  final.md','new']],term:Object.fromEntries(LK.map(k=>[k,['idle','<span class="d">idle · memory kept: pricing</span>\n> _']]))}]},
+'Code review':{title:'Fix: settings page crashes on empty name',rc:'Code review · yours',ev:[
+{ev:'<b>Step 1 · Ask (Qwen only).</b> Qwen gets the question + your attached files. The other 3 terminals stay free — Antigravity is busy in another chat meanwhile.',steps:[['now view','● Write the fix · Qwen'],['','○ Find bugs'],['','○ Merge'],['','○ Good enough?']],cards:{qwen:['in dock ↵','write the fix'],agy:['—','not in this step'],kimi:['—','not in this step'],claude:['—','not in this recipe']},files:[['chat-settings-crash/','dir'],['  brief.md','new'],['  inputs/Settings.tsx','new'],['desks/qwen/in.md','new']],term:{qwen:['enter','> <span class="y">[Code review · Write the fix] Read desk/in.md. Write desk/qwen.answer.md.</span>▌'],agy:['busy','<span class="sw">↺ memory: scout-tools</span> (another chat)\n✓ Edited desk/antigravity.answer.md'],kimi:['off','<span class="d">kimi · off</span>'],claude:['idle','<span class="d">idle</span>\n> _']}},
+{ev:'<b>Step 2 · Ask many, Sees: last step (hand-off).</b> Qwen\'s fix is copied into Antigravity\'s and Kimi\'s desks. Antigravity finished its other chat, so NexusHub types the memory switch first.',steps:[['done','✓ Write the fix'],['now view','● Find bugs · typed'],['','○ Merge'],['','○ Good enough?']],cards:{qwen:['✓','guards empty name + test'],agy:['in dock ↵','sees: Qwen\'s fix'],kimi:['in dock ↵','sees: Qwen\'s fix'],claude:['—','']},files:[['chat-settings-crash/','dir'],['  steps/01-fix/qwen.md','new'],['desks/antigravity/in.md ← Qwen\'s fix','new'],['desks/kimi/in.md ← Qwen\'s fix','new']],term:{qwen:['done','✦ Wrote desk/qwen.answer.md\n> _'],agy:['enter','<span class="sw">↺ /switch → settings-crash memory</span> (1 Enter)\n> <span class="y">[Find bugs] Read desk/in.md (Qwen\'s fix). Write desk/antigravity.answer.md.</span>▌'],kimi:['enter','$ kimi (start · 1 Enter)\n> <span class="y">[Find bugs] Read desk/in.md …</span>▌'],claude:['idle','<span class="d">idle</span>\n> _']}},
+{ev:'<b>Step 3 · Ask, Sees: all answers (merge).</b> Qwen gets its own fix + both bug reports, and merges. Its memory already has step 1, so it continues naturally.',steps:[['done','✓ Write the fix'],['done','✓ Find bugs · 2 of 2'],['now view','● Merge · Qwen'],['','○ Good enough?']],cards:{qwen:['in dock ↵','sees: fix + 2 bug reports'],agy:['✓','misses whitespace names'],kimi:['✓','no issue found'],claude:['—','']},files:[['chat-settings-crash/','dir'],['  steps/02-bugs/antigravity.md · kimi.md','new'],['desks/qwen/in.md ← fix + 2 reports','new']],term:{qwen:['enter','> <span class="y">[Merge] Read desk/in.md (your fix + 2 bug reports). Write the final fix to desk/qwen.answer.md.</span>▌'],agy:['done','✓ Edited desk/antigravity.answer.md\n> _'],kimi:['done','✓ answer saved\n> _'],claude:['idle','> _']}},
+{ev:'<b>Step 4 · Check (you).</b> Good enough? <b>No</b> → back to step 2 (loop 2 of max 3). <b>Yes</b> → Verdict, final.md. The steps list folds the loop into one box.',steps:[['done','✓ Write the fix'],['done','✓ Find bugs'],['done','✓ Merge'],['now view','⏸ Good enough? · you']],cards:{qwen:['✓','final fix + whitespace test'],agy:['✓',''],kimi:['✓',''],claude:['—','']},files:[['chat-settings-crash/','dir'],['  steps/03-merge/qwen.md','new'],['  (on Yes) final.md','']],term:{qwen:['done','✦ Wrote desk/qwen.answer.md\n> _'],agy:['idle','> _'],kimi:['idle','> _'],claude:['idle','> _']}}]},
+Single:{title:'Explain the save-file bug',rc:'Single',ev:[
+{ev:'<b>Single · Ask.</b> One AI, one desk, one Enter. The other three terminals are untouched and free.',steps:[['now view','● Answer · Qwen']],cards:{qwen:['in dock ↵','']},files:[['chat-save-bug/','dir'],['  brief.md','new'],['desks/qwen/in.md','new']],term:{qwen:['enter','> <span class="y">[Single] Read desk/in.md. Write desk/qwen.answer.md.</span>▌'],agy:['idle','> _'],kimi:['off','<span class="d">off</span>'],claude:['idle','> _']}},
+{ev:'<b>Answer lands</b> → steps/01-answer/qwen.md, shown as one big card. final.md = that answer.',steps:[['done','✓ Answer · Qwen']],cards:{qwen:['✓','save() writes before the folder exists → create it first.']},files:[['chat-save-bug/','dir'],['  steps/01-answer/qwen.md','new'],['  final.md','new']],term:{qwen:['done','✦ Wrote desk/qwen.answer.md\n> _'],agy:['idle','> _'],kimi:['off','<span class="d">off</span>'],claude:['idle','> _']}}]}};
+let lvR='Debate',lvI=0;
+function lvRender(){const R=RUNS[lvR],E=R.ev[lvI];
+ document.getElementById('lvTitle').textContent=R.title;document.getElementById('lvRecipe').textContent=R.rc;
+ document.getElementById('lvCount').textContent=`event ${lvI+1} of ${R.ev.length}`;
+ document.getElementById('lvEvent').innerHTML=E.ev;
+ document.getElementById('lvSteps').innerHTML='<h4>STEPS</h4>'+E.steps.map(x=>`<div class="st ${x[0]}"><b>${x[1]}</b></div>`).join('');
+ document.getElementById('lvCards').innerHTML=LK.filter(k=>E.cards[k]!==undefined).map(k=>{const c=E.cards[k],st=c[0];const col=st.startsWith('✓')||st=='READY'?'var(--ok)':st.includes('↵')?'var(--am)':st=='NOT YET'||st=='objects'?'#ff6b8a':'var(--dim)';return `<div class="lvc ${st=='—'?'idle':''}" style="border-top-color:${C[k]}"><div class="h"><span style="color:${C[k]}">${LN[k]}</span><span style="color:${col}">${st}</span></div><div class="b">${c[1]}</div></div>`;}).join('');
+ document.getElementById('lvFiles').innerHTML=E.files.map(f=>`<div class="fl ${f[1]}">${f[0]}</div>`).join('');
+ document.getElementById('lvTerms').innerHTML=LK.map(k=>{const t=E.term[k]||['idle','> _'];const lab={enter:'press Enter ↵',idle:'idle',done:'✓ done',busy:'busy · other chat',off:'off'}[t[0]];const col={enter:'var(--am)',idle:'var(--dim)',done:'var(--ok)',busy:'#ff9cf7',off:'#556'}[t[0]];return `<div class="lt ${t[0]=='enter'?'lit':''}"><div class="th2"><span class="dot" style="width:7px;height:7px;border-radius:50%;background:${C[k]}"></span><span style="color:${C[k]}">${LN[k]}</span><span class="st2" style="color:${col}">${lab}</span></div><div class="tb2">${t[1]}</div></div>`;}).join('');}
+PARTS.p14={label:'Live walkthrough · pick a recipe, then Next event ▶',screen:'live',el:'lvEvent',v:Object.fromEntries(Object.keys(RUNS).map(k=>[k,[k,'Step through '+k+' event by event: chat (left), its folder (right), all 4 terminals (bottom).',()=>{if(lvR!==k){lvR=k;lvI=0;}setTimeout(lvRender);return '';}]]))};
+pick.p14='Debate';
+
+const SCR=(n,v)=>`<div class="sc"><span>${n}</span><span class="dots">${[1,2,3,4,5].map(i=>`<span class="${i<=v?'f':''}"></span>`).join('')}</span></div>`;
+const QUICK=(pre)=>`<div class="vq"><span class="q2">Who made the better case?</span><button class="pk ${pre=='for'?'on':''}">◀ For · weekly</button><button class="pk">Against · monthly ▶</button><button class="pk">Tie</button><span style="margin-left:auto">Rate this run <span class="stars">★★★★☆</span></span></div>`;
+const SHEET=`<div class="vsheet"><div class="vcol"><h5 style="color:var(--ok)">FOR · weekly (Qwen, Kimi)</h5>Weekly pain forces automation; flags already make releases weekly-sized; feedback comes faster.${SCR('Evidence',4)}${SCR('Answered the other side',4)}${SCR('Clarity',5)}</div><div class="vcol"><h5 style="color:#ff6b8a">AGAINST · monthly (Antigravity, Claude)</h5>Automation removes clicks, not customer comms, QA and support prep; small teams pay the weekly toll.${SCR('Evidence',3)}${SCR('Answered the other side',3)}${SCR('Clarity',4)}</div></div><div class="less"><b>Lessons (drafted by local Gemma 4 · edit before saving)</b><br>• Separate "deploy" from "release to customers" up front — both sides agreed on flags.<br>• Ask each side for one number (hours per release) next time.</div>`;
+const ACC=`<div class="between" style="margin-top:10px"><span>final.md = your verdict + both sides\' summaries</span><button>✎ Edit lessons</button><button class="cont">✓ Save verdict</button></div>`;
+PARTS.p15={label:'Part 10 · Verdict',screen:'verdict',el:'vdBody',v:{
+A:['Full sheet','Both sides side by side, scores per side, pick the winner, rate the run, lessons drafted by a local AI.',()=>{document.getElementById('vdJudge').textContent='you judge';return QUICK()+SHEET+ACC;}],
+B:['Quick pick','One line: who won + a star rating + Save. Scores and lessons skipped (lessons can still be drafted later from ⋯).',()=>{document.getElementById('vdJudge').textContent='you judge';return QUICK()+`<div class="between" style="margin-top:10px"><span>Optional note…</span><button class="cont">✓ Save verdict</button></div>`;}],
+C:['AI judge, you confirm','When the recipe\'s judge is an AI (or an AI vote): its reasoning card first, its pick pre-selected; you confirm or overrule.',()=>{document.getElementById('vdJudge').textContent='judge: Claude · you confirm';return `<div class="jcard"><b style="color:var(--claude)">Judge · Claude</b> — picks <b style="color:var(--ok)">For</b>.<br>"Both sides agreed on flags; Against never showed what weekly costs in hours. For tied its case to feedback speed, which went unanswered."</div>`+QUICK('for')+`<div class="between" style="margin-top:10px"><span>Judge's pick is pre-selected.</span><button>Overrule</button><button class="cont">✓ Confirm</button></div>`;}],
+'A+D':['Quick line + full sheet open','Quick line on top; full sheet open by default (fold with ▴); AI judge card on top when an AI judges.',()=>{document.getElementById('vdJudge').textContent='you judge';return QUICK()+`<div style="margin-top:8px;color:var(--cy);font-size:12px">Scores & lessons ▴ fold</div>`+SHEET+ACC;}],
+D:['Quick pick, sheet on demand','Opens as B; "Scores & lessons ▾" opens the full sheet (A). If an AI judges, its card sits on top (C).',()=>{document.getElementById('vdJudge').textContent='you judge';return QUICK()+`<div style="margin-top:8px;color:var(--cy);font-size:12px">Scores & lessons ▾ (open)</div>`+SHEET+ACC;}]}};
+pick.p15='A+D';
+
+const TOM='<div class="tomenu"><div class="h">WHO ANSWERS THE FOLLOW-UP</div><div>● Everyone (4)</div><div>◀ For side (Qwen, Kimi)</div><div>Against side ▶ (Antigravity, Claude)</div><div>Qwen only · Kimi only · …</div><div>A local AI (free)</div></div>';
+const RCM='<div class="tomenu" style="left:auto;right:0;width:270px;border-color:var(--mg)"><div class="h">RUN A RECIPE ON THIS CHAT\'S RESULTS</div><div>✶ Standoff → Treaty (turn this debate into one agreed plan)</div><div>Duel (two AIs rewrite the winner\'s case)</div><div>Your recipes ▾</div></div>';
+PARTS.p16={label:'Part 11 · Follow-up box',screen:'verdict',el:'vdComp',v:{
+A:['Ask everyone','A follow-up goes to every speaker, in their own chat memory, as a new step.',()=>'<div class="in">Ask everyone a follow-up…</div><span>📎</span><button>Send ▸</button>'],
+B:['Pick who answers','"To: everyone ▾" lets you pick everyone, one side, one AI, or a local AI.',()=>`<span class="to">To: Everyone ▾${TOM}</span><div class="in">Ask a follow-up…</div><span>📎</span><button>Send ▸</button>`],
+C:['Chain a recipe','"Run a recipe ▸" starts another recipe that sees this chat\'s results (e.g. Standoff → Treaty on this debate).',()=>`<div class="in">Ask everyone a follow-up…</div><span>📎</span><span class="chainb" style="position:relative">⛓ Run a recipe ▸${RCM}</span><button>Send ▸</button>`],
+'B+C':['Pick who + chain a recipe','Both: "To: ▾" for a plain follow-up, "⛓ Run a recipe ▸" to chain.',()=>`<span class="to">To: Everyone ▾</span><div class="in">Ask a follow-up…</div><span>📎</span><span class="chainb">⛓ Run a recipe ▸</span><button>Send ▸</button>`]}};
+pick.p16='B+C';
+
+const DSTATE={qwen:['done','✦ Wrote desk/qwen.answer.md\n> _'],agy:['done','✓ Edited desk/antigravity.answer.md\n> _'],kimi:['enter','> <span class="y">[Debate · For · Rebuttals] Read desk/in.md. Write desk/kimi.answer.md.</span>▌'],claude:['enter','> <span class="y">[Debate · Against · Rebuttals] Read desk/in.md. Write desk/claude.answer.md.</span>▌']};
+const all4=()=>`<div class="lvterms">${LK.map(k=>{const t=DSTATE[k];const lab={enter:'press Enter ↵',done:'✓ done'}[t[0]];return `<div class="lt ${t[0]=='enter'?'lit':''}"><div class="th2"><span style="width:7px;height:7px;border-radius:50%;background:${C[k]}"></span><span style="color:${C[k]}">${LN[k]}</span><span class="st2" style="color:${t[0]=='enter'?'var(--am)':'var(--ok)'}">${lab}</span></div><div class="tb2">${t[1]}</div></div>`;}).join('')}</div>`;
+const hdr=(mode,extra)=>`<div class="dt"><span class="nm">DOCK</span><span class="dmode"><span class="${mode=='all'?'on':''}">▦ All 4</span><span class="${mode=='tabs'?'on':''}">▭ Tabs</span>${mode=='auto'?'<span class="on">◐ Auto</span>':''}</span>${extra||''}<span class="fold">▾ fold</span></div>`;
+const tabsRow=(sel)=>LK.map(k=>{const t=DSTATE[k];return `<span class="tab ${t[0]=='enter'?'lit':''} ${k==sel?'on':''}"><span class="dot" style="background:${C[k]}"></span>${LN[k]} ${t[0]=='enter'?'· Enter ↵':'✓'}</span>`;}).join('');
+const one=(k)=>`<div class="tb">${DSTATE[k][1]}</div>`;
+const setDock=(html)=>{document.getElementById('dockStd').style.display=html===null?'':'none';return html||'';};
+PARTS.p17={label:'Part 12 · How the 4 terminals show',screen:'run',el:'dockAlt',v:{
+A:['Tabs','One terminal at a time; tabs show status. Click a lit tab to see it.',()=>setDock(`<div class="dt"><span class="nm">DOCK</span>${tabsRow('kimi')}<span class="fold">▾ fold</span></div>`+one('kimi'))],
+B:['All 4 always','Four terminals side by side, all the time.',()=>setDock(hdr('all')+all4())],
+C:['Auto','All 4 when 2+ AIs wait for your Enter in this chat; a single tab when only one does. You can always switch.',()=>setDock(hdr('auto','<span style="font-size:11px;color:var(--am)">2 waiting → showing all 4</span>')+all4())],
+D:['Tabs + "Next Enter" button','Tabs, plus one big "Next Enter ↵" that jumps to the next terminal waiting for you, in order.',()=>setDock(`<div class="dt"><span class="nm">DOCK</span>${tabsRow('kimi')}<button class="nxe">Next Enter ↵ (1 of 2)</button><span class="fold">▾ fold</span></div>`+one('kimi'))],
+'C+D':['Auto + "Next Enter"','Auto layout, plus the "Next Enter ↵" jump button.',()=>setDock(hdr('auto','<button class="nxe">Next Enter ↵ (1 of 2)</button>')+all4())]}};
+pick.p17='C+D';
+
+const XP={gem:['Gemini CLI','#9b8cff'],codex:['Codex CLI','#c8d0d8']};
+const allN=(ks)=>{const n=ks.length,cols=n<=4?n:3;return `<div class="lvterms" style="grid-template-columns:repeat(${cols},minmax(0,1fr));height:${n>4?260:190}px">${ks.map(k=>{const nm=LN[k]||XP[k][0],col=C[k]||XP[k][1];const t=DSTATE[k]||['idle','<span class="d">idle · added later from Settings → Dock</span>\n> _'];const lab={enter:'press Enter ↵',done:'✓ done',idle:'idle'}[t[0]];return `<div class="lt ${t[0]=='enter'?'lit':''}" style="${n>4?'border-bottom:1px solid var(--ln)':''}"><div class="th2"><span style="width:7px;height:7px;border-radius:50%;background:${col}"></span><span style="color:${col}">${nm}</span><span class="st2" style="color:${t[0]=='enter'?'var(--am)':t[0]=='done'?'var(--ok)':'var(--dim)'}">${lab}</span></div><div class="tb2">${t[1]}</div></div>`;}).join('')}</div>`;};
+const hdrN=(n)=>`<div class="dt"><span class="nm">DOCK · ${n} AIs</span><span class="dmode"><span>▦ All</span><span>▭ Tabs</span><span class="on">◐ Auto</span></span><button class="nxe">Next Enter ↵ (1 of ${n>2?2:1})</button><span style="font-size:11px;color:var(--cy);margin-left:8px">＋ add AI · ⚙ Dock</span><span class="fold">▾ fold</span></div>`;
+Object.assign(PARTS.p17.v,{
+'2 AIs':['C+D with 2 AIs','You removed Antigravity and Kimi from the dock: 2 panes, each half width.',()=>{const save=DSTATE.claude;return setDock(hdrN(2)+allN(['qwen','claude']));}],
+'4 AIs':['C+D with 4 AIs','Today\'s 4: four columns.',()=>setDock(hdrN(4)+allN(LK))],
+'6 AIs':['C+D with 6 AIs','Two more CLIs added later (e.g. Gemini CLI, Codex CLI): grid becomes 3×2. Past 6, Auto falls back to tabs with lit ones first.',()=>setDock(hdrN(6)+allN([...LK,'gem','codex']))]});
+pick.p17='4 AIs';
+
+const QUEUE={qwen:'',agy:'next: Scout chat',kimi:'',claude:'next: Pricing chat'};
+const pane=(k,o)=>{const t=DSTATE[k];const lit=t[0]=='enter';const lab=lit?'press Enter ↵':'✓ done';
+ return `<div class="lt ${lit?'lit':''} ${o.dim&&!lit?'dimmed':''}" style="position:relative"><div class="th2"><span style="width:7px;height:7px;border-radius:50%;background:${C[k]}"></span><span style="color:${C[k]}">${LN[k]}</span><span class="st2" style="color:${lit?'var(--am)':'var(--ok)'}">${lab}</span>${o.menu?'<span class="pm">⋯</span>':''}</div>`
+ +(o.mem?`<div class="mem2"><span>🧠 memory: Ship weekly?</span><span class="q">${QUEUE[k]?'⏳ '+QUEUE[k]:'no queue'}</span></div>`:'')
+ +(o.ctx&&lit?`<div class="ctx">typed for: <a>Ship weekly? · Rebuttals</a> · reads desk/in.md (other side's openings)</div>`:'')
+ +`<div class="tb2">${t[1]}</div>`
+ +(o.filed&&!lit?`<div class="filed">✓ answer filed → Ship weekly? · Rebuttals · desk cleared</div>`:'')
+ +(o.menuOpen&&k=='qwen'?'<div class="pmenu"><div>⤢ Open full size</div><div>📂 Show desk folder</div><div>⧉ Copy last answer</div><div>↻ Restart this AI (keeps memory)</div><div>⏏ Remove from dock</div></div>':'')+`</div>`;};
+const dockP=(o)=>setDock(`<div class="dt"><span class="nm">DOCK · 4 AIs</span><span class="dmode"><span>▦ All</span><span>▭ Tabs</span><span class="on">◐ Auto</span></span><button class="nxe">Next Enter ↵ (1 of 2)</button><span class="fold">▾ fold</span></div><div class="lvterms" style="height:210px">${LK.map(k=>pane(k,o)).join('')}</div>`);
+PARTS.p18={label:'Part 13 · Inside each terminal pane',screen:'run',el:'dockAlt',v:{
+A:['Plain','Name + status, then the real terminal. Nothing else.',()=>dockP({})],
+B:['+ memory & queue line','A thin line under the name: which chat\'s memory it\'s in, and what\'s queued next. ⋯ menu: full size, desk folder, copy, restart, remove (open on Qwen).',()=>dockP({mem:1,menu:1,menuOpen:1})],
+C:['+ "typed for" strip','B, plus on a lit pane an amber strip: which chat and step this turn is for, and what it reads. Click the chat name to jump to it.',()=>dockP({mem:1,menu:1,ctx:1})],
+D:['+ "answer filed" footer','C, plus when the answer file lands: a green "✓ answer filed → chat · step" footer, and the pane dims until its next turn.',()=>dockP({mem:1,menu:1,ctx:1,filed:1,dim:1})]}};
+pick.p18='D';
+
+const D_OPTS={mem:1,menu:1,ctx:1,filed:1,dim:1};
+const termsH=(h)=>`<div class="lvterms" style="height:${h}px">${LK.map(k=>pane(k,D_OPTS)).join('')}</div>`;
+const dh=(extra)=>`<div class="dt"><span class="nm">DOCK · 4 AIs</span><span class="dmode"><span>▦ All</span><span>▭ Tabs</span><span class="on">◐ Auto</span></span><button class="nxe">Next Enter ↵ (1 of 2)</button>${extra||''}<span class="fold">▾ fold</span></div>`;
+const foldedBar=(why)=>`<div class="fbar2"><span class="nm" style="font-size:10px;letter-spacing:.12em;color:var(--dim)">DOCK</span>${LK.map(k=>`<span class="tab ${DSTATE[k][0]=='enter'?'lit':''}"><span class="dot" style="background:${C[k]}"></span>${LN[k]}${DSTATE[k][0]=='enter'?' ↵':''}</span>`).join('')}<span class="w">2 Enters waiting</span><span style="margin-left:auto;color:var(--dim)">${why}</span><span class="fold">▴ open</span></div>`;
+PARTS.p19={label:'Part 14 · Dock size & folding',screen:'run',el:'dockAlt',v:{
+A:['Fixed height + fold','Same height always; ▾ fold shrinks it to a one-line bar with lit tabs.',()=>setDock(dh()+termsH(210))],
+B:['Drag to resize','A handle on top: drag up for big terminals, down for more chat. Remembers your height.',()=>setDock('<div class="grip"><i></i></div>'+dh('<span style="font-size:11px;color:var(--dim);margin-left:8px">drag ⇕ · 260 px</span>')+termsH(260))],
+C:['Auto open / fold','Opens by itself when this chat needs your Enter; folds to a bar when nothing is waiting. You can still pin it open. (Shown folded: what you\'d see while just reading.)',()=>setDock(foldedBar('auto · opens when this chat needs you · 📌 pin open'))],
+D:['Pop out','⧉ pops the dock into its own window — e.g. on a second screen — and the chat page gets full height.',()=>setDock(dh('<span class="pop">⧉ pop out to own window</span>')+termsH(210))],
+'B+C':['Drag + auto','Drag to set the size; it still opens/folds by itself as turns need you.',()=>setDock('<div class="grip"><i></i></div>'+dh('<span style="font-size:11px;color:var(--dim);margin-left:8px">drag ⇕ · auto opens/folds · 📌</span>')+termsH(230))],
+'B+C+D':['Drag + auto + pop out','All three: size it, let it open/fold itself, or pop it out to another window.',()=>setDock('<div class="grip"><i></i></div>'+dh('<span style="font-size:11px;color:var(--dim);margin-left:8px">drag ⇕ · auto · 📌</span><span class="pop">⧉ pop out</span>')+termsH(230))]}};
+pick.p19='B+C+D';
+
+const busyCard=(btns,extra)=>`<div class="u wait busy" style="border-top-color:var(--agy)"><div class="uh"><span style="color:var(--agy)">Antigravity · Against</span><span class="s" style="color:#ff9cf7">busy · other chat</span></div><div class="bh">⏳ Busy in "Scout: tools for Inkling" · about 3 min left</div><div class="bd">Your rebuttal turn is ready and waits in line. It will be typed into Antigravity's terminal as soon as that turn is filed.</div>${extra||''}${btns?`<div class="bb2">${btns}</div>`:''}</div>`;
+const Q='<div class="qline">Antigravity line: ① Scout (now) → ② <b style="color:var(--cy)">Ship weekly? · Rebuttals</b> → ③ Pricing · Positions</div>';
+const rest=()=>scard('qwen')+scard('kimi')+scard('claude');
+PARTS.p20={label:'Part 15 · When an AI is busy elsewhere',screen:'run',el:'ans',v:{
+A:['Wait in line','Your turn queues behind the other chat. The card shows its place; nothing to decide.',()=>{ansEl().className='ans';return scard('qwen')+busyCard('',Q)+scard('kimi')+scard('claude');}],
+B:['Wait, or swap','Same queue, plus choices: keep waiting, swap in a free AI for this turn, or use a free local AI.',()=>{ansEl().className='ans';return scard('qwen')+busyCard('<button class="on">Keep waiting</button><button>⇄ Swap in a free AI ▾ (Qwen · Kimi)</button><button>Use a local AI (free)</button>',Q)+scard('kimi')+scard('claude');}],
+C:['Wait, or jump the line','Same queue, plus "⇡ Do this first": this chat moves to the front of Antigravity\'s line (the turn already running still finishes).',()=>{ansEl().className='ans';return scard('qwen')+busyCard('<button class="on">Keep waiting</button><button>⇡ Do this first</button>',Q)+scard('kimi')+scard('claude');}],
+D:['Open a 2nd terminal','"Open a 2nd Antigravity" starts another terminal of the same AI just for this chat, so both run at once. More windows; uses quota twice as fast.',()=>{ansEl().className='ans';return scard('qwen')+busyCard('<button>Keep waiting</button><button>⧉ Open a 2nd Antigravity terminal</button>','<div class="qline" style="color:var(--am)">Dock would show: Antigravity #1 (Scout) · Antigravity #2 (this chat)</div>')+scard('kimi')+scard('claude');}],
+'B+C':['Wait, swap, or jump the line','All choices except a second terminal.',()=>{ansEl().className='ans';return scard('qwen')+busyCard('<button class="on">Keep waiting</button><button>⇡ Do this first</button><button>⇄ Swap in ▾</button><button>Local AI (free)</button>',Q)+scard('kimi')+scard('claude');}]}};
+pick.p20='B+C';
+
+let CH0=null,PAL0=null;
+const BLK=[['Ask','one AI answers'],['Ask many','several answer the same task'],['Round','each sees the others\' last answers'],['Check','yes → on · no → back (you, an AI, or all AIs say READY)'],['Pause','waits for your note or a file'],['Tally','counts points from answers (automatic, no AI turn)'],['Verdict','you · one judge · AI vote']];
+const PICK=`<div class="pick">${BLK.map(b=>`<div><b>${b[0]}</b>${b[1]}</div>`).join('')}</div>`;
+const chainPlus=(openAt)=>{const c=document.getElementById('chainBox');if(CH0===null)CH0=c.innerHTML;let i=0;c.innerHTML=CH0.replace(/<div class="ar( loop)?">([^<]*)<\/div>/g,(m,l,t)=>{i++;return `<div class="ar${l||''}">${t}</div><div class="addst"><span>⊕ add step here${i===openAt?PICK:''}</span></div>`;});};
+const chainReset=()=>{const c=document.getElementById('chainBox');if(CH0===null)CH0=c.innerHTML;c.innerHTML=CH0;};
+const palDrag=()=>{const p=document.getElementById('palBox');if(PAL0===null)PAL0=p.innerHTML;return PAL0.replace('<h4 style="margin-top:14px">EVERY BLOCK HAS</h4>','<div class="pb"><span class="tagn">NEW</span><b>Tally</b><small>counts points (auto)</small></div><h4 style="margin-top:14px">EVERY BLOCK HAS</h4>');};
+const TPL=`<h4>START FROM</h4><div class="tpl">${[['Blank','empty recipe'],['⚔ Debate','copy and edit'],['✶ Standoff → Treaty','copy and edit'],['Code review','your recipe · copy'],['Describe in words →','a local AI drafts it']].map(t=>`<div class="rc"><b>${t[0]}</b><span class="d">${t[1]}</span></div>`).join('')}</div>`;
+PARTS.p21={label:'Part 16 · Adding blocks',screen:'build',el:'palBox',v:{
+A:['Drag from a list','Blocks listed on the left; drag one into the chain.',()=>{setTimeout(chainReset);return palDrag();}],
+B:['⊕ between steps','No dragging: a ⊕ between every two steps opens a short list of blocks with one-line meanings (open under step 2).',()=>{setTimeout(()=>chainPlus(2));return '<h4>HOW TO ADD</h4><div style="color:var(--dim);font-size:12px;line-height:1.6">Click ⊕ between any two steps → pick a block.<br>Drag a step\'s ⋮⋮ to reorder.</div>';}],
+C:['Start from a recipe','Pick a starting point (a built-in or one of yours), then edit its steps.',()=>{setTimeout(chainReset);return TPL;}],
+'B+C':['Start from + ⊕ between steps','Choose a starting point on the left, then add steps with ⊕ (no dragging).',()=>TPL]}};
+pick.p21='B+C';
+
+const CB=[{n:1,t:'Ask',who:[['qwen','Qwen']],sees:['question','📎 files'],task:'Write the fix.',sent:'<u>Qwen</u>, seeing <u class="s">the question + your files</u>, will <u>write the fix</u>.'},
+{n:2,t:'Ask many',who:[['agy','Antigravity'],['kimi','Kimi']],sees:['last step'],task:'Find bugs in this fix.',sent:'<u>Antigravity and Kimi</u>, seeing <u class="s">Qwen\'s fix (last step)</u>, will each <u>find bugs in it</u>.'},
+{n:3,t:'Ask',who:[['qwen','Qwen']],sees:['all answers'],task:'Merge into one fix.',sent:'<u>Qwen</u>, seeing <u class="s">all answers so far</u>, will <u>merge them into one fix</u>.'},
+{n:4,t:'Check',cls:'check',who:[['you','You']],sees:['last step'],task:'Good enough?',sent:'<u>You</u> decide: <u>good enough?</u> If not, go back to <u>step 2</u> (at most <u>3 times</u>).'},
+{n:5,t:'Verdict',cls:'verd',who:[['you','You']],sees:['all answers'],task:'Rate; lessons drafted locally.',sent:'<u>You</u> rate the result; <u>a local AI</u> drafts lessons.'}];
+const ADV=(b)=>`<div class="adv"><span class="k">Word limit</span><span class="v">${b.n==2?'200 words':'—'}</span><span class="k">Ask me before start</span><span class="v">${b.n==1?'"Which files?" (shows on the start screen)':'—'}</span><span class="k">Repeat</span><span class="v">${b.t=='Check'?'back to step 2 · max 3':'once'}</span><span class="k">Answer must end with</span><span class="v">${b.t=='Check'?'—':'nothing special'}</span></div>`;
+const ADD='<div class="addst"><span>⊕ add step here</span></div>';
+const card3=(b,mode)=>{const head=`<div class="h"><span class="n">⋮⋮ ${b.n}</span><b>${b.t}</b><span class="x">✕</span></div>`;
+ let body='';if(mode=='fields'||mode=='fields+')body=`<div class="f"><span class="k">Who</span><span class="v">${b.who.map(w=>`<span class="pill" style="color:${C[w[0]]||'var(--tx)'}">${w[1]}</span>`).join('')}</span><span class="k">Sees</span><span class="v">${b.sees.map(x=>`<span class="pill ${x=='question'||x=='📎 files'?'':'sees'}">${x}</span>`).join('')}</span><span class="k">Task</span><span class="v">${b.task}</span></div>`;
+ else body=`<div class="sent">${b.sent}</div>`;
+ const more=(mode=='fields+'||mode=='sent+')?(b.n==2?`<div class="more">More ▴</div>${ADV(b)}`:'<div class="more">More ▾ (word limit · ask me before start · repeat · answer format)</div>'):'';
+ return `<div class="bk ${b.cls||''}">${head}${body}${more}</div>`;};
+const chain3=(mode)=>'<h4 style="font-size:10px;letter-spacing:.12em;color:var(--dim);font-weight:500;margin-bottom:8px">RECIPE · 5 BLOCKS</h4>'+CB.map((b,i)=>(i?(b.n==5?'<div class="ar loop">no → back to 2 (max 3) · yes ↓</div>':'<div class="ar">↓</div>')+ADD:'')+card3(b,mode)).join('');
+PARTS.p22={label:'Part 17 · Block card',screen:'build',el:'chainBox',v:{
+A:['Fields','Who / Sees / Task as three rows of chips.',()=>chain3('fields')],
+B:['Fields + More ▾','A, plus "More ▾" for extras: word limit, ask-me-before-start, repeat, answer format (open on step 2).',()=>chain3('fields+')],
+C:['Plain sentence','Each block reads as one sentence; every underlined part is clickable to change ("Qwen, seeing the question + your files, will write the fix").',()=>chain3('sent')],
+'C+B':['Sentence + More ▾','Plain sentence, plus "More ▾" for the extras.',()=>chain3('sent+')]}};
+pick.p22='C+B';
+
+let SIDE0=null;
+const saveBox=()=>'<div id="saveSlot"></div>';
+const WORDS='<div class="words">Qwen writes the fix, Antigravity and Kimi hunt bugs, Qwen merges, I check. If not good, back to the bug hunt.</div>';
+const CHG='<div class="chg2"><b style="color:var(--am)">What the draft changed</b><br><span class="p">+ step 2: Antigravity and Kimi, seeing the last step</span><br><span class="p">+ step 4: Check by you, back to 2, max 3</span><br><span class="m">− nothing removed</span><br><button style="font-size:11px;margin-top:4px">✓ Keep</button> <button style="font-size:11px">↶ Undo</button></div>';
+const READ='<div class="rb"><b>In plain words</b> (written from the blocks, so you can check it matches what you meant):<br>Qwen writes a fix from your question and files. Antigravity and Kimi each look for bugs in it. Qwen merges everything into one fix. You check it; if it isn\'t good enough it goes back to the bug hunt, up to 3 times. Then you rate it.</div>';
+PARTS.p23={label:'Part 18 · Describe in words',screen:'build',el:'sideBox',v:{
+A:['Words box → draft','Type what you want; a local AI drafts the blocks; you tweak them. (Works like today\'s Recipes page.)',()=>'<h4>OR DESCRIBE IT IN WORDS</h4>'+WORDS+'<div class="draft">↳ Drafted by local Gemma 4 · <span style="color:var(--cy)">Redraft</span></div>'+saveBox()],
+B:['Talk it through','A short back-and-forth with a local AI; each reply updates the blocks live.',()=>'<h4>RECIPE HELPER · local Gemma 4</h4><div class="msg me">Qwen writes the fix, two others hunt bugs, Qwen merges, I check.</div><div class="msg ai"><b>Helper:</b> Drafted 5 steps. Which two should hunt bugs?</div><div class="msg me">Antigravity and Kimi. And send it back if I say no.</div><div class="msg ai"><b>Helper:</b> Done: step 4 sends you back to step 2, at most 3 times. Change the limit?</div><div class="words" style="min-height:40px;color:var(--dim)">Reply…</div>'+saveBox()],
+C:['Words + read-back + changes','A, plus: what each redraft changed (keep / undo), and a plain-words read-back of the whole recipe to check it matches what you meant.',()=>'<h4>OR DESCRIBE IT IN WORDS</h4>'+WORDS+CHG+READ+saveBox()],
+'B+C':['Talk it through + read-back','B\'s back-and-forth, plus the changes box and the plain-words read-back.',()=>'<h4>RECIPE HELPER · local Gemma 4</h4><div class="msg me">Antigravity and Kimi hunt bugs. Send it back if I say no.</div><div class="msg ai"><b>Helper:</b> Done.</div>'+CHG+READ+saveBox()]}};
+pick.p23='B+C';
+
+const NM='<div class="inp">Code review</div>';
+const DRY='<div class="dry"><b>⟲ Test run with local AIs · passed</b><br>✓ 5 steps ran · ✓ hand-off reached step 2 · ✓ "no" looped back to 2 · ✓ stopped at 3 loops<br><span style="color:var(--dim)">Free: uses local models in place of your dock AIs; no Enters needed.</span></div>';
+const VH='<div class="vh">Versions: <b style="color:var(--cy)">v3 (this)</b> · changed step 2 "Sees"<br><span>v2 · 2 Dec · added Check loop</span><br><span>v1 · 1 Dec · first draft</span><br><span>Old chats keep the version they ran with.</span></div>';
+PARTS.p24={label:'Part 19 · Saving',screen:'build',el:'saveSlot',v:{
+A:['Name + Save','Give it a name, save. It appears under YOURS on the start screen.',()=>`<div class="sv"><h4>SAVE</h4>${NM}<button class="s">Save recipe</button><div class="ln3">Shows up as a card under YOURS.</div></div>`],
+B:['Test run first','"⟲ Test run" plays the recipe with free local AIs (no Enters) to check hand-offs and loops work; then save.',()=>`<div class="sv"><h4>SAVE</h4>${NM}<button>⟲ Test run with local AIs</button>${DRY}<button class="s">Save recipe</button></div>`],
+C:['Save with versions','Each save keeps the old version. Chats remember which version they ran; you can roll back.',()=>`<div class="sv"><h4>SAVE</h4>${NM}<button class="s">Save as v3</button>${VH}</div>`],
+'B+C':['Test run + versions','Test run first, then save as a new version.',()=>`<div class="sv"><h4>SAVE</h4>${NM}<button>⟲ Test run with local AIs</button>${DRY}<button class="s">Save as v3</button>${VH}</div>`]}};
+pick.p24='B+C';
+document.getElementById('lvNext').onclick=()=>{if(lvI<RUNS[lvR].ev.length-1){lvI++;lvRender();}};
+document.getElementById('lvPrev').onclick=()=>{if(lvI>0){lvI--;lvRender();}};
+
+
+tab('claude');showStep(2);go('start');renderPart();setView('new');fit();
+
+if(location.hash){const h=location.hash.slice(1);if(document.querySelector('[data-p="'+h+'"]')){go(h);fit();}}
+</script>
+</body></html>
