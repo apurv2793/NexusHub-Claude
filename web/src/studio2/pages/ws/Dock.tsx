@@ -38,7 +38,8 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
   const hereKey = here.map((p) => p.current!.id).join(',');
   const lastKey = useRef(hereKey);
   useEffect(() => { if (lastKey.current !== hereKey) { lastKey.current = hereKey; setManual(null); } }, [hereKey]);
-  const open = standalone || manual === 'open' || (manual !== 'folded' && (pin || (!foldedHere && here.length > 0)));
+  // The start screen and the builder keep it folded (spec part 5) unless you open it by hand; 📌 keeps it open elsewhere.
+  const open = standalone || manual === 'open' || (manual !== 'folded' && !foldedHere && (pin || here.length > 0));
 
   // Which panes show: >6 providers = tabs (waiting first); auto = all when 2+ wait here, else one.
   const cols = dockCols(rows.length), sorted = cols === 0 ? [...rows].sort((a, b) => Number(waits(b)) - Number(waits(a))) : rows;
@@ -80,8 +81,9 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
   const title = (owner: string) => chatTitles[owner] ?? owner;
 
   if (!rows.length && !err) return null;
+  const maxH = Math.max(160, Math.round((typeof window === 'undefined' ? 900 : window.innerHeight) * 0.55)), dockH = Math.min(h, maxH); // never more than about half the window
   return (
-    <div className={`cr q-dock${open ? '' : ' q-folded'}`} data-guide="dock" style={{ height: open ? (standalone ? '100%' : h) : 30 }}>
+    <div className={`cr q-dock${open ? '' : ' q-folded'}`} data-guide="dock" style={{ height: open ? (standalone ? '100%' : dockH) : 30 }}>
       <div className="q-dockbar">
         <b style={{ color: 'var(--cy)' }}>DOCK</b>
         <span className="q-dim">{rows.length} AI{rows.length === 1 ? '' : 's'} · {waitingAll.length ? <span className="q-am">{waitingAll.length} waiting for Enter{here.length ? ` (${here.length} here)` : ''}</span> : 'nothing waits'}{rows.some((r) => r.queue.length) ? ` · ${rows.reduce((n, r) => n + r.queue.length, 0)} in line` : ''}</span>
@@ -120,7 +122,7 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
                 </div>
                 <div className="q-mem">🧠 memory: {p.loaded ? title(p.loaded) : '—'} · {p.memory ?? 'note'}{p.queue.length ? ` · ⏳ next: ${p.queue.map((q) => title(q.owner)).join(', ')}` : ''}</div>
                 {p.current ? <div className="q-typed" title="Open that chat" onClick={() => nav(`/chats/c/${p.current!.owner}`)}>typed for: <u>{title(p.current.owner)}</u> · {p.current.label} · reads in.md{p.says && !w ? ` · ${p.says}` : ''}</div> : <div />}
-                {p.termId ? <Term id={p.termId} height={Math.max(120, (standalone ? window.innerHeight - 140 : h) - (mode === 'all' && shown.length > 3 && cols === 3 ? h / 2 + 40 : 110))} focus={focusId === p.id} /> : <div className="q-dim" style={{ padding: 10 }}>No terminal yet: it opens with the first turn (or press Open).</div>}
+                {p.termId ? <Term id={p.termId} height={Math.max(120, (standalone ? window.innerHeight - 140 : dockH) - (mode === 'all' && shown.length > 3 && cols === 3 ? dockH / 2 + 40 : 110))} focus={focusId === p.id} /> : <div className="q-dim" style={{ padding: 10 }}>No terminal yet: it opens with the first turn (or press Open).</div>}
                 {filedFresh ? <div className="q-filed">✓ answer filed → {title(lf!.owner)} · {lf!.label} · desk cleared</div> : <div />}
                 {note?.id === p.id && <div className="q-pop" style={{ right: 6, bottom: 30, width: 'min(520px, 90vw)', zIndex: 50 }}>{note.copy ? <><div className="q-dim" style={{ marginBottom: 4 }}>This browser blocks copying; the answer is selected below: press ⌘C.</div><textarea readOnly autoFocus onFocus={(e) => e.currentTarget.select()} style={{ width: '100%', height: 220 }} value={note.text} /></> : <pre style={{ whiteSpace: 'pre-wrap', margin: 0, maxHeight: 300, overflow: 'auto' }}>{note.text}</pre>}<button style={{ marginTop: 6 }} onClick={() => setNote(null)}>Close</button></div>}
               </div>
