@@ -41,6 +41,7 @@ import { startMemory } from './services/memory.ts';
 import { registerArchiveRoutes } from './routes/archive.ts';
 import { registerCliRoutes } from './routes/cli.ts';
 import { registerDockRoutes } from './routes/dock.ts';
+import { dockTurnsOut } from './services/dock.ts';
 import { registerBlocksRoutes } from './routes/blocks.ts';
 import { registerTailscaleRoutes } from './routes/tailscale.ts';
 import { registerAdvisorRoutes } from './routes/advisor.ts';
@@ -137,7 +138,7 @@ app.get('/api/v1/system/health', (_req: Request, res: Response) => {
     status: persistence.lastPersistError ? 'degraded' : 'ok',
     version: VERSION,
     commit: RUNNING_COMMIT,
-    busy: { serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), chatTurns: runningTurns(), ownerTurns: ownerTurns(), productSessions: sessionsInUse() },
+    busy: { serviceCalls: serviceCallsInFlight(), debates: debatesInFlight(), exams: examsInFlight(), chatTurns: runningTurns(), ownerTurns: ownerTurns(), dockTurns: dockTurnsOut(), productSessions: sessionsInUse() },
     draining: draining(),
     persistence,
     localOnly: config.localOnly,

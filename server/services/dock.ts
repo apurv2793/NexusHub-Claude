@@ -22,12 +22,12 @@ export const DESKS_DIR = () => process.env.NEXUSHUB_DESKS_DIR || path.join(ROOT_
 const CARDS_FILE = () => process.env.NEXUSHUB_DOCK_FILE || path.join(ROOT_DIR, 'data', 'dock-providers.json');
 const STATE_FILE = () => process.env.NEXUSHUB_DOCK_STATE || path.join(ROOT_DIR, 'data', 'dock-state.json');
 export class DockError extends Error { constructor(msg: string, public status: number) { super(msg); } }
-export const NAME_RE = /^[\w.-]{1,80}$/;
+export const NAME_RE = /^(?!\.+$)[\w.-]{1,80}$/; // never "." or "..": these name folders and files
 
 export type DockJob = { id: string; owner: string; label: string; input: string; typed: string; queuedAt: string; extras?: Extra[] };
 type Win = {
   provider: string; chat: string;
-  termId?: string; launched?: boolean; restoring?: boolean;
+  termId?: string; restoring?: boolean;
   current?: DockJob; queue: DockJob[]; // the same AI twice in one chat's step waits its turn (rare)
   session?: { id: string; started: boolean }; // the tool's own session for this chat, started once an answer came from it
   lastFiled?: { label: string; at: string };
@@ -95,7 +95,6 @@ export function openWindow(id: string, chat: string) {
   if (c.settings === 'claude') prepareClaudeDesk(f);
   const t = openProgram({ owner: chat, tool: 'dock', provider: id, folder: f, env: process.env });
   w.termId = t.id;
-  w.launched = false;
   return t;
 }
 
@@ -126,7 +125,9 @@ function deliver(w: Win) {
   fs.writeFileSync(path.join(f, inName(w.chat)), deskInput(note, job.extras ?? [], job.input));
   let line: string;
   if (running) line = pointerLine(w.provider, w.chat);
-  else if (c.launchOnly) { line = w.launched ? '' : fill(c.start, bin, w.provider, w.chat); w.launched = true; }
+  // Kimi-style (no prompt at start): its start command, typed again whenever it is not running (a new turn only goes
+  // out after the last one was answered, so an earlier start line was Entered); the pointer follows once it runs.
+  else if (c.launchOnly) line = fill(c.start, bin, w.provider, w.chat);
   else if (resume) line = fill(c.resume!, bin, w.provider, w.chat, w.session!.id);
   else if (c.sessionStart) { w.session = { id: crypto.randomUUID(), started: false }; line = fill(c.sessionStart, bin, w.provider, w.chat, w.session.id); }
   else line = fill(c.start, bin, w.provider, w.chat);
@@ -232,6 +233,10 @@ export function startDock() {
   timer = setInterval(tick, Number(process.env.NEXUSHUB_DOCK_TICK_MS) || 1000);
   timer.unref();
 }
+
+/** Turns being answered now: a turn out in a window whose tool runs. A deploy waits for these (a restart would cut the
+ *  tool off mid-answer); a typed line nobody has pressed Enter on yet is not counted (it is typed again after). */
+export const dockTurnsOut = () => [...wins.values()].filter((w) => { const t = w.current && w.termId ? getTerminal(w.termId) : undefined; return !!t && !t.ended && toolRunning(t); }).length;
 
 /** Every open window, for the dock (the running chat's windows, and the pop-out's all). */
 export function dockInfo() {

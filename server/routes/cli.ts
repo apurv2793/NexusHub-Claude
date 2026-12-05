@@ -76,12 +76,13 @@ export function registerCliRoutes(app: Express) {
     if (seat !== undefined && !isSeat(seat)) return void res.status(400).json({ error: 'A seat is s1…s99 or judge.' });
     res.status(201).json({ terminal: terminalInfo(openTerminal(chat.id, tool, isSeat(seat) ? seat : null)) });
   });
-  // Project extras step 4: the open terminals of a project's chats (a product's own session is not one of them).
+  // Project extras step 4: the open terminals of a project's chats (a product's own session is not one of them; a
+  // chat's dock windows live in the dock, not here).
   app.get('/api/v1/workspace/projects/:id/terminals', (req: Request, res: Response) => {
     if (!loopbackOnly(req, res)) return;
     if (!workspaceProjects().some((p) => p.id === req.params.id)) return void res.status(404).json({ error: 'No such project.' });
     res.json({ terminals: sortTerms(workspaceChats().filter((c) => c.projectId === req.params.id)
-      .flatMap((c) => terminalsOf(c.id).filter((t) => !t.ended && t.tool !== 'claude').map((t) => termRow(t, c, toolRunning(t))))) });
+      .flatMap((c) => terminalsOf(c.id).filter((t) => !t.ended && t.tool !== 'claude' && t.tool !== 'dock').map((t) => termRow(t, c, toolRunning(t))))) });
   });
   app.get('/api/v1/cli/terminals/:id/stream', (req: Request, res: Response) => {
     const t = term(req, res);

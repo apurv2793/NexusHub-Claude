@@ -37,6 +37,7 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
   const card = (id: string) => cards.find((c) => c.id === id);
   const title = (chat: string) => chatTitles[chat] ?? chat;
   const mine = useMemo(() => wins.filter((w) => standalone || w.chat === chatId), [wins, chatId, standalone]);
+  const big = full && mine.some((w) => wkey(w) === full) ? full : null; // full size only for a window of this chat that is still open
   const here = mine.filter(waits);
   const others = new Set(wins.filter((w) => w.chat !== chatId).map((w) => w.chat)).size;
   // Auto open / fold: a change in what waits here resets a manual open or fold.
@@ -48,8 +49,8 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
 
   // Which windows show: >6 = tabs (waiting first); auto = all when 2+ wait, else one.
   const cols = dockCols(mine.length), sorted = cols === 0 ? [...mine].sort((a, b) => Number(waits(b)) - Number(waits(a))) : mine;
-  const mode = full ? 'full' : view === 'auto' ? (here.length >= 2 ? 'all' : 'one') : view;
-  const one = full ?? (pick && mine.some((w) => wkey(w) === pick) ? pick : null) ?? (here[0] && wkey(here[0])) ?? (mine[0] && wkey(mine[0]));
+  const mode = big ? 'full' : view === 'auto' ? (here.length >= 2 ? 'all' : 'one') : view;
+  const one = big ?? (pick && mine.some((w) => wkey(w) === pick) ? pick : null) ?? (here[0] && wkey(here[0])) ?? (mine[0] && wkey(mine[0]));
   const shown = mode === 'all' && cols !== 0 ? sorted : sorted.filter((w) => wkey(w) === one);
 
   // Next Enter ↵ (1 of n): the cursor goes to the next window waiting for you (you still press Enter).
@@ -89,7 +90,7 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
       <div className="q-dockbar">
         <b style={{ color: 'var(--cy)' }}>DOCK</b>
         <span className="q-dim">{standalone ? `${wins.length} window${wins.length === 1 ? '' : 's'} in ${new Set(wins.map((w) => w.chat)).size} chat${new Set(wins.map((w) => w.chat)).size === 1 ? '' : 's'}` : `${mine.length} window${mine.length === 1 ? '' : 's'} in this chat`} · {here.length ? <span className="q-am">{here.length} waiting for Enter</span> : 'nothing waits'}</span>
-        {!standalone && others > 0 && <button title="Show every chat's windows in their own window" onClick={() => window.open('/dock', 'nexushub-dock', 'width=1280,height=760')}>{others} other chat{others === 1 ? ' has' : 's have'} open windows ⧉</button>}
+        {!standalone && others > 0 && <button data-guide="dock-others" title="Show every chat's windows in their own window" onClick={() => window.open('/dock', 'nexushub-dock', 'width=1280,height=760')}>{others} other chat{others === 1 ? ' has' : 's have'} open windows ⧉</button>}
         {open && <>
           <button className={view === 'auto' ? 'q-on' : ''} title="Auto: all windows when 2+ wait, one otherwise" onClick={() => setView('auto')}>Auto</button>
           <button className={view === 'all' ? 'q-on' : ''} title="All windows side by side" onClick={() => setView('all')}>▦</button>
@@ -102,7 +103,7 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
         {!standalone && <button onClick={() => setManual(open ? 'folded' : 'open')}>{open ? '▾ Fold' : '▴ Open'}</button>}
       </div>
       {open && <div style={{ minHeight: 0, display: 'grid', gridTemplateRows: 'auto minmax(0,1fr)' }}>
-        {(mode === 'one' || cols === 0) && !full && mine.length > 1 ? <div className="q-tabs">{sorted.map((w) => <button key={wkey(w)} className={wkey(w) === one ? 'q-on' : ''} style={{ borderTopColor: card(w.provider)?.color }} onClick={() => setPick(wkey(w))}>{waits(w) ? '● ' : ''}{card(w.provider)?.name ?? w.provider}{standalone ? ` · ${title(w.chat)}` : ''}</button>)}</div> : <div />}
+        {(mode === 'one' || cols === 0) && !big && mine.length > 1 ? <div className="q-tabs">{sorted.map((w) => <button key={wkey(w)} className={wkey(w) === one ? 'q-on' : ''} style={{ borderTopColor: card(w.provider)?.color }} onClick={() => setPick(wkey(w))}>{waits(w) ? '● ' : ''}{card(w.provider)?.name ?? w.provider}{standalone ? ` · ${title(w.chat)}` : ''}</button>)}</div> : <div />}
         {err && <div className="q-err">{err}</div>}
         {!mine.length && <div className="q-dim" style={{ padding: 12 }}>{chatId ? 'No AI windows for this chat yet: each AI gets its own window with its first turn, and keeps it until you close the chat.' : 'No chat has open AI windows.'}</div>}
         <div className="q-panes" style={{ gridTemplateColumns: mode === 'all' ? `repeat(${cols >= 3 && shown.length > 4 ? 3 : Math.max(1, Math.min(shown.length, cols || 1))}, minmax(0,1fr))` : 'minmax(0,1fr)' }}>
@@ -117,7 +118,7 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
                   {!w.termId && <button onClick={() => void act(w, 'reopen')}>Reopen</button>}
                   <button aria-label={`${c?.name ?? w.provider} menu`} onClick={() => setMenu(menu === id ? null : id)}>⋯</button>
                   {menu === id && <div className="q-menu" style={{ right: 4, top: 26 }}>
-                    <button onClick={() => void act(w, 'full')}>{full === id ? 'Back to the dock' : 'Open full size'}</button>
+                    <button onClick={() => void act(w, 'full')}>{big === id ? 'Back to the dock' : 'Open full size'}</button>
                     <button onClick={() => void act(w, 'desk')}>Show desk</button>
                     <button disabled={!lf} onClick={() => void act(w, 'copy')}>Copy last answer</button>
                     <button onClick={() => void act(w, 'restart')}>Restart keeping memory</button>

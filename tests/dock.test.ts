@@ -95,6 +95,7 @@ test('the same window takes the next turn: the pointer is typed into the tool al
   assert.equal(n.termId, w.termId, 'same window');
   assert.match(n.current.typed, new RegExp(`^${ptr('qwen', 'run-a')}$`), 'just the pointer: no new start');
   await until(async () => new RegExp(ptr('qwen', 'run-a')).test((await screen(w.termId, 400)).split('sleep 30').pop() ?? ''));
+  assert.ok((await get('/api/v1/system/health')).body.busy.dockTurns >= 1, 'a turn being answered: a deploy waits for it');
 });
 
 test('close chat: its windows end, its desk files go, other chats keep theirs; Trash closes too', async () => {
@@ -131,5 +132,7 @@ test('Claude: its desk may save only answer files; typed with its session; unkno
   assert.match(cc, new RegExp(`claude --session-id [0-9a-f-]{36} "${ptr('claude-code', 'run-c2')}"`));
   assert.equal((await post(`${D}/nobody/turns`, { owner: 'r', label: 'l', input: 'Q' })).status, 404);
   assert.equal((await post(`${D}/qwen/turns`, { owner: '../x', label: 'l', input: 'Q' })).status, 400, 'no paths in owner or label');
+  for (const bad of ['..', '.']) for (const b of [{ owner: bad, label: 'l' }, { owner: 'r', label: bad }]) assert.equal((await post(`${D}/qwen/turns`, { ...b, input: 'Q' })).status, 400, `"${bad}" never names a folder`);
+  assert.equal((await post(`${D}/qwen/../open`)).status, 404);
   assert.equal((await post(`${D}/qwen/..%2Fx/open`)).status, 400);
 });
