@@ -12,10 +12,10 @@ import '../../mockup-css/chat-redesign.css';
 // steps on the left (loops fold into one group); a one-line digest, summary cards (a local AI writes two lines each;
 // click for the full text), a layout that follows the block; the box at the bottom for the note between steps, the
 // countdown with ✋ Hold, the verdict and the follow-up with ⛓ Run a recipe.
-type Props = { chatId: string; title: string; ais: AI[]; onMove: () => void; reload: () => void };
+type Props = { chatId: string; title: string; ais: AI[]; chatTitles?: Record<string, string>; onMove: () => void; reload: () => void };
 const sideBy = (r: Recipe) => r.id === 'debate';
 
-export function RunView({ chatId, title, ais, onMove, reload }: Props) {
+export function RunView({ chatId, title, ais, chatTitles = {}, onMove, reload }: Props) {
   const nav = useNavigate();
   const [run, setRun] = useState<Run | null>(null);
   const [dock, setDock] = useState<DockRow[]>([]);
@@ -76,7 +76,7 @@ export function RunView({ chatId, title, ais, onMove, reload }: Props) {
           : ai.startsWith('local:') ? <div className="q-dim">Thinking on its machine…</div>
           : mine ? <div className="q-am" style={{ marginTop: 6 }}>{d!.phase === 'waiting-for-quit' ? `Quit ${name(ai)} in the dock to switch it to this chat.` : 'Typed in the dock · press Enter ↵'}</div>
           : queued >= 0 || (d?.current && d.current.owner !== chatId) ? <div style={{ marginTop: 6 }}>
-              <div className="q-am">⏳ Busy{d?.current ? ` in "${d.current.owner}" (${d.current.label})` : ''} · this turn is #{queued + 1} in its line</div>
+              <div className="q-am">⏳ Busy{d?.current ? ` in "${chatTitles[d.current.owner] ?? d.current.owner}" (${d.current.label})` : ''} · this turn is #{queued + 1} in its line</div>
               <div className="q-row" style={{ marginTop: 6 }}>
                 <button onClick={() => setErr('')}>Keep waiting</button>
                 <button disabled={queued < 0} onClick={() => void act(() => dockApi.front(ai, d!.queue[queued].id))}>⇡ Do this first</button>

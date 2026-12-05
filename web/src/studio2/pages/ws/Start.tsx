@@ -119,7 +119,7 @@ export function Start({ ais, chats, project, initialQ, onStarted }: Props) {
         {pop === 'pfiles' && pf && <div className="q-menu" style={{ top: 30, left: 0, maxHeight: 320, overflow: 'auto', minWidth: 320 }}>
           <div className="q-dim" style={{ padding: 4 }}>{project?.folder}/{pf.dir}</div>{pf.dir && <button onClick={() => void openDir(pf.dir.split('/').slice(0, -1).join('/'))}>.. up</button>}
           {pf.rows.map((r) => <button key={r.path} onClick={() => void (r.dir ? openDir(r.path!) : bringPf(r.path!))}>{r.dir ? '📁' : '📄'} {r.name}</button>)}</div>}
-        {pop === 'link' && <div className="q-pop" style={{ top: 30, left: 0, width: 420 }}><input style={{ width: '100%' }} placeholder="https://…" value={link} onChange={(e) => setLink(e.target.value)} />
+        {pop === 'link' && <div className="q-pop" style={{ top: 30, left: 0, width: 420 }}><input autoFocus style={{ width: '100%' }} placeholder="https://…" value={link} onChange={(e) => setLink(e.target.value)} />
           <div className="q-dim" style={{ fontSize: 11, margin: '4px 0' }}>NexusHub does not open the link; the AIs get the address and decide whether to read it.</div>
           <button disabled={!/^https?:\/\/\S+$/.test(link)} onClick={() => { setFiles((x) => ({ ...x, 'links.md': `${x['links.md'] ?? '# Links\n'}\n- ${link}` })); setLink(''); setPop(null); }}>Add link</button></div>}
       </div>
