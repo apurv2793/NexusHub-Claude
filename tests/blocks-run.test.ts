@@ -119,3 +119,20 @@ test('pane menu: last answer, the desk, restart keeping memory; ⋯ Trash moves 
   assert.ok(fs.readdirSync(trash).some((f) => f.startsWith(`run-${c.body.chat.id}`)), 'its run folder is in the Trash');
   assert.ok(!fs.existsSync(path.join(runs, c.body.chat.id)));
 });
+
+test('stop: a local turn running or waiting in its machine\'s line is never filed', async () => {
+  const slow = await openAiStub({ ps: [{ name: 'stub-model', size_vram: 1e9 }], delayMs: 2500, reply: 'SLOW' });
+  await call(srv.base, 'PUT', '/api/v1/providers/lmstudio-macbook', { baseUrl: slow.origin });
+  try {
+    const a = await post(`${B}/chats`, { recipeId: 'single', question: 'Running when stopped', ais: ['local:lmstudio-macbook/stub-model'] });
+    const b = await post(`${B}/chats`, { recipeId: 'single', question: 'Waiting when stopped', ais: ['local:lmstudio-macbook/stub-model'] });
+    await sleep(500);
+    await post(`${B}/chats/${b.body.chat.id}/owner`, { act: 'stop' });
+    await post(`${B}/chats/${a.body.chat.id}/owner`, { act: 'stop' });
+    await sleep(4000);
+    for (const c of [a, b]) {
+      assert.equal((await run(c.body.chat.id)).status, 'stopped');
+      assert.ok(!fs.existsSync(path.join(runs, c.body.chat.id, 'steps', '01-answer')), 'nothing filed for a stopped chat');
+    }
+  } finally { slow.close(); await call(srv.base, 'PUT', '/api/v1/providers/lmstudio-macbook', { baseUrl: stub.origin }); }
+});
