@@ -26,7 +26,7 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
   const [pin, setPin] = useState(() => localStorage.getItem(PIN_KEY) === '1');
   const [manual, setManual] = useState<null | 'open' | 'folded'>(null);
   const [menu, setMenu] = useState<string | null>(null);
-  const [note, setNote] = useState<{ id: string; text: string } | null>(null);
+  const [note, setNote] = useState<{ id: string; text: string; copy?: boolean } | null>(null);
   const [now, setNow] = useState(0);
 
   const load = useCallback(async () => { try { setRows((await dockApi.list()).providers); setErr(''); } catch (e) { setErr(errText(e)); } setNow(Date.now()); }, []);
@@ -67,7 +67,8 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
     try {
       if (what === 'full') setFull((f) => (f === id ? null : id));
       if (what === 'desk') { const d = await dockApi.desk(id); setNote({ id, text: `${d.folder}\nFiles: ${d.files.join(', ') || '(none)'}\n\nin.md:\n${d.inMd || '(empty: no turn is out)'}` }); }
-      if (what === 'copy') { const t = await dockApi.last(id); await navigator.clipboard.writeText(t.text); setNote({ id, text: 'Last answer copied.' }); }
+      // Copy last answer; where the browser blocks the clipboard, the answer is shown ready to copy by hand.
+      if (what === 'copy') { const t = await dockApi.last(id); try { await navigator.clipboard.writeText(t.text); setNote({ id, text: 'Last answer copied.' }); } catch { setNote({ id, text: t.text, copy: true }); } }
       if (what === 'restart') { await dockApi.restart(id); setNote({ id, text: 'Restarted. Its memory comes back from the chat note and its own saved session.' }); }
       if (what === 'remove') {
         if (!window.confirm(`Remove ${rows.find((r) => r.id === id)?.name} from the dock? Chats will not be able to use it until you add it again in Settings › Dock.`)) return;
@@ -121,7 +122,7 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
                 {p.current ? <div className="q-typed" title="Open that chat" onClick={() => nav(`/chats/c/${p.current!.owner}`)}>typed for: <u>{title(p.current.owner)}</u> · {p.current.label} · reads in.md{p.says && !w ? ` · ${p.says}` : ''}</div> : <div />}
                 {p.termId ? <Term id={p.termId} height={Math.max(120, (standalone ? window.innerHeight - 140 : h) - (mode === 'all' && shown.length > 3 && cols === 3 ? h / 2 + 40 : 110))} focus={focusId === p.id} /> : <div className="q-dim" style={{ padding: 10 }}>No terminal yet: it opens with the first turn (or press Open).</div>}
                 {filedFresh ? <div className="q-filed">✓ answer filed → {title(lf!.owner)} · {lf!.label} · desk cleared</div> : <div />}
-                {note?.id === p.id && <div className="q-pop" style={{ right: 6, bottom: 30, width: 'min(520px, 90vw)', zIndex: 50 }}><pre style={{ whiteSpace: 'pre-wrap', margin: 0, maxHeight: 300, overflow: 'auto' }}>{note.text}</pre><button style={{ marginTop: 6 }} onClick={() => setNote(null)}>Close</button></div>}
+                {note?.id === p.id && <div className="q-pop" style={{ right: 6, bottom: 30, width: 'min(520px, 90vw)', zIndex: 50 }}>{note.copy ? <><div className="q-dim" style={{ marginBottom: 4 }}>This browser blocks copying; the answer is selected below: press ⌘C.</div><textarea readOnly autoFocus onFocus={(e) => e.currentTarget.select()} style={{ width: '100%', height: 220 }} value={note.text} /></> : <pre style={{ whiteSpace: 'pre-wrap', margin: 0, maxHeight: 300, overflow: 'auto' }}>{note.text}</pre>}<button style={{ marginTop: 6 }} onClick={() => setNote(null)}>Close</button></div>}
               </div>
             );
           })}
