@@ -293,7 +293,8 @@ export function Workspace() {
   useEffect(() => { if (reqId && reqProduct) void req<{ requests: Array<{ id: string; what: string }> }>(`/api/v1/products/${reqProduct}/requests`).then((r) => setAsked(r.requests.find((x) => x.id === reqId) ?? null), () => setAsked(null)); }, [reqId, reqProduct]);
   const fromReq = reqId && asked?.id === reqId ? asked : null, spin = fromReq?.what ?? sp.get('q');
   const started = (c: Chat) => { if (fromReq) void req(`/api/v1/products/${reqProduct}/requests/${fromReq.id}/route`, { method: 'PUT', body: JSON.stringify({ chatId: c.id }) }).catch(() => { /* its progress stays "chat not started" */ }); load(); nav(`/chats/c/${c.id}`); run(c.id, 0); };
-  const blocksChat = kind === 'c' && id ? list.chats.find((c) => c.id === id && c.mode === 'blocks') : undefined;
+  // A block chat is known from the list or from the chat itself (whichever arrives first when its address is opened).
+  const blocksChat = kind === 'c' && id ? list.chats.find((c) => c.id === id && c.mode === 'blocks') ?? (chat?.id === id && chat.mode === 'blocks' ? chat : undefined) : undefined;
   const screen = blocksChat ? <RunView key={blocksChat.id} chatId={blocksChat.id} title={blocksChat.title} ais={ais} onMove={() => openMove({ k: 'chat', id: blocksChat.id })} reload={load} />
     : kind === 'c' && id ? (chat && chat.id === id
     ? <ChatView chat={chat} project={projById(chat.projectId)} ais={ais} busy={busy[chat.id]} live={live} lanes={lanes} started={!!chat.started} sendCli={sendCli} startAuto={startAuto} banner={banner} onChat={setChat} run={run} onMove={() => openMove({ k: 'chat', id: chat.id })} reload={load} />
