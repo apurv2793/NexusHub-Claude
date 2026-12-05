@@ -66,7 +66,7 @@
 .s2 .cr .q-dockbar{display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12px;cursor:default;user-select:none}
 .s2 .cr .q-dockbar .q-grip{cursor:ns-resize;flex:1;height:100%;display:flex;align-items:center;justify-content:center;color:var(--dim)}
 .s2 .cr .q-panes{display:grid;gap:6px;padding:6px;min-height:0;overflow:auto}
-.s2 .cr .q-pane{border:1px solid var(--ln);border-top:2px solid var(--c);display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;min-height:0;position:relative}
+.s2 .cr .q-pane{min-width:0;overflow:hidden;border:1px solid var(--ln);border-top:2px solid var(--c);display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;min-height:0;position:relative}
 .s2 .cr .q-pane.q-dimmed{opacity:.55}
 .s2 .cr .q-pane.q-waits{box-shadow:0 0 0 1px var(--am) inset}
 .s2 .cr .q-pane .q-ph{display:flex;align-items:center;gap:6px;padding:3px 6px;font-size:12px}
@@ -75,3 +75,4 @@
 .s2 .cr .q-pane .q-typed{background:rgba(255,209,90,.12);color:var(--am);font-size:11px;padding:3px 6px;cursor:pointer}
 .s2 .cr .q-pane .q-filed{background:rgba(90,255,192,.1);color:var(--ok);font-size:11px;padding:3px 6px}
 .s2 .cr .q-tabs{display:flex;gap:4px;padding:4px 6px 0}
+.s2 .cr .q-pane .q-mem,.s2 .cr .q-pane .q-typed,.s2 .cr .q-pane .q-filed,.s2 .cr .q-pane .q-ph>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}

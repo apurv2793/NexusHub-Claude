@@ -149,7 +149,7 @@ export function Start({ ais, chats, project, initialQ, onStarted }: Props) {
         {chip(`Earlier answers: ${earlier === 'full' ? 'full text' : 'summaries'}`, earlier !== 'full', () => setEarlier(earlier === 'full' ? 'summary' : 'full'))}
         {loops.map((b) => chip(`${b.title} round cap: ${tweaks[b.id]?.max ?? b.max}`, tweaks[b.id]?.max !== undefined && tweaks[b.id]?.max !== b.max, () => tw(b.id, { max: ((tweaks[b.id]?.max ?? b.max ?? 5) % 8) + 1 })))}
         <span style={{ position: 'relative' }}><button className="q-chip" onClick={() => setPop(pop === 'all' ? null : 'all')}>⚙ all</button>
-          {pop === 'all' && recipe && <div className="q-pop" style={{ top: 28, left: 0, width: 480 }}>
+          {pop === 'all' && recipe && <div className="q-pop" style={{ bottom: 30, left: 0, width: 520, maxHeight: '60vh', overflow: 'auto' }}>
             {recipe.blocks.map((b) => <div key={b.id} className="q-row" style={{ marginBottom: 6 }}><b style={{ width: 130 }}>{b.title}</b>
               {(b.kind === 'ask' || b.kind === 'askMany' || b.kind === 'round') && <label>words ≤ <input type="number" min={20} max={5000} style={{ width: 80 }} value={tweaks[b.id]?.words ?? b.words ?? ''} placeholder="no limit" onChange={(e) => tw(b.id, { words: e.target.value ? Number(e.target.value) : null })} /></label>}
               {b.kind === 'check' && b.back && <label>round cap <input type="number" min={1} max={20} style={{ width: 60 }} value={tweaks[b.id]?.max ?? b.max} onChange={(e) => tw(b.id, { max: Number(e.target.value) })} /></label>}
