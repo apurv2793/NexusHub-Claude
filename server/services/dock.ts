@@ -153,6 +153,14 @@ function start(id: string, job: DockJob) {
   if (line) typeInto(t, line);
 }
 
+/** Take a chat's waiting turns out of every queue unless still wanted (after a jump or a stop). A turn already typed
+ *  is left alone: the owner may still press Enter, and its late answer is simply not used. */
+export function dropQueued(owner: string, keep: (label: string) => boolean): number {
+  let n = 0;
+  for (const s of slots.values()) { const before = s.queue.length; s.queue = s.queue.filter((j) => j.owner !== owner || keep(j.label)); n += before - s.queue.length; }
+  if (n) save();
+  return n;
+}
 /** Front of the line ("do this first"); the turn already typed is never interrupted. */
 export function front(id: string, jobId: string): boolean {
   const s = slot(id), i = s.queue.findIndex((j) => j.id === jobId);

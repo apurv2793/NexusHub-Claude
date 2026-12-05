@@ -4,7 +4,7 @@ import { type Action, begin, type Ctx, onAnswer, onOwner, type Recipe, type RunS
 import { assertModelAllowed, deployments, isCloudProvider, writeJsonAtomic } from '../modelRegistry.ts';
 import { state } from '../state.ts';
 import { localComplete } from './brain.ts';
-import { cards, DockError, enqueue as dockTurn, onFiled } from './dock.ts';
+import { cards, DockError, dropQueued, enqueue as dockTurn, onFiled } from './dock.ts';
 import { enqueue as machineTurn } from './machineQueue.ts';
 import { runFolder } from './runs.ts';
 
@@ -68,6 +68,10 @@ function apply(s: Saved, actions: Action[]) {
     }
     if (a.do === 'done' && s.status === 'done') s.log.push(`finished ${new Date().toISOString()}`);
   }
+  // A left step (Draft treaty now, a stop): its turns still waiting in a queue are taken out.
+  const open = new Set(s.steps.filter((x) => !x.done).map((x) => x.key));
+  const dropped = dropQueued(s.chatId, (label) => s.status !== 'stopped' && open.has(label));
+  if (dropped) s.log.push(`${dropped} waiting turn${dropped === 1 ? '' : 's'} taken out of the queue`);
   store(s);
 }
 

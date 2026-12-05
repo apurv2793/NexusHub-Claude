@@ -27,8 +27,30 @@ export function allRecipes() {
   }
   return { builtIn: BUILT_IN, yours: [...own, ...converted.filter((c) => !own.some((o) => o.id === c.id))], keptInStudio: kept };
 }
+/** ⚙ per chat (spec §5.1 part 4): a step's round limit, word limit, and the drafters' threshold / min / max. Nothing else. */
+function tweak(r: Recipe, t: unknown): Recipe {
+  if (t === undefined) return r;
+  if (!t || typeof t !== 'object') throw new Bad('tweaks are { <step id>: { max?, words?, drafts? } }.');
+  const out: Recipe = { ...r, blocks: r.blocks.map((x) => ({ ...x })) };
+  for (const [id, v] of Object.entries(t as Record<string, Record<string, unknown>>)) {
+    const blk = out.blocks.find((x) => x.id === id);
+    if (!blk || !v || typeof v !== 'object') throw new Bad(`There is no step "${id}" to change.`);
+    for (const k of Object.keys(v)) if (!['max', 'words', 'drafts'].includes(k)) throw new Bad(`Only the round limit, word limit and drafters can be changed here (not "${k}").`);
+    if (v.max !== undefined) blk.max = Number(v.max);
+    if (v.words !== undefined) blk.words = v.words === null ? undefined : Number(v.words);
+    if (v.drafts !== undefined) {
+      const d = v.drafts as Record<string, unknown>, n = (x: unknown) => Number(x);
+      if (!blk.drafts || !d || ![d.threshold, d.min, d.max].every((x) => Number.isInteger(n(x)) && n(x) >= 0 && n(x) <= 10) || n(d.min) < 1 || n(d.min) > n(d.max)) throw new Bad('Drafters: threshold 0–10, min 1 or more, min no more than max.');
+      blk.drafts = { threshold: n(d.threshold), min: n(d.min), max: n(d.max) };
+    }
+  }
+  const e = checkRecipe(out);
+  if (e) throw new Bad(e);
+  return out;
+}
 /** A recipe by id (optionally a version), or a recipe sent in full (a test run / an edited preview). */
-function recipeFrom(b: Record<string, unknown>): Recipe {
+function recipeFrom(b: Record<string, unknown>): Recipe { return tweak(baseRecipe(b), b.tweaks); }
+function baseRecipe(b: Record<string, unknown>): Recipe {
   if (b.recipe && typeof b.recipe === 'object') {
     const r = b.recipe as Recipe, e = checkRecipe(r);
     if (e) throw new Bad(e);

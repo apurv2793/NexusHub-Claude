@@ -27,7 +27,7 @@ async function answerAs(ai: string, chat: string, label: string, text: string) {
 
 test('recipes: the built-ins as chains; old team templates converted under Yours', async () => {
   const r = (await call(srv.base, 'GET', `${B}/recipes`)).body;
-  assert.deepEqual(r.builtIn.map((x: { id: string }) => x.id), ['single', 'duel', 'debate', 'ask-all']);
+  assert.deepEqual(r.builtIn.map((x: { id: string }) => x.id), ['single', 'duel', 'debate', 'standoff', 'ask-all']);
   const tt = r.yours.find((x: { id: string }) => x.id === 'template-think-tank');
   assert.ok(tt, 'the seeded Think Tank template is a recipe now');
   assert.ok(tt.blocks.every((b: { kind: string }) => b.kind === 'ask'));
@@ -60,6 +60,13 @@ test('preview: each AI\'s first in.md, nothing started', async () => {
   assert.deepEqual(p.body.turns.map((t: { ai: string }) => t.ai), ['qwen', 'agy']);
   assert.match(p.body.turns[0].input, /# Question\n\nWeekly releases\?[\s\S]*## sides\n\nQwen: yes/);
   assert.equal((await call(srv.base, 'GET', '/api/v1/dock')).body.providers.every((x: { current: unknown }) => !x.current), true, 'nothing queued');
+  // ⚙ per chat: the Standoff's round cap and drafters; anything else, or a loop with no limit, is refused.
+  const t = await post(`${B}/preview`, { recipeId: 'standoff', question: 'Q', ais: ['qwen', 'agy'], tweaks: { ceasefire: { max: 2 }, tally: { drafts: { threshold: 2, min: 2, max: 2 } }, positions: { words: 200 } } });
+  assert.equal(t.status, 200, JSON.stringify(t.body));
+  assert.match(t.body.turns[0].input, /Keep it under 200 words\./);
+  assert.equal((await post(`${B}/preview`, { recipeId: 'standoff', question: 'Q', ais: ['qwen'], tweaks: { ceasefire: { max: 0 } } })).status, 400);
+  assert.match((await post(`${B}/preview`, { recipeId: 'standoff', question: 'Q', ais: ['qwen'], tweaks: { ceasefire: { back: 'positions' } } })).body.error, /Only the round limit/);
+  assert.equal((await post(`${B}/preview`, { recipeId: 'standoff', question: 'Q', ais: ['qwen'], tweaks: { tally: { drafts: { threshold: 3, min: 3, max: 2 } } } })).status, 400);
 });
 
 test('Debate through the dock: openings → rebuttals (each sees the other side only) → owner verdict', async () => {
@@ -123,3 +130,20 @@ test('pause between steps: the owner\'s note reaches the next in.md; a restart m
   await answerAs('agy', id, '02-rebuttals', 'A2');
   await until(async () => (await run(id)).waiting?.what === 'continue', 'pause after rebuttals (the engine went on after the restart)');
 });
+
+test('a jump or a stop takes the chat\'s waiting turns out of the queues; a typed turn is left alone', async () => {
+  const busy = await post(`${B}/chats`, { recipeId: 'single', question: 'Busy Qwen', ais: ['qwen'] });
+  const c = await post(`${B}/chats`, { recipeId: 'standoff', question: 'Ship weekly?', ais: ['qwen', 'agy'] });
+  const id = c.body.chat.id, dock = async (ai: string) => (await call(srv.base, 'GET', '/api/v1/dock')).body.providers.find((p: { id: string }) => p.id === ai);
+  await until(async () => (await dock('qwen')).queue.some((q: { owner: string }) => q.owner === id), 'standoff waits behind the busy chat');
+  await answerAs('agy', id, '01-positions', 'A stance');
+  const j = await post(`${B}/chats/${id}/owner`, { act: 'jump', to: 'tally' });
+  assert.equal(j.status, 200, JSON.stringify(j.body));
+  assert.ok(!(await dock('qwen')).queue.some((q: { owner: string; label: string }) => q.owner === id && q.label === '01-positions'), "the left step's waiting turn is gone");
+  assert.ok((await dock('qwen')).queue.some((q: { owner: string; label: string }) => q.owner === id && q.label === '05-drafts'), 'the drafts turn waits instead');
+  assert.match(JSON.stringify((await run(id)).log), /taken out of the queue/);
+  await post(`${B}/chats/${id}/owner`, { act: 'stop' });
+  assert.ok(!(await dock('qwen')).queue.some((q: { owner: string }) => q.owner === id), 'stopped: nothing of it waits');
+  await answerAs('qwen', busy.body.chat.id, '01-answer', 'done');
+});
+
