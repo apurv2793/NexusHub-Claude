@@ -19,12 +19,12 @@ before(async () => {
 after(async () => { await srv.stop(); stub.close(); });
 const post = (p: string, b: object = {}) => call(srv.base, 'POST', p, b);
 const run = async (id: string) => (await call(srv.base, 'GET', `${B}/chats/${id}`)).body.run;
-const dock = async (ai: string) => (await call(srv.base, 'GET', D)).body.providers.find((p: { id: string }) => p.id === ai);
+const win = async (ai: string, chat: string) => (await call(srv.base, 'GET', D)).body.windows.find((w: { provider: string; chat: string }) => w.provider === ai && w.chat === chat);
 async function until(f: () => Promise<boolean>, what: string, ms = 12_000) { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return; await sleep(200); } throw new Error(`timed out: ${what}`); }
 async function answerAs(ai: string, chat: string, label: string, text: string) {
-  await until(async () => { const r = await dock(ai); return r.current?.owner === chat && r.current.label === label; }, `${ai} on ${label}`);
-  const inMd = fs.readFileSync(path.join(desks, ai, 'in.md'), 'utf8');
-  fs.writeFileSync(path.join(desks, ai, `${ai}.answer.md`), text);
+  await until(async () => (await win(ai, chat))?.current?.label === label, `${ai} on ${label}`);
+  const inMd = fs.readFileSync(path.join(desks, ai, `in.${chat}.md`), 'utf8');
+  fs.writeFileSync(path.join(desks, ai, `${ai}.${chat}.answer.md`), text);
   await until(async () => fs.existsSync(path.join(runs, chat, 'steps', label, `${ai}.md`)), `${ai} ${label} filed`);
   return inMd;
 }
@@ -34,12 +34,6 @@ test('summaries and the step digest come from the local drafter; edited first tu
   const id = c.body.chat.id;
   assert.equal(await answerAs('qwen', id, '01-answers', 'Weekly is better.'), 'EDITED FIRST TURN');
   assert.match(await answerAs('agy', id, '01-answers', 'Monthly is safer.'), /# Question/);
-  // memory for the chat = note only: Qwen starts without its own session (no --session-id)
-  const m = await post(`${B}/chats`, { recipeId: 'single', question: 'Note only', ais: ['qwen'], memory: 'note' });
-  await until(async () => (await dock('qwen')).current?.owner === m.body.chat.id, 'note-only turn out');
-  assert.doesNotMatch((await dock('qwen')).current.typed, /--session-id/);
-  await answerAs('qwen', m.body.chat.id, '01-answer', 'ok');
-  assert.equal((await post(`${B}/chats`, { recipeId: 'single', question: 'Q', ais: ['qwen'], memory: 'magic' })).status, 400);
   await until(async () => !!(await run(id)).summaries?.['01-answers']?.agy, 'summaries');
   const r = await run(id);
   assert.match(r.summaries['01-answers'].qwen.text, /^Main point: weekly\./);
@@ -54,7 +48,7 @@ test('countdown: the run goes on by itself; Hold stops it until Continue', async
   await answerAs('qwen', id, '01-openings', 'Q');
   await answerAs('agy', id, '01-openings', 'A');
   await until(async () => (await run(id)).waiting?.auto === true, 'counting down');
-  await until(async () => (await dock('qwen')).current?.label === '02-rebuttals', 'went on by itself');
+  await until(async () => (await win('qwen', id))?.current?.label === '02-rebuttals', 'went on by itself');
   await answerAs('qwen', id, '02-rebuttals', 'Q2');
   await answerAs('agy', id, '02-rebuttals', 'A2');
   assert.equal((await run(id)).waiting?.what, 'verdict', 'no countdown before an owner step');
@@ -86,38 +80,41 @@ test('follow-up after the run, and ⛓ chaining: the new chat\'s first turns see
   await answerAs('qwen', ch.body.chat.id, '01-answers', 'ok'); // leave Qwen free
 });
 
-test('swap: a busy AI\'s waiting turn goes to a free one; a typed turn cannot be swapped', async () => {
-  const busy = await post(`${B}/chats`, { recipeId: 'single', question: 'Keep Antigravity busy', ais: ['agy'] });
+test('swap: a waiting turn goes to another AI; a typed turn cannot be swapped', async () => {
   const c = await post(`${B}/chats`, { recipeId: 'duel', question: 'Swap me', ais: ['qwen', 'agy'] });
   const id = c.body.chat.id;
-  await until(async () => (await dock('agy')).queue.some((q: { owner: string }) => q.owner === id), 'agy waits in line');
+  await until(async () => !!(await win('qwen', id))?.current, 'qwen typed');
   assert.equal((await post(`${B}/chats/${id}/swap`, { from: 'qwen', to: 'claude-code' })).status, 409, "Qwen's turn is typed already");
+  await answerAs('qwen', id, '01-answers', 'Q');
+  await answerAs('agy', id, '01-answers', 'A');
+  await until(async () => (await run(id)).waiting?.what === 'verdict', 'both answered');
   const s = await post(`${B}/chats/${id}/swap`, { from: 'agy', to: 'claude-code' });
   assert.equal(s.status, 200, JSON.stringify(s.body));
-  assert.deepEqual(s.body.run.ctx.ais, ['qwen', 'claude-code']);
-  assert.ok(!(await dock('agy')).queue.some((q: { owner: string }) => q.owner === id), "agy's waiting turn is gone");
-  await answerAs('claude-code', id, '01-answers', 'Claude took it');
-  await answerAs('qwen', id, '01-answers', 'Q');
-  await until(async () => (await run(id)).waiting?.what === 'verdict', 'both answered');
-  await answerAs('agy', busy.body.chat.id, '01-answer', 'done');
+  assert.deepEqual(s.body.run.ctx.ais, ['qwen', 'claude-code'], 'Claude takes Antigravity\'s place from here on');
 });
 
-test('pane menu: last answer, the desk, restart keeping memory; ⋯ Trash moves the chat to the Trash', async () => {
-  assert.match((await call(srv.base, 'GET', `${D}/agy/last`)).body.text, /done/);
-  const desk = (await call(srv.base, 'GET', `${D}/qwen/desk`)).body;
-  assert.equal(desk.folder, path.join(desks, 'qwen'));
+test('window menu: last answer, the desk, restart keeping memory; close chat; ⋯ Trash closes its windows too', async () => {
   const c = await post(`${B}/chats`, { recipeId: 'single', question: 'Restart me', ais: ['qwen'] });
-  await until(async () => (await dock('qwen')).current?.owner === c.body.chat.id, 'turn out');
-  const before = (await dock('qwen')).termId;
-  const r = await post(`${D}/qwen/restart`);
+  const id = c.body.chat.id;
+  await until(async () => !!(await win('qwen', id))?.current, 'turn out');
+  const desk = (await call(srv.base, 'GET', `${D}/qwen/${id}/desk`)).body;
+  assert.equal(desk.folder, path.join(desks, 'qwen'));
+  assert.deepEqual(desk.files, [`in.${id}.md`]);
+  assert.match(desk.inMd, /Restart me/);
+  const before = (await win('qwen', id)).termId;
+  const r = await post(`${D}/qwen/${id}/restart`);
   assert.equal(r.status, 200);
   assert.notEqual(r.body.terminal.id, before);
-  await until(async () => (await dock('qwen')).termId === r.body.terminal.id && !!(await dock('qwen')).current?.typed, 'typed again in the new terminal');
-  const t = await post(`${B}/chats/${c.body.chat.id}/trash`);
+  await until(async () => (await win('qwen', id)).termId === r.body.terminal.id && !!(await win('qwen', id)).current?.typed, 'typed again in the new window');
+  await answerAs('qwen', id, '01-answer', 'restarted fine');
+  assert.match((await call(srv.base, 'GET', `${D}/qwen/${id}/last`)).body.text, /restarted fine/);
+  assert.equal((await call(srv.base, 'GET', `${D}/agy/${id}/last`)).status, 404, 'no window for that AI in this chat');
+  const t = await post(`${B}/chats/${id}/trash`);
   assert.equal(t.status, 200, JSON.stringify(t.body));
-  assert.ok(!(await call(srv.base, 'GET', '/api/v1/workspace')).body.chats.some((x: { id: string }) => x.id === c.body.chat.id));
-  assert.ok(fs.readdirSync(trash).some((f) => f.startsWith(`run-${c.body.chat.id}`)), 'its run folder is in the Trash');
-  assert.ok(!fs.existsSync(path.join(runs, c.body.chat.id)));
+  assert.equal(await win('qwen', id), undefined, 'Trash closed its windows');
+  assert.ok(!(await call(srv.base, 'GET', '/api/v1/workspace')).body.chats.some((x: { id: string }) => x.id === id));
+  assert.ok(fs.readdirSync(trash).some((f) => f.startsWith(`run-${id}`)), 'its run folder is in the Trash');
+  assert.ok(!fs.existsSync(path.join(runs, id)));
 });
 
 test('stop: a local turn running or waiting in its machine\'s line is never filed', async () => {

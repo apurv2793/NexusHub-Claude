@@ -26,7 +26,7 @@ answer() { # $1 = prompt text
   [ -z "$f" ] && { echo "[$name] no answer file named in the prompt"; return; }
   sleep 1
   # PASTE_STANDIN_FULL=1 (the memory bench): answer with everything it was given, so the bench can see what it recalled.
-  if scripted "$1" "${f%.answer.md}" > "$f.tmp" 2>/dev/null; then mv "$f.tmp" "$f"
+  if scripted "$1" "${f%%.*}" > "$f.tmp" 2>/dev/null; then mv "$f.tmp" "$f"
   elif [ -n "${PASTE_STANDIN_FULL:-}" ]; then rm -f "$f.tmp"; printf '[stand-in %s]\n%s\n' "$name" "$1" > "$f"
   else rm -f "$f.tmp"; printf '[stand-in %s] %s\n' "$name" "$(printf '%s' "$1" | head -1 | cut -c1-80)" > "$f"; fi
   echo "[$name] saved $f"

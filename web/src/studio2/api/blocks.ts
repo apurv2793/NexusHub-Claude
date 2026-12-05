@@ -5,24 +5,25 @@ import type { Recipe, RunState, Waiting } from '../../../../shared/engine.ts';
 // Chat redesign (owner, 5 Dec): the dock (server/routes/dock.ts) and chats run by the blocks engine (server/routes/blocks.ts).
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
-export type DockRow = ProviderCard & {
-  termId: string | null; running: boolean; loaded: string | null; phase: 'typed' | 'quitting' | 'waiting-for-quit' | null; says: string | null;
-  current: { id: string; owner: string; label: string; typed: string } | null;
-  queue: Array<{ id: string; owner: string; label: string }>;
-  lastFiled: { owner: string; label: string; at: string } | null;
+/** One chat's window for one AI (open until the chat is closed). */
+export type DockWin = {
+  provider: string; chat: string; termId: string | null; running: boolean;
+  current: { id: string; label: string; typed: string } | null;
+  queue: Array<{ id: string; label: string }>;
+  lastFiled: { label: string; at: string } | null;
 };
 export const dockApi = {
-  list: () => req<{ providers: DockRow[]; cols: number }>('/api/v1/dock'),
+  list: () => req<{ providers: ProviderCard[]; windows: DockWin[]; cols: number }>('/api/v1/dock'),
   saveCards: (providers: ProviderCard[]) => req<{ providers: ProviderCard[] }>('/api/v1/dock/providers', json('PUT', { providers })),
-  open: (id: string) => req<{ terminal: { id: string } }>(`/api/v1/dock/${id}/open`, json('POST', {})),
-  front: (id: string, jobId: string) => req<{ moved: boolean }>(`/api/v1/dock/${id}/front`, json('POST', { jobId })),
-  last: (id: string) => req<{ text: string }>(`/api/v1/dock/${id}/last`),
-  desk: (id: string) => req<{ folder: string; files: string[]; inMd: string }>(`/api/v1/dock/${id}/desk`),
-  restart: (id: string) => req<{ terminal: { id: string } }>(`/api/v1/dock/${id}/restart`, json('POST', {})),
+  open: (id: string, chat: string) => req<{ terminal: { id: string } }>(`/api/v1/dock/${id}/${chat}/open`, json('POST', {})),
+  last: (id: string, chat: string) => req<{ text: string }>(`/api/v1/dock/${id}/${chat}/last`),
+  desk: (id: string, chat: string) => req<{ folder: string; files: string[]; inMd: string }>(`/api/v1/dock/${id}/${chat}/desk`),
+  restart: (id: string, chat: string) => req<{ terminal: { id: string } }>(`/api/v1/dock/${id}/${chat}/restart`, json('POST', {})),
+  closeChat: (chat: string) => req<{ closed: number }>(`/api/v1/dock/chats/${chat}/close`, json('POST', {})),
 };
 
 export type Run = RunState & { chatId: string; kimiOn: boolean; updatedAt: string; autoAt?: number | null; summaries?: Record<string, Record<string, { text: string; by: string }>>; digests?: Record<string, { text: string; by: string }> };
-export type StartBody = { recipeId?: string; recipe?: Recipe; version?: number; question: string; title?: string; fields?: Record<string, string>; files?: Record<string, string>; ais?: string[]; kimiOn?: boolean; pauseBetween?: boolean; countdown?: number; projectId?: string | null; tweaks?: Record<string, { max?: number; words?: number | null; drafts?: { threshold: number; min: number; max: number } }>; firstInputs?: Record<string, string>; memory?: 'card' | 'note' | 'resume' | 'both'; earlier?: 'full' | 'summary' };
+export type StartBody = { recipeId?: string; recipe?: Recipe; version?: number; question: string; title?: string; fields?: Record<string, string>; files?: Record<string, string>; ais?: string[]; kimiOn?: boolean; pauseBetween?: boolean; countdown?: number; projectId?: string | null; tweaks?: Record<string, { max?: number; words?: number | null; drafts?: { threshold: number; min: number; max: number } }>; firstInputs?: Record<string, string>; earlier?: 'full' | 'summary' };
 export const blocksApi = {
   recipes: () => req<{ builtIn: Recipe[]; yours: Recipe[]; keptInStudio: Array<{ id: string; name: string; problem: string }> }>('/api/v1/blocks/recipes'),
   saveRecipe: (recipe: Recipe) => req<{ recipe: Recipe; versions: number[] }>('/api/v1/blocks/recipes', json('POST', { recipe })),

@@ -45,8 +45,9 @@ deleted (the Trash keeps it), unmeasured numbers show "—".
       roadmap [`2026-12-05-chat-redesign-roadmap.md`](docs/superpowers/plans/2026-12-05-chat-redesign-roadmap.md)):
       one dock of AI terminals, recipes made of blocks with Standoff → Treaty,
       one start screen, a running page and a recipe builder. See CHANGELOG.
-- [ ] Simplifying the dock to one window per AI per chat (owner, 5 Dec), then
-      the owner's Standoff → Treaty review of NexusHub with the real tools.
+- [x] The dock simplified to one window per AI per chat, open until the chat
+      is closed (owner, 5 Dec). See CHANGELOG.
+- [ ] The owner's Standoff → Treaty review of NexusHub with the real tools.
 - [ ] Owner test of the real tools (Qwen, Antigravity, Kimi), then the
       experiment phase.
 - [ ] Not built yet, each marked so on its page: Toolbelt Library scouts, Inbox

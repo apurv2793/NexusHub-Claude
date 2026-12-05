@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { readyOf, signOf } from '../../../../../shared/blocks.ts';
+import type { ProviderCard } from '../../../../../shared/dock.ts';
 import type { Block, Recipe, Step } from '../../../../../shared/engine.ts';
-import { blocksApi, dockApi, errText, type DockRow, type Run } from '../../api/blocks';
+import { blocksApi, dockApi, errText, type DockWin, type Run } from '../../api/blocks';
 import { req } from '@/lib/api';
 import { ws } from '../../api/workspace';
 import type { AI } from './shared';
@@ -15,15 +16,16 @@ import '../../mockup-css/chat-redesign.css';
 type Props = { chatId: string; title: string; ais: AI[]; chatTitles?: Record<string, string>; onMove: () => void; reload: () => void };
 const sideBy = (r: Recipe) => r.id === 'debate';
 
-export function RunView({ chatId, title, ais, chatTitles = {}, onMove, reload }: Props) {
+export function RunView({ chatId, title, ais, onMove, reload }: Props) {
   const nav = useNavigate();
   const [run, setRun] = useState<Run | null>(null);
-  const [dock, setDock] = useState<DockRow[]>([]);
+  const [dock, setDock] = useState<ProviderCard[]>([]);
+  const [wins, setWins] = useState<DockWin[]>([]);
   const [err, setErr] = useState('');
   const [sel, setSel] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [board, setBoard] = useState(false);
-  const [pop, setPop] = useState<null | 'settings' | 'files' | 'more' | 'chain' | 'swap' | `busy:${string}`>(null);
+  const [pop, setPop] = useState<null | 'settings' | 'files' | 'more' | 'chain' | 'swap'>(null);
   const [note, setNote] = useState('');
   const [fu, setFu] = useState({ to: 'everyone', text: '' });
   const [stars, setStars] = useState(0);
@@ -34,7 +36,7 @@ export function RunView({ chatId, title, ais, chatTitles = {}, onMove, reload }:
   const [now, setNow] = useState(0);
   const [wait, setWait] = useState('');
   const load = useCallback(async () => {
-    try { const [r, d] = await Promise.all([blocksApi.run(chatId), dockApi.list()]); setRun(r.run); setDock(d.providers); setErr((x) => (x.startsWith('Saved') ? x : '')); } catch (e) { setErr(errText(e)); }
+    try { const [r, d] = await Promise.all([blocksApi.run(chatId), dockApi.list()]); setRun(r.run); setDock(d.providers); setWins(d.windows.filter((x) => x.chat === chatId)); setErr((x) => (x.startsWith('Saved') ? x : '')); } catch (e) { setErr(errText(e)); }
     // Summaries, digests and lessons wait in a machine's line: say so when that line is parked (e.g. the machine is out).
     try {
       const l = await req<{ lanes: Array<{ machine: string; parked: { reason: string } | null; waiting: Array<{ chatId: string }>; running: { chatId: string } | null }> }>('/api/v1/system/lineup');
@@ -58,14 +60,13 @@ export function RunView({ chatId, title, ais, chatTitles = {}, onMove, reload }:
   const blockOf = (s: Step) => R.blocks[s.index];
   const latestOf = (bi: number) => [...run.steps].reverse().find((s) => s.index === bi);
   const inStandoff = R.blocks.some((b) => b.kind === 'tally') && cur && cur.index < R.blocks.findIndex((b) => b.kind === 'tally') && cur.index > 0 && !cur.done;
-  const free = dock.filter((d) => !d.current && !run.ctx.ais.includes(d.id) && (d.id !== 'kimi' || run.kimiOn));
+  const free = dock.filter((d) => !run.ctx.ais.includes(d.id) && (d.id !== 'kimi' || run.kimiOn));
   const locals = ais.filter((a) => a.k === 'local' && !a.dis && !run.ctx.ais.includes(a.key));
 
   // ---- one answer card (or where its turn stands) ----
   const card = (st: Step, ai: string) => {
     const b = blockOf(st), text = st.answers[ai], sum = run.summaries?.[st.key]?.[ai], key = `${st.key}:${ai}`, big = open[key] || b.kind === 'ask';
-    const d = dock.find((x) => x.id === ai), mine = d?.current?.owner === chatId && d.current.label === st.key;
-    const queued = d?.queue.findIndex((q) => q.owner === chatId && q.label === st.key) ?? -1;
+    const wd = wins.find((x) => x.provider === ai), mine = wd?.current?.label === st.key, next = !!wd?.queue.some((q) => q.label === st.key);
     const ending = text ? (b.ending === 'ready' ? readyOf(text) : null) : null;
     return (
       <div key={key} className="q-card q-acard" style={{ ['--c' as string]: color(ai) }} data-guide={`card-${ai}`}>
@@ -74,17 +75,8 @@ export function RunView({ chatId, title, ais, chatTitles = {}, onMove, reload }:
         {text ? (big ? <pre>{text}</pre> : <div style={{ marginTop: 4 }}>{sum ? sum.text.split('\n').filter((l) => l.trim()).map((l, i) => { const m = l.match(/^(Main point|Vs others):\s*(.*)$/i); return <div key={i}>{m ? <><span className="q-dim" style={{ fontSize: 10, textTransform: 'uppercase' }}>{m[1]} </span>{m[2]}</> : l}</div>; }) : <span>{text.slice(0, 220)}{text.length > 220 ? '…' : ''}</span>}{sum && <div className="q-dim" style={{ fontSize: 10, marginTop: 2 }}>summary by {sum.by}</div>}</div>)
           : st.done ? <div className="q-dim">No answer (left when the run moved on).</div>
           : ai.startsWith('local:') ? <div className="q-dim">Thinking on its machine…</div>
-          : mine ? <div className="q-am" style={{ marginTop: 6 }}>{d!.phase === 'waiting-for-quit' ? `Quit ${name(ai)} in the dock to switch it to this chat.` : 'Typed in the dock · press Enter ↵'}</div>
-          : queued >= 0 || (d?.current && d.current.owner !== chatId) ? <div style={{ marginTop: 6 }}>
-              <div className="q-am">⏳ Busy{d?.current ? ` in "${chatTitles[d.current.owner] ?? d.current.owner}" (${d.current.label})` : ''} · this turn is #{queued + 1} in its line</div>
-              <div className="q-row" style={{ marginTop: 6 }}>
-                <button onClick={() => setErr('')}>Keep waiting</button>
-                <button disabled={queued < 0} onClick={() => void act(() => dockApi.front(ai, d!.queue[queued].id))}>⇡ Do this first</button>
-                <button disabled={!free.length} onClick={() => setPop(`busy:${ai}`)}>⇄ Swap in a free AI</button>
-                <button disabled={!locals.length} onClick={() => setPop(`busy:${ai}`)}>Use a local AI</button>
-              </div>
-              {pop === `busy:${ai}` && <div className="q-menu" style={{ position: 'relative' }}>{[...free.map((f) => ({ k: f.id, n: f.name })), ...locals.map((l) => ({ k: l.key, n: `${l.n} (local)` }))].map((o) => <button key={o.k} onClick={() => void act(() => blocksApi.swap(chatId, ai, o.k))}>{o.n}</button>)}</div>}
-            </div>
+          : mine ? <div className="q-am" style={{ marginTop: 6 }}>{wd!.current!.typed ? 'Typed in its window in the dock · press Enter ↵' : `Start ${name(ai)} in its window in the dock`}</div>
+          : next ? <div className="q-dim">Next in its window, after its turn now.</div>
           : <div className="q-dim">Waiting…</div>}
       </div>
     );
@@ -170,7 +162,8 @@ export function RunView({ chatId, title, ais, chatTitles = {}, onMove, reload }:
     if (what === 'move') onMove();
     if (what === 'save') { const n = window.prompt('Name for your recipe', R.name); if (n?.trim()) await act(async () => { const r = await blocksApi.saveRecipe({ ...R, id: '', name: n.trim(), builtIn: false, blocks: R.blocks.filter((b) => !b.id.startsWith('followup-')) }); setErr(`Saved as "${r.recipe.name}" v${r.recipe.version}.`); }); }
     if (what === 'dup') await act(async () => { const c = await blocksApi.start({ recipe: { ...R, blocks: R.blocks.filter((b) => !b.id.startsWith('followup-')) }, question: run.ctx.question, fields: run.ctx.fields, files: run.ctx.files, ais: run.ctx.ais, kimiOn: run.kimiOn, pauseBetween: run.ctx.pauseBetween, countdown: run.ctx.countdown, title: `${title} (copy)` }); reload(); nav(`/chats/c/${c.chat.id}`); });
-    if (what === 'stop' && window.confirm('Stop this run? Turns waiting in the dock for it are taken out; a typed turn stays in its terminal.')) await act(() => blocksApi.owner(chatId, { act: 'stop' }));
+    if (what === 'stop' && window.confirm('Stop this run? Its AI windows stay open until you close the chat; a typed turn stays in its window.')) await act(() => blocksApi.owner(chatId, { act: 'stop' }));
+    if (what === 'close' && window.confirm('Close this chat? Its AI windows in the dock end (the tools in them stop). The answers and the run stay; a later turn opens fresh windows.')) await act(async () => { if (!done && run.status !== 'stopped') await blocksApi.owner(chatId, { act: 'stop' }); await dockApi.closeChat(chatId); });
     if (what === 'trash' && window.confirm('Move this chat and its folder to the Trash? You can put it back from Settings › Trash.')) await act(async () => { await blocksApi.trash(chatId); reload(); nav('/chats/new'); });
   };
   const showFiles = async () => { setPop(pop === 'files' ? null : 'files'); try { const r = await req<{ files: Array<{ path: string; name: string }> }>(`/api/v1/workspace/chats/${chatId}/files`); setFiles({ list: r.files, text: '', name: '' }); } catch (e) { setErr(errText(e)); } };
@@ -186,7 +179,7 @@ export function RunView({ chatId, title, ais, chatTitles = {}, onMove, reload }:
         <button className={pop === 'files' ? 'q-on' : ''} onClick={() => void showFiles()}>📁 Files</button>
         <button onClick={() => setPop(pop === 'more' ? null : 'more')}>⋯</button>
         {err && <span className={err.startsWith('Saved') ? 'q-ok' : 'q-err'} style={{ alignSelf: 'center' }}>{err}</span>}
-        {pop === 'more' && <div className="q-menu" style={{ left: 180, top: 34 }}>{[['rename', 'Rename'], ['move', 'Move…'], ['save', 'Save as my recipe'], ['dup', 'Duplicate'], ['stop', 'Stop'], ['trash', 'Move to Trash…']].map(([k, t]) => <button key={k} disabled={k === 'stop' && (done || run.status === 'stopped')} onClick={() => void more(k)}>{t}</button>)}</div>}
+        {pop === 'more' && <div className="q-menu" style={{ left: 180, top: 34 }}>{[['rename', 'Rename'], ['move', 'Move…'], ['save', 'Save as my recipe'], ['dup', 'Duplicate'], ['stop', 'Stop'], ['close', 'Close chat…'], ['trash', 'Move to Trash…']].map(([k, t]) => <button key={k} disabled={(k === 'stop' && (done || run.status === 'stopped')) || (k === 'close' && !wins.length)} onClick={() => void more(k)}>{t}</button>)}</div>}
         {pop === 'settings' && <div className="q-pop" style={{ left: 14, top: 34, width: 420 }}>
           <div><b>AIs:</b> {run.ctx.ais.map(name).join(', ')}</div>
           <div><b>Between steps:</b> {run.ctx.pauseBetween ? 'wait for you' : run.ctx.countdown ? `${run.ctx.countdown}s countdown with ✋ Hold` : 'straight on'}</div>

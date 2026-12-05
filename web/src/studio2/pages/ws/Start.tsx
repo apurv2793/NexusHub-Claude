@@ -2,14 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Recipe } from '../../../../../shared/engine.ts';
 import { req } from '@/lib/api';
-import { blocksApi, dockApi, errText, type DockRow, type StartBody } from '../../api/blocks';
+import type { ProviderCard } from '../../../../../shared/dock.ts';
+import { blocksApi, dockApi, errText, type StartBody } from '../../api/blocks';
 import type { ChatSummary, Project } from '../../api/workspace';
 import type { AI } from './shared';
 import '../../mockup-css/chat-redesign.css';
 
 // Chat redesign phase 6 (owner-approved parts 1–5, 5 Dec): one start screen instead of three. Recipe cards (built-in
 // row + yours), the question with bring-in chips and the recipe's own fields, the who line (status dots: green free,
-// amber busy elsewhere, grey off), a quiet line of settings chips (amber when changed, ⚙ all for the rest), then
+// grey off), a quiet line of settings chips (amber when changed, ⚙ all for the rest), then
 // 👁 Preview turns (editable), ☆ Save as my recipe, Start ▸. The dock stays folded here.
 type Props = { ais: AI[]; chats: ChatSummary[]; project?: Project; initialQ?: string; initialRecipe?: string | null; onStarted: (id: string) => void };
 const DEFAULT_WHO: Record<string, string[]> = { single: ['qwen'], duel: ['qwen', 'claude-code'], debate: ['qwen', 'agy'], standoff: ['qwen', 'agy', 'claude-code'], 'ask-all': ['qwen', 'agy', 'claude-code'] };
@@ -19,7 +20,7 @@ type Tw = NonNullable<StartBody['tweaks']>;
 export function Start({ ais, chats, project, initialQ, initialRecipe, onStarted }: Props) {
   const nav = useNavigate();
   const [lists, setLists] = useState<{ builtIn: Recipe[]; yours: Recipe[] } | null>(null);
-  const [dock, setDock] = useState<DockRow[]>([]);
+  const [dock, setDock] = useState<ProviderCard[]>([]);
   const [rid, setRid] = useState(initialRecipe || 'debate'); // ?recipe= (Recipes › Run with checks, Test-run)
   const [allYours, setAllYours] = useState(false);
   const [q, setQ] = useState(initialQ ?? '');
@@ -28,7 +29,6 @@ export function Start({ ais, chats, project, initialQ, initialRecipe, onStarted 
   const [who, setWho] = useState<string[] | null>(null);
   const [kimiOn, setKimiOn] = useState(false);
   const [between, setBetween] = useState<'countdown' | 'wait' | 'straight'>('countdown');
-  const [memory, setMemory] = useState<'card' | 'note' | 'resume' | 'both'>('card');
   const [earlier, setEarlier] = useState<'full' | 'summary'>('full');
   const [tweaks, setTweaks] = useState<Tw>({});
   const [km, setKm] = useState({ code: '', map: '' });
@@ -50,8 +50,8 @@ export function Start({ ais, chats, project, initialQ, initialRecipe, onStarted 
   const local = ais.filter((a) => a.k === 'local' && !a.dis);
   const nameOf = (k: string) => dock.find((d) => d.id === k)?.name ?? local.find((a) => a.key === k)?.n ?? ais.find((a) => a.key === k)?.n ?? k;
   const colorOf = (k: string) => dock.find((d) => d.id === k)?.color ?? local.find((a) => a.key === k)?.c ?? '#5affc0';
-  const status = (k: string) => { if (k.startsWith('local:')) return 'free'; if (k === 'kimi' && !kimiOn) return 'off'; const d = dock.find((x) => x.id === k); return !d ? 'off' : d.current || d.queue.length ? 'busy' : 'free'; };
-  const say = { free: 'free', busy: 'busy in another chat: its turn waits in line', off: 'off' };
+  const status = (k: string) => { if (k.startsWith('local:')) return 'free'; if (k === 'kimi' && !kimiOn) return 'off'; return dock.some((x) => x.id === k) ? 'free' : 'off'; };
+  const say = { free: 'gets its own window for this chat', off: 'off' };
   const loops = recipe?.blocks.filter((b) => b.kind === 'check' && b.back) ?? [];
   const tally = recipe?.blocks.find((b) => b.drafts);
   const onlyLocal = !!project?.staysInside;
@@ -60,7 +60,7 @@ export function Start({ ais, chats, project, initialQ, initialRecipe, onStarted 
   const fallback = (n: string) => (rid === 'debate' && n === 'sides' && q.trim() ? `${nameOf(team[0])}: for · ${nameOf(team[1] ?? '')}: against (on "${q.trim().slice(0, 80)}")` : '');
   const fieldsNow = Object.fromEntries((recipe?.fields ?? []).map((f) => [f.name, fields[f.name] || fallback(f.name)]));
 
-  const body = (): StartBody => ({ recipeId: rid, question: q, fields: fieldsNow, files, ais: team, kimiOn, pauseBetween: between === 'wait', countdown: between === 'countdown' ? 10 : 0, memory, earlier, projectId: project?.id ?? null, ...(Object.keys(tweaks).length ? { tweaks } : {}) });
+  const body = (): StartBody => ({ recipeId: rid, question: q, fields: fieldsNow, files, ais: team, kimiOn, pauseBetween: between === 'wait', countdown: between === 'countdown' ? 10 : 0, earlier, projectId: project?.id ?? null, ...(Object.keys(tweaks).length ? { tweaks } : {}) });
   const run = async (f: () => Promise<void>) => { setBusy(true); setErr(''); try { await f(); } catch (e) { setErr(errText(e)); } finally { setBusy(false); } };
   const start = () => run(async () => { const r = await blocksApi.start({ ...body(), firstInputs: edits }); onStarted(r.chat.id); });
   const showPreview = () => run(async () => { const r = await blocksApi.preview(body()); setPreview(r.turns); setPop('preview'); });
@@ -120,7 +120,7 @@ export function Start({ ais, chats, project, initialQ, initialRecipe, onStarted 
         {pop === 'km' && project && <div className="q-pop" style={{ top: 30, left: 0, width: 460 }}>
           <div className="q-dim" style={{ fontSize: 11, marginBottom: 6 }}>From {project.name}'s folder: the code that matches your words (CodeGraph) and a plain map of a part (graphify). Lines that look like keys are left out.</div>
           <input autoFocus style={{ width: '100%', marginBottom: 4 }} placeholder="Code about… e.g. dock queue deliver" value={km.code} onChange={(e) => setKm((x) => ({ ...x, code: e.target.value }))} />
-          <input style={{ width: '100%' }} placeholder="Map of… e.g. dock.ts" value={km.map} onChange={(e) => setKm((x) => ({ ...x, map: e.target.value }))} />
+          <input style={{ width: '100%' }} placeholder="Map of… e.g. enqueue() or deliver()" value={km.map} onChange={(e) => setKm((x) => ({ ...x, map: e.target.value }))} />
           <button style={{ marginTop: 6 }} disabled={busy || (!km.code.trim() && !km.map.trim())} onClick={() => void run(async () => { const r = await req<{ files: Record<string, string> }>('/api/v1/blocks/knowledge', { method: 'POST', body: JSON.stringify({ projectId: project.id, ...(km.code.trim() ? { code: km.code.trim() } : {}), ...(km.map.trim() ? { map: km.map.trim() } : {}) }) }); setFiles((x) => ({ ...x, ...r.files })); setKm({ code: '', map: '' }); setPop(null); })}>{busy ? 'Reading…' : 'Bring in'}</button></div>}
         {pop === 'chat' && <div className="q-menu" style={{ top: 30, left: 0, maxHeight: 300, overflow: 'auto' }}>{chats.slice(0, 40).map((c) => <button key={c.id} onClick={() => void bringChat(c)}>{c.title}</button>)}{!chats.length && <div className="q-dim" style={{ padding: 6 }}>No chats yet.</div>}</div>}
         {pop === 'pfiles' && pf && <div className="q-menu" style={{ top: 30, left: 0, maxHeight: 320, overflow: 'auto', minWidth: 320 }}>
@@ -137,7 +137,7 @@ export function Start({ ais, chats, project, initialQ, initialRecipe, onStarted 
         {team.map((k, i) => <span key={k} style={{ position: 'relative' }}><button className="q-chip" style={{ borderColor: colorOf(k) }} onClick={() => setPop(pop === `who:${k}` ? null : `who:${k}`)} title={say[status(k) as 'free']}>
           <span className={`q-dot q-${status(k)}`} />{nameOf(k)}{rid === 'debate' ? <span className="q-dim"> · side {i + 1}</span> : ''}</button>
           {pop === `who:${k}` && <div className="q-menu" style={{ top: 28, left: 0 }}>
-            <div className="q-dim" style={{ padding: 4, fontSize: 11 }}>{say[status(k) as 'free']}{k.startsWith('local:') ? '' : ` · memory: ${dock.find((d) => d.id === k)?.memory ?? 'note'}`}</div>
+            <div className="q-dim" style={{ padding: 4, fontSize: 11 }}>{k.startsWith('local:') ? 'runs on its machine' : say[status(k) as 'free']}</div>
             {[...dock.filter((d) => !team.includes(d.id) && kimiOk(d.id) && !onlyLocal).map((d) => ({ k: d.id, n: d.name })), ...local.filter((a) => !team.includes(a.key)).map((a) => ({ k: a.key, n: `${a.n} (local)` }))].map((o) => <button key={o.k} onClick={() => { setWho(team.map((x) => (x === k ? o.k : x))); setPop(null); }}>⇄ Swap for {o.n}</button>)}
             {i > 0 && <button onClick={() => { const t = [...team]; [t[i - 1], t[i]] = [t[i], t[i - 1]]; setWho(t); setPop(null); }}>◀ Move {rid === 'debate' ? 'side' : 'earlier'}</button>}
             {i < team.length - 1 && <button onClick={() => { const t = [...team]; [t[i + 1], t[i]] = [t[i], t[i + 1]]; setWho(t); setPop(null); }}>Move {rid === 'debate' ? 'side' : 'later'} ▶</button>}
@@ -152,7 +152,6 @@ export function Start({ ais, chats, project, initialQ, initialRecipe, onStarted 
       <div className="q-lab">Settings</div>
       <div className="q-row" data-guide="settings">
         {chip(`Between steps: ${between === 'countdown' ? '10 s countdown, ✋ Hold' : between === 'wait' ? 'wait for me' : 'straight on'}`, between !== 'countdown', () => setBetween(cycle(['countdown', 'wait', 'straight'], between)))}
-        {chip(`Memory: ${memory === 'card' ? "each AI's own way" : memory}`, memory !== 'card', () => setMemory(cycle(['card', 'note', 'resume', 'both'], memory)))}
         {chip(`Earlier answers: ${earlier === 'full' ? 'full text' : 'summaries'}`, earlier !== 'full', () => setEarlier(earlier === 'full' ? 'summary' : 'full'))}
         {loops.map((b) => chip(`${b.title} round cap: ${tweaks[b.id]?.max ?? b.max}`, tweaks[b.id]?.max !== undefined && tweaks[b.id]?.max !== b.max, () => tw(b.id, { max: ((tweaks[b.id]?.max ?? b.max ?? 5) % 8) + 1 })))}
         <span style={{ position: 'relative' }}><button className="q-chip" onClick={() => setPop(pop === 'all' ? null : 'all')}>⚙ all</button>

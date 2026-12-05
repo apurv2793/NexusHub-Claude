@@ -16,11 +16,12 @@ after(async () => { await srv.stop(); stub.close(); });
 const post = (p: string, b: object = {}) => call(srv.base, 'POST', p, b);
 const run = async (id: string) => (await call(srv.base, 'GET', `${B}/chats/${id}`)).body.run;
 async function until(f: () => Promise<boolean>, what: string, ms = 10_000) { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return; await sleep(200); } throw new Error(`timed out: ${what}`); }
+const win = async (ai: string, chat: string) => (await call(srv.base, 'GET', '/api/v1/dock')).body.windows.find((w: { provider: string; chat: string }) => w.provider === ai && w.chat === chat);
 /** The tool saves its answer in its desk once this chat's turn is the one out there. */
 async function answerAs(ai: string, chat: string, label: string, text: string) {
-  await until(async () => { const r = (await call(srv.base, 'GET', '/api/v1/dock')).body.providers.find((p: { id: string }) => p.id === ai); return r.current?.owner === chat && r.current.label === label; }, `${ai} on ${label}`);
-  const inMd = fs.readFileSync(path.join(desks, ai, 'in.md'), 'utf8');
-  fs.writeFileSync(path.join(desks, ai, `${ai}.answer.md`), text);
+  await until(async () => (await win(ai, chat))?.current?.label === label, `${ai} on ${label}`);
+  const inMd = fs.readFileSync(path.join(desks, ai, `in.${chat}.md`), 'utf8');
+  fs.writeFileSync(path.join(desks, ai, `${ai}.${chat}.answer.md`), text);
   await until(async () => fs.existsSync(path.join(runs, chat, 'steps', label, `${ai}.md`)), `${ai} ${label} filed`);
   return inMd;
 }
@@ -55,11 +56,12 @@ test('save as my recipe: a new version each time; a loop with no limit is refuse
 });
 
 test('preview: each AI\'s first in.md, nothing started', async () => {
+  const open = (await call(srv.base, 'GET', '/api/v1/dock')).body.windows.length;
   const p = await post(`${B}/preview`, { recipeId: 'debate', question: 'Weekly releases?', fields: { sides: 'Qwen: yes · Antigravity: no' }, ais: ['qwen', 'agy'] });
   assert.equal(p.status, 200);
   assert.deepEqual(p.body.turns.map((t: { ai: string }) => t.ai), ['qwen', 'agy']);
   assert.match(p.body.turns[0].input, /# Question\n\nWeekly releases\?[\s\S]*## sides\n\nQwen: yes/);
-  assert.equal((await call(srv.base, 'GET', '/api/v1/dock')).body.providers.every((x: { current: unknown }) => !x.current), true, 'nothing queued');
+  assert.equal((await call(srv.base, 'GET', '/api/v1/dock')).body.windows.length, open, 'nothing typed, no window opened');
   // ⚙ per chat: the Standoff's round cap and drafters; anything else, or a loop with no limit, is refused.
   const t = await post(`${B}/preview`, { recipeId: 'standoff', question: 'Q', ais: ['qwen', 'agy'], tweaks: { ceasefire: { max: 2 }, tally: { drafts: { threshold: 2, min: 2, max: 2 } }, positions: { words: 200 } } });
   assert.equal(t.status, 200, JSON.stringify(t.body));
@@ -121,29 +123,28 @@ test('pause between steps: the owner\'s note reaches the next in.md; a restart m
   await answerAs('agy', id, '01-openings', 'A1');
   await until(async () => (await run(id)).waiting?.what === 'continue', 'pause after openings');
   await post(`${B}/chats/${id}/owner`, { act: 'continue', note: 'Mind the cost.' });
-  await until(async () => (await call(srv.base, 'GET', '/api/v1/dock')).body.providers.find((p: { id: string }) => p.id === 'qwen').current?.label === '02-rebuttals', 'rebuttal out');
-  assert.match(fs.readFileSync(path.join(desks, 'qwen', 'in.md'), 'utf8'), /# Note from the owner\n\nMind the cost\./);
+  await until(async () => (await win('qwen', id))?.current?.label === '02-rebuttals', 'rebuttal out');
+  assert.match(fs.readFileSync(path.join(desks, 'qwen', `in.${id}.md`), 'utf8'), /# Note from the owner\n\nMind the cost\./);
   await srv.stop();
-  fs.writeFileSync(path.join(desks, 'qwen', 'qwen.answer.md'), 'Q2 written while NexusHub was down');
+  fs.writeFileSync(path.join(desks, 'qwen', `qwen.${id}.answer.md`), 'Q2 written while NexusHub was down');
   await startSrv();
   await until(async () => fs.existsSync(path.join(runs, id, 'steps', '02-rebuttals', 'qwen.md')), 'filed after the restart');
   await answerAs('agy', id, '02-rebuttals', 'A2');
   await until(async () => (await run(id)).waiting?.what === 'continue', 'pause after rebuttals (the engine went on after the restart)');
 });
 
-test('a jump or a stop takes the chat\'s waiting turns out of the queues; a typed turn is left alone', async () => {
-  const busy = await post(`${B}/chats`, { recipeId: 'single', question: 'Busy Qwen', ais: ['qwen'] });
+test('a jump or a stop takes the chat\'s waiting turns out of its windows; a typed turn is left alone', async () => {
   const c = await post(`${B}/chats`, { recipeId: 'standoff', question: 'Ship weekly?', ais: ['qwen', 'agy'] });
-  const id = c.body.chat.id, dock = async (ai: string) => (await call(srv.base, 'GET', '/api/v1/dock')).body.providers.find((p: { id: string }) => p.id === ai);
-  await until(async () => (await dock('qwen')).queue.some((q: { owner: string }) => q.owner === id), 'standoff waits behind the busy chat');
+  const id = c.body.chat.id;
   await answerAs('agy', id, '01-positions', 'A stance');
   const j = await post(`${B}/chats/${id}/owner`, { act: 'jump', to: 'tally' });
   assert.equal(j.status, 200, JSON.stringify(j.body));
-  assert.ok(!(await dock('qwen')).queue.some((q: { owner: string; label: string }) => q.owner === id && q.label === '01-positions'), "the left step's waiting turn is gone");
-  assert.ok((await dock('qwen')).queue.some((q: { owner: string; label: string }) => q.owner === id && q.label === '05-drafts'), 'the drafts turn waits instead');
-  assert.match(JSON.stringify((await run(id)).log), /taken out of the queue/);
+  // Qwen's positions turn is still typed in its window (the owner may yet press Enter); the drafts turn waits behind it.
+  await until(async () => (await win('qwen', id))?.queue.some((q: { label: string }) => q.label === '05-drafts'), 'the drafts turn waits in the window');
+  assert.equal((await win('qwen', id)).current.label, '01-positions', 'a typed turn is left alone');
   await post(`${B}/chats/${id}/owner`, { act: 'stop' });
-  assert.ok(!(await dock('qwen')).queue.some((q: { owner: string }) => q.owner === id), 'stopped: nothing of it waits');
-  await answerAs('qwen', busy.body.chat.id, '01-answer', 'done');
+  assert.deepEqual((await win('qwen', id)).queue, [], 'stopped: nothing of it waits');
+  assert.match(JSON.stringify((await run(id)).log), /taken out of the queue/);
+  assert.ok(await win('qwen', id), 'a stopped chat keeps its windows until it is closed');
 });
 

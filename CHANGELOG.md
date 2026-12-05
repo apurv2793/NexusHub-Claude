@@ -11,6 +11,7 @@ shows is written here.
 - Removed: spotlight, Run console strip, terminals in tiles, Track view, the 3-step wizard; older chats stay readable (PR 261).
 - Two sample runs on SIT with stand-in tools: a full Standoff → Treaty watched screen by screen, and every recipe at once plus chaining.
 - Design: `docs/superpowers/specs/2026-12-05-chat-redesign-design.md`; roadmap and phase plans in `docs/superpowers/plans/`.
+- Simpler dock: each chat has its own window per AI, open until the chat is closed (⋯ Close chat, or Trash). The first turn types the start line, later turns only the pointer. No line between chats, no quitting to switch chats, no memory modes, no memory bench. One desk folder per AI, so each tool asks to trust it once; each chat has its own `in.<chat>.md` and answer file there. After a NexusHub restart a window reopens and resumes the tool's own session for that chat (Qwen, Claude) or gets the memory note (Antigravity, Kimi).
 
 ## 3.0.0 — 28 Nov 2026
 - The multi-model runs build, phases 0–12.

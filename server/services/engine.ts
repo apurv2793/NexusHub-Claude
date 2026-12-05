@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import type { Memory } from '../../shared/dock.ts';
 import path from 'node:path';
 import { type Action, begin, type Ctx, followUp, onAnswer, onOwner, type Recipe, type RunState, swapAi, withFirstInputs } from '../../shared/engine.ts';
 import { assertModelAllowed, deployments, isCloudProvider, writeJsonAtomic } from '../modelRegistry.ts';
@@ -15,7 +14,7 @@ import { runFolder } from './runs.ts';
 // saved in the chat's run folder (recipe-run.json) after every event, so a restart picks up where it was.
 export class EngineError extends Error { constructor(msg: string, public status = 400) { super(msg); } }
 const FILE = (chat: string) => path.join(runFolder(chat), 'recipe-run.json');
-export type Saved = RunState & { chatId: string; kimiOn: boolean; updatedAt: string; memory?: Memory; autoAt?: number | null; digests?: Record<string, { text: string; by: string }> };
+export type Saved = RunState & { chatId: string; kimiOn: boolean; updatedAt: string; autoAt?: number | null; digests?: Record<string, { text: string; by: string }> };
 
 export function loadRun(chat: string): Saved | null {
   try { return JSON.parse(fs.readFileSync(FILE(chat), 'utf8')); } catch { return null; }
@@ -65,7 +64,7 @@ function apply(s: Saved, actions: Action[]) {
     if (a.do === 'file') { const f = path.join(runFolder(s.chatId), a.path); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, a.text); if (a.path === 'verdict.md' || a.path === 'final.md') void lessons(s.chatId, a.text); }
     if (a.do === 'turn' && a.ai.startsWith('local:')) void runLocal(s.chatId, a.ai, a.label, a.input);
     else if (a.do === 'turn') {
-      try { dockTurn(a.ai, { owner: s.chatId, label: a.label, input: a.input, ...(s.memory ? { memory: s.memory } : {}) }); } catch (e) { s.log.push(`${a.label}: ${a.ai} could not take the turn: ${e instanceof DockError ? e.message : String(e)}`); }
+      try { dockTurn(a.ai, { owner: s.chatId, label: a.label, input: a.input }); } catch (e) { s.log.push(`${a.label}: ${a.ai} could not take the turn: ${e instanceof DockError ? e.message : String(e)}`); }
     }
     if (a.do === 'done' && s.status === 'done') s.log.push(`finished ${new Date().toISOString()}`);
   }
@@ -108,11 +107,11 @@ export const answer = (chat: string, label: string, who: string, text: string) =
 });
 onFiled((job, provider, text) => { if (fs.existsSync(FILE(job.owner))) void answer(job.owner, job.label, provider, text); });
 
-export function startRun(chat: string, recipe: Recipe, ctx: Ctx, kimiOn: boolean, firstInputs: Record<string, string> = {}, memory?: Memory): Promise<Saved> {
+export function startRun(chat: string, recipe: Recipe, ctx: Ctx, kimiOn: boolean, firstInputs: Record<string, string> = {}): Promise<Saved> {
   return serial(chat, () => {
     let out;
     try { out = withFirstInputs(begin(recipe, ctx), firstInputs); } catch (e) { throw new EngineError(e instanceof Error ? e.message : String(e)); }
-    const s: Saved = { ...out.state, chatId: chat, kimiOn, updatedAt: '', ...(memory ? { memory } : {}) };
+    const s: Saved = { ...out.state, chatId: chat, kimiOn, updatedAt: '' };
     fs.mkdirSync(runFolder(chat), { recursive: true });
     fs.writeFileSync(path.join(runFolder(chat), 'brief.md'), `# ${recipe.name}\n\n${ctx.question.trim()}\n${Object.entries(ctx.fields ?? {}).map(([k, v]) => `\n## ${k}\n\n${v}\n`).join('')}${Object.keys(ctx.files ?? {}).length ? `\nBrought in: ${Object.keys(ctx.files ?? {}).join(', ')}\n` : ''}`);
     for (const [n, t] of Object.entries(ctx.files ?? {})) { const f = path.join(runFolder(chat), 'inputs', path.basename(n)); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t, { mode: 0o444 }); }
@@ -190,7 +189,7 @@ export const ownerSwap = (chat: string, from: string, to: string) => serial(chat
   if (s.status === 'done' || s.status === 'stopped') throw new EngineError('This run has finished.', 409);
   checkAis([to], s.kimiOn, false);
   const st = s.steps.find((x) => !x.done && x.who.includes(from) && !(from in x.answers));
-  if (st && isOut(from, chat, st.key)) throw new EngineError(`${displayNames([from])[from]} has this turn typed already: it can't be swapped now. Let it finish, or press ⇡ Do this first on another chat.`, 409);
+  if (st && isOut(from, chat, st.key)) throw new EngineError(`${displayNames([from])[from]} has this turn typed already: it can't be swapped now. Let it finish first.`, 409);
   let out;
   try { out = swapAi(s, from, to, displayNames([to])[to]); } catch (e) { throw new EngineError(e instanceof Error ? e.message : String(e)); }
   if (st) dropJob(from, chat, st.key); // its waiting turn for that step goes; the new AI's is queued by apply
