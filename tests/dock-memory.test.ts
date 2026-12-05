@@ -127,8 +127,11 @@ test('memory note: shortened by the local AI past the limit; trimmed with a noti
   drafted = 'SHORT SUMMARY again.';
   await post(`${D}/qwen/turns`, { owner: 'chat-n', label: '05', input: 'turn 5' });
   fs.writeFileSync(path.join(desks, 'qwen', 'qwen.answer.md'), `## My plan\n\n${words(30, 'echo')}\n\n## Risks\n\n${words(30, 'foxtrot')}`);
-  await until(async () => note().includes('SHORT SUMMARY again.'), 'shortened again');
-  assert.match(note(), /## 05\n\n## My plan\n\n(echo ){29}echo\n\n## Risks\n\n(foxtrot ){29}foxtrot\n*$/, 'the newest answer is whole, headings and all');
+  // Wait for the final state (an earlier shortening may still be finishing when the reply changes).
+  const whole = /## 05\n\n## My plan\n\n(echo ){29}echo\n\n## Risks\n\n(foxtrot ){29}foxtrot\n*$/;
+  await until(async () => note().includes('SHORT SUMMARY again.') && whole.test(note()), 'shortened again, newest whole');
+  assert.match(note(), whole, 'the newest answer is whole, headings and all');
+  await until(async () => (await row('qwen')).current === null, 'qwen free for the next test');
   drafted = 'SHORT SUMMARY: PELICAN chosen, weekly shipping agreed.';
 });
 
