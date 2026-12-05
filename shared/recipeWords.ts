@@ -36,7 +36,7 @@ export function sentenceOf(b: Block, names: Record<string, string> = {}, r?: Rec
       if (b.rule === 'owner') return `You decide: ${t || 'go on?'}${loop}`;
       if (b.rule === 'ai') return `${nameOf(names, b.judge ?? 'judge')} says YES or NO${t ? ` to "${t}"` : ''}.${loop}`;
       if (b.rule === 'sign') return `Everyone signs (yes · yes with an objection · no); objections get one fix pass, two or more "no" go back to "${titleOf(r, b.back)}".`;
-      return `Did everyone end "${titleOf(r, b.of) || 'the step before'}" with READY?${loop}`;
+      return `Did everyone end ${b.of ? `"${titleOf(r, b.of)}"` : 'the step before'} with READY?${loop}`;
     case 'pause': return `Pause for your note${t ? `: ${t}` : ''}`;
     case 'tally': return `Count the points each AI accepted from the others${b.drafts ? `; every AI with ${b.drafts.threshold}+ points drafts (${b.drafts.min}–${b.drafts.max} drafters)` : ''}`;
     case 'verdict':
