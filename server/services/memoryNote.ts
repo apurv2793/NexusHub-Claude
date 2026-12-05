@@ -14,12 +14,14 @@ export function noteOf(owner: string, provider: string): string {
   try { return fs.readFileSync(notePath(owner, provider), 'utf8'); } catch { return ''; }
 }
 const busy = new Set<string>();
+/** Starts every entry, so an answer's own "## " headings never split it (5 Dec, found on SIT). */
+export const ENTRY = '<!-- nexushub: answer -->\n';
 
 /** Add a filed answer; shorten when too long; copy to the owner's vault. Resolves when all of that is done. */
 export async function addToNote(owner: string, provider: string, label: string, text: string) {
   const f = notePath(owner, provider);
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.appendFileSync(f, `## ${label}\n\n${text.trim()}\n\n`);
+  fs.appendFileSync(f, `${ENTRY}## ${label}\n\n${text.trim()}\n\n`);
   if (words(noteOf(owner, provider)) > NOTE_MAX() && !busy.has(f)) {
     busy.add(f);
     try { await shorten(owner, provider); } finally { busy.delete(f); }
@@ -27,8 +29,8 @@ export async function addToNote(owner: string, provider: string, label: string, 
   mirror(owner, provider);
 }
 
-/** Entries of a note, split on its "## label" headings (the first may be an earlier shortening). */
-const entries = (note: string) => note.split(/^(?=## )/m).filter((e) => e.trim());
+/** Entries of a note, split on the entry marker (the first may be an earlier shortening). */
+const entries = (note: string) => note.split(/(?=<!-- nexushub: answer -->\n)/).filter((e) => e.trim());
 
 async function shorten(owner: string, provider: string) {
   const note = noteOf(owner, provider), all = entries(note);
@@ -40,13 +42,13 @@ async function shorten(owner: string, provider: string) {
     const ask = `Below are earlier answers one AI (${provider}) gave in one chat. Shorten them into a summary of at most 400 words for that same AI to read before its next turn. Keep every decision, fact, number, name, agreement and open question; drop wording. Write only the summary.\n\n${older}`;
     const out = stripThinking(await localComplete(d.provider, d.model, '', ask, { timeoutMs: 120_000, ...drafterOpts(d, 700) })).trim();
     if (!out) throw new Error('empty');
-    head = `## Earlier answers, shortened by ${d.model}\n\n${out}\n\n`;
+    head = `${ENTRY}## Earlier answers, shortened by ${d.model}\n\n${out}\n\n`;
   } catch {
     // ponytail: drop oldest whole answers until it fits; the drafter shortens next time it is back.
     const keep = all.slice(0, -1);
     let dropped = 0;
     while (keep.length && words(keep.join('') + newest) > NOTE_MAX()) { keep.shift(); dropped++; }
-    head = `## Earlier answers\n\n(${dropped} earlier answer${dropped === 1 ? '' : 's'} dropped to keep this note short: the local AI was out.)\n\n${keep.join('')}`;
+    head = `${ENTRY}## Earlier answers\n\n(${dropped} earlier answer${dropped === 1 ? '' : 's'} dropped to keep this note short: the local AI was out.)\n\n${keep.join('')}`;
   }
   // An answer filed while the drafter was busy stays: only the part that was shortened is replaced.
   const now = noteOf(owner, provider);

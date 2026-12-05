@@ -109,6 +109,12 @@ test('memory note: shortened by the local AI past the limit; trimmed with a noti
   }
   await until(async () => /dropped to keep this note short/.test(note()), 'trimmed with a notice');
   assert.match(note(), /## 04\n\ndelta/);
+  // An answer with its own "## " headings stays one entry: the shortening never cuts into it.
+  drafted = 'SHORT SUMMARY again.';
+  await post(`${D}/qwen/turns`, { owner: 'chat-n', label: '05', input: 'turn 5' });
+  fs.writeFileSync(path.join(desks, 'qwen', 'qwen.answer.md'), `## My plan\n\n${words(30, 'echo')}\n\n## Risks\n\n${words(30, 'foxtrot')}`);
+  await until(async () => note().includes('SHORT SUMMARY again.'), 'shortened again');
+  assert.match(note(), /## 05\n\n## My plan\n\n(echo ){29}echo\n\n## Risks\n\n(foxtrot ){29}foxtrot\n*$/, 'the newest answer is whole, headings and all');
   drafted = 'SHORT SUMMARY: PELICAN chosen, weekly shipping agreed.';
 });
 
