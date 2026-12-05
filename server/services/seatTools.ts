@@ -13,3 +13,14 @@ export function prepareQwenSeat(folder: string) {
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, `${JSON.stringify(QWEN_SEAT_SETTINGS, null, 2)}\n`);
 }
+
+// Chat redesign phase 1 (owner, 5 Dec): Claude Code works in its own dock desk. Same rule as Qwen: it may save only
+// *.answer.md files in that folder without asking; everything else still asks. Only this one file, only in the desk.
+export const CLAUDE_DESK_FILE = path.join('.claude', 'settings.json');
+export const CLAUDE_DESK_SETTINGS = { permissions: { allow: ['Edit(./*.answer.md)'] } };
+/** Write the desk's Claude Code project settings (never anywhere else). */
+export function prepareClaudeDesk(folder: string) {
+  const f = path.join(folder, CLAUDE_DESK_FILE);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, `${JSON.stringify(CLAUDE_DESK_SETTINGS, null, 2)}\n`);
+}

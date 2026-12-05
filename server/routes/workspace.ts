@@ -8,7 +8,8 @@ import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
 import { uid } from '../util.ts';
 import { TASKS_DIR } from '../services/cliTools.ts';
-import { migrateChat, readRunFile, RunError, runFiles, writeRun } from '../services/runs.ts';
+import { migrateChat, readRunFile, RunError, runFiles, runFolder, writeRun } from '../services/runs.ts';
+import { moveToTrash, toTrash } from '../trash.ts';
 import { kick, startPickup, stopTurn } from '../services/runner.ts';
 import { readDefaults } from '../services/defaults.ts';
 import { recipeForRun, stageSlot } from './recipes.ts';
@@ -41,7 +42,7 @@ type Mode = (typeof MODES)[number];
 type Answer = { lessons?: Array<{ id: string; text: string }>; seat?: string; role: string; round: number; key: string; label: string; kind: 'cloud' | 'local' | 'you'; stage?: string; from?: number | null; via?: number | null; state: (typeof STATES)[number]; prompt: string | null; text: string | null; by: 'model' | 'pasted' | null; ms: number | null; machine: string | null; error: string | null; kept: boolean; tokens?: number | null; tokensIn?: number | null; tokenSource?: 'measured' | 'attributed' | null; runId?: string | null; sentAt?: string | null; approved?: boolean; queuedAt?: string | null; summary?: { text: string; by: string; at: string } | null; original?: string | null; restartAt?: string | null; skipped?: boolean };
 type Entry = { q: string; at: string; files?: AttachedFile[]; passed?: Passed[]; /** The answer shape a planning session asks for; `merge` = the turn that merges the proposals. */ ask?: string; merge?: boolean; answers: Answer[]; recipeWait?: string | null; rating?: number | null; reviews?: Record<string, { steer: string; at: string; changed: boolean }> };
 export type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local' | 'you'; model?: string; seat?: string; stage?: string };
-type Chat = { id: string; title: string; mode: Mode; /** Project extras step 3: thread 0. */ planning?: Planning; /** Scouts step 2: a scouting chat (its links can go to the Toolbelt Inbox). */ scout?: boolean; kimiOn?: boolean; /** Toolbelt step 3: the "Ask me" add-ons given to this chat. */ addons?: string[]; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
+type Chat = { id: string; title: string; /** 'blocks' (chat redesign phase 3): run by the blocks engine, made by its own route. */ mode: Mode | 'blocks'; blocks?: { id: string; name: string; version: number }; /** Project extras step 3: thread 0. */ planning?: Planning; /** Scouts step 2: a scouting chat (its links can go to the Toolbelt Inbox). */ scout?: boolean; kimiOn?: boolean; /** Toolbelt step 3: the "Ask me" add-ons given to this chat. */ addons?: string[]; autoSend?: boolean; started?: boolean; context?: ContextMode; review?: 'each' | 'auto'; judging?: Judging; view?: 'sentences' | 'track'; mixedLineup?: boolean; recipe?: { id: string; title: string; label: string; body: RecipeBody }; slots: Slot[]; rounds: number; judge: Slot | null; projectId: string | null; movedAt: string | null; createdAt: string; updatedAt: string; entries: Entry[] };
 type Project = { id: string; name: string; goal: string; done: string; deadline: string; team: Slot[]; runType: Mode; machines: string[]; toolbelt: 'all' | 'pick'; /** Toolbelt step 4: exceptions under "all", the picked ones under "pick". */ toolbeltItems?: string[]; folder: string; rules: string[]; product: string | null; staysInside?: boolean; /** Project extras step 2: the planned threads, in order. */ plan?: PlanCard[]; movedAt: string | null; createdAt: string; updatedAt: string };
 type Undo = { at: string; label: string; chatId: string | null; prevProjectId: string | null; projectId: string | null; prevProduct: string | null; createdProjectId: string | null };
 type Store = { chats: Chat[]; projects: Project[]; undo: Undo | null };
@@ -253,7 +254,7 @@ function newProject(s: Store, b: Record<string, unknown>, from?: Chat): Project 
   paused(typeof b.product === 'string' ? b.product : null);
   const p: Project = {
     id: uid('proj'), name: str(b.name, 'A project name', 80), goal: str(b.goal, 'A goal', 400, !from), done: str(b.done, '"Done looks like"', 400, false), deadline: str(b.deadline, 'The deadline', 40, false),
-    team: from ? from.slots : slots(b.team ?? [], 0, 8), runType: from ? from.mode : b.runType === undefined ? 'single' : mode(b.runType),
+    team: from ? from.slots : slots(b.team ?? [], 0, 8), runType: from ? (from.mode === 'blocks' ? 'single' : from.mode) : b.runType === undefined ? 'single' : mode(b.runType),
     machines: Array.isArray(b.machines) ? b.machines.filter((m): m is string => m === 'Mac' || m === '419c') : [], toolbelt: b.toolbelt === 'pick' ? 'pick' : 'all', ...(addonIds(b.toolbeltItems).length ? { toolbeltItems: addonIds(b.toolbeltItems) } : {}),
     folder: b.folder || !from ? folderOf(b) : '', rules: Array.isArray(b.rules) ? b.rules.slice(0, 20).map((r) => str(r, 'A rule', 300)).filter(Boolean) : [],
     product: b.product ? product(b.product) : null, ...(b.staysInside === true && !from ? { staysInside: true } : {}), movedAt: null, createdAt: now(), updatedAt: now(),
@@ -270,6 +271,29 @@ export const workspaceChat = (id: string): Chat | undefined => read().chats.find
 
 /** Phase 7b: the projects as stored (the archive files a run under its project's name). */
 export const workspaceProjects = (): Project[] => read().projects;
+/** Chat redesign phase 3: a chat run by the blocks engine. It has no seats or entries of the old kind; its steps live
+ *  in its run folder (recipe-run.json). Shown in the sidebar like any chat. */
+export function addBlocksChat(x: { title: string; projectId: string | null; kimiOn: boolean; recipe: { id: string; name: string; version: number } }): Chat {
+  const s = read(), proj = x.projectId ? findProject(s, x.projectId) : null;
+  if (x.projectId && !proj) throw new Bad('No such project.', 404);
+  paused(proj?.product);
+  const c = { id: uid('chat'), title: str(x.title, 'A title', 120), mode: 'blocks', blocks: x.recipe, ...(x.kimiOn ? { kimiOn: true } : {}), slots: [], rounds: 1, judge: null, projectId: proj?.id ?? null, movedAt: null, createdAt: now(), updatedAt: now(), entries: [] } as unknown as Chat;
+  s.chats.unshift(c);
+  save(s, c);
+  return c;
+}
+/** Chat redesign phase 5 (⋯ Trash): a blocks chat leaves the list; its record is copied to the Trash first (no copy = no
+ *  removal) and its run folder is moved there, so Settings › Trash can put it back. */
+export function trashBlocksChat(id: string): void {
+  const s = read(), c = s.chats.find((x) => x.id === id);
+  if (!c || c.mode !== 'blocks') throw new Bad('No such chat.', 404);
+  toTrash('chat', id, c);
+  s.chats = s.chats.filter((x) => x.id !== id);
+  writeJsonAtomic(FILE(), s);
+  if (fs.existsSync(runFolder(id))) moveToTrash(runFolder(id), `run-${id}`);
+}
+/** Phase 3: does this project keep its work on this Mac only (no cloud AIs)? */
+export const projectStaysInside = (id: string | null) => { const p = id ? read().projects.find((x) => x.id === id) : null; return !!p && localOnlyProject(p); };
 /** Step 10 (Formalize): why this project can't become a product's first project, or null. Nothing is changed. */
 export function formalizeProblem(id: string, name: string, locked: boolean): string | null {
   const s = read(), p = s.projects.find((x) => x.id === id);

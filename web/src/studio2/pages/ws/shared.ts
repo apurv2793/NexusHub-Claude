@@ -15,6 +15,8 @@ export const MODES: Record<Mode, { l: string; ic: string; d: string; min: number
   all: { l: 'Ask all', ic: '✶', d: '3 or more at once', min: 3, max: Infinity, view: 'Mondrian' },
   recipe: { l: 'Recipe', ic: '⛓', d: 'chain in order', min: 2, max: 4, view: 'Stages' },
 };
+/** Chat redesign: a chat run by the blocks engine has a recipe instead of a mode. */
+export const modeOf = (m: Mode | 'blocks') => (m === 'blocks' ? { l: 'Recipe', ic: '▤', d: 'blocks', min: 1, max: 8, view: 'Run' } : MODES[m]);
 export const ROLES: Partial<Record<Mode, string[]>> = { single: ['AI'], duel: ['A', 'B'], recipe: ['Draft', 'Review', 'Check', 'Polish'] };
 export const icn = (k: string) => (k === 'cloud' ? '☁' : k === 'local' ? '⌂' : '●');
 /** Owner's always-on rules (spec: New project › Space & rules). */

@@ -52,6 +52,8 @@ function derive(t: WorkflowTemplate): Recipe {
   return { title: t.title, stages: tidy(stages, links), links, chatView: { turn: '', view: '', result: '', terminal: '' }, status: old ? 'published' : 'draft', published: old ? t.version ?? 1 : 0, draft: old ? 0 : 1, versions: [], tests: [] };
 }
 const recipeOf = (t: WorkflowTemplate) => t.recipe ?? derive(t);
+/** Chat redesign phase 3: every recipe the studio lists (not retired), for the blocks engine to convert. */
+export const studioRecipes = () => state.templates.filter((t) => !t.recipe?.retiredAt).map((t) => ({ id: t.id, recipe: recipeOf(t) }));
 const fpNow = (ais: RecipeAi[], r: RecipeBody) => Object.fromEntries(r.stages.filter((s) => s.ai).map((s) => [s.ai, ais.find((a) => a.key === s.ai)?.fp ?? 'gone']));
 const needsRecheck = (r: Recipe, ais: RecipeAi[]) => !!r.checked && Object.entries(fpNow(ais, r)).some(([k, v]) => r.checked!.fp[k] !== v);
 const clean = (r: RecipeBody, ais: RecipeAi[]) => !checkRecipe(r, ais, addonStates()).some((l) => l.s === 'n');
