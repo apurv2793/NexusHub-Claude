@@ -34,5 +34,8 @@ export const blocksApi = {
   swap: (id: string, from: string, to: string) => req<{ run: Run }>(`/api/v1/blocks/chats/${id}/swap`, json('POST', { from, to })),
   chain: (id: string, b: { recipeId: string; ais?: string[]; question?: string }) => req<{ chat: { id: string }; run: Run }>(`/api/v1/blocks/chats/${id}/chain`, json('POST', b)),
   trash: (id: string) => req<{ ok: true }>(`/api/v1/blocks/chats/${id}/trash`, json('POST', {})),
+  /** Phase 8: the recipe helper (a local model) and the versions of one of your recipes. */
+  helper: (recipe: Recipe, message: string) => req<{ recipe: Recipe; said: string; by: string }>('/api/v1/blocks/helper', json('POST', { recipe, message })),
+  versions: (id: string) => req<{ versions: Recipe[] }>(`/api/v1/blocks/recipes/${id}/versions`),
 };
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
