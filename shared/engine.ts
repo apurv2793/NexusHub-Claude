@@ -6,7 +6,7 @@ import { readyOf, signOf, stepKey, tally, type Tally, voteOf } from './blocks.ts
 
 export type BlockKind = 'ask' | 'askMany' | 'round' | 'check' | 'pause' | 'tally' | 'verdict';
 /** What a step's AIs see besides the question: the last step, every step so far, the others' latest answers, a step by id, a brought-in file. */
-export type Sees = 'question' | 'last' | 'all' | 'others-last' | `step:${string}` | `file:${string}`;
+export type Sees = 'question' | 'last' | 'all' | 'others-last' | 'tally' | 'objections' | `step:${string}` | `file:${string}`;
 /** Who answers: dock provider ids, or roles filled in while running. */
 export type WhoRole = 'everyone' | 'drafters' | 'drafter' | 'others' | 'judge';
 export type Ending = 'ready' | 'vote' | 'sign' | 'yesno' | string;
@@ -27,7 +27,8 @@ export interface Block {
   back?: string; // block id to go back to on "no"
   max?: number; // most rounds through the loop (cap), default 5
   // verdict
-  by?: 'owner' | 'judge' | 'vote';
+  by?: 'owner' | 'judge' | 'vote' | 'accept'; // accept: the owner accepts (or edits) the treaty → final.md
+  when?: 'objections'; // run this step only when the signatures carried objections (the fix pass)
   judge?: string; // provider id for rule ai / by judge
   // tally → drafters
   drafts?: { threshold: number; min: number; max: number };
@@ -52,6 +53,7 @@ export interface RunState {
   status: 'running' | 'owner' | 'done' | 'stopped';
   waiting?: Waiting; note?: string; next?: number; // where to go after the owner's Continue
   tally?: Tally; drafters?: string[]; drafts?: Record<string, string>; winner?: string | null; final?: string; log: string[];
+  kept?: Record<string, { kept: number; of: number }>; objections?: string;
 }
 export type Action =
   | { do: 'turn'; ai: string; label: string; input: string }
@@ -114,6 +116,11 @@ export function compose(s: RunState, b: Block, ai: string): string {
       for (const st of done) for (const [id, t] of Object.entries(st.answers)) if (id !== ai) others[id] = t; // each one's latest
       if (Object.keys(others).length) parts.push(block("The others' latest answers", others, c));
     }
+    if (see === 'tally' && s.tally) {
+      const lines = Object.entries(s.tally.points).flatMap(([id, ps]) => ps.map((p) => `- ${p.point} (${name(c, id)}'s point, accepted by ${p.by.map((x) => name(c, x)).join(', ')})`));
+      parts.push(`# Accepted points\n\n${lines.length ? lines.join('\n') : '(No point was accepted by another AI.)'}`);
+    }
+    if (see === 'objections' && s.objections) parts.push(`# Objections\n\n${s.objections}`);
     if (see.startsWith('step:')) { const st = latest(s, see.slice(5)); if (st) parts.push(block(titleOf(s, st), st.answers, c)); }
     if (see.startsWith('file:')) { const f = see.slice(5), t = c.files?.[f]; parts.push(t === undefined ? `# File ${f}\n\n(This file was not brought in.)` : `# File ${f}\n\n${t}`); }
   }
@@ -163,6 +170,7 @@ function enter(s: RunState, i: number): Out {
   s.waiting = undefined;
   const b = s.recipe.blocks[i];
   if (!b) { s.status = 'done'; s.log.push('done'); return { state: s, actions: [{ do: 'done' }] }; }
+  if (b.when === 'objections' && !s.objections) { s.log.push(`${b.title}: no objections, skipped`); return enter(s, i + 1); }
   const round = s.rounds[i] ?? 1, key = stepKey(i, b.id, round);
   const newStep = (who: string[]): Step => { const st: Step = { key, block: b.id, index: i, round, who, answers: {}, inputs: {}, done: false }; s.steps.push(st); return st; };
   if (b.kind === 'ask' || b.kind === 'askMany' || b.kind === 'round' || (b.kind === 'verdict' && (b.by === 'vote' || b.by === 'judge')) || (b.kind === 'check' && b.rule === 'ai') || (b.kind === 'check' && b.rule === 'sign')) {
@@ -192,11 +200,12 @@ function enter(s: RunState, i: number): Out {
     const merged: Record<string, string> = {};
     for (const x of from) for (const [id, t] of Object.entries(x.answers)) merged[id] = `${merged[id] ?? ''}\n${t}`;
     s.tally = tally(merged, Object.fromEntries(s.ctx.ais.map((a) => [a, name(s.ctx, a)])));
-    if (b.drafts) s.drafters = pickDrafters(s.tally, s.ctx.ais, b.drafts);
+    if (b.drafts) { s.drafters = pickDrafters(s.tally, s.ctx.ais, b.drafts); s.drafts = undefined; s.winner = undefined; s.final = undefined; s.kept = undefined; s.objections = undefined; }
     st.done = true;
     st.outcome = Object.entries(s.tally.count).map(([id, n]) => `${name(s.ctx, id)} ${n}`).join(' · ');
     return withFiles(enter(s, i + 1), [{ do: 'file', path: 'treaty/tally.json', text: `${JSON.stringify({ ...s.tally, drafters: s.drafters ?? null }, null, 2)}\n` }]);
   }
+  if (b.kind === 'verdict' && b.by === 'accept') { newStep([]); return owner(s, { what: 'accept', step: key, options: ['accept'], says: b.task ?? 'Accept the treaty as it is, or edit it and accept.' }); }
   if (b.kind === 'verdict') { newStep([]); return owner(s, { what: 'verdict', step: key, options: s.ctx.ais, picked: null, says: b.task ?? 'Pick the best answer.' }); }
   throw new Error(`Unknown block ${b.kind}`);
 }
@@ -236,9 +245,22 @@ export function onAnswer(s: RunState, label: string, ai: string, text: string): 
   if (b.kind === 'check' && b.rule === 'sign') return settleSigns(s, b, st);
   if (b.kind === 'verdict' && b.by === 'judge') { st.done = true; return owner(s, { what: 'verdict', step: st.key, options: s.ctx.ais, picked: s.ctx.ais.find((a) => new RegExp(`\\b${name(s.ctx, a)}\\b`, 'i').test(text.split('\n').slice(-3).join(' '))) ?? null, says: `${name(s.ctx, ai)} judged. Confirm or overrule.` }); }
   if (b.kind === 'verdict' && b.by === 'vote') return settleVote(s, st);
-  if (s.drafters && b.who?.includes('drafters')) s.drafts = Object.fromEntries(s.drafters.filter((d) => st.answers[d]).map((d) => [d, st.answers[d]]));
-  if (b.who?.includes('drafter') && s.winner && st.answers[s.winner]) s.final = st.answers[s.winner];
-  return afterStep(s, st.index, st);
+  const files: Action[] = [];
+  if (s.drafters && b.who?.includes('drafters')) {
+    s.drafts = Object.fromEntries(s.drafters.filter((d) => st.answers[d]).map((d) => [d, st.answers[d]]));
+    const of = Object.values(s.tally?.points ?? {}).reduce((n, l) => n + l.length, 0);
+    s.kept = Object.fromEntries(Object.entries(s.drafts).map(([d, t]) => [d, { kept: Math.max(0, of - [...t.matchAll(/^\W*DROPPED:/gim)].length), of }]));
+    st.outcome = Object.entries(s.kept).map(([d, k]) => `${name(s.ctx, d)}: ${k.kept} of ${k.of} points kept`).join(' · ');
+    for (const [d, t] of Object.entries(s.drafts)) files.push({ do: 'file', path: `treaty/drafts/${d}${st.round > 1 ? `-r${st.round}` : ''}.md`, text: `${t.trim()}\n` });
+  }
+  if (b.who?.includes('others') && s.winner) files.push({ do: 'file', path: 'treaty/amendments.md', text: `# Amendments to ${name(s.ctx, s.winner)}'s draft\n\n${Object.entries(st.answers).map(([a, t]) => `## ${name(s.ctx, a)}\n\n${t.trim()}`).join('\n\n')}\n` });
+  if (b.who?.includes('drafter') && s.winner && st.answers[s.winner]) {
+    s.final = st.answers[s.winner];
+    const acc = [...s.final.matchAll(/^\W*ACCEPT\b/gim)].length, rej = [...s.final.matchAll(/^\W*REJECT\b/gim)].length;
+    if (b.when === 'objections') { st.outcome = 'fix pass done'; files.push({ do: 'file', path: 'treaty/fix-pass.md', text: `# Fix pass by ${name(s.ctx, s.winner)}\n\n## Objections\n\n${s.objections ?? ''}\n\n## Treaty after the fix\n\n${s.final.trim()}\n` }); }
+    else if (acc + rej) { st.outcome = `amendments: ${acc} accepted · ${rej} rejected`; files.push({ do: 'file', path: 'treaty/amendments.md', text: `${'# Amendments'}\n\n(see the step before)\n\n## ${name(s.ctx, s.winner)} replies\n\n${s.final.trim()}\n` }); }
+  }
+  return withFiles(afterStep(s, st.index, st), files);
 }
 
 function settleVote(s: RunState, st: Step): Out {
@@ -265,13 +287,14 @@ function settleSign(s: RunState, b: Block, i: number, newStep: (who: string[]) =
   return { state: s, actions };
 }
 function settleSigns(s: RunState, b: Block, st: Step): Out {
+  s.objections = undefined;
   const signs = Object.fromEntries(Object.entries(st.answers).map(([ai, t]) => [ai, signOf(t) ?? { sign: 'no' as const, objection: '(no SIGN line: counted as no)' }]));
   const no = Object.values(signs).filter((x) => x.sign === 'no').length, objections = Object.entries(signs).filter(([, x]) => x.sign === 'objection');
   st.outcome = `yes ${Object.values(signs).filter((x) => x.sign === 'yes').length} · with objection ${objections.length} · no ${no}`;
   const file: Action = { do: 'file', path: 'treaty/signatures.json', text: `${JSON.stringify(signs, null, 2)}\n` };
   if (no >= 2) return withFiles(loopOrOn(s, b, st.index, false, st), [file]);
   s.log.push(objections.length ? `${st.key}: ${objections.length} objection(s) → fix pass` : `${st.key}: signed`);
-  (s as RunState & { objections?: string }).objections = objections.map(([ai, x]) => `${name(s.ctx, ai)}: ${x.objection}`).join('\n');
+  s.objections = objections.map(([ai, x]) => `- ${name(s.ctx, ai)}: ${x.objection}`).join('\n') || undefined;
   return withFiles(afterStep(s, st.index, st), [file]);
 }
 
@@ -286,6 +309,13 @@ export function onOwner(s: RunState, d: { act: 'continue' | 'yes' | 'no' | 'pick
   if (w.what === 'continue') return enter(s, s.next ?? st.index + 1);
   if (w.what === 'pause') { st.done = true; st.outcome = d.note ? 'note added' : 'continued'; return enter(s, st.index + 1); }
   if (w.what === 'check') { if (d.act !== 'yes' && d.act !== 'no') throw new Error('Answer yes or no.'); st.outcome = d.act; return loopOrOn(s, b, st.index, d.act === 'yes', st); }
+  if (w.what === 'accept') {
+    const edited = d.note?.trim(), text = edited || s.final || (s.winner && s.drafts?.[s.winner]) || '';
+    st.done = true; st.outcome = edited ? 'accepted with your edits' : 'accepted';
+    s.final = text;
+    const out = enter(s, st.index + 1);
+    return withFiles(out, [{ do: 'file', path: 'final.md', text: `# Treaty${s.winner ? ` (drafted by ${name(s.ctx, s.winner)})` : ''}\n\n${text.trim()}\n${edited ? '\n_Edited by the owner before accepting._\n' : ''}${s.objections ? `\n## Objections\n\n${s.objections}\n` : ''}` }]);
+  }
   if (w.what === 'verdict' || w.what === 'tie') {
     if (!d.pick || !(w.options ?? []).includes(d.pick)) throw new Error('Pick one of the options.');
     st.done = true; st.outcome = `${w.what === 'tie' ? 'tie broken' : 'picked'}: ${name(s.ctx, d.pick)}`;
