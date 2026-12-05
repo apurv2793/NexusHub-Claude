@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from '../http.ts';
 import { CLI_TOOLS, type CliTool, getRun, listTools, startRun, stopRun } from '../services/cliTools.ts';
-import { answerFile, answerName, closeTerminal, deliverTurn, launchAhead, toolRunning, getTerminal, keys, openTerminal, NEVER_TYPES, resize, TERM_TOOLS, type TermTool, terminalInfo, terminalsOf, typeInto } from '../services/terminals.ts';
+import { answerFile, answerName, closeTerminal, deliverTurn, DOCK_ONLY, launchAhead, toolRunning, getTerminal, keys, openTerminal, NEVER_TYPES, resize, TERM_TOOLS, type TermTool, terminalInfo, terminalsOf, typeInto } from '../services/terminals.ts';
 import { qwenUsageFor } from '../services/qwenUsage.ts';
 import { isSeat } from '../services/runs.ts';
 import { sortTerms, termRow } from '../../shared/projectTerms.ts';
@@ -140,6 +140,7 @@ export function registerCliRoutes(app: Express) {
     const t = term(req, res);
     if (!t) return;
     if (t.tool === 'claude') return void res.status(404).json({ error: "A product's own session has no answer file." });
+    if (t.tool === 'dock') return void res.status(404).json({ error: DOCK_ONLY });
     const label = typeof req.query.label === 'string' ? req.query.label : 'turn';
     const text = answerFile(t, label), since = Number(req.query.since);
     // Phase 2: Qwen's own log, matched to this seat's folder and the turn's time window ("attributed by time").
