@@ -267,7 +267,11 @@ export function onAnswer(s: RunState, label: string, ai: string, text: string): 
     s.final = st.answers[s.winner];
     const acc = [...s.final.matchAll(/^\W*ACCEPT\b/gim)].length, rej = [...s.final.matchAll(/^\W*REJECT\b/gim)].length;
     if (b.when === 'objections') { st.outcome = 'fix pass done'; files.push({ do: 'file', path: 'treaty/fix-pass.md', text: `# Fix pass by ${name(s.ctx, s.winner)}\n\n## Objections\n\n${s.objections ?? ''}\n\n## Treaty after the fix\n\n${s.final.trim()}\n` }); }
-    else if (acc + rej) { st.outcome = `amendments: ${acc} accepted · ${rej} rejected`; files.push({ do: 'file', path: 'treaty/amendments.md', text: `${'# Amendments'}\n\n(see the step before)\n\n## ${name(s.ctx, s.winner)} replies\n\n${s.final.trim()}\n` }); }
+    else if (acc + rej) {
+      st.outcome = `amendments: ${acc} accepted · ${rej} rejected`;
+      const am = [...s.steps].reverse().find((x) => x.done && s.recipe.blocks[x.index]?.who?.includes('others'));
+      files.push({ do: 'file', path: 'treaty/amendments.md', text: `# Amendments to ${name(s.ctx, s.winner)}'s draft\n\n${Object.entries(am?.answers ?? {}).map(([a, t]) => `## ${name(s.ctx, a)}\n\n${t.trim()}`).join('\n\n')}\n\n## ${name(s.ctx, s.winner)} replies\n\n${s.final.trim()}\n` });
+    }
   }
   return withFiles(afterStep(s, st.index, st), files);
 }
