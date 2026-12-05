@@ -102,6 +102,7 @@ function toSign(): Out {
   assert.match(turns(o.actions)[0].input, /AMENDMENT: change from agy[\s\S]*AMENDMENT: change from kimi/);
   o = answerAll(o, () => 'ACCEPT Antigravity: clearer\nREJECT Kimi: out of scope\n\nFINAL TREATY v2');
   assert.match(o.state.steps.find((s) => s.key === '08-reply')!.outcome!, /1 accepted · 1 rejected/);
+  assert.match(files(o.actions)['treaty/amendments.md'], /## Antigravity\n\nAMENDMENT: change from agy[\s\S]*## Kimi\n\nAMENDMENT: change from kimi[\s\S]*## Qwen replies\n\nACCEPT Antigravity/, 'the amendments and the replies, together');
   assert.equal(o.state.final?.includes('FINAL TREATY v2'), true);
   assert.match(turns(o.actions)[0].input, /FINAL TREATY v2[\s\S]*SIGN: yes/);
   return o;

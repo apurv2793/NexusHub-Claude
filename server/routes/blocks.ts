@@ -3,13 +3,16 @@ import path from 'node:path';
 import type { Express, Request, Response } from '../http.ts';
 import { BUILT_IN } from '../../shared/builtinRecipes.ts';
 import { begin, checkRecipe, type Recipe } from '../../shared/engine.ts';
+import { MEMORIES, type Memory } from '../../shared/dock.ts';
 import { fromStudio } from '../../shared/migrate.ts';
 import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
-import { checkAis, displayNames, EngineError, loadRun, ownerAct, startRun } from '../services/engine.ts';
+import { checkAis, displayNames, EngineError, loadRun, ownerAct, ownerFollowUp, ownerSwap, startAutos, startRun } from '../services/engine.ts';
+import { dropQueued } from '../services/dock.ts';
+import { runFolder } from '../services/runs.ts';
 import { loopbackOnly } from './cli.ts';
 import { studioRecipes } from './recipes.ts';
-import { addBlocksChat, Bad, projectStaysInside } from './workspace.ts';
+import { addBlocksChat, Bad, projectStaysInside, trashBlocksChat, workspaceChat } from './workspace.ts';
 
 // Chat redesign phase 3 (owner, 5 Dec; spec §3): recipes as block chains, and chats run by the blocks engine.
 // "Yours" = recipes saved here (every save is a new version; old versions kept) + the old studio recipes converted.
@@ -76,10 +79,25 @@ function filesOf(v: unknown): Record<string, string> {
 /** The AIs a recipe names itself (converted studio recipes fix each stage's AI); roles like "everyone" are not names. */
 const ROLES = ['everyone', 'drafters', 'drafter', 'others', 'judge', 'owner'];
 export const namedAis = (r: Recipe) => [...new Set(r.blocks.flatMap((x) => [...(x.who ?? []), ...(x.judge ? [x.judge] : [])]).filter((w) => !ROLES.includes(w)))];
+const memoryOf = (v: unknown): Memory | undefined => { if (v === undefined || v === 'card') return undefined; if (!MEMORIES.includes(v as Memory)) throw new Bad('memory is card, note, resume or both.'); return v as Memory; };
+const countdownOf = (v: unknown) => { if (v === undefined) return 0; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 60) throw new Bad('The countdown is 0–60 seconds.'); return n; };
+function editsOf(v: unknown): Record<string, string> {
+  if (v === undefined) return {};
+  if (!v || typeof v !== 'object' || !Object.values(v).every((x) => typeof x === 'string' && x.length <= 60_000)) throw new Bad('Edited turns are texts of up to 60,000 characters, by AI.');
+  return v as Record<string, string>;
+}
+/** What a chained recipe sees of this chat (spec §3.2 chaining): its final answer, verdict, and each step's answers. */
+function resultsOf(id: string): string {
+  const run = loadRun(id), f = (n: string) => { try { return fs.readFileSync(path.join(runFolder(id), n), 'utf8'); } catch { return ''; } };
+  if (!run) throw new Bad('No such run.', 404);
+  const steps = run.steps.filter((x) => Object.keys(x.answers).length).map((x) => `## ${run.recipe.blocks[x.index]?.title ?? x.key}${x.round > 1 ? ` (round ${x.round})` : ''}\n\n${Object.entries(x.answers).map(([a, t]) => `### ${run.ctx.names[a] ?? a}\n\n${t.trim()}`).join('\n\n')}`);
+  return [`# Earlier chat: ${run.recipe.name}\n\nQuestion: ${run.ctx.question}`, f('final.md'), f('verdict.md'), ...steps].filter(Boolean).join('\n\n---\n\n').slice(0, 190_000);
+}
 const fail = (res: Response, e: unknown) => res.status(e instanceof Bad || e instanceof EngineError ? e.status : 500).json({ error: e instanceof Error ? e.message : String(e) });
 
 export function registerBlocksRoutes(app: Express) {
   const R = '/api/v1/blocks';
+  startAutos();
   app.get(`${R}/recipes`, (req: Request, res: Response) => { if (!loopbackOnly(req, res)) return; res.json(allRecipes()); });
   // Save as my recipe (a new version every time; the chats that ran an older one keep it).
   app.post(`${R}/recipes`, (req: Request, res: Response) => {
@@ -115,7 +133,7 @@ export function registerBlocksRoutes(app: Express) {
       const recipe = recipeFrom(b), question = text(b.question, 'The question', 20_000);
       const ais = checkAis(b.ais ?? namedAis(recipe), kimiOn, projectStaysInside(projectId));
       const chat = addBlocksChat({ title: typeof b.title === 'string' && b.title.trim() ? b.title : question.slice(0, 80), projectId, kimiOn, recipe: { id: recipe.id, name: recipe.name, version: recipe.version } });
-      const run = await startRun(chat.id, recipe, { question, fields: fieldsOf(b.fields), files: filesOf(b.files), ais, names: displayNames(ais), pauseBetween: b.pauseBetween === true }, kimiOn);
+      const run = await startRun(chat.id, recipe, { question, fields: fieldsOf(b.fields), files: filesOf(b.files), ais, names: displayNames(ais), pauseBetween: b.pauseBetween === true, countdown: countdownOf(b.countdown), earlier: b.earlier === 'summary' ? 'summary' : 'full' }, kimiOn, editsOf(b.firstInputs), memoryOf(b.memory));
       res.status(201).json({ chat, run });
     } catch (e) { fail(res, e); }
   });
@@ -128,8 +146,54 @@ export function registerBlocksRoutes(app: Express) {
   app.post(`${R}/chats/:id/owner`, async (req: Request, res: Response) => {
     if (!loopbackOnly(req, res)) return;
     const b = (req.body ?? {}) as Record<string, unknown>;
-    if (!['continue', 'yes', 'no', 'pick', 'stop', 'jump'].includes(String(b.act))) return void res.status(400).json({ error: 'act is continue, yes, no, pick, stop or jump.' });
+    if (!['continue', 'yes', 'no', 'pick', 'stop', 'jump', 'hold'].includes(String(b.act))) return void res.status(400).json({ error: 'act is continue, yes, no, pick, stop, jump or hold.' });
     if (b.note !== undefined && (typeof b.note !== 'string' || b.note.length > 8000)) return void res.status(400).json({ error: 'A note is up to 8,000 characters.' });
     try { res.json({ run: await ownerAct(req.params.id, { act: b.act as 'continue', note: b.note as string | undefined, pick: typeof b.pick === 'string' ? b.pick : undefined, to: typeof b.to === 'string' ? b.to : undefined }) }); } catch (e) { fail(res, e); }
+  });
+  // Bring in an earlier chat: what a chained recipe would see of it.
+  app.get(`${R}/chats/:id/results`, (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    try { res.json({ text: resultsOf(req.params.id) }); } catch (e) { fail(res, e); }
+  });
+  app.post(`${R}/chats/:id/followup`, async (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    try {
+      const run = loadRun(req.params.id);
+      if (!run) throw new Bad('No such run.', 404);
+      const to = Array.isArray(b.to) ? b.to : b.to === 'everyone' || b.to === undefined ? run.ctx.ais : [b.to];
+      const who = checkAis(to, run.kimiOn, projectStaysInside(workspaceChat(req.params.id)?.projectId ?? null));
+      res.json({ run: await ownerFollowUp(req.params.id, text(b.text, 'The follow-up', 20_000), who) });
+    } catch (e) { fail(res, e); }
+  });
+  app.post(`${R}/chats/:id/swap`, async (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof b.from !== 'string' || typeof b.to !== 'string') return void res.status(400).json({ error: 'Send { from, to }.' });
+    try { res.json({ run: await ownerSwap(req.params.id, b.from, b.to) }); } catch (e) { fail(res, e); }
+  });
+  // ⛓ Run a recipe: a new chat that sees this chat's results (in its inputs/ as earlier-chat.md).
+  app.post(`${R}/chats/:id/chain`, async (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    try {
+      const b = (req.body ?? {}) as Record<string, unknown>, from = workspaceChat(req.params.id), prev = loadRun(req.params.id);
+      if (!from || !prev) throw new Bad('No such chat.', 404);
+      const recipe = recipeFrom(b), kimiOn = prev.kimiOn || b.kimiOn === true, projectId = from.projectId ?? null;
+      const ais = checkAis(b.ais ?? prev.ctx.ais, kimiOn, projectStaysInside(projectId));
+      const question = typeof b.question === 'string' && b.question.trim() ? b.question : `Continue from the earlier chat (in earlier-chat.md): ${prev.ctx.question}`;
+      const chat = addBlocksChat({ title: `${recipe.name}: ${from.title}`.slice(0, 120), projectId, kimiOn, recipe: { id: recipe.id, name: recipe.name, version: recipe.version } });
+      const run = await startRun(chat.id, recipe, { question, files: { 'earlier-chat.md': resultsOf(req.params.id) }, ais, names: displayNames(ais), pauseBetween: prev.ctx.pauseBetween, countdown: prev.ctx.countdown, fields: { 'Earlier chat': from.title } }, kimiOn);
+      res.status(201).json({ chat, run });
+    } catch (e) { fail(res, e); }
+  });
+  app.post(`${R}/chats/:id/trash`, async (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    try {
+      const run = loadRun(req.params.id);
+      if (run && run.status !== 'done' && run.status !== 'stopped') await ownerAct(req.params.id, { act: 'stop' });
+      dropQueued(req.params.id, () => false);
+      trashBlocksChat(req.params.id);
+      res.json({ ok: true });
+    } catch (e) { fail(res, e); }
   });
 }

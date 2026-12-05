@@ -9,7 +9,7 @@ import type { Extra } from './knowledge.ts';
 import { addToNote, noteOf } from './memoryNote.ts';
 import { runFolder } from './runs.ts';
 import { prepareClaudeDesk, prepareQwenSeat } from './seatTools.ts';
-import { getTerminal, openProgram, stableAnswer, toolRunning, typeInto } from './terminals.ts';
+import { closeTerminal, getTerminal, openProgram, stableAnswer, toolRunning, typeInto } from './terminals.ts';
 
 // Chat redesign phase 1 (owner, 5 Dec; spec §4): one desk and one live terminal per provider, shared by every chat.
 // A turn: NexusHub writes desk/in.md and TYPES one line; the owner presses Enter; the answer file is filed into the
@@ -153,6 +153,44 @@ function start(id: string, job: DockJob) {
   if (line) typeInto(t, line);
 }
 
+/** Is this turn the one out on that provider's desk (typed, or waiting for a quit)? */
+export const isOut = (provider: string, owner: string, label: string) => { const c = slots.get(provider)?.current; return !!c && c.owner === owner && c.label === label; };
+/** Take one waiting turn out of one provider's queue (a swap). */
+export function dropJob(provider: string, owner: string, label: string): boolean {
+  const s = slots.get(provider);
+  const i = s ? s.queue.findIndex((j) => j.owner === owner && j.label === label) : -1;
+  if (!s || i < 0) return false;
+  s.queue.splice(i, 1);
+  save();
+  return true;
+}
+/** The text of the provider's last filed answer (⋯ Copy last answer). */
+export function lastAnswer(id: string): string | null {
+  const l = slot(id).lastFiled;
+  if (!l) return null;
+  try { return fs.readFileSync(path.join(runFolder(l.owner), 'steps', l.label, `${id}.md`), 'utf8'); } catch { return null; }
+}
+/** What is on the desk now (⋯ Show desk): its files and in.md. */
+export function deskView(id: string) {
+  cardOf(id);
+  const f = deskOf(id);
+  let files: string[] = [];
+  try { files = fs.readdirSync(f).filter((x) => !x.startsWith('.')); } catch { /* not opened yet */ }
+  let inMd = '';
+  try { inMd = fs.readFileSync(path.join(f, 'in.md'), 'utf8'); } catch { /* no turn out */ }
+  return { folder: f, files, inMd };
+}
+/** ⋯ Restart keeping memory: a fresh terminal for the desk; memory comes back from the note and the tool's own session.
+ *  A turn that was out is typed again into the new terminal. */
+export function restartDesk(id: string) {
+  const s = slot(id), t = s.termId ? getTerminal(s.termId) : undefined;
+  if (t && !t.ended) closeTerminal(t);
+  s.termId = undefined;
+  const fresh = openDesk(id);
+  if (s.current) deliver(id, s.current);
+  save();
+  return fresh;
+}
 /** Take a chat's waiting turns out of every queue unless still wanted (after a jump or a stop). A turn already typed
  *  is left alone: the owner may still press Enter, and its late answer is simply not used. */
 export function dropQueued(owner: string, keep: (label: string) => boolean): number {

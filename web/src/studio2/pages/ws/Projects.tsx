@@ -12,7 +12,7 @@ import { plan as planApi } from '../../api/projectPlan';
 import { cardState, planCount } from '../../../../../shared/projectPlan.ts';
 import { archiveApi, useOpenArchived, type ArchiveItem } from '../../api/archive';
 import { ArchiveOffer } from '../Archive';
-import { ago, compareRows, HOUSE_RULES, icn, MODES, runRows, sessionTeam, slotOf, starsText, staysInside, threadsOf, tokensText, type AI, type Listing, type Project, type RunRow } from './shared';
+import { ago, compareRows, HOUSE_RULES, icn, MODES, modeOf, runRows, sessionTeam, slotOf, starsText, staysInside, threadsOf, tokensText, type AI, type Listing, type Project, type RunRow } from './shared';
 import { LOCAL_ONLY_PRODUCTS } from '../../../../../shared/runPlan.ts';
 import { FILES_MAX } from '../../../../../shared/projectFiles.ts';
 
@@ -248,7 +248,7 @@ export function ProjectHome({ project, list, ais, now, banner, onMove, onChanged
   const thRow = (compact: boolean) => (compact ? threads : outside).map((t) => (
     <div key={t.id} className="th3" role="button" onClick={(e) => { e.stopPropagation(); nav(`/chats/c/${t.id}`); }}>
       <span style={{ color: t.waiting ? 'var(--am)' : t.asked ? 'var(--cy)' : 'var(--dim)' }}>{t.waiting ? '⧗' : t.asked ? '▶' : '○'}</span>
-      <span>{t.title}{!compact && <small>{MODES[t.mode].l} · {t.waiting ? 'waiting for your paste' : t.asked ? `${t.asked} question${t.asked === 1 ? '' : 's'}${t.kept ? ` · ★ ${t.kept}` : ''}` : 'not started'}</small>}</span>
+      <span>{t.title}{!compact && <small>{modeOf(t.mode).l} · {t.waiting ? 'waiting for your paste' : t.asked ? `${t.asked} question${t.asked === 1 ? '' : 's'}${t.kept ? ` · ★ ${t.kept}` : ''}` : 'not started'}</small>}</span>
       <span className="dim" style={{ fontSize: 11 }}>{now ? ago(t.updatedAt, now) : ''}</span>
     </div>
   ));

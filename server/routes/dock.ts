@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from '../http.ts';
 import { dockCols, MEMORIES, type Memory } from '../../shared/dock.ts';
-import { cards, DockError, dockInfo, enqueue, front, openDesk, saveCards, startDock } from '../services/dock.ts';
+import { cards, DockError, deskView, dockInfo, enqueue, front, lastAnswer, openDesk, restartDesk, saveCards, startDock } from '../services/dock.ts';
 import { knowledgeFor, KnowledgeError, type Sees } from '../services/knowledge.ts';
 import { terminalInfo } from '../services/terminals.ts';
 import { workspaceProjects } from './workspace.ts';
@@ -40,6 +40,21 @@ export function registerDockRoutes(app: Express) {
       const extras = x ? await knowledgeFor(workspaceProjects().find((p) => p.id === x.project), x) : [];
       res.status(201).json({ job: enqueue(req.params.id, { owner, label, input, memory: memory as Memory | undefined, extras }) });
     } catch (e) { fail(res, e); }
+  });
+  // Phase 4 (pane ⋯ menu): copy last answer, show desk, restart keeping memory.
+  app.get('/api/v1/dock/:id/last', (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    const t = lastAnswer(req.params.id);
+    if (t === null) return void res.status(404).json({ error: 'No answer filed yet.' });
+    res.json({ text: t });
+  });
+  app.get('/api/v1/dock/:id/desk', (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    try { res.json(deskView(req.params.id)); } catch (e) { fail(res, e); }
+  });
+  app.post('/api/v1/dock/:id/restart', (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    try { res.json({ terminal: terminalInfo(restartDesk(req.params.id)) }); } catch (e) { fail(res, e); }
   });
   app.post('/api/v1/dock/:id/front', (req: Request, res: Response) => {
     if (!loopbackOnly(req, res)) return;
