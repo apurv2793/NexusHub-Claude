@@ -23,6 +23,14 @@ test('helper: words become a checked recipe; a muddled, made-up or endless answe
   assert.equal(ok.body.said, 'Added a fix step and a review step.');
   assert.deepEqual(ok.body.recipe.blocks.map((b: { id: string }) => b.id), ['fix', 'review']);
   assert.equal(ok.body.recipe.id, 'new', 'the recipe keeps its own id');
+  // A real local model sent "sees": "last" (5 Dec): a single value becomes a list; a wrong shape is refused, never passed on.
+  reply = JSON.stringify({ said: 'ok', recipe: { ...review, blocks: [review.blocks[0], { ...review.blocks[1], sees: 'last', who: 'agy' }] } });
+  const one = await post(`${B}/helper`, { message: 'x', recipe: review });
+  assert.equal(one.status, 200, JSON.stringify(one.body));
+  assert.deepEqual([one.body.recipe.blocks[1].sees, one.body.recipe.blocks[1].who], [['last'], ['agy']]);
+  reply = JSON.stringify({ said: 'x', recipe: { ...review, blocks: [{ ...review.blocks[0], sees: { last: true } }] } });
+  assert.match((await post(`${B}/helper`, { message: 'x', recipe: review })).body.error, /are lists/);
+  assert.match((await post(`${B}/recipes`, { recipe: { ...review, blocks: [{ ...review.blocks[0], sees: ['everything'] }] } })).body.error, /does not know/, 'saved recipes are checked the same way');
   reply = 'I think you should add a review.';
   assert.match((await post(`${B}/helper`, { message: 'x', recipe: review })).body.error, /could not be read/);
   reply = JSON.stringify({ said: 'x', recipe: { ...review, blocks: [{ id: 'a', kind: 'ask', title: 'A', who: ['gpt-9'] }] } });

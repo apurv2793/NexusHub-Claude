@@ -85,6 +85,13 @@ export function checkRecipe(r: Recipe): string | null {
     if (ids.has(b.id)) return `Step ${i + 1}: the id "${b.id}" is used twice.`;
     ids.add(b.id);
     if (!['ask', 'askMany', 'round', 'check', 'pause', 'tally', 'verdict'].includes(b.kind)) return `Step ${i + 1}: unknown block "${b.kind}".`;
+    // Shapes (5 Dec, found when a local model sent "sees": "last"): lists are lists of words, texts are texts.
+    const words = (v: unknown) => v === undefined || (Array.isArray(v) && v.every((x) => typeof x === 'string' && x.length <= 120));
+    if (!words(b.who) || !words(b.sees)) return `Step ${i + 1}: "who" and "sees" are lists.`;
+    if ((b.sees ?? []).some((x) => !['question', 'last', 'all', 'others-last', 'tally', 'objections'].includes(x) && !/^(file|step):[\w .-]{1,80}$/.test(x))) return `Step ${i + 1}: it sees something NexusHub does not know.`;
+    if (typeof b.title !== 'string' || !b.title.trim() || b.title.length > 60) return `Step ${i + 1}: its title is 1–60 characters.`;
+    for (const k of ['task', 'ending', 'judge', 'of', 'back'] as const) if (b[k] !== undefined && typeof b[k] !== 'string') return `Step ${i + 1}: "${k}" is text.`;
+    for (const k of ['words', 'max'] as const) if (b[k] !== undefined && typeof b[k] !== 'number') return `Step ${i + 1}: "${k}" is a number.`;
     if (b.kind === 'check') {
       const back = b.back ? blockIndex(r, b.back) : -1;
       if (b.back !== undefined && (back < 0 || back >= i)) return `Step ${i + 1}: it goes back to "${b.back}", which must be an earlier step.`;

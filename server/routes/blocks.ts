@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Express, Request, Response } from '../http.ts';
 import { BUILT_IN } from '../../shared/builtinRecipes.ts';
-import { begin, checkRecipe, type Recipe } from '../../shared/engine.ts';
+import { begin, type Block, checkRecipe, type Recipe } from '../../shared/engine.ts';
 import { MEMORIES, type Memory } from '../../shared/dock.ts';
 import { fromStudio } from '../../shared/migrate.ts';
 import { ROOT_DIR } from '../config.ts';
@@ -230,6 +230,9 @@ ${JSON.stringify(now && typeof now === 'object' ? now : { id: 'new', name: 'New 
       try { parsed = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)); } catch { throw new EngineError("The helper's answer could not be read as a recipe. Try saying it differently, or edit the steps yourself.", 502); }
       const r = parsed.recipe;
       if (!r || !Array.isArray(r.blocks)) throw new EngineError('The helper did not send a recipe back. Try again.', 502);
+      // Models write a single value where a list belongs ("sees": "last"): make it a list before checking.
+      const asList = (v: unknown) => (typeof v === 'string' ? [v] : v);
+      r.blocks = r.blocks.map((x) => ({ ...x, ...(x.who !== undefined ? { who: asList(x.who) as string[] } : {}), ...(x.sees !== undefined ? { sees: asList(x.sees) as Block['sees'] } : {}), ...(typeof x.words === 'string' ? { words: Number(x.words) } : {}), ...(typeof x.max === 'string' ? { max: Number(x.max) } : {}) }));
       const bad = r.blocks.flatMap((x) => [...(x.who ?? []), ...(x.judge ? [x.judge] : [])]).find((w) => !ids.includes(w) && !['everyone', 'drafters', 'drafter', 'others', 'judge'].includes(w) && !String(w).startsWith('local:'));
       if (bad) throw new EngineError(`The helper named an AI that is not in the dock ("${bad}"). Try again.`, 502);
       const e = checkRecipe(r);
