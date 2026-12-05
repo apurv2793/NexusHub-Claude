@@ -91,85 +91,85 @@ export function Start({ ais, chats, project, initialQ, onStarted }: Props) {
   const openDir = (dir: string) => run(async () => { const r = await req<{ rows: Array<{ name: string; dir?: boolean; path?: string; kind?: string }> }>(`/api/v1/workspace/projects/${project!.id}/files?dir=${encodeURIComponent(dir)}`); setPf({ dir, rows: r.rows.map((x) => ({ name: x.name, dir: x.dir ?? x.kind === 'dir', path: x.path ?? (dir ? `${dir}/${x.name}` : x.name) })) }); });
   const bringPf = (p: string) => run(async () => { const r = await req<{ text: string }>(`/api/v1/workspace/projects/${project!.id}/files/text?path=${encodeURIComponent(p)}`); setFiles((x) => ({ ...x, [p.split('/').pop()!.replace(/[^\w .-]/g, '_')]: r.text.slice(0, 200_000) })); });
   const tw = (id: string, v: Tw[string]) => setTweaks((t) => ({ ...t, [id]: { ...t[id], ...v } }));
-  const chip = (label: string, changed: boolean, onClick: () => void, g?: string) => <button className={`chip${changed ? ' changed' : ''}`} onClick={onClick} data-guide={g}>{label}</button>;
+  const chip = (label: string, changed: boolean, onClick: () => void, g?: string) => <button className={`q-chip${changed ? ' q-changed' : ''}`} onClick={onClick} data-guide={g}>{label}</button>;
   const cycle = <T,>(xs: T[], x: T) => xs[(xs.indexOf(x) + 1) % xs.length];
   const yours = lists?.yours ?? [];
 
   return (
-    <div className="cr start" data-guide="start">
+    <div className="cr q-start" data-guide="start">
       <h1>What do you want to run?</h1>
-      <div className="dim">Pick a recipe, ask your question, start. Speakers come from the recipe.{project ? ` · in ${project.name}` : ''}</div>
-      <div className="lab">Built in</div>
-      <div className="grid recipes">{(lists?.builtIn ?? []).map((r) => <div key={r.id} className={`card${r.id === rid ? ' sel' : ''}`} onClick={() => pick(r)} data-guide={`recipe-${r.id}`}><b>{r.name}</b><div className="dim" style={{ fontSize: 12, marginTop: 3 }}>{r.blurb}</div><div className="k" style={{ marginTop: 4 }}>{r.blocks.map((b) => b.title).join(' → ').slice(0, 70)}</div></div>)}</div>
-      <div className="lab">Yours</div>
-      <div className="grid recipes">{(allYours ? yours : yours.slice(0, 4)).map((r) => <div key={r.id} className={`card${r.id === rid ? ' sel' : ''}`} onClick={() => pick(r)}><b>{r.name}</b> <span className="k">v{r.version}</span><div className="k" style={{ marginTop: 4 }}>{r.blocks.map((b) => b.title).join(' → ').slice(0, 80)}</div></div>)}
-        {yours.length > 4 && <div className="card" onClick={() => setAllYours(!allYours)}><b>{allYours ? 'Fewer ▴' : `All ${yours.length} ▾`}</b></div>}
-        <div className="card" onClick={() => nav('/chats/builder')} data-guide="new-recipe"><b>+ New recipe</b><div className="dim" style={{ fontSize: 12 }}>build one from blocks or words</div></div></div>
+      <div className="q-dim">Pick a recipe, ask your question, start. Speakers come from the recipe.{project ? ` · in ${project.name}` : ''}</div>
+      <div className="q-lab">Built in</div>
+      <div className="q-grid q-recipes">{(lists?.builtIn ?? []).map((r) => <div key={r.id} className={`q-card${r.id === rid ? ' q-sel' : ''}`} onClick={() => pick(r)} data-guide={`recipe-${r.id}`}><b>{r.name}</b><div className="q-dim" style={{ fontSize: 12, marginTop: 3 }}>{r.blurb}</div><div className="q-k" style={{ marginTop: 4 }}>{r.blocks.map((b) => b.title).join(' → ').slice(0, 70)}</div></div>)}</div>
+      <div className="q-lab">Yours</div>
+      <div className="q-grid q-recipes">{(allYours ? yours : yours.slice(0, 4)).map((r) => <div key={r.id} className={`q-card${r.id === rid ? ' q-sel' : ''}`} onClick={() => pick(r)}><b>{r.name}</b> <span className="q-k">v{r.version}</span><div className="q-k" style={{ marginTop: 4 }}>{r.blocks.map((b) => b.title).join(' → ').slice(0, 80)}</div></div>)}
+        {yours.length > 4 && <div className="q-card" onClick={() => setAllYours(!allYours)}><b>{allYours ? 'Fewer ▴' : `All ${yours.length} ▾`}</b></div>}
+        <div className="q-card" onClick={() => nav('/chats/builder')} data-guide="new-recipe"><b>+ New recipe</b><div className="q-dim" style={{ fontSize: 12 }}>build one from blocks or words</div></div></div>
 
-      <div className="lab">Question</div>
-      <div className="qbox"><textarea autoFocus placeholder="Should a small team ship every week or every month?" value={q} onChange={(e) => setQ(e.target.value)} data-guide="question" /></div>
-      <div className="row" style={{ marginTop: 6, position: 'relative' }}>
-        {Object.keys(files).map((f) => <span key={f} className="chip">📎 {f}{files[f] ? '' : ' …'} <span style={{ cursor: 'pointer' }} onClick={() => setFiles(({ [f]: _x, ...rest }) => rest)}>×</span></span>)}
-        <button className="chip" onClick={() => fileIn.current?.click()}>+ Files</button>
+      <div className="q-lab">Question</div>
+      <div className="q-qbox"><textarea autoFocus placeholder="Should a small team ship every week or every month?" value={q} onChange={(e) => setQ(e.target.value)} data-guide="question" /></div>
+      <div className="q-row" style={{ marginTop: 6, position: 'relative' }}>
+        {Object.keys(files).map((f) => <span key={f} className="q-chip">📎 {f}{files[f] ? '' : ' …'} <span style={{ cursor: 'pointer' }} onClick={() => setFiles(({ [f]: _x, ...rest }) => rest)}>×</span></span>)}
+        <button className="q-chip" onClick={() => fileIn.current?.click()}>+ Files</button>
         <input ref={fileIn} type="file" multiple hidden accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.yaml,.yml,.html,.css,text/*" onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
-        <button className="chip" onClick={() => setPop(pop === 'chat' ? null : 'chat')}>+ Earlier chat</button>
-        {project && <button className="chip" onClick={() => { setPop(pop === 'pfiles' ? null : 'pfiles'); void openDir(''); }}>+ Project files</button>}
-        <button className="chip" onClick={() => setPop(pop === 'link' ? null : 'link')}>+ Link</button>
-        {pop === 'chat' && <div className="menu" style={{ top: 30, left: 0, maxHeight: 300, overflow: 'auto' }}>{chats.slice(0, 40).map((c) => <button key={c.id} onClick={() => void bringChat(c)}>{c.title}</button>)}{!chats.length && <div className="dim" style={{ padding: 6 }}>No chats yet.</div>}</div>}
-        {pop === 'pfiles' && pf && <div className="menu" style={{ top: 30, left: 0, maxHeight: 320, overflow: 'auto', minWidth: 320 }}>
-          <div className="dim" style={{ padding: 4 }}>{project?.folder}/{pf.dir}</div>{pf.dir && <button onClick={() => void openDir(pf.dir.split('/').slice(0, -1).join('/'))}>.. up</button>}
+        <button className="q-chip" onClick={() => setPop(pop === 'chat' ? null : 'chat')}>+ Earlier chat</button>
+        {project && <button className="q-chip" onClick={() => { setPop(pop === 'pfiles' ? null : 'pfiles'); void openDir(''); }}>+ Project files</button>}
+        <button className="q-chip" onClick={() => setPop(pop === 'link' ? null : 'link')}>+ Link</button>
+        {pop === 'chat' && <div className="q-menu" style={{ top: 30, left: 0, maxHeight: 300, overflow: 'auto' }}>{chats.slice(0, 40).map((c) => <button key={c.id} onClick={() => void bringChat(c)}>{c.title}</button>)}{!chats.length && <div className="q-dim" style={{ padding: 6 }}>No chats yet.</div>}</div>}
+        {pop === 'pfiles' && pf && <div className="q-menu" style={{ top: 30, left: 0, maxHeight: 320, overflow: 'auto', minWidth: 320 }}>
+          <div className="q-dim" style={{ padding: 4 }}>{project?.folder}/{pf.dir}</div>{pf.dir && <button onClick={() => void openDir(pf.dir.split('/').slice(0, -1).join('/'))}>.. up</button>}
           {pf.rows.map((r) => <button key={r.path} onClick={() => void (r.dir ? openDir(r.path!) : bringPf(r.path!))}>{r.dir ? '📁' : '📄'} {r.name}</button>)}</div>}
-        {pop === 'link' && <div className="pop" style={{ top: 30, left: 0, width: 420 }}><input style={{ width: '100%' }} placeholder="https://…" value={link} onChange={(e) => setLink(e.target.value)} />
-          <div className="dim" style={{ fontSize: 11, margin: '4px 0' }}>NexusHub does not open the link; the AIs get the address and decide whether to read it.</div>
+        {pop === 'link' && <div className="q-pop" style={{ top: 30, left: 0, width: 420 }}><input style={{ width: '100%' }} placeholder="https://…" value={link} onChange={(e) => setLink(e.target.value)} />
+          <div className="q-dim" style={{ fontSize: 11, margin: '4px 0' }}>NexusHub does not open the link; the AIs get the address and decide whether to read it.</div>
           <button disabled={!/^https?:\/\/\S+$/.test(link)} onClick={() => { setFiles((x) => ({ ...x, 'links.md': `${x['links.md'] ?? '# Links\n'}\n- ${link}` })); setLink(''); setPop(null); }}>Add link</button></div>}
       </div>
-      {(recipe?.fields ?? []).map((f) => <div key={f.name} className="row" style={{ marginTop: 6 }}><span className="dim" style={{ width: 160 }}>{f.label}</span><input style={{ flex: 1 }} value={fields[f.name] || fallback(f.name)} onChange={(e) => setFields((x) => ({ ...x, [f.name]: e.target.value }))} /></div>)}
+      {(recipe?.fields ?? []).map((f) => <div key={f.name} className="q-row" style={{ marginTop: 6 }}><span className="q-dim" style={{ width: 160 }}>{f.label}</span><input style={{ flex: 1 }} value={fields[f.name] || fallback(f.name)} onChange={(e) => setFields((x) => ({ ...x, [f.name]: e.target.value }))} /></div>)}
 
-      <div className="lab">Who</div>
-      <div className="row" style={{ position: 'relative' }} data-guide="who">
-        {team.map((k, i) => <span key={k} style={{ position: 'relative' }}><button className="chip" style={{ borderColor: colorOf(k) }} onClick={() => setPop(pop === `who:${k}` ? null : `who:${k}`)} title={say[status(k) as 'free']}>
-          <span className={`dot ${status(k)}`} />{nameOf(k)}{rid === 'debate' ? <span className="dim"> · side {i + 1}</span> : ''}</button>
-          {pop === `who:${k}` && <div className="menu" style={{ top: 28, left: 0 }}>
-            <div className="dim" style={{ padding: 4, fontSize: 11 }}>{say[status(k) as 'free']}{k.startsWith('local:') ? '' : ` · memory: ${dock.find((d) => d.id === k)?.memory ?? 'note'}`}</div>
+      <div className="q-lab">Who</div>
+      <div className="q-row" style={{ position: 'relative' }} data-guide="who">
+        {team.map((k, i) => <span key={k} style={{ position: 'relative' }}><button className="q-chip" style={{ borderColor: colorOf(k) }} onClick={() => setPop(pop === `who:${k}` ? null : `who:${k}`)} title={say[status(k) as 'free']}>
+          <span className={`q-dot ${status(k)}`} />{nameOf(k)}{rid === 'debate' ? <span className="q-dim"> · side {i + 1}</span> : ''}</button>
+          {pop === `who:${k}` && <div className="q-menu" style={{ top: 28, left: 0 }}>
+            <div className="q-dim" style={{ padding: 4, fontSize: 11 }}>{say[status(k) as 'free']}{k.startsWith('local:') ? '' : ` · memory: ${dock.find((d) => d.id === k)?.memory ?? 'note'}`}</div>
             {[...dock.filter((d) => !team.includes(d.id) && kimiOk(d.id) && !onlyLocal).map((d) => ({ k: d.id, n: d.name })), ...local.filter((a) => !team.includes(a.key)).map((a) => ({ k: a.key, n: `${a.n} (local)` }))].map((o) => <button key={o.k} onClick={() => { setWho(team.map((x) => (x === k ? o.k : x))); setPop(null); }}>⇄ Swap for {o.n}</button>)}
             {i > 0 && <button onClick={() => { const t = [...team]; [t[i - 1], t[i]] = [t[i], t[i - 1]]; setWho(t); setPop(null); }}>◀ Move {rid === 'debate' ? 'side' : 'earlier'}</button>}
             {i < team.length - 1 && <button onClick={() => { const t = [...team]; [t[i + 1], t[i]] = [t[i], t[i + 1]]; setWho(t); setPop(null); }}>Move {rid === 'debate' ? 'side' : 'later'} ▶</button>}
-            <button className="bad" disabled={team.length < 2} onClick={() => { setWho(team.filter((x) => x !== k)); setPop(null); }}>Remove</button>
+            <button className="q-bad" disabled={team.length < 2} onClick={() => { setWho(team.filter((x) => x !== k)); setPop(null); }}>Remove</button>
           </div>}</span>)}
-        <span style={{ position: 'relative' }}><button className="chip" onClick={() => setPop(pop === 'add' ? null : 'add')}>+ add</button>
-          {pop === 'add' && <div className="menu" style={{ top: 28, left: 0 }}>{[...dock.filter((d) => !team.includes(d.id) && kimiOk(d.id) && !onlyLocal).map((d) => ({ k: d.id, n: d.name, s: status(d.id) })), ...local.filter((a) => !team.includes(a.key)).map((a) => ({ k: a.key, n: `${a.n} (local)`, s: 'free' }))].map((o) => <button key={o.k} onClick={() => { setWho([...team, o.k]); setPop(null); }}><span className={`dot ${o.s}`} /> {o.n}</button>)}</div>}</span>
-        <button className={`chip${kimiOn ? ' changed' : ''}`} onClick={() => setKimiOn(!kimiOn)} data-guide="kimi">{kimiOn ? 'Kimi: on for this chat' : 'Kimi: off · switch on for this chat'}</button>
-        {onlyLocal && <span className="dim">This project keeps its work on this Mac: local AIs only.</span>}
+        <span style={{ position: 'relative' }}><button className="q-chip" onClick={() => setPop(pop === 'add' ? null : 'add')}>+ add</button>
+          {pop === 'add' && <div className="q-menu" style={{ top: 28, left: 0 }}>{[...dock.filter((d) => !team.includes(d.id) && kimiOk(d.id) && !onlyLocal).map((d) => ({ k: d.id, n: d.name, s: status(d.id) })), ...local.filter((a) => !team.includes(a.key)).map((a) => ({ k: a.key, n: `${a.n} (local)`, s: 'free' }))].map((o) => <button key={o.k} onClick={() => { setWho([...team, o.k]); setPop(null); }}><span className={`q-dot ${o.s}`} /> {o.n}</button>)}</div>}</span>
+        <button className={`q-chip${kimiOn ? ' q-changed' : ''}`} onClick={() => setKimiOn(!kimiOn)} data-guide="kimi">{kimiOn ? 'Kimi: on for this chat' : 'Kimi: off · switch on for this chat'}</button>
+        {onlyLocal && <span className="q-dim">This project keeps its work on this Mac: local AIs only.</span>}
       </div>
 
-      <div className="lab">Settings</div>
-      <div className="row" data-guide="settings">
+      <div className="q-lab">Settings</div>
+      <div className="q-row" data-guide="settings">
         {chip(`Between steps: ${between === 'countdown' ? '10 s countdown, ✋ Hold' : between === 'wait' ? 'wait for me' : 'straight on'}`, between !== 'countdown', () => setBetween(cycle(['countdown', 'wait', 'straight'], between)))}
         {chip(`Memory: ${memory === 'card' ? "each AI's own way" : memory}`, memory !== 'card', () => setMemory(cycle(['card', 'note', 'resume', 'both'], memory)))}
         {chip(`Earlier answers: ${earlier === 'full' ? 'full text' : 'summaries'}`, earlier !== 'full', () => setEarlier(earlier === 'full' ? 'summary' : 'full'))}
         {loops.map((b) => chip(`${b.title} round cap: ${tweaks[b.id]?.max ?? b.max}`, tweaks[b.id]?.max !== undefined && tweaks[b.id]?.max !== b.max, () => tw(b.id, { max: ((tweaks[b.id]?.max ?? b.max ?? 5) % 8) + 1 })))}
-        <span style={{ position: 'relative' }}><button className="chip" onClick={() => setPop(pop === 'all' ? null : 'all')}>⚙ all</button>
-          {pop === 'all' && recipe && <div className="pop" style={{ top: 28, left: 0, width: 480 }}>
-            {recipe.blocks.map((b) => <div key={b.id} className="row" style={{ marginBottom: 6 }}><b style={{ width: 130 }}>{b.title}</b>
+        <span style={{ position: 'relative' }}><button className="q-chip" onClick={() => setPop(pop === 'all' ? null : 'all')}>⚙ all</button>
+          {pop === 'all' && recipe && <div className="q-pop" style={{ top: 28, left: 0, width: 480 }}>
+            {recipe.blocks.map((b) => <div key={b.id} className="q-row" style={{ marginBottom: 6 }}><b style={{ width: 130 }}>{b.title}</b>
               {(b.kind === 'ask' || b.kind === 'askMany' || b.kind === 'round') && <label>words ≤ <input type="number" min={20} max={5000} style={{ width: 80 }} value={tweaks[b.id]?.words ?? b.words ?? ''} placeholder="no limit" onChange={(e) => tw(b.id, { words: e.target.value ? Number(e.target.value) : null })} /></label>}
               {b.kind === 'check' && b.back && <label>round cap <input type="number" min={1} max={20} style={{ width: 60 }} value={tweaks[b.id]?.max ?? b.max} onChange={(e) => tw(b.id, { max: Number(e.target.value) })} /></label>}
               {b.drafts && ['threshold', 'min', 'max'].map((k) => <label key={k}>{k} <input type="number" min={0} max={10} style={{ width: 50 }} value={(tweaks[b.id]?.drafts ?? b.drafts!)[k as 'min']} onChange={(e) => tw(b.id, { drafts: { ...(tweaks[b.id]?.drafts ?? b.drafts!), [k]: Number(e.target.value) } })} /></label>)}
             </div>)}
-            {tally && <div className="dim" style={{ fontSize: 11 }}>Drafters: every AI with at least "threshold" accepted points drafts, never fewer than min, never more than max.</div>}
+            {tally && <div className="q-dim" style={{ fontSize: 11 }}>Drafters: every AI with at least "threshold" accepted points drafts, never fewer than min, never more than max.</div>}
             <button onClick={() => setTweaks({})}>Back to the recipe's own values</button></div>}</span>
       </div>
 
-      <div className="row" style={{ marginTop: 16, position: 'relative' }}>
+      <div className="q-row" style={{ marginTop: 16, position: 'relative' }}>
         <button disabled={!q.trim() || busy} onClick={() => void showPreview()} data-guide="preview">👁 Preview turns</button>
         <button disabled={!recipe || busy} onClick={() => void save()}>☆ Save as my recipe</button>
         <span style={{ flex: 1 }} />
-        {err && <span className={err.startsWith('Saved') ? 'ok' : 'err'}>{err}</span>}
-        <button className="go" disabled={!q.trim() || !team.length || busy} onClick={() => void start()} data-guide="start-btn">{busy ? 'Starting…' : 'Start ▸'}</button>
-        {pop === 'preview' && preview && <div className="pop" style={{ bottom: 40, left: 0, width: 'min(1100px, 92vw)', maxHeight: '70vh', overflow: 'auto' }}>
-          <div className="row"><b>What each AI gets first</b><span className="dim">Edit any of them; your words go to that AI instead.</span><span style={{ flex: 1 }} /><button onClick={() => setPop(null)}>Close</button></div>
-          {preview.length === 0 && <div className="dim">This recipe starts with a step for you (no AI turn first).</div>}
-          <div className="grid" style={{ gridTemplateColumns: `repeat(${Math.min(preview.length, 3) || 1}, minmax(0,1fr))`, marginTop: 8 }}>
-            {preview.map((t) => <div key={t.ai} className="card acard" style={{ ['--c' as string]: colorOf(t.ai) }}><span className="who">{nameOf(t.ai)}</span>{edits[t.ai] !== undefined && <span className="badge am" style={{ marginLeft: 6 }}>edited</span>}
+        {err && <span className={err.startsWith('Saved') ? 'q-ok' : 'q-err'}>{err}</span>}
+        <button className="q-go" disabled={!q.trim() || !team.length || busy} onClick={() => void start()} data-guide="start-btn">{busy ? 'Starting…' : 'Start ▸'}</button>
+        {pop === 'preview' && preview && <div className="q-pop" style={{ bottom: 40, left: 0, width: 'min(1100px, 92vw)', maxHeight: '70vh', overflow: 'auto' }}>
+          <div className="q-row"><b>What each AI gets first</b><span className="q-dim">Edit any of them; your words go to that AI instead.</span><span style={{ flex: 1 }} /><button onClick={() => setPop(null)}>Close</button></div>
+          {preview.length === 0 && <div className="q-dim">This recipe starts with a step for you (no AI turn first).</div>}
+          <div className="q-grid" style={{ gridTemplateColumns: `repeat(${Math.min(preview.length, 3) || 1}, minmax(0,1fr))`, marginTop: 8 }}>
+            {preview.map((t) => <div key={t.ai} className="q-card q-acard" style={{ ['--c' as string]: colorOf(t.ai) }}><span className="q-who">{nameOf(t.ai)}</span>{edits[t.ai] !== undefined && <span className="q-badge q-am" style={{ marginLeft: 6 }}>edited</span>}
               <textarea style={{ minHeight: 240, marginTop: 6, fontSize: 12 }} value={edits[t.ai] ?? t.input} onChange={(e) => setEdits((x) => ({ ...x, [t.ai]: e.target.value }))} /></div>)}
           </div></div>}
       </div>

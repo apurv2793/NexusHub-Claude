@@ -80,48 +80,48 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
 
   if (!rows.length && !err) return null;
   return (
-    <div className={`cr dock${open ? '' : ' folded'}`} data-guide="dock" style={{ height: open ? (standalone ? '100%' : h) : 30 }}>
-      <div className="dockbar">
+    <div className={`cr q-dock${open ? '' : ' q-folded'}`} data-guide="dock" style={{ height: open ? (standalone ? '100%' : h) : 30 }}>
+      <div className="q-dockbar">
         <b style={{ color: 'var(--cy)' }}>DOCK</b>
-        <span className="dim">{rows.length} AI{rows.length === 1 ? '' : 's'} · {waitingAll.length ? <span className="am">{waitingAll.length} waiting for Enter{here.length ? ` (${here.length} here)` : ''}</span> : 'nothing waits'}{rows.some((r) => r.queue.length) ? ` · ${rows.reduce((n, r) => n + r.queue.length, 0)} in line` : ''}</span>
+        <span className="q-dim">{rows.length} AI{rows.length === 1 ? '' : 's'} · {waitingAll.length ? <span className="q-am">{waitingAll.length} waiting for Enter{here.length ? ` (${here.length} here)` : ''}</span> : 'nothing waits'}{rows.some((r) => r.queue.length) ? ` · ${rows.reduce((n, r) => n + r.queue.length, 0)} in line` : ''}</span>
         {open && <>
-          <button className={view === 'auto' ? 'on' : ''} title="Auto: all panes when 2+ wait here, one otherwise" onClick={() => setView('auto')}>Auto</button>
-          <button className={view === 'all' ? 'on' : ''} title="All panes side by side" onClick={() => setView('all')}>▦</button>
-          <button className={view === 'one' ? 'on' : ''} title="One pane" onClick={() => setView('one')}>▭</button>
-          <button className={here.length ? 'warn' : ''} disabled={!here.length} onClick={nextEnter}>Next Enter ↵{here.length ? ` (${(nextAt % here.length) + 1} of ${here.length})` : ''}</button>
+          <button className={view === 'auto' ? 'q-on' : ''} title="Auto: all panes when 2+ wait here, one otherwise" onClick={() => setView('auto')}>Auto</button>
+          <button className={view === 'all' ? 'q-on' : ''} title="All panes side by side" onClick={() => setView('all')}>▦</button>
+          <button className={view === 'one' ? 'q-on' : ''} title="One pane" onClick={() => setView('one')}>▭</button>
+          <button className={here.length ? 'q-warn' : ''} disabled={!here.length} onClick={nextEnter}>Next Enter ↵{here.length ? ` (${(nextAt % here.length) + 1} of ${here.length})` : ''}</button>
         </>}
-        {!standalone ? <div className="grip" onMouseDown={open ? grab : undefined} title={open ? 'Drag to resize' : ''}>{open ? '⋯' : ''}</div> : <div style={{ flex: 1 }} />}
-        {!standalone && <button className={pin ? 'on' : ''} title="Keep the dock open" onClick={() => { const v = !pin; setPin(v); localStorage.setItem(PIN_KEY, v ? '1' : '0'); }}>📌</button>}
+        {!standalone ? <div className="q-grip" onMouseDown={open ? grab : undefined} title={open ? 'Drag to resize' : ''}>{open ? '⋯' : ''}</div> : <div style={{ flex: 1 }} />}
+        {!standalone && <button className={pin ? 'q-on' : ''} title="Keep the dock open" onClick={() => { const v = !pin; setPin(v); localStorage.setItem(PIN_KEY, v ? '1' : '0'); }}>📌</button>}
         {!standalone && <button title="Pop out to its own window" onClick={() => window.open('/dock', 'nexushub-dock', 'width=1280,height=760')}>⧉</button>}
         {!standalone && <button onClick={() => setManual(open ? 'folded' : 'open')}>{open ? '▾ Fold' : '▴ Open'}</button>}
       </div>
       {open && <div style={{ minHeight: 0, display: 'grid', gridTemplateRows: 'auto minmax(0,1fr)' }}>
-        {(mode === 'one' || cols === 0) && !full ? <div className="tabs">{sorted.map((p) => <button key={p.id} className={p.id === one ? 'on' : ''} style={{ borderTopColor: p.color }} onClick={() => setPick(p.id)}>{waits(p) ? '● ' : ''}{p.name}</button>)}</div> : <div />}
-        {err && <div className="err">{err}</div>}
-        <div className="panes" style={{ gridTemplateColumns: mode === 'all' ? `repeat(${cols >= 3 && shown.length > 4 ? 3 : Math.max(1, Math.min(shown.length, cols || 1))}, minmax(0,1fr))` : '1fr' }}>
+        {(mode === 'one' || cols === 0) && !full ? <div className="q-tabs">{sorted.map((p) => <button key={p.id} className={p.id === one ? 'q-on' : ''} style={{ borderTopColor: p.color }} onClick={() => setPick(p.id)}>{waits(p) ? '● ' : ''}{p.name}</button>)}</div> : <div />}
+        {err && <div className="q-err">{err}</div>}
+        <div className="q-panes" style={{ gridTemplateColumns: mode === 'all' ? `repeat(${cols >= 3 && shown.length > 4 ? 3 : Math.max(1, Math.min(shown.length, cols || 1))}, minmax(0,1fr))` : '1fr' }}>
           {shown.map((p) => {
             const w = waits(p), lf = p.lastFiled, filedFresh = !p.current && lf && now - Date.parse(lf.at) < 120_000;
             return (
-              <div key={p.id} className={`pane${w ? ' waits' : ''}${!p.current ? ' dimmed' : ''}`} style={{ ['--c' as string]: p.color }} data-guide={`dock-${p.id}`}>
-                <div className="ph">
+              <div key={p.id} className={`q-pane${w ? ' q-waits' : ''}${!p.current ? ' q-dimmed' : ''}`} style={{ ['--c' as string]: p.color }} data-guide={`dock-${p.id}`}>
+                <div className="q-ph">
                   <b>{p.name}</b>
-                  <span className="dim">{p.current ? (w ? (p.phase === 'quitting' ? 'quit typed · press Enter' : 'typed · press Enter') : p.says ?? 'waiting') : p.running ? 'running · free' : p.termId ? 'free' : 'not opened'}</span>
+                  <span className="q-dim">{p.current ? (w ? (p.phase === 'quitting' ? 'quit typed · press Enter' : 'typed · press Enter') : p.says ?? 'waiting') : p.running ? 'running · free' : p.termId ? 'free' : 'not opened'}</span>
                   <span style={{ flex: 1 }} />
                   {!p.termId && <button onClick={() => void dockApi.open(p.id).then(load)}>Open</button>}
                   <button aria-label={`${p.name} menu`} onClick={() => setMenu(menu === p.id ? null : p.id)}>⋯</button>
-                  {menu === p.id && <div className="menu" style={{ right: 4, top: 26 }}>
+                  {menu === p.id && <div className="q-menu" style={{ right: 4, top: 26 }}>
                     <button onClick={() => void act(p.id, 'full')}>{full === p.id ? 'Back to the dock' : 'Open full size'}</button>
                     <button onClick={() => void act(p.id, 'desk')}>Show desk</button>
                     <button disabled={!lf} onClick={() => void act(p.id, 'copy')}>Copy last answer</button>
                     <button onClick={() => void act(p.id, 'restart')}>Restart keeping memory</button>
-                    <button className="bad" onClick={() => void act(p.id, 'remove')}>Remove from the dock…</button>
+                    <button className="q-bad" onClick={() => void act(p.id, 'remove')}>Remove from the dock…</button>
                   </div>}
                 </div>
-                <div className="mem">🧠 memory: {p.loaded ? title(p.loaded) : '—'} · {p.memory ?? 'note'}{p.queue.length ? ` · ⏳ next: ${p.queue.map((q) => title(q.owner)).join(', ')}` : ''}</div>
-                {p.current ? <div className="typed" title="Open that chat" onClick={() => nav(`/chats/c/${p.current!.owner}`)}>typed for: <u>{title(p.current.owner)}</u> · {p.current.label} · reads in.md{p.says && !w ? ` · ${p.says}` : ''}</div> : <div />}
-                {p.termId ? <Term id={p.termId} height={Math.max(120, (standalone ? window.innerHeight - 140 : h) - (mode === 'all' && shown.length > 3 && cols === 3 ? h / 2 + 40 : 110))} focus={focusId === p.id} /> : <div className="dim" style={{ padding: 10 }}>No terminal yet: it opens with the first turn (or press Open).</div>}
-                {filedFresh ? <div className="filed">✓ answer filed → {title(lf!.owner)} · {lf!.label} · desk cleared</div> : <div />}
-                {note?.id === p.id && <div className="pop" style={{ right: 6, top: 54, maxWidth: 520 }}><pre style={{ whiteSpace: 'pre-wrap', margin: 0, maxHeight: 300, overflow: 'auto' }}>{note.text}</pre><button style={{ marginTop: 6 }} onClick={() => setNote(null)}>Close</button></div>}
+                <div className="q-mem">🧠 memory: {p.loaded ? title(p.loaded) : '—'} · {p.memory ?? 'note'}{p.queue.length ? ` · ⏳ next: ${p.queue.map((q) => title(q.owner)).join(', ')}` : ''}</div>
+                {p.current ? <div className="q-typed" title="Open that chat" onClick={() => nav(`/chats/c/${p.current!.owner}`)}>typed for: <u>{title(p.current.owner)}</u> · {p.current.label} · reads in.md{p.says && !w ? ` · ${p.says}` : ''}</div> : <div />}
+                {p.termId ? <Term id={p.termId} height={Math.max(120, (standalone ? window.innerHeight - 140 : h) - (mode === 'all' && shown.length > 3 && cols === 3 ? h / 2 + 40 : 110))} focus={focusId === p.id} /> : <div className="q-dim" style={{ padding: 10 }}>No terminal yet: it opens with the first turn (or press Open).</div>}
+                {filedFresh ? <div className="q-filed">✓ answer filed → {title(lf!.owner)} · {lf!.label} · desk cleared</div> : <div />}
+                {note?.id === p.id && <div className="q-pop" style={{ right: 6, top: 54, maxWidth: 520 }}><pre style={{ whiteSpace: 'pre-wrap', margin: 0, maxHeight: 300, overflow: 'auto' }}>{note.text}</pre><button style={{ marginTop: 6 }} onClick={() => setNote(null)}>Close</button></div>}
               </div>
             );
           })}
@@ -139,32 +139,32 @@ export function DockSettings() {
   const [edit, setEdit] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
   useEffect(() => { void dockApi.list().then((r) => setCards(r.providers.map(({ termId: _a, running: _b, loaded: _c, phase: _d, says: _e, current: _f, queue: _g, lastFiled: _h, ...c }) => c)), (e) => setMsg(errText(e))); }, []);
-  if (!cards) return <div className="dim">{msg || 'Reading the dock…'}</div>;
+  if (!cards) return <div className="q-dim">{msg || 'Reading the dock…'}</div>;
   const put = (i: number, v: Partial<Card>) => setCards(cards.map((c, k) => (k === i ? { ...c, ...v } : c)));
   const save = async (list: Card[]) => { try { await dockApi.saveCards(list as never); setCards(list); setEdit(null); setMsg('✓ Saved. Recipes, the who line and the dock use the new list now.'); } catch (e) { setMsg(errText(e)); } };
-  const f = (i: number, k: keyof Card, label: string, hint = '') => <label style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 6, marginBottom: 4 }}><span className="dim">{label}</span><input value={String(cards[i][k] ?? '')} placeholder={hint} onChange={(e) => put(i, { [k]: e.target.value || undefined } as Partial<Card>)} /></label>;
+  const f = (i: number, k: keyof Card, label: string, hint = '') => <label style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 6, marginBottom: 4 }}><span className="q-dim">{label}</span><input value={String(cards[i][k] ?? '')} placeholder={hint} onChange={(e) => put(i, { [k]: e.target.value || undefined } as Partial<Card>)} /></label>;
   return (
     <div className="cr" data-guide="dock-settings">
-      <div className="dim" style={{ marginBottom: 8 }}>One card per AI. NexusHub types the start command (with {'{bin}'} and {'{line}'} filled in) and never presses Enter. 1–4 AIs show side by side, 5–6 in three columns, more as tabs.</div>
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}>
-        {cards.map((c, i) => <div key={i} className="card acard" style={{ ['--c' as string]: c.color }}>
-          <div className="row"><span className="who">{c.name || '(new AI)'}</span><span className="dim">{c.id}</span><span style={{ flex: 1 }} />
+      <div className="q-dim" style={{ marginBottom: 8 }}>One card per AI. NexusHub types the start command (with {'{bin}'} and {'{line}'} filled in) and never presses Enter. 1–4 AIs show side by side, 5–6 in three columns, more as tabs.</div>
+      <div className="q-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}>
+        {cards.map((c, i) => <div key={i} className="q-card q-acard" style={{ ['--c' as string]: c.color }}>
+          <div className="q-row"><span className="q-who">{c.name || '(new AI)'}</span><span className="q-dim">{c.id}</span><span style={{ flex: 1 }} />
             <button onClick={() => setEdit(edit === i ? null : i)}>{edit === i ? 'Done' : 'Edit'}</button>
-            <button className="bad" onClick={() => { if (window.confirm(`Remove ${c.name || 'this card'} from the dock?`)) void save(cards.filter((_, k) => k !== i)); }}>Remove</button></div>
+            <button className="q-bad" onClick={() => { if (window.confirm(`Remove ${c.name || 'this card'} from the dock?`)) void save(cards.filter((_, k) => k !== i)); }}>Remove</button></div>
           {edit === i ? <div style={{ marginTop: 6 }}>
             {f(i, 'id', 'Id', 'lowercase, e.g. gemini-cli')}{f(i, 'name', 'Name')}{f(i, 'color', 'Colour', '#rrggbb')}{f(i, 'bin', 'Program', 'e.g. gemini')}
             {f(i, 'start', 'Start command', '{bin} -i "{line}"')}
-            <label style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 6, marginBottom: 4 }}><span className="dim">Takes no prompt at start</span><input type="checkbox" checked={!!c.launchOnly} onChange={(e) => put(i, { launchOnly: e.target.checked || undefined })} /></label>
-            <label style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 6, marginBottom: 4 }}><span className="dim">Desk write limit</span><select value={c.settings ?? ''} onChange={(e) => put(i, { settings: (e.target.value || null) as Card['settings'] })}><option value="">instruction only</option><option value="qwen">Qwen settings file</option><option value="claude">Claude settings file</option></select></label>
-            <label style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 6, marginBottom: 4 }}><span className="dim">Memory</span><select value={c.memory ?? 'note'} onChange={(e) => put(i, { memory: e.target.value as Card['memory'] })}><option value="note">memory note</option><option value="resume">its own session</option><option value="both">both</option></select></label>
+            <label style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 6, marginBottom: 4 }}><span className="q-dim">Takes no prompt at start</span><input type="checkbox" checked={!!c.launchOnly} onChange={(e) => put(i, { launchOnly: e.target.checked || undefined })} /></label>
+            <label style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 6, marginBottom: 4 }}><span className="q-dim">Desk write limit</span><select value={c.settings ?? ''} onChange={(e) => put(i, { settings: (e.target.value || null) as Card['settings'] })}><option value="">instruction only</option><option value="qwen">Qwen settings file</option><option value="claude">Claude settings file</option></select></label>
+            <label style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 6, marginBottom: 4 }}><span className="q-dim">Memory</span><select value={c.memory ?? 'note'} onChange={(e) => put(i, { memory: e.target.value as Card['memory'] })}><option value="note">memory note</option><option value="resume">its own session</option><option value="both">both</option></select></label>
             {f(i, 'sessionStart', 'Session start', '{bin} --session-id {session} -i "{line}"')}{f(i, 'resume', 'Resume', '{bin} --resume {session} -i "{line}"')}{f(i, 'quit', 'Quit command', '/exit')}
             {f(i, 'notes', 'Your checks', 'e.g. resume checked 6 Dec: works')}
-            <button className="go" style={{ marginTop: 6 }} onClick={() => void save(cards)}>Save the dock</button>
-          </div> : <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>{c.start} · memory: {c.memory ?? 'note'}{c.quit ? ` · quits with ${c.quit}` : ' · quit by hand'}{c.notes ? <div>✔ {c.notes}</div> : null}</div>}
+            <button className="q-go" style={{ marginTop: 6 }} onClick={() => void save(cards)}>Save the dock</button>
+          </div> : <div className="q-dim" style={{ fontSize: 12, marginTop: 4 }}>{c.start} · memory: {c.memory ?? 'note'}{c.quit ? ` · quits with ${c.quit}` : ' · quit by hand'}{c.notes ? <div>✔ {c.notes}</div> : null}</div>}
         </div>)}
-        <div className="card" style={{ cursor: 'pointer' }} onClick={() => { setCards([...cards, { ...BLANK }]); setEdit(cards.length); }}><b>＋ add AI</b><div className="dim">a new card; it joins the dock when saved</div></div>
+        <div className="q-card" style={{ cursor: 'pointer' }} onClick={() => { setCards([...cards, { ...BLANK }]); setEdit(cards.length); }}><b>＋ add AI</b><div className="q-dim">a new card; it joins the dock when saved</div></div>
       </div>
-      {msg && <div className={msg.startsWith('✓') ? 'ok' : 'err'} style={{ marginTop: 8 }}>{msg}</div>}
+      {msg && <div className={msg.startsWith('✓') ? 'q-ok' : 'q-err'} style={{ marginTop: 8 }}>{msg}</div>}
     </div>
   );
 }
