@@ -207,6 +207,8 @@ export function RunView({ chatId, title, ais, onMove, reload }: Props) {
             : shown ? stepView(shown) : <div className="q-dim">Nothing yet.</div>}
           {(w?.what === 'verdict' || w?.what === 'accept' || done) && !board && <div className="q-card" style={{ marginTop: 12 }} data-guide="sheet">
             <b>Full sheet</b>{run.final && <><div className="q-lab">Treaty</div><pre style={{ whiteSpace: 'pre-wrap' }}>{run.final}</pre></>}
+            {!run.final && answered.length > 0 && (() => { const last = answered[answered.length - 1]; return <><div className="q-lab">Side by side · {R.blocks[last.index].title}{last.round > 1 ? ` (round ${last.round})` : ''}</div>
+              <div className="q-grid" style={{ gridTemplateColumns: `repeat(${Object.keys(last.answers).length}, minmax(0,1fr))` }}>{Object.entries(last.answers).map(([ai, t]) => <div key={ai} className="q-card q-acard" style={{ ['--c' as string]: color(ai) }}><span className="q-who">{name(ai)}</span><pre>{t}</pre></div>)}</div></>; })()}
             {lessons && <><div className="q-lab">Lessons (local AI)</div><pre style={{ whiteSpace: 'pre-wrap' }}>{lessons}</pre></>}
             {!lessons && <div className="q-dim" style={{ marginTop: 4 }}>Lessons appear here once a local AI has drafted them.</div>}</div>}
         </div>
