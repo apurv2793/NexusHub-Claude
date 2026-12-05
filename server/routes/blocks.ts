@@ -9,12 +9,13 @@ import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
 import { drafter, drafterOpts, localComplete, stripThinking } from '../services/brain.ts';
 import { cards } from '../services/dock.ts';
+import { knowledgeFor, KnowledgeError } from '../services/knowledge.ts';
 import { checkAis, displayNames, EngineError, loadRun, ownerAct, ownerFollowUp, ownerSwap, startAutos, startRun } from '../services/engine.ts';
 import { dropQueued } from '../services/dock.ts';
 import { runFolder } from '../services/runs.ts';
 import { loopbackOnly } from './cli.ts';
 import { studioRecipes } from './recipes.ts';
-import { addBlocksChat, Bad, projectStaysInside, trashBlocksChat, workspaceChat } from './workspace.ts';
+import { addBlocksChat, Bad, projectStaysInside, trashBlocksChat, workspaceChat, workspaceProjects } from './workspace.ts';
 
 // Chat redesign phase 3 (owner, 5 Dec; spec §3): recipes as block chains, and chats run by the blocks engine.
 // "Yours" = recipes saved here (every save is a new version; old versions kept) + the old studio recipes converted.
@@ -95,7 +96,7 @@ function resultsOf(id: string): string {
   const steps = run.steps.filter((x) => Object.keys(x.answers).length).map((x) => `## ${run.recipe.blocks[x.index]?.title ?? x.key}${x.round > 1 ? ` (round ${x.round})` : ''}\n\n${Object.entries(x.answers).map(([a, t]) => `### ${run.ctx.names[a] ?? a}\n\n${t.trim()}`).join('\n\n')}`);
   return [`# Earlier chat: ${run.recipe.name}\n\nQuestion: ${run.ctx.question}`, f('final.md'), f('verdict.md'), ...steps].filter(Boolean).join('\n\n---\n\n').slice(0, 190_000);
 }
-const fail = (res: Response, e: unknown) => res.status(e instanceof Bad || e instanceof EngineError ? e.status : 500).json({ error: e instanceof Error ? e.message : String(e) });
+const fail = (res: Response, e: unknown) => res.status(e instanceof Bad || e instanceof EngineError || e instanceof KnowledgeError ? e.status : 500).json({ error: e instanceof Error ? e.message : String(e) });
 
 export function registerBlocksRoutes(app: Express) {
   const R = '/api/v1/blocks';
@@ -238,6 +239,18 @@ ${JSON.stringify(now && typeof now === 'object' ? now : { id: 'new', name: 'New 
       const e = checkRecipe(r);
       if (e) throw new EngineError(`The helper's recipe has a problem: ${e} Try again, or fix it yourself.`, 502);
       res.json({ recipe: { ...r, id: now?.id ?? r.id, version: now?.version ?? 0 }, said: typeof parsed.said === 'string' ? parsed.said.slice(0, 400) : 'Changed the recipe.', by: d.model });
+    } catch (e) { fail(res, e); }
+  });
+  // Start screen "+ Code & map" (spec §4.1 item 5): the project's code (CodeGraph) and map (graphify) for a question,
+  // as bring-in files — they reach every AI's first turn. Key-like lines are already removed.
+  app.post(`${R}/knowledge`, async (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    try {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      if (b.code === undefined && b.map === undefined) throw new Bad('Ask for code, a map, or both.');
+      const extras = await knowledgeFor(workspaceProjects().find((p) => p.id === b.projectId), { project: String(b.projectId ?? ''), ...(b.code !== undefined ? { code: b.code as string } : {}), ...(b.map !== undefined ? { map: b.map as string } : {}) });
+      const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'project';
+      res.json({ files: Object.fromEntries(extras.map((x) => [`${x.title.startsWith('Code') ? 'code' : 'map'}-${slug(String(x.title.startsWith('Code') ? b.code ?? '' : b.map ?? ''))}.md`, `# ${x.title}\n\n${x.text}\n`])) });
     } catch (e) { fail(res, e); }
   });
 }
