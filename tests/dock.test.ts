@@ -2,20 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { call, projectFolder, sleep, testServer } from './helpers.ts';
+import { call, deskShell, projectFolder, sleep, testServer } from './helpers.ts';
 
 // Chat redesign phase 1: one desk and one terminal per provider, a queue per provider, NexusHub types one line and
 // never presses Enter, the answer file is filed into the run folder.
-// The real qwen / agy / kimi / claude are installed on this Mac, and NexusHub's terminals start a LOGIN shell (which
-// re-reads the profile and puts them back on PATH). Test desks get a locked-down shell instead: no profile, a PATH
-// without them, a fixed prompt. So even a stray Enter (or a mutation that adds one) runs nothing. Never run agy.
-const safePath = (process.env.PATH ?? '').split(':').filter((d) => !/\.local\/bin|\.kimi-code|\.qwen|antigravity|\.npm|node\/bin|homebrew/i.test(d)).join(':') || '/usr/bin:/bin';
-const srv = testServer(3967), dir = projectFolder(), testShell = path.join(dir, 'desk-shell.sh'), runs = path.join(dir, 'runs'), desks = path.join(dir, 'desks'), D = '/api/v1/dock';
-before(() => {
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(testShell, `#!/bin/sh\nexport PATH='${safePath}' PS1='desk$ ' ENV= BASH_ENV=\nexec /bin/bash --noprofile --norc -i\n`, { mode: 0o755 });
-});
-before(() => srv.start({ NEXUSHUB_RUNS_DIR: runs, NEXUSHUB_DESKS_DIR: desks, NEXUSHUB_DOCK_FILE: path.join(dir, 'dock.json'), NEXUSHUB_TERMINAL_SHELL: testShell, NEXUSHUB_DOCK_TICK_MS: '200' }));
+const srv = testServer(3967), dir = projectFolder(), testShell = deskShell(dir), runs = path.join(dir, 'runs'), desks = path.join(dir, 'desks'), D = '/api/v1/dock';
+before(() => srv.start({ NEXUSHUB_RUNS_DIR: runs, NEXUSHUB_DESKS_DIR: desks, NEXUSHUB_DOCK_FILE: path.join(dir, 'dock.json'), NEXUSHUB_DOCK_STATE: path.join(dir, 'dock-state.json'), NEXUSHUB_TERMINAL_SHELL: testShell, NEXUSHUB_DOCK_TICK_MS: '200' }));
 after(() => srv.stop());
 const post = (p: string, b: object = {}) => call(srv.base, 'POST', p, b);
 const get = (p: string) => call(srv.base, 'GET', p);
@@ -38,7 +30,7 @@ test('cards: four by default, a fifth can be added, a bad one is refused', async
   const r = (await get(D)).body;
   assert.deepEqual(r.providers.map((p: { id: string }) => p.id), ['qwen', 'agy', 'kimi', 'claude-code']);
   assert.equal(r.cols, 4);
-  const five = [...r.providers.map(({ id, name, color, bin, start, launchOnly, settings }: Record<string, unknown>) => ({ id, name, color, bin, start, launchOnly, settings })), { id: 'gemini-cli', name: 'Gemini CLI', color: '#9b8cff', bin: 'gemini', start: '{bin} -i "{line}"' }];
+  const five = [...r.providers.map(({ termId, running, loaded, phase, says, current, queue, lastFiled, ...card }: Record<string, unknown>) => card), { id: 'gemini-cli', name: 'Gemini CLI', color: '#9b8cff', bin: 'gemini', start: '{bin} -i "{line}"' }];
   assert.equal((await call(srv.base, 'PUT', `${D}/providers`, { providers: five })).status, 200);
   assert.equal((await get(D)).body.cols, 3);
   const bad = await call(srv.base, 'PUT', `${D}/providers`, { providers: [{ ...five[0], start: '{bin} -i "{line}"; rm -rf ~' }] });
@@ -57,7 +49,7 @@ test('a turn: in.md written, one line typed, never Enter; the answer is filed an
   assert.equal(r.current.label, '01-positions');
   await sleep(1200);
   const sc = await screen(r.termId);
-  assert.match(sc, /qwen -i "Read in\.md in this folder and follow it\. Save your full answer, and nothing else, to qwen\.answer\.md in this folder\."/);
+  assert.match(sc, /qwen --session-id [0-9a-f-]{36} -i "Read in\.md in this folder and follow it\. Save your full answer, and nothing else, to qwen\.answer\.md in this folder\."/);
   assert.doesNotMatch(sc, /not found/, 'typed, not run: nobody pressed Enter');
   assert.equal(sc.match(/\$ /g)?.length, 1, 'one shell prompt only: any Enter would show a second');
   fs.writeFileSync(path.join(desk, 'qwen.answer.md'), 'Weekly.');
@@ -109,7 +101,7 @@ test('Claude: its desk may save only answer files; typed with the pointer; other
   await sleep(1200);
   const cc = await screen((await row('claude-code')).termId);
   assert.equal(cc.match(/\$ /g)?.length, 1, 'Claude: typed, never sent');
-  assert.match(cc, /claude "Read in\.md in this folder and follow it\. Save your full answer, and nothing else, to claude-code\.answer\.md in this folder\."/);
+  assert.match(cc, /claude --session-id [0-9a-f-]{36} "Read in\.md in this folder and follow it\. Save your full answer, and nothing else, to claude-code\.answer\.md in this folder\."/);
   assert.equal((await post(`${D}/nobody/turns`, { owner: 'r', label: 'l', input: 'Q' })).status, 404);
   assert.equal((await post(`${D}/qwen/turns`, { owner: '../x', label: 'l', input: 'Q' })).status, 400, 'no paths in owner or label');
 });

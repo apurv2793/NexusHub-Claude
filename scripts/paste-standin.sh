@@ -8,7 +8,9 @@ answer() { # $1 = prompt text
   local f; f=$(printf '%s' "$1" | grep -oE 'to (the file )?[A-Za-z0-9._-]+\.answer\.md' | tail -1 | awk '{print $NF}')
   [ -z "$f" ] && { echo "[$name] no answer file named in the prompt"; return; }
   sleep 1
-  printf '[stand-in %s] %s\n' "$name" "$(printf '%s' "$1" | head -1 | cut -c1-80)" > "$f"
+  # PASTE_STANDIN_FULL=1 (the memory bench): answer with everything it was given, so the bench can see what it recalled.
+  if [ -n "${PASTE_STANDIN_FULL:-}" ]; then printf '[stand-in %s]\n%s\n' "$name" "$1" > "$f"
+  else printf '[stand-in %s] %s\n' "$name" "$(printf '%s' "$1" | head -1 | cut -c1-80)" > "$f"; fi
   echo "[$name] saved $f"
 }
 # Chat redesign phase 1 (dock): the line may point at the desk's in.md ("Read in.md in this folder … to <id>.answer.md");
@@ -22,5 +24,6 @@ while [ $# -gt 0 ]; do case "$1" in -i) first="$2"; shift 2;; *.answer.md*) firs
 echo "[$name] ready"
 [ -n "$first" ] && turn "$first"
 while IFS= read -r line; do
+  case "$line" in /exit|/quit) echo "[$name] bye"; exit 0;; esac
   if printf '%s' "$line" | grep -qE 'Read [A-Za-z0-9._-]+\.md'; then turn "$line"; else echo "[$name] (typed) $line"; fi
 done

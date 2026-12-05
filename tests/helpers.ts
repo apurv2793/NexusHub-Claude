@@ -350,3 +350,14 @@ export async function layaStub(yesNo: (state: string, question: string) => numbe
   const port = (server.address() as AddressInfo).port;
   return { url: `http://127.0.0.1:${port}`, calls, close: () => server.close() };
 }
+
+/** Chat redesign (5 Dec): a shell for test terminals that can never start the real qwen / agy / kimi / claude.
+ *  NexusHub's terminals start a LOGIN shell, which re-reads the profile and puts them back on PATH; this one reads no
+ *  profile, gets a PATH without them and a fixed prompt ("desk$ "), so even a stray Enter runs nothing. Never run agy. */
+export function deskShell(dir: string): string {
+  const safe = (process.env.PATH ?? '').split(':').filter((d) => !/\.local\/bin|\.kimi-code|\.qwen|antigravity|\.npm|node\/bin|homebrew/i.test(d)).join(':') || '/usr/bin:/bin';
+  const f = path.join(dir, 'desk-shell.sh');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(f, `#!/bin/sh\nexport PATH='${safe}' PS1='desk$ ' ENV= BASH_ENV=\nexec /bin/bash --noprofile --norc -i\n`, { mode: 0o755 });
+  return f;
+}
