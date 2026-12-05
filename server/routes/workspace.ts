@@ -8,7 +8,8 @@ import { ROOT_DIR } from '../config.ts';
 import { writeJsonAtomic } from '../modelRegistry.ts';
 import { uid } from '../util.ts';
 import { TASKS_DIR } from '../services/cliTools.ts';
-import { migrateChat, readRunFile, RunError, runFiles, writeRun } from '../services/runs.ts';
+import { migrateChat, readRunFile, RunError, runFiles, runFolder, writeRun } from '../services/runs.ts';
+import { moveToTrash, toTrash } from '../trash.ts';
 import { kick, startPickup, stopTurn } from '../services/runner.ts';
 import { readDefaults } from '../services/defaults.ts';
 import { recipeForRun, stageSlot } from './recipes.ts';
@@ -280,6 +281,16 @@ export function addBlocksChat(x: { title: string; projectId: string | null; kimi
   s.chats.unshift(c);
   save(s, c);
   return c;
+}
+/** Chat redesign phase 5 (⋯ Trash): a blocks chat leaves the list; its record is copied to the Trash first (no copy = no
+ *  removal) and its run folder is moved there, so Settings › Trash can put it back. */
+export function trashBlocksChat(id: string): void {
+  const s = read(), c = s.chats.find((x) => x.id === id);
+  if (!c || c.mode !== 'blocks') throw new Bad('No such chat.', 404);
+  toTrash('chat', id, c);
+  s.chats = s.chats.filter((x) => x.id !== id);
+  writeJsonAtomic(FILE(), s);
+  if (fs.existsSync(runFolder(id))) moveToTrash(runFolder(id), `run-${id}`);
 }
 /** Phase 3: does this project keep its work on this Mac only (no cloud AIs)? */
 export const projectStaysInside = (id: string | null) => { const p = id ? read().projects.find((x) => x.id === id) : null; return !!p && localOnlyProject(p); };

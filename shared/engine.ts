@@ -43,9 +43,10 @@ export interface Ctx {
   ais: string[]; // the chat's AIs (dock ids), in order
   names: Record<string, string>; // id → display name
   pauseBetween?: boolean; // wait for the owner (note, Continue) after each step
+  countdown?: number; // when not pausing: seconds of "next step in…" with ✋ Hold (0 = straight on)
 }
 export interface Step { key: string; block: string; index: number; round: number; who: string[]; answers: Record<string, string>; inputs: Record<string, string>; done: boolean; outcome?: string }
-export type Waiting = { what: 'continue' | 'check' | 'pause' | 'verdict' | 'tie' | 'accept'; step: string; options?: string[]; picked?: string | null; says: string };
+export type Waiting = { what: 'continue' | 'check' | 'pause' | 'verdict' | 'tie' | 'accept'; step: string; options?: string[]; picked?: string | null; says: string; /** countdown: goes on by itself unless held */ auto?: boolean };
 export interface RunState {
   recipe: Recipe; ctx: Ctx; steps: Step[];
   at: number; // block index now
@@ -124,6 +125,8 @@ export function compose(s: RunState, b: Block, ai: string): string {
     if (see.startsWith('step:')) { const st = latest(s, see.slice(5)); if (st) parts.push(block(titleOf(s, st), st.answers, c)); }
     if (see.startsWith('file:')) { const f = see.slice(5), t = c.files?.[f]; parts.push(t === undefined ? `# File ${f}\n\n(This file was not brought in.)` : `# File ${f}\n\n${t}`); }
   }
+  // Brought-in files (and a chained chat's results) reach the first step by default; later steps see a file only by name.
+  if (b === s.recipe.blocks[0] && (s.rounds[0] ?? 1) === 1) for (const [f, t] of Object.entries(c.files ?? {})) if (!(b.sees ?? []).includes(`file:${f}`)) parts.push(`# File ${f}\n\n${t}`);
   if (s.drafts && (b.ending === 'vote' || b.who?.includes('others') || b.who?.includes('drafter') || b.ending === 'sign')) {
     const shown = b.ending === 'vote' ? s.drafts : s.winner ? { [s.winner]: s.final ?? s.drafts[s.winner] } : {};
     const letters = Object.keys(s.drafts);
@@ -231,6 +234,8 @@ function loopOrOn(s: RunState, b: Block, i: number, yes: boolean, st: Step): Out
 function afterStep(s: RunState, to: number, st: Step): Out {
   st.done = true;
   if (s.ctx.pauseBetween && s.recipe.blocks[to + 1]) { s.next = to + 1; return owner(s, { what: 'continue', step: st.key, says: 'Add a note for the next step (optional), then Continue.' }); }
+  const nb = s.recipe.blocks[to + 1];
+  if (s.ctx.countdown && nb && !['check', 'tally', 'pause', 'verdict'].includes(nb.kind)) { s.next = to + 1; return owner(s, { what: 'continue', step: st.key, auto: true, says: `Next: ${nb.title}. Hold to add a note or swap an AI.` }); }
   return enter(s, to + 1);
 }
 
@@ -299,7 +304,8 @@ function settleSigns(s: RunState, b: Block, st: Step): Out {
 }
 
 /** The owner decided something the run was waiting for. */
-export function onOwner(s: RunState, d: { act: 'continue' | 'yes' | 'no' | 'pick' | 'stop' | 'jump'; note?: string; pick?: string; to?: string }): Out {
+export function onOwner(s: RunState, d: { act: 'continue' | 'yes' | 'no' | 'pick' | 'stop' | 'jump' | 'hold'; note?: string; pick?: string; to?: string }): Out {
+  if (d.act === 'hold') { if (s.waiting?.what !== 'continue' || !s.waiting.auto) throw new Error('Nothing is counting down.'); s.waiting = { ...s.waiting, auto: false, says: 'Held. Add a note or swap an AI, then Continue.' }; return { state: s, actions: [{ do: 'owner', waiting: s.waiting }] }; }
   if (d.act === 'stop') { s.status = 'stopped'; s.waiting = undefined; return { state: s, actions: [{ do: 'done' }] }; }
   if (d.act === 'jump' && d.to) { const i = blockIndex(s.recipe, d.to); if (i < 0) throw new Error('No such step.'); for (const x of s.steps) if (!x.done) x.done = true; return enter(s, i); } // "Draft treaty now"
   const w = s.waiting;
@@ -324,4 +330,49 @@ export function onOwner(s: RunState, d: { act: 'continue' | 'yes' | 'no' | 'pick
     return w.what === 'verdict' ? withFiles(out, [{ do: 'file', path: 'verdict.md', text: `# Verdict\n\nPicked: ${name(s.ctx, d.pick)}\n${d.note ? `\n${d.note}\n` : ''}` }]) : out;
   }
   throw new Error('Nothing to decide here.');
+}
+
+/** Follow-up (spec §5.2 part 11): after the run (or while it waits), ask more of everyone, one AI or a local AI. It
+ *  becomes one more step that sees everything so far. */
+export function followUp(s: RunState, text: string, who: string[]): Out {
+  if (s.status === 'running') throw new Error('Wait until the AIs have answered this step.');
+  if (s.status === 'stopped') throw new Error('This run was stopped.');
+  if (!text.trim()) throw new Error('Write the follow-up first.');
+  const n = s.recipe.blocks.filter((b) => b.id.startsWith('followup-')).length + 1;
+  const b: Block = { id: `followup-${n}`, kind: who.length === 1 ? 'ask' : 'askMany', title: `Follow-up ${n}`, who, sees: ['all'], task: text.trim() };
+  s.recipe = { ...s.recipe, blocks: [...s.recipe.blocks, b] };
+  for (const x of s.steps) if (!x.done) x.done = true; // a waiting owner step is closed by the follow-up
+  if (!s.ctx.ais.every((a) => who.includes(a)) || who.some((w) => !s.ctx.ais.includes(w))) for (const w of who) if (!s.ctx.ais.includes(w)) s.ctx = { ...s.ctx, ais: [...s.ctx.ais, w] };
+  return enter(s, s.recipe.blocks.length - 1);
+}
+
+/** ⇄ Swap (spec parts 9, 15): another AI takes `from`'s place — its unanswered turn in the open step (re-written for
+ *  it) and every later step. A turn already answered stays as it is. */
+export function swapAi(s: RunState, from: string, to: string, toName?: string): Out {
+  if (from === to) throw new Error('Pick a different AI.');
+  if (!s.ctx.ais.includes(from)) throw new Error(`${name(s.ctx, from)} is not in this chat.`);
+  if (s.ctx.ais.includes(to)) throw new Error(`${name(s.ctx, to)} is already in this chat.`);
+  s.ctx = { ...s.ctx, ais: s.ctx.ais.map((a) => (a === from ? to : a)), names: { ...s.ctx.names, ...(toName ? { [to]: toName } : {}) } };
+  if (s.drafters) s.drafters = s.drafters.map((a) => (a === from ? to : a));
+  if (s.winner === from) s.winner = to;
+  const actions: Action[] = [];
+  const st = s.steps.find((x) => !x.done && x.who.includes(from) && !(from in x.answers));
+  if (st) {
+    st.who = st.who.map((a) => (a === from ? to : a));
+    delete st.inputs[from];
+    const b = s.recipe.blocks[st.index];
+    const input = compose(s, b.kind === 'verdict' && b.by === 'vote' ? { ...b, ending: 'vote' } : b.kind === 'check' && b.rule === 'sign' ? { ...b, ending: 'sign' } : b, to);
+    st.inputs[to] = input;
+    actions.push({ do: 'turn', ai: to, label: st.key, input });
+  }
+  s.log.push(`${name(s.ctx, to)} took ${name(s.ctx, from)}'s place${st ? ` from ${st.key}` : ''}`);
+  return { state: s, actions };
+}
+
+/** 👁 Preview edits (spec part 5): the owner's edited first turns replace what NexusHub wrote, before anything is sent. */
+export function withFirstInputs(o: Out, edits: Record<string, string>): Out {
+  const st = o.state.steps[o.state.steps.length - 1];
+  const actions = o.actions.map((a) => (a.do === 'turn' && edits[a.ai]?.trim() ? { ...a, input: edits[a.ai] } : a));
+  if (st) for (const a of actions) if (a.do === 'turn') st.inputs[a.ai] = a.input;
+  return { state: o.state, actions };
 }
