@@ -34,7 +34,7 @@ export function RunView({ chatId, title, ais, onMove, reload }: Props) {
   const [now, setNow] = useState(0);
   const [wait, setWait] = useState('');
   const load = useCallback(async () => {
-    try { const [r, d] = await Promise.all([blocksApi.run(chatId), dockApi.list()]); setRun(r.run); setDock(d.providers); setErr(''); } catch (e) { setErr(errText(e)); }
+    try { const [r, d] = await Promise.all([blocksApi.run(chatId), dockApi.list()]); setRun(r.run); setDock(d.providers); setErr((x) => (x.startsWith('Saved') ? x : '')); } catch (e) { setErr(errText(e)); }
     // Summaries, digests and lessons wait in a machine's line: say so when that line is parked (e.g. the machine is out).
     try {
       const l = await req<{ lanes: Array<{ machine: string; parked: { reason: string } | null; waiting: Array<{ chatId: string }>; running: { chatId: string } | null }> }>('/api/v1/system/lineup');
@@ -46,7 +46,7 @@ export function RunView({ chatId, title, ais, onMove, reload }: Props) {
   const done = run?.status === 'done';
   useEffect(() => { if (!done && run?.waiting?.what !== 'verdict' && run?.waiting?.what !== 'accept') return; void req<{ text: string }>(`/api/v1/workspace/chats/${chatId}/files/read?path=lessons.md`).then((r) => setLessons(r.text), () => setLessons('')); }, [done, run?.waiting?.what, chatId, run?.updatedAt]);
 
-  const act = async (f: () => Promise<{ run: Run } | unknown>) => { try { const r = await f(); if (r && typeof r === 'object' && 'run' in r) setRun((r as { run: Run }).run); setErr(''); setPop(null); await load(); } catch (e) { setErr(errText(e)); } };
+  const act = async (f: () => Promise<{ run: Run } | unknown>) => { setErr(''); try { const r = await f(); if (r && typeof r === 'object' && 'run' in r) setRun((r as { run: Run }).run); setPop(null); await load(); } catch (e) { setErr(errText(e)); } };
   const color = (id: string) => dock.find((d) => d.id === id)?.color ?? ais.find((a) => a.key === id)?.c ?? '#5affc0';
   const name = (id: string) => run?.ctx.names[id] ?? id;
 
