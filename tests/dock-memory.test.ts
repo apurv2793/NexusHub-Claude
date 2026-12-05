@@ -31,8 +31,21 @@ after(async () => { await srv.stop(); stub.close(); });
 const post = (p: string, b: object = {}) => call(srv.base, 'POST', p, b);
 const row = async (id: string) => (await call(srv.base, 'GET', D)).body.providers.find((p: { id: string }) => p.id === id);
 async function until(f: () => Promise<boolean>, what: string, ms = 10_000) { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return; await sleep(200); } throw new Error(`timed out: ${what}`); }
-/** The owner presses Enter in that provider's terminal (stand-ins only). */
-const enter = async (id: string, keys = '\r') => post(`/api/v1/cli/terminals/${(await row(id)).termId}/keys`, { data: keys });
+/** What the terminal shows (escape codes and the shell's wrap removed). */
+async function screen(term: string, ms = 400): Promise<string> {
+  const ac = new AbortController(), res = await fetch(`${srv.base}/api/v1/cli/terminals/${term}/stream`, { headers: { Authorization: 'Bearer test-admin-token' }, signal: ac.signal });
+  let text = '';
+  const reader = res.body!.getReader(), t = setTimeout(() => ac.abort(), ms);
+  try { for (;;) { const { done, value } = await reader.read(); if (done) break; text += new TextDecoder().decode(value); } } catch { /* aborted */ }
+  clearTimeout(t);
+  return text.split('\n').filter((l) => l.startsWith('data: ')).map((l) => Buffer.from(l.slice(6), 'base64').toString('utf8')).join('').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/ \r/g, '');
+}
+/** The owner presses Enter in that provider's terminal (stand-ins only), once the typed line is on the screen. */
+async function enter(id: string, keys = '\r') {
+  const r = await row(id), want = (r.current?.typed ?? '').slice(-30);
+  if (keys === '\r' && want) await until(async () => (await screen(r.termId)).replace(/\s+/g, ' ').includes(want.replace(/\s+/g, ' ')), `"${want}" on ${id}'s screen`);
+  return post(`/api/v1/cli/terminals/${r.termId}/keys`, { data: keys });
+}
 const filed = (owner: string, label: string, id: string) => path.join(runs, owner, 'steps', label, `${id}.md`);
 const desk = (id: string, f: string) => fs.readFileSync(path.join(desks, id, f), 'utf8');
 const typed = async (id: string) => (await row(id)).current?.typed as string;
@@ -107,7 +120,8 @@ test('memory note: shortened by the local AI past the limit; trimmed with a noti
     fs.writeFileSync(path.join(desks, 'qwen', 'qwen.answer.md'), words(40, w));
     await until(async () => fs.existsSync(filed('chat-n', `0${i}`, 'qwen')), `qwen ${i} filed`);
   }
-  await until(async () => /dropped to keep this note short/.test(note()), 'trimmed with a notice');
+  // The step file can appear a moment before the note is appended (another process): wait for the note itself.
+  await until(async () => /dropped to keep this note short/.test(note()) && /## 04\n\ndelta/.test(note()), 'trimmed with a notice, newest kept');
   assert.match(note(), /## 04\n\ndelta/);
   // An answer with its own "## " headings stays one entry: the shortening never cuts into it.
   drafted = 'SHORT SUMMARY again.';
