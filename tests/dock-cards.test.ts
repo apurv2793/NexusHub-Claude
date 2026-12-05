@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerName, checkCard, deskInput, DEFAULT_CARDS, dockCols, fill, pointerLine, startLine } from '../shared/dock.ts';
+import { answerName, checkCard, deskInput, DEFAULT_CARDS, dockCols, fill, pointerLine } from '../shared/dock.ts';
 
 test('default cards: Qwen, Antigravity, Kimi, Claude Code, all valid', () => {
   assert.deepEqual(DEFAULT_CARDS.map((c) => c.id), ['qwen', 'agy', 'kimi', 'claude-code']);
   for (const c of DEFAULT_CARDS) assert.equal(checkCard(c), null, c.id);
 });
 
-test('the lines NexusHub types: never a line end, the answer file named', () => {
-  assert.equal(answerName('qwen'), 'qwen.answer.md');
-  assert.equal(pointerLine('agy'), 'Read in.md in this folder and follow it. Save your full answer, and nothing else, to agy.answer.md in this folder.');
+test('the lines NexusHub types: per chat, never a line end, the answer file named', () => {
+  assert.equal(answerName('qwen', 'chat-1'), 'qwen.chat-1.answer.md');
+  assert.equal(pointerLine('agy', 'chat-1'), 'Read in.chat-1.md in this folder and follow it. Save your full answer, and nothing else, to agy.chat-1.answer.md in this folder.');
   const [q, a, k, c] = DEFAULT_CARDS;
-  assert.equal(startLine(q, 'qwen'), `qwen -i "${pointerLine('qwen')}"`);
-  assert.equal(startLine(a, 'agy'), `agy --mode=accept-edits -i "${pointerLine('agy')}"`);
-  assert.equal(startLine(k, 'kimi'), 'kimi', 'Kimi: start command only; the pointer goes once it runs');
-  assert.equal(startLine(c, 'claude'), `claude "${pointerLine('claude-code')}"`);
-  for (const x of DEFAULT_CARDS) assert.doesNotMatch(startLine(x, x.bin), /[\r\n]/);
+  assert.equal(fill(q.start, 'qwen', 'qwen', 'c1'), `qwen -i "${pointerLine('qwen', 'c1')}"`);
+  assert.equal(fill(a.start, 'agy', 'agy', 'c1'), `agy --mode=accept-edits -i "${pointerLine('agy', 'c1')}"`);
+  assert.equal(fill(k.start, 'kimi', 'kimi', 'c1'), 'kimi', 'Kimi: start command only; the pointer goes once it runs');
+  assert.equal(fill(c.start, 'claude', 'claude-code', 'c1'), `claude "${pointerLine('claude-code', 'c1')}"`);
+  for (const x of DEFAULT_CARDS) assert.doesNotMatch(fill(x.start, x.bin, x.id, 'c1'), /[\r\n]/);
 });
 
 test('a card is checked before it is saved', () => {
@@ -36,32 +36,25 @@ test('grid: 1–4 side by side, 5–6 three columns, more than 6 tabs (0)', () =
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 9].map(dockCols), [1, 2, 3, 4, 3, 3, 0, 0]);
 });
 
-// Phase 2 (owner, 5 Dec, spec §4.1): how each card remembers a chat, and what goes into in.md.
-test('memory: Qwen and Claude resume their own sessions (and keep the note); Kimi and Antigravity use the note', () => {
-  const m = Object.fromEntries(DEFAULT_CARDS.map((c) => [c.id, c.memory]));
-  assert.deepEqual(m, { qwen: 'both', agy: 'note', kimi: 'note', 'claude-code': 'both' });
+// Window per chat (owner, 5 Dec): Qwen and Claude start the chat's window with the chat's own session and resume it
+// when the window is reopened after a restart; Antigravity and Kimi get the memory note instead.
+test('sessions: Qwen and Claude keep their own per chat; Antigravity and Kimi have none', () => {
   const [q, a, k, c] = DEFAULT_CARDS;
-  assert.equal(fill(q.sessionStart!, 'qwen', 'qwen', 'S1'), `qwen --session-id S1 -i "${pointerLine('qwen')}"`);
-  assert.equal(fill(q.resume!, 'qwen', 'qwen', 'S1'), `qwen --resume S1 -i "${pointerLine('qwen')}"`);
-  assert.equal(fill(c.sessionStart!, 'claude', 'claude-code', 'S2'), `claude --session-id S2 "${pointerLine('claude-code')}"`);
-  assert.equal(fill(c.resume!, 'claude', 'claude-code', 'S2'), `claude --resume S2 "${pointerLine('claude-code')}"`);
-  assert.equal(q.quit, '/quit');
-  assert.equal(c.quit, '/exit');
-  assert.equal(a.quit, undefined, 'Antigravity: no quit until the owner has checked it');
-  assert.equal(k.quit, undefined, 'Kimi: no quit until checked');
+  assert.equal(fill(q.sessionStart!, 'qwen', 'qwen', 'c1', 'S1'), `qwen --session-id S1 -i "${pointerLine('qwen', 'c1')}"`);
+  assert.equal(fill(q.resume!, 'qwen', 'qwen', 'c1', 'S1'), `qwen --resume S1 -i "${pointerLine('qwen', 'c1')}"`);
+  assert.equal(fill(c.sessionStart!, 'claude', 'claude-code', 'c1', 'S2'), `claude --session-id S2 "${pointerLine('claude-code', 'c1')}"`);
+  assert.equal(fill(c.resume!, 'claude', 'claude-code', 'c1', 'S2'), `claude --resume S2 "${pointerLine('claude-code', 'c1')}"`);
+  assert.deepEqual([a.resume, k.resume], [undefined, undefined]);
 });
 
-test('memory fields are checked too', () => {
+test('session fields are checked too', () => {
   const ok = { id: 'gemini-cli', name: 'Gemini CLI', color: '#9b8cff', bin: 'gemini', start: '{bin} -i "{line}"' };
-  assert.equal(checkCard({ ...ok, memory: 'note' }), null);
-  assert.match(checkCard({ ...ok, memory: 'magic' }) ?? '', /memory/);
-  assert.match(checkCard({ ...ok, memory: 'both' }) ?? '', /resume/, 'resume needs its two commands');
-  const r = { ...ok, memory: 'both', sessionStart: '{bin} --session-id {session} -i "{line}"', resume: '{bin} --resume {session} -i "{line}"' };
+  const r = { ...ok, sessionStart: '{bin} --session-id {session} -i "{line}"', resume: '{bin} --resume {session} -i "{line}"' };
   assert.equal(checkCard(r), null);
+  assert.match(checkCard({ ...ok, sessionStart: r.sessionStart }) ?? '', /both/, 'a session start needs its resume');
   assert.match(checkCard({ ...r, resume: '{bin} --resume -i "{line}"' }) ?? '', /\{session\}/);
   assert.match(checkCard({ ...r, sessionStart: '{bin} --session-id {session} -i "{line}" && rm x' }) ?? '', /not allowed/);
-  assert.equal(checkCard({ ...r, quit: '/exit' }), null);
-  assert.match(checkCard({ ...r, quit: 'exit; rm -rf ~' }) ?? '', /quit/);
+  assert.equal(checkCard({ ...ok, memory: 'both', quit: '/exit' }), null, 'old saved cards (memory, quit) still load');
 });
 
 test('in.md: the question alone when there is nothing else; otherwise memory, knowledge, then this turn', () => {

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { checkRecipe, type Block, type BlockKind, type Recipe } from '../../../../../shared/engine.ts';
 import { dryRun, extrasWords, KINDS, readBack, ROLE_WORDS, SEES_WORDS, seesWords, whoWords } from '../../../../../shared/recipeWords.ts';
-import { blocksApi, dockApi, errText, type DockRow } from '../../api/blocks';
+import type { ProviderCard } from '../../../../../shared/dock.ts';
+import { blocksApi, dockApi, errText } from '../../api/blocks';
 import type { AI } from './shared';
 import '../../mockup-css/chat-redesign.css';
 
@@ -19,7 +20,7 @@ type Change = { said: string; by: string; before: Recipe; lines: string[] };
 export function Builder({ ais, initial }: { ais: AI[]; initial?: string | null }) {
   const nav = useNavigate();
   const [lists, setLists] = useState<{ builtIn: Recipe[]; yours: Recipe[] } | null>(null);
-  const [dock, setDock] = useState<DockRow[]>([]);
+  const [dock, setDock] = useState<ProviderCard[]>([]);
   const [r, setR] = useState<Recipe>(blank());
   const [open, setOpen] = useState<string | null>(null); // `${blockId}:${part}`
   const [addAt, setAddAt] = useState<number | null>(null);
