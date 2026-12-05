@@ -7,7 +7,7 @@ name=${PASTE_STANDIN_NAME:-standin}
 # Chat redesign sample runs (5 Dec): for Standoff → Treaty steps the stand-in answers in the step's own form, so a
 # whole Standoff can run on SIT without the real tools. $1 = everything it was given; $2 = its id (from the file name).
 scripted() {
-  local me="$2" task; task=$(printf '%s' "$1" | grep -oE '# Your task: [^#]*$' | head -1; printf '%s' "$1" | grep -oE '^# Your task: .*' | tail -1)
+  local me="$2" task; task=$(printf '%s' "$1" | grep -oE '^# Your task: .*' | tail -1) # the last one: earlier ones sit in the memory note
   local nm; nm() { case "$1" in qwen) echo Qwen;; agy) echo Antigravity;; claude-code) echo Claude;; kimi) echo Kimi;; *) echo "$1";; esac; }
   case "$task" in
     *"Your task: Positions"*) printf 'Stance of %s: deploy in a fixed weekly window.\nPoint %s-1: fewer surprise outages.\nPoint %s-2: releases are easy to plan around.\nPoint %s-3: hotfixes still go out at once.\n' "$(nm $me)" "$me" "$me" "$me";;
