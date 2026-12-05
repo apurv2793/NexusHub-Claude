@@ -173,7 +173,7 @@ export function Settings() {
           </div>
           <div style={{ padding: '16px 20px', overflow: 'auto' }}>
             <h2 style={{ fontFamily: 'Unbounded', fontWeight: 300, color: s[1] }}>{s[0]}</h2>
-            <p className="dim" style={{ margin: '6px 0 12px' }}>{ss === 11 ? 'Lessons from your runs. A local model drafts them; only what you keep is stored, and only lessons you switch on go into prompts.' : ss === 0 ? 'Always-on rules. Watched on every action. Shown here, never switched off here.' : 'Every change asks you to Confirm and lands in the change log with ↶ Undo.'}</p>
+            <p className="dim" style={{ margin: '6px 0 12px' }}>{ss === 11 ? 'Lessons from your runs. A local model drafts them; only what you keep is stored, and only lessons you switch on go into prompts.' : ss === 0 ? 'Always-on rules. Watched on every action. Shown here, never switched off here.' : ss === 14 ? 'The AIs in the dock. Saved when you press Save the dock; a removed AI can be added again here.' : 'Every change asks you to Confirm and lands in the change log with ↶ Undo.'}</p>
             {ss === 11 ? <MemoryPanel /> : ss === 12 ? <TermsPanel /> : ss === 13 ? <DefaultsPanel /> : ss === 14 ? <DockSettings /> : panel}{ss === 7 && <ArchivePanel />}{ss === 9 && <ThemePanel />}{ss === 2 && khBox}{ss === 4 && qhBox}{ss === 10 && chgBox}
           </div>
           {hits.length > 0 && <div style={{ position: 'absolute', left: 10, top: 52, width: 520, background: '#06141c', border: '1px solid var(--cy)', boxShadow: '0 8px 30px #000', padding: 6, zIndex: 4 }}>

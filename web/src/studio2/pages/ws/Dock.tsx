@@ -121,7 +121,7 @@ export function Dock({ chatId, chatTitles, foldedHere = false, standalone = fals
                 {p.current ? <div className="q-typed" title="Open that chat" onClick={() => nav(`/chats/c/${p.current!.owner}`)}>typed for: <u>{title(p.current.owner)}</u> · {p.current.label} · reads in.md{p.says && !w ? ` · ${p.says}` : ''}</div> : <div />}
                 {p.termId ? <Term id={p.termId} height={Math.max(120, (standalone ? window.innerHeight - 140 : h) - (mode === 'all' && shown.length > 3 && cols === 3 ? h / 2 + 40 : 110))} focus={focusId === p.id} /> : <div className="q-dim" style={{ padding: 10 }}>No terminal yet: it opens with the first turn (or press Open).</div>}
                 {filedFresh ? <div className="q-filed">✓ answer filed → {title(lf!.owner)} · {lf!.label} · desk cleared</div> : <div />}
-                {note?.id === p.id && <div className="q-pop" style={{ right: 6, top: 54, maxWidth: 520 }}><pre style={{ whiteSpace: 'pre-wrap', margin: 0, maxHeight: 300, overflow: 'auto' }}>{note.text}</pre><button style={{ marginTop: 6 }} onClick={() => setNote(null)}>Close</button></div>}
+                {note?.id === p.id && <div className="q-pop" style={{ right: 6, bottom: 30, width: 'min(520px, 90vw)', zIndex: 50 }}><pre style={{ whiteSpace: 'pre-wrap', margin: 0, maxHeight: 300, overflow: 'auto' }}>{note.text}</pre><button style={{ marginTop: 6 }} onClick={() => setNote(null)}>Close</button></div>}
               </div>
             );
           })}
