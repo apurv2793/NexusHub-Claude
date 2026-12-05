@@ -8,6 +8,8 @@ import { promoteBlock, trialJobs } from '../services/trial.ts';
 import { state } from '../state.ts';
 import { productFor, recordDecision } from '../services/productHistory.ts';
 import { calendarSnapshot } from './services.ts';
+import type { ShadowCall } from '../services/shadow.ts';
+import type { ServiceCall } from '../services/retention.ts';
 
 // Training & versions + Calendar screens (docs/UI-MERGE-PLAN.md): read what training produced,
 // what runs in shadow, and let the owner promote or roll back a deployment (docs/MODEL-LIFECYCLE.md §3).
@@ -92,7 +94,52 @@ export function shadowSummary() {
   return { turns, live, candidates: [...per.values()], config: readJson(path.join(TRAINER, 'shadow.json')) };
 }
 
+/** Owner, 25 Nov 2026 (G-2): a shadow model may be promoted after this many real requests, passing the check at least
+ *  as often as the main model, with no engine-rule breaks. The owner still presses Promote. */
+export const SHADOW_PROMOTE_MIN_PAIRS = 20;
+type ShadowTally = { pairs: number; measured: number; passed: number; mainPassed: number; rulesBroken: number; notMeasured: number; skippedBusy: number; medianMs: number | null; mainMedianMs: number | null };
+const mid = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null);
+
+/** Shadow answers vs the real ones, per service and candidate (each thinking level is its own row). A pair counts only
+ *  when BOTH answers were really checked and the real one came from the job's current main model. `skippedBusy` and
+ *  `notMeasured` show what was lost. Measured counts only; null = not measured. */
+export function shadowModelsSummary(calls: ServiceCall[] = state.serviceCalls, shadows: ShadowCall[] = state.shadowCalls,
+  mainOf: (service: string) => string | null = (s) => deployments()[modelRegistry().services?.[s]?.deployment ?? '']?.primary?.model ?? null) {
+  const byId = new Map(calls.map((c) => [c.id, c]));
+  const out: Record<string, { main: string | null; models: Record<string, ShadowTally>; readyToPromote: string[] }> = {};
+  const times = new Map<ShadowTally, { own: number[]; main: number[] }>();
+  for (const sh of shadows) {
+    const o = (out[sh.service] ??= { main: mainOf(sh.service), models: {}, readyToPromote: [] });
+    const real = byId.get(sh.shadowOf);
+    if (!sh.skipped && real?.model !== o.main) continue; // its real call expired, or another model was main then
+    const key = sh.options.think == null ? sh.model : `${sh.model} (thinking: ${sh.options.think})`;
+    const m = (o.models[key] ??= { pairs: 0, measured: 0, passed: 0, mainPassed: 0, rulesBroken: 0, notMeasured: 0, skippedBusy: 0, medianMs: null, mainMedianMs: null });
+    if (sh.skipped) { m.skippedBusy++; continue; }
+    m.pairs++;
+    if (sh.check?.rulesBroken.length) m.rulesBroken++;
+    if (typeof sh.check?.pass === 'boolean' && typeof real!.check?.pass === 'boolean') {
+      m.measured++;
+      if (sh.check.pass) m.passed++;
+      if (real!.check.pass) m.mainPassed++;
+    } else m.notMeasured++;
+    const t = times.get(m) ?? { own: [], main: [] };
+    times.set(m, t);
+    if (sh.output) { t.own.push(sh.latencyMs); t.main.push(real!.latencyMs); }
+  }
+  for (const [m, t] of times) Object.assign(m, { medianMs: mid(t.own), mainMedianMs: mid(t.main) });
+  for (const o of Object.values(out)) {
+    o.readyToPromote = Object.entries(o.models)
+      .filter(([, m]) => m.measured >= SHADOW_PROMOTE_MIN_PAIRS && m.rulesBroken === 0 && m.passed >= m.mainPassed)
+      .map(([k]) => k);
+  }
+  return out;
+}
+
 export function registerTrainingRoutes(app: Express) {
+  app.get('/api/v1/training/shadow-models', (_req: Request, res: Response) => {
+    res.json({ bar: { minPairs: SHADOW_PROMOTE_MIN_PAIRS }, services: shadowModelsSummary() });
+  });
+
   app.get('/api/v1/training/versions', (_req: Request, res: Response) => {
     res.json({ versions: trainedVersions() });
   });

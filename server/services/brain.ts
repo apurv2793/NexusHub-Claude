@@ -82,13 +82,23 @@ export function chatmlPrompt(system: string, user: string, think?: boolean): str
   return `${system ? `<|im_start|>system\n${defuseChatml(system)}<|im_end|>\n` : ''}<|im_start|>user\n${defuseChatml(user)}<|im_end|>\n<|im_start|>assistant\n${think === false ? '<think>\n\n</think>\n\n' : ''}`;
 }
 
+let localCalls = 0;
+/** Model calls running right now, shadow answers (`background`) left out: a shadow answer gives way to any of them. */
+export const localCallsInFlight = () => localCalls;
+
 /** One completion on a local provider (Ollama native API or OpenAI-compatible). */
-export async function localComplete(
+export async function localComplete(...[provider, model, system, user, opts]: Parameters<typeof completeOnce>): Promise<string> {
+  const n = opts?.background ? 0 : 1;
+  localCalls += n;
+  try { return await completeOnce(provider, model, system, user, opts); } finally { localCalls -= n; }
+}
+
+async function completeOnce(
   provider: ModelProvider,
   model: string,
   system: string,
   user: string,
-  opts: KimiCompleteOpts & { temperature?: number; json?: boolean; schema?: Record<string, unknown>; maxTokens?: number; think?: boolean | string; meta?: { loadMs?: number; tokens?: number };
+  opts: KimiCompleteOpts & { /** A shadow answer: not counted as live work. */ background?: boolean; temperature?: number; json?: boolean; schema?: Record<string, unknown>; maxTokens?: number; think?: boolean | string; meta?: { loadMs?: number; tokens?: number };
     /** The job this call serves. Required for a cloud provider: manifold.* (local-only) use cases are refused there. */
     useCase?: string } = {},
 ): Promise<string> {

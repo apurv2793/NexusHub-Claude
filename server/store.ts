@@ -23,6 +23,7 @@ const COLLECTION_MAP: Array<[CollectionName, () => Array<{ id: string }>]> = [
   ['advisor_sessions', () => state.advisorSessions],
   ['service_keys', () => state.serviceKeys],
   ['service_calls', () => state.serviceCalls],
+  ['shadow_calls', () => state.shadowCalls],
   ['exam_runs', () => state.examRuns],
   ['content_jobs', () => state.contentJobs],
   ['content_files', () => state.contentFiles],

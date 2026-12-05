@@ -29,6 +29,8 @@ export interface ServiceCall {
   options: { json: boolean; temperature: number | null; think?: boolean | string | null };
   output: string;
   latencyMs: number;
+  /** The service's own check on this answer (e.g. ashbound.check): pass (null = could not be measured), type check, engine rules broken. */
+  check?: { pass: boolean | null; compiles: boolean | null; rulesBroken: string[] };
   /** Product extras step 7: the recipe version that answered ("v2 · published"), for its track record. */
   recipeLabel?: string;
   writtenBy?: string[]; // a recipe's answer: every AI that wrote a stage of it (e.g. "Claude · sonnet")

@@ -24,6 +24,7 @@ const COLLECTIONS = [
   'advisor_sessions',
   'service_keys',
   'service_calls',
+  'shadow_calls',
   'exam_runs',
   'content_jobs',
   'content_files',

@@ -346,3 +346,19 @@ test('screenplay service (CineForge E1): caller schema forced, thinking off by d
   assert.equal(bodies.at(-1).think, true, 'the caller may turn it on');
   reply = '{"strategyName":"S1","economicThesis":"t","definition":{}}';
 });
+
+test('ashbound.check: an engine rule is caught; a path outside src/ is a 400 with a reason', async () => {
+  const key = (await call(BASE, 'POST', '/api/v1/services/ashbound.check/keys', { caller: 'ashbound' })).body.apiKey;
+  const post = async (input: unknown) => {
+    const r = await fetch(`${BASE}/v1/services/ashbound.check`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key }, body: JSON.stringify({ input }) });
+    return { status: r.status, body: await r.json() };
+  };
+  const r = await post({ path: 'src/engine/nxProbe.ts', text: '```ts\nexport const roll = () => Math.random();\n```' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.result.pass, false);
+  assert.ok(r.body.result.rulesBroken.length > 0);
+  assert.equal(r.body.provenance.model, null, 'no model involved');
+  const bad = await post({ path: '../x.ts', text: '```ts\n```' });
+  assert.equal(bad.status, 400);
+  assert.match(JSON.stringify(bad.body), /under src\//);
+});

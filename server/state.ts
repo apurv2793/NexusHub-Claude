@@ -1,4 +1,5 @@
 import type { ServiceCall } from './services/retention.ts';
+import type { ShadowCall } from './services/shadow.ts';
 import type { ExamRun } from './exams/runner.ts';
 import { assignSeatDeployments, dropProviderFromOverrides } from './modelRegistry.ts';
 import {
@@ -63,6 +64,7 @@ export const state = {
   advisorSessions: loadOrSeed<AdvisorSession>('advisor_sessions', []),
   serviceKeys: loadOrSeed<ServiceKey>('service_keys', []),
   serviceCalls: loadOrSeed<ServiceCall>('service_calls', []),
+  shadowCalls: loadOrSeed<ShadowCall>('shadow_calls', []),
   examRuns: loadOrSeed<ExamRun>('exam_runs', []),
   contentJobs: loadOrSeed<ContentJob>('content_jobs', []),
   contentFiles: loadOrSeed<ContentFile>('content_files', []),
