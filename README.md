@@ -40,6 +40,13 @@ deleted (the Trash keeps it), unmeasured numbers show "—".
 - [x] 333 offline tests (`npm test`), plus two end-to-end runs against the SIT
       copy: every button clicked (`scripts/e2e-clicks.mjs`) and every guide played
       as a user (`scripts/e2e-seed.ts` then `scripts/e2e-journeys.ts`).
+- [x] Chat redesign (5 Dec 2026, design
+      [`2026-12-05-chat-redesign-design.md`](docs/superpowers/specs/2026-12-05-chat-redesign-design.md),
+      roadmap [`2026-12-05-chat-redesign-roadmap.md`](docs/superpowers/plans/2026-12-05-chat-redesign-roadmap.md)):
+      one dock of AI terminals, recipes made of blocks with Standoff → Treaty,
+      one start screen, a running page and a recipe builder. See CHANGELOG.
+- [ ] Simplifying the dock to one window per AI per chat (owner, 5 Dec), then
+      the owner's Standoff → Treaty review of NexusHub with the real tools.
 - [ ] Owner test of the real tools (Qwen, Antigravity, Kimi), then the
       experiment phase.
 - [ ] Not built yet, each marked so on its page: Toolbelt Library scouts, Inbox
