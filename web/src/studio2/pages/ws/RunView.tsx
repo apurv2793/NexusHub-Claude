@@ -32,8 +32,15 @@ export function RunView({ chatId, title, ais, onMove, reload }: Props) {
   const [lessons, setLessons] = useState('');
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [now, setNow] = useState(0);
+  const [wait, setWait] = useState('');
   const load = useCallback(async () => {
     try { const [r, d] = await Promise.all([blocksApi.run(chatId), dockApi.list()]); setRun(r.run); setDock(d.providers); setErr(''); } catch (e) { setErr(errText(e)); }
+    // Summaries, digests and lessons wait in a machine's line: say so when that line is parked (e.g. the machine is out).
+    try {
+      const l = await req<{ lanes: Array<{ machine: string; parked: { reason: string } | null; waiting: Array<{ chatId: string }>; running: { chatId: string } | null }> }>('/api/v1/system/lineup');
+      const lane = l.lanes.find((x) => x.parked && (x.waiting.some((w) => w.chatId === chatId) || x.running?.chatId === chatId));
+      setWait(lane ? `Summaries wait for ${lane.machine}: ${lane.parked!.reason}` : '');
+    } catch { setWait(''); }
   }, [chatId]);
   useEffect(() => { const t = setTimeout(load, 0), i = setInterval(load, 1500), c = setInterval(() => setNow(Date.now()), 500); return () => { clearTimeout(t); clearInterval(i); clearInterval(c); }; }, [load]);
   const done = run?.status === 'done';
@@ -89,6 +96,7 @@ export function RunView({ chatId, title, ais, onMove, reload }: Props) {
     const prev = run.steps.filter((x) => x.done && Object.keys(x.answers).length && run.steps.indexOf(x) < run.steps.indexOf(st)).pop();
     return (
       <div>
+        {wait && !run.digests?.[st.key] && <div className="q-dim" style={{ fontSize: 11, marginBottom: 6 }}>⏳ {wait}. Cards show each answer's first lines until then.</div>}
         {run.digests?.[st.key] && <div className="q-digest" data-guide="digest">{run.digests[st.key].text} <span className="q-dim" style={{ fontSize: 10 }}>· {run.digests[st.key].by}</span></div>}
         {from && prev && <div className="q-handoff">handed in from step {prev.index + 1} ({R.blocks[prev.index].title}{prev.round > 1 ? `, round ${prev.round}` : ''}){from === 'others-last' ? ' · each sees the others only' : ''}</div>}
         {st.outcome && <div className="q-digest" style={{ borderLeftColor: 'var(--am)' }}>{b.title}: {st.outcome}</div>}
