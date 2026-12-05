@@ -3,6 +3,15 @@
 What changed in each version, newest first. Settings › About › Changes shows this file. Only what the git history
 shows is written here.
 
+## Chat redesign — 5 Dec 2026 (on main, version number not raised yet)
+- One dock: one live terminal per AI (Qwen, Antigravity, Kimi, Claude, plus any you add in Settings › Dock); NexusHub writes each AI's `in.md`, types one line, you press Enter; answers are filed into the chat's folder (PR 255).
+- Memory and knowledge: the dock's waiting line survives restarts; a memory note per chat per AI; code (CodeGraph) and a project map (graphify) can be brought into a chat (PRs 256, 263).
+- Recipes are chains of blocks (Ask, Ask many, Round, Check, Pause, Tally, Verdict); Single, Duel, Debate, Ask all and the new Standoff → Treaty are built in; old templates converted (PRs 257, 258).
+- New screens: one start screen, a running page for every recipe, the dock; a recipe builder with a local-AI helper, test run and versions (PRs 259, 260).
+- Removed: spotlight, Run console strip, terminals in tiles, Track view, the 3-step wizard; older chats stay readable (PR 261).
+- Two sample runs on SIT with stand-in tools: a full Standoff → Treaty watched screen by screen, and every recipe at once plus chaining.
+- Design: `docs/superpowers/specs/2026-12-05-chat-redesign-design.md`; roadmap and phase plans in `docs/superpowers/plans/`.
+
 ## 3.0.0 — 28 Nov 2026
 - The multi-model runs build, phases 0–12.
 - First: each chat gets its own run folder; token use is measured (Claude) or attributed (Qwen) and says which; turns run on the server; one chat turn at a time per machine, in a first-come line; the open chat updates live; earlier work goes into a turn in full, as summaries, or not at all.
