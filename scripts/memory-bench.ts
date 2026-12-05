@@ -38,12 +38,13 @@ async function turn(provider: string, owner: string, label: string, input: strin
   const t0 = Date.now();
   await api('POST', `/api/v1/dock/${provider}/turns`, { owner, label, input, memory, kimiOn: provider === 'kimi' });
   const typed = new Set<string>();
-  let sent = 0;
+  let sent = 0, said = '';
   console.log(`  ${provider} · ${owner} · ${label}: press Enter in ${provider}'s terminal when a line is typed there`);
   for (;;) {
     const r = await rowOf(provider);
     if (r.current?.owner === owner && r.current.label === label) {
       if (r.current.typed && !typed.has(r.current.typed)) typed.add(r.current.typed);
+      if (r.says && r.says !== said) { said = r.says; console.log(`    ${provider}: ${said}`); if (r.phase === 'waiting-for-quit') typed.add(`quit by hand ${owner}`); }
       if (!sent) { try { sent = words(fs.readFileSync(path.join(DESKS, provider, 'in.md'), 'utf8')); } catch { /* not yet */ } }
     }
     if (r.lastFiled?.owner === owner && r.lastFiled.label === label) break;
@@ -66,12 +67,14 @@ async function main() {
       if (mode !== 'note' && !card.resume) { rows.push({ provider, mode, recalled: null, words: null, enters: null, seconds: null, note: 'no resume command on this card' }); continue; }
       const chat = `bench-${provider}-${mode}-${stamp}`, detour = `bench-detour-${provider}-${mode}-${stamp}`;
       console.log(`\n${provider} · ${mode}`);
-      const a = await turn(provider, chat, '01-plant', PLANT, mode);
-      const b = await turn(provider, detour, '01-detour', DETOUR, mode);
-      if (flag('restart')) await rl.question('  Restart NexusHub now, wait until it is back, then press Enter here… ');
-      const c = await turn(provider, chat, '02-recall', ASK, mode);
-      const answer = fs.readFileSync(path.join(RUNS, chat, 'steps', '02-recall', `${provider}.md`), 'utf8');
-      rows.push({ provider, mode, recalled: FACTS.filter((f) => f.test(answer)).length, words: c.words, enters: a.enters + b.enters + c.enters, seconds: a.seconds + b.seconds + c.seconds, note: '' });
+      try {
+        const a = await turn(provider, chat, '01-plant', PLANT, mode);
+        const b = await turn(provider, detour, '01-detour', DETOUR, mode);
+        if (flag('restart')) await rl.question('  Restart NexusHub now, wait until it is back, then press Enter here… ');
+        const c = await turn(provider, chat, '02-recall', ASK, mode);
+        const answer = fs.readFileSync(path.join(RUNS, chat, 'steps', '02-recall', `${provider}.md`), 'utf8');
+        rows.push({ provider, mode, recalled: FACTS.filter((f) => f.test(answer)).length, words: c.words, enters: a.enters + b.enters + c.enters, seconds: a.seconds + b.seconds + c.seconds, note: '' });
+      } catch (e) { rows.push({ provider, mode, recalled: null, words: null, enters: null, seconds: null, note: `not finished: ${e instanceof Error ? e.message : String(e)}` }); }
     }
   }
   rl.close();
