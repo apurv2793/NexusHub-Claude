@@ -304,7 +304,7 @@ export function Workspace() {
       : kind === 'projects' ? <NewProject ais={ais} fleet={fleet} onCreated={async (p, session) => { await load(); if (session) setChat(session); nav(session ? `/chats/c/${session.id}` : `/chats/new?project=${p.id}`); }} />
         : sp.get('card') && !card ? <Msg text={now ? 'This planned thread has started already, or waits for another one. Open the project to see.' : 'Opening the plan…'} />
         : kind === 'builder' ? <Builder key={sp.get('recipe') ?? 'new'} ais={ais} initial={sp.get('recipe')} />
-        : !card ? <Start key={(preProject?.id ?? 'new') + (spin ?? '')} ais={ais} chats={list.chats} project={preProject} initialQ={spin ?? undefined} onStarted={startedNew} />
+        : !card ? <Start key={(preProject?.id ?? 'new') + (spin ?? '') + (sp.get('recipe') ?? '')} initialRecipe={sp.get('recipe')} ais={ais} chats={list.chats} project={preProject} initialQ={spin ?? undefined} onStarted={startedNew} />
         // ponytail: planned threads still start through the old launcher (plan-card linking); move to Start when cards link to block chats
         : <Launcher key={(preProject?.id ?? 'new') + card.id + String(ais.some((a) => a.k === 'local')) + (spin ?? '')} ais={ais} fleet={fleet} project={preProject} card={card} initialQ={spin ?? undefined} onStart={startedCard} />;
 

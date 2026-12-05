@@ -11,16 +11,16 @@ import '../../mockup-css/chat-redesign.css';
 // row + yours), the question with bring-in chips and the recipe's own fields, the who line (status dots: green free,
 // amber busy elsewhere, grey off), a quiet line of settings chips (amber when changed, ⚙ all for the rest), then
 // 👁 Preview turns (editable), ☆ Save as my recipe, Start ▸. The dock stays folded here.
-type Props = { ais: AI[]; chats: ChatSummary[]; project?: Project; initialQ?: string; onStarted: (id: string) => void };
+type Props = { ais: AI[]; chats: ChatSummary[]; project?: Project; initialQ?: string; initialRecipe?: string | null; onStarted: (id: string) => void };
 const DEFAULT_WHO: Record<string, string[]> = { single: ['qwen'], duel: ['qwen', 'claude-code'], debate: ['qwen', 'agy'], standoff: ['qwen', 'agy', 'claude-code'], 'ask-all': ['qwen', 'agy', 'claude-code'] };
 const ROLES = ['everyone', 'drafters', 'drafter', 'others', 'judge', 'owner'];
 type Tw = NonNullable<StartBody['tweaks']>;
 
-export function Start({ ais, chats, project, initialQ, onStarted }: Props) {
+export function Start({ ais, chats, project, initialQ, initialRecipe, onStarted }: Props) {
   const nav = useNavigate();
   const [lists, setLists] = useState<{ builtIn: Recipe[]; yours: Recipe[] } | null>(null);
   const [dock, setDock] = useState<DockRow[]>([]);
-  const [rid, setRid] = useState('debate');
+  const [rid, setRid] = useState(initialRecipe || 'debate'); // ?recipe= (Recipes › Run with checks, Test-run)
   const [allYours, setAllYours] = useState(false);
   const [q, setQ] = useState(initialQ ?? '');
   const [fields, setFields] = useState<Record<string, string>>({});
