@@ -11,11 +11,16 @@ answer() { # $1 = prompt text
   printf '[stand-in %s] %s\n' "$name" "$(printf '%s' "$1" | head -1 | cut -c1-80)" > "$f"
   echo "[$name] saved $f"
 }
+# Chat redesign phase 1 (dock): the line may point at the desk's in.md ("Read in.md in this folder … to <id>.answer.md");
+# the answer then quotes in.md's first line and goes to the file the line names. Claude takes its prompt without -i.
+turn() { # $1 = a prompt, or a line pointing at a file
+  local p; p=$(printf '%s' "$1" | grep -oE 'Read [A-Za-z0-9._-]+\.md' | head -1 | awk '{print $2}')
+  if [ -n "$p" ] && [ -f "$p" ]; then answer "$(cat "$p")"$'\n'"$1"; else answer "$1"; fi
+}
 first=""
-while [ $# -gt 0 ]; do case "$1" in -i) first="$2"; shift 2;; *) shift;; esac; done
+while [ $# -gt 0 ]; do case "$1" in -i) first="$2"; shift 2;; *.answer.md*) first="$1"; shift;; *) shift;; esac; done
 echo "[$name] ready"
-[ -n "$first" ] && answer "$first"
+[ -n "$first" ] && turn "$first"
 while IFS= read -r line; do
-  p=$(printf '%s' "$line" | grep -oE 'Read [A-Za-z0-9._-]+\.prompt\.md' | awk '{print $2}')
-  if [ -n "$p" ] && [ -f "$p" ]; then answer "$(cat "$p")"; else echo "[$name] (typed) $line"; fi
+  if printf '%s' "$line" | grep -qE 'Read [A-Za-z0-9._-]+\.md'; then turn "$line"; else echo "[$name] (typed) $line"; fi
 done
