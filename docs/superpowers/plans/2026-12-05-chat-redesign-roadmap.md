@@ -13,7 +13,9 @@
 4. `bash scripts/check.sh` green.
 5. PR (background script) → CI green → merge + deploy only on the owner's word for that PR.
 
-Ports for new test files start at **3967**.
+Test ports: Phase 1 took **3967**. Still free (checked 5 Dec): 3902, 3926–3940, 3968, 3969, 3971, 3974, 3975. Check with `grep -rhoE "testServer\([0-9]+\)" tests` before taking one. Nothing else may listen on a test port (5 Dec: the mockup server on 3970 broke `recipes.test.ts`; it now uses 4970).
+
+**Test terminals never see the real tools (5 Dec):** NexusHub's terminals start a login shell, which puts the real qwen / agy / kimi / claude back on PATH. Every test that types into a terminal uses the locked-down shell from `tests/dock.test.ts` (no profile, safe PATH), so a stray Enter runs nothing.
 
 ---
 
@@ -24,13 +26,13 @@ Detailed plan: `2026-12-05-chat-redesign-p1-desks-dock.md`.
 Builds: provider cards (default Qwen, Antigravity, Kimi, Claude Code; add/remove/validate), one desk folder and one terminal per provider (shared by all chats), `desk/in.md` writer, typed one-line turn (start command when the tool is not running, pointer when it is, Kimi launch-then-pointer), answer-file pick-up, filing into the run folder (`steps/<label>/<provider>.md`), per-provider queue with "do this first", dock status API.
 
 Checklist (server, via tests and curl on SIT):
-- [ ] `GET /api/v1/dock` lists 4 default cards with colours and the grid rule.
-- [ ] Adding a 5th card works; a bad card (bad id, missing `{line}`, shell metacharacters) is refused with a plain message.
-- [ ] A turn writes `in.md`, types exactly one line, and never presses Enter (screen proof).
-- [ ] Qwen and Claude desks get their write-limit settings file; Antigravity starts with accept-edits; Kimi gets its start command first, the pointer only once it runs.
-- [ ] Answer file → filed into the run folder, desk cleared, `lastFiled` shown, next queued turn delivered.
-- [ ] Two turns for one AI queue; "do this first" reorders; a running turn is never interrupted.
-- [ ] Kimi turns refused unless the caller passes the chat's Kimi switch.
+- [x] `GET /api/v1/dock` lists 4 default cards with colours and the grid rule.
+- [x] Adding a 5th card works; a bad card (bad id, missing `{line}`, shell metacharacters) is refused with a plain message.
+- [x] A turn writes `in.md`, types exactly one line, and never presses Enter (screen proof).
+- [x] Qwen and Claude desks get their write-limit settings file; Antigravity starts with accept-edits; Kimi gets its start command first, the pointer only once it runs.
+- [x] Answer file → filed into the run folder, desk cleared, `lastFiled` shown, next queued turn delivered.
+- [x] Two turns for one AI queue; "do this first" reorders; a running turn is never interrupted.
+- [x] Kimi turns refused unless the caller passes the chat's Kimi switch.
 
 ## Phase 2 — Session keeper + memory per chat
 
