@@ -31,7 +31,8 @@ export function Start({ ais, chats, project, initialQ, initialRecipe, onStarted 
   const [memory, setMemory] = useState<'card' | 'note' | 'resume' | 'both'>('card');
   const [earlier, setEarlier] = useState<'full' | 'summary'>('full');
   const [tweaks, setTweaks] = useState<Tw>({});
-  const [pop, setPop] = useState<null | 'all' | 'bring' | 'chat' | 'pfiles' | 'link' | `who:${string}` | 'add' | 'preview'>(null);
+  const [km, setKm] = useState({ code: '', map: '' });
+  const [pop, setPop] = useState<null | 'all' | 'bring' | 'chat' | 'pfiles' | 'link' | 'km' | `who:${string}` | 'add' | 'preview'>(null);
   const [preview, setPreview] = useState<Array<{ ai: string; input: string }> | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -115,6 +116,12 @@ export function Start({ ais, chats, project, initialQ, initialRecipe, onStarted 
         <button className="q-chip" onClick={() => setPop(pop === 'chat' ? null : 'chat')}>+ Earlier chat</button>
         {project && <button className="q-chip" onClick={() => { setPop(pop === 'pfiles' ? null : 'pfiles'); void openDir(''); }}>+ Project files</button>}
         <button className="q-chip" onClick={() => setPop(pop === 'link' ? null : 'link')}>+ Link</button>
+        {project?.folder && <button className="q-chip" onClick={() => setPop(pop === 'km' ? null : 'km')} data-guide="code-map">+ Code &amp; map</button>}
+        {pop === 'km' && project && <div className="q-pop" style={{ top: 30, left: 0, width: 460 }}>
+          <div className="q-dim" style={{ fontSize: 11, marginBottom: 6 }}>From {project.name}'s folder: the code that matches your words (CodeGraph) and a plain map of a part (graphify). Lines that look like keys are left out.</div>
+          <input autoFocus style={{ width: '100%', marginBottom: 4 }} placeholder="Code about… e.g. dock queue deliver" value={km.code} onChange={(e) => setKm((x) => ({ ...x, code: e.target.value }))} />
+          <input style={{ width: '100%' }} placeholder="Map of… e.g. dock.ts" value={km.map} onChange={(e) => setKm((x) => ({ ...x, map: e.target.value }))} />
+          <button style={{ marginTop: 6 }} disabled={busy || (!km.code.trim() && !km.map.trim())} onClick={() => void run(async () => { const r = await req<{ files: Record<string, string> }>('/api/v1/blocks/knowledge', { method: 'POST', body: JSON.stringify({ projectId: project.id, ...(km.code.trim() ? { code: km.code.trim() } : {}), ...(km.map.trim() ? { map: km.map.trim() } : {}) }) }); setFiles((x) => ({ ...x, ...r.files })); setKm({ code: '', map: '' }); setPop(null); })}>{busy ? 'Reading…' : 'Bring in'}</button></div>}
         {pop === 'chat' && <div className="q-menu" style={{ top: 30, left: 0, maxHeight: 300, overflow: 'auto' }}>{chats.slice(0, 40).map((c) => <button key={c.id} onClick={() => void bringChat(c)}>{c.title}</button>)}{!chats.length && <div className="q-dim" style={{ padding: 6 }}>No chats yet.</div>}</div>}
         {pop === 'pfiles' && pf && <div className="q-menu" style={{ top: 30, left: 0, maxHeight: 320, overflow: 'auto', minWidth: 320 }}>
           <div className="q-dim" style={{ padding: 4 }}>{project?.folder}/{pf.dir}</div>{pf.dir && <button onClick={() => void openDir(pf.dir.split('/').slice(0, -1).join('/'))}>.. up</button>}

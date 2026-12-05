@@ -180,4 +180,12 @@ test('sees: code (CodeGraph) and project map (graphify) go into in.md, key-like 
   assert.equal((await post(`${D}/qwen/turns`, { owner: 'k-3', label: '01', input: 'Q', sees: { project: 'nope', code: 'x' } })).status, 404);
   assert.equal((await post(`${D}/qwen/turns`, { owner: 'k-3', label: '01', input: 'Q', sees: { project: p, code: '--help' } })).status, 400, 'no options smuggled in');
   assert.equal((await post(`${D}/qwen/turns`, { owner: 'k-3', label: '01', input: 'Q', memory: 'magic' })).status, 400);
+  // The start screen's "+ Code & map": the same knowledge as bring-in files for a recipe chat.
+  const k = await post('/api/v1/blocks/knowledge', { projectId: p, code: 'dock queue', map: 'dock' });
+  assert.equal(k.status, 200, JSON.stringify(k.body));
+  assert.deepEqual(Object.keys(k.body.files).sort(), ['code-dock-queue.md', 'map-dock.md']);
+  assert.match(k.body.files['code-dock-queue.md'], /fn dockQueue\(\) \{\}[\s\S]*\[line removed: it looked like a key\]/);
+  assert.doesNotMatch(JSON.stringify(k.body), /abcd1234abcd1234abcd/);
+  assert.equal((await post('/api/v1/blocks/knowledge', { projectId: p })).status, 400);
+  assert.equal((await post('/api/v1/blocks/knowledge', { projectId: 'nope', code: 'x' })).status, 404);
 });
