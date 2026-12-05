@@ -128,7 +128,7 @@ export function Start({ ais, chats, project, initialQ, onStarted }: Props) {
       <div className="q-lab">Who</div>
       <div className="q-row" style={{ position: 'relative' }} data-guide="who">
         {team.map((k, i) => <span key={k} style={{ position: 'relative' }}><button className="q-chip" style={{ borderColor: colorOf(k) }} onClick={() => setPop(pop === `who:${k}` ? null : `who:${k}`)} title={say[status(k) as 'free']}>
-          <span className={`q-dot ${status(k)}`} />{nameOf(k)}{rid === 'debate' ? <span className="q-dim"> · side {i + 1}</span> : ''}</button>
+          <span className={`q-dot q-${status(k)}`} />{nameOf(k)}{rid === 'debate' ? <span className="q-dim"> · side {i + 1}</span> : ''}</button>
           {pop === `who:${k}` && <div className="q-menu" style={{ top: 28, left: 0 }}>
             <div className="q-dim" style={{ padding: 4, fontSize: 11 }}>{say[status(k) as 'free']}{k.startsWith('local:') ? '' : ` · memory: ${dock.find((d) => d.id === k)?.memory ?? 'note'}`}</div>
             {[...dock.filter((d) => !team.includes(d.id) && kimiOk(d.id) && !onlyLocal).map((d) => ({ k: d.id, n: d.name })), ...local.filter((a) => !team.includes(a.key)).map((a) => ({ k: a.key, n: `${a.n} (local)` }))].map((o) => <button key={o.k} onClick={() => { setWho(team.map((x) => (x === k ? o.k : x))); setPop(null); }}>⇄ Swap for {o.n}</button>)}
@@ -137,7 +137,7 @@ export function Start({ ais, chats, project, initialQ, onStarted }: Props) {
             <button className="q-bad" disabled={team.length < 2} onClick={() => { setWho(team.filter((x) => x !== k)); setPop(null); }}>Remove</button>
           </div>}</span>)}
         <span style={{ position: 'relative' }}><button className="q-chip" onClick={() => setPop(pop === 'add' ? null : 'add')}>+ add</button>
-          {pop === 'add' && <div className="q-menu" style={{ top: 28, left: 0 }}>{[...dock.filter((d) => !team.includes(d.id) && kimiOk(d.id) && !onlyLocal).map((d) => ({ k: d.id, n: d.name, s: status(d.id) })), ...local.filter((a) => !team.includes(a.key)).map((a) => ({ k: a.key, n: `${a.n} (local)`, s: 'free' }))].map((o) => <button key={o.k} onClick={() => { setWho([...team, o.k]); setPop(null); }}><span className={`q-dot ${o.s}`} /> {o.n}</button>)}</div>}</span>
+          {pop === 'add' && <div className="q-menu" style={{ top: 28, left: 0 }}>{[...dock.filter((d) => !team.includes(d.id) && kimiOk(d.id) && !onlyLocal).map((d) => ({ k: d.id, n: d.name, s: status(d.id) })), ...local.filter((a) => !team.includes(a.key)).map((a) => ({ k: a.key, n: `${a.n} (local)`, s: 'free' }))].map((o) => <button key={o.k} onClick={() => { setWho([...team, o.k]); setPop(null); }}><span className={`q-dot q-${o.s}`} /> {o.n}</button>)}</div>}</span>
         <button className={`q-chip${kimiOn ? ' q-changed' : ''}`} onClick={() => setKimiOn(!kimiOn)} data-guide="kimi">{kimiOn ? 'Kimi: on for this chat' : 'Kimi: off · switch on for this chat'}</button>
         {onlyLocal && <span className="q-dim">This project keeps its work on this Mac: local AIs only.</span>}
       </div>
