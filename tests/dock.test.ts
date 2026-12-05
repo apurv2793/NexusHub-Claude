@@ -27,7 +27,9 @@ async function screen(id: string, ms = 700): Promise<string> {
   const t = setTimeout(() => ac.abort(), ms);
   try { for (;;) { const { done, value } = await reader.read(); if (done) break; text += new TextDecoder().decode(value); } } catch { /* aborted */ }
   clearTimeout(t);
-  return text.split('\n').filter((l) => l.startsWith('data: ')).map((l) => Buffer.from(l.slice(6), 'base64').toString('utf8')).join('').replace(/ \r/g, ''); // undo the shell's 80-column wrap
+  return text.split('\n').filter((l) => l.startsWith('data: ')).map((l) => Buffer.from(l.slice(6), 'base64').toString('utf8')).join('')
+    .replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g, '') // colour / paste-highlight codes (newer bash on the CI runner)
+    .replace(/ \r/g, ''); // undo the shell's 80-column wrap
 }
 const row = async (id: string) => (await get(D)).body.providers.find((p: { id: string }) => p.id === id);
 async function until(f: () => Promise<boolean>, ms = 8000) { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return; await sleep(200); } throw new Error('timed out'); }
