@@ -16,7 +16,7 @@ export function Term({ id, height = 260, focus = false }: { id: string; height?:
     t.open(el.current);
     const size = () => { try { fit.fit(); cli.resize(id, t.cols, t.rows).catch(() => {}); } catch { /* hidden */ } };
     size();
-    if (focus) t.focus(); // Run console: the tab that needs you takes the keys
+    if (focus) t.focus(); // the pane that needs you takes the keys
     const es = new EventSource(cli.streamUrl(id), { withCredentials: true });
     es.onmessage = (e) => t.write(Uint8Array.from(atob(e.data), (c) => c.charCodeAt(0)));
     es.addEventListener('end', () => { t.write('\r\n\x1b[33m[this terminal has ended]\x1b[0m\r\n'); es.close(); });

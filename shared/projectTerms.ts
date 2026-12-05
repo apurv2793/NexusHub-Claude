@@ -13,8 +13,8 @@ export function termRow(t: T, chat: { id: string; title: string; entries: Array<
   const mine = [...chat.entries].reverse().flatMap((e) => e.answers).filter((a) => KEY_TOOL[a.key] === t.tool && (t.seat ? a.seat === t.seat : !a.seat));
   // A turn typed before this terminal was opened went into one that has ended.
   const open = mine.filter((a) => a.state === 'paste' && a.prompt), typed = open.find((a) => a.sentAt && a.sentAt >= t.startedAt), turn = typed ?? open[0];
-  const state = typed ? (running ? `${name} is running: if it isn't answering, ${t.tool === 'kimi' ? '⤓ Type it in again in the chat, then ' : ''}press Enter there` : 'typed: press Enter there')
-    : turn ? 'its turn is ready: ⤓ Type it in, in the chat'
+  const state = typed ? (running ? `${name} is running: if it isn't answering, press Enter there` : 'typed: press Enter there')
+    : turn ? 'its turn waits: paste its answer in the chat (under ⋯)'
       : running ? `${name} is running, no turn waiting` : `no turn waiting, ${name} isn't running`;
   return { id: t.id, tool: t.tool, name, who: (turn ?? mine[0])?.role ?? '', chatId: chat.id, chat: chat.title, startedAt: t.startedAt, waits: !!turn, state };
 }
