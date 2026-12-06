@@ -9,7 +9,7 @@ import { writeJsonAtomic } from '../modelRegistry.ts';
 import { drafter, drafterOpts, localComplete, stripThinking } from '../services/brain.ts';
 import { cards } from '../services/dock.ts';
 import { knowledgeFor, KnowledgeError } from '../services/knowledge.ts';
-import { checkAis, displayNames, EngineError, loadRun, ownerAct, ownerDrop, ownerFollowUp, ownerSwap, startAutos, startRun } from '../services/engine.ts';
+import { checkAis, displayNames, EngineError, loadRun, ownerAct, ownerContinue, ownerDrop, ownerFollowUp, ownerSwap, startAutos, startRun } from '../services/engine.ts';
 import { closeChat, dropQueued } from '../services/dock.ts';
 import { runFolder } from '../services/runs.ts';
 import { loopbackOnly } from './cli.ts';
@@ -192,6 +192,17 @@ export function registerBlocksRoutes(app: Express) {
       const chat = addBlocksChat({ title: `${recipe.name}: ${from.title}`.slice(0, 120), projectId, kimiOn, recipe: { id: recipe.id, name: recipe.name, version: recipe.version } });
       const run = await startRun(chat.id, recipe, { question, files: { 'earlier-chat.md': resultsOf(req.params.id) }, ais, names: displayNames(ais), pauseBetween: prev.ctx.pauseBetween, countdown: prev.ctx.countdown, fields: { 'Earlier chat': from.title } }, kimiOn);
       res.status(201).json({ chat, run });
+    } catch (e) { fail(res, e); }
+  });
+  // ⛓ Continue here (owner, 6 Dec): the next recipe runs on in this same chat and its AI windows.
+  app.post(`${R}/chats/:id/continue`, async (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    try {
+      const b = (req.body ?? {}) as Record<string, unknown>, run = loadRun(req.params.id);
+      if (!run) throw new Bad('No such run.', 404);
+      const recipe = recipeFrom(b), ais = checkAis(b.ais ?? run.ctx.ais, run.kimiOn, projectStaysInside(workspaceChat(req.params.id)?.projectId ?? null));
+      const note = typeof b.note === 'string' ? b.note.slice(0, 20_000) : '';
+      res.json({ run: await ownerContinue(req.params.id, recipe, ais, note) });
     } catch (e) { fail(res, e); }
   });
   app.post(`${R}/chats/:id/trash`, async (req: Request, res: Response) => {

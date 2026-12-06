@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { readyOf, signOf } from '../../../../../shared/blocks.ts';
 import type { ProviderCard } from '../../../../../shared/dock.ts';
 import type { Block, Recipe, Step } from '../../../../../shared/engine.ts';
+import { sentenceOf } from '../../../../../shared/recipeWords.ts';
 import { blocksApi, dockApi, errText, type DockWin, type Run } from '../../api/blocks';
 import { req } from '@/lib/api';
 import { ws } from '../../api/workspace';
@@ -33,6 +34,7 @@ export function RunView({ chatId, title, ais, onMove, reload }: Props) {
   const [files, setFiles] = useState<{ list: Array<{ path: string; name: string }>; text: string; name: string } | null>(null);
   const [lessons, setLessons] = useState('');
   const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [nx, setNx] = useState<{ r: Recipe; ais: string[]; note: string } | null>(null); // ⛓ the next recipe, tweaked before it runs
   const [now, setNow] = useState(0);
   const [wait, setWait] = useState('');
   const load = useCallback(async () => {
@@ -59,9 +61,29 @@ export function RunView({ chatId, title, ais, onMove, reload }: Props) {
   const shownKey = sel ?? cur?.key, shown = run.steps.find((s) => s.key === shownKey) ?? cur;
   const blockOf = (s: Step) => R.blocks[s.index];
   const latestOf = (bi: number) => [...run.steps].reverse().find((s) => s.index === bi);
-  const inStandoff = R.blocks.some((b) => b.kind === 'tally') && cur && cur.index < R.blocks.findIndex((b) => b.kind === 'tally') && cur.index > 0 && !cur.done;
+  const tallyAt = R.blocks.findIndex((b, i) => b.kind === 'tally' && i > (cur?.index ?? 0)); // the Standoff running now (a chat can run on with a second one)
+  const part = (i: number) => /^p\d+-/.exec(R.blocks[i]?.id ?? '')?.[0] ?? '', partStart = cur ? R.blocks.findIndex((b, i) => part(i) === part(cur.index)) : 0;
+  const inStandoff = tallyAt > 0 && cur && !cur.done && cur.index > partStart && part(tallyAt) === part(cur.index);
   const free = dock.filter((d) => !run.ctx.ais.includes(d.id) && (d.id !== 'kimi' || run.kimiOn));
   const locals = ais.filter((a) => a.k === 'local' && !a.dis && !run.ctx.ais.includes(a.key));
+
+  // ⛓ Next recipe (owner, 6 Dec): change the AIs and the steps, then run it here (same chat, same windows) or in a new chat.
+  const nm = (id: string) => run.ctx.names[id] ?? dock.find((d) => d.id === id)?.name ?? ais.find((a) => a.key === id)?.n ?? id;
+  const nextPanel = (x: { r: Recipe; ais: string[]; note: string }) => {
+    const setB = (i: number, b: Partial<Block> | null) => setNx({ ...x, r: { ...x.r, blocks: b ? x.r.blocks.map((y, j) => (j === i ? { ...y, ...b } : y)) : x.r.blocks.filter((_, j) => j !== i) } });
+    const addable = [...dock.filter((d) => !x.ais.includes(d.id) && (d.id !== 'kimi' || run.kimiOn)).map((d) => [d.id, d.name]), ...ais.filter((a) => a.k === 'local' && !a.dis && !x.ais.includes(a.key)).map((a) => [a.key, `${a.n} (local)`])];
+    return <div data-guide="next-recipe" style={{ width: '100%', marginTop: 8, borderTop: '1px solid rgba(0,255,240,.2)', paddingTop: 8 }}>
+      <div className="q-row"><b>Next: {x.r.name}</b><span className="q-dim">change it for this run only (your saved recipe stays as it is)</span><span style={{ flex: 1 }} /><button onClick={() => setNx(null)}>✕</button></div>
+      <div className="q-row" style={{ marginTop: 6, flexWrap: 'wrap' }}><span>AIs:</span>{x.ais.map((a) => <span key={a} className="q-chip">{nm(a)} <button aria-label={`Remove ${nm(a)}`} style={{ border: 0, padding: '0 2px' }} onClick={() => setNx({ ...x, ais: x.ais.filter((y) => y !== a) })}>✕</button></span>)}
+        {addable.length > 0 && <select value="" onChange={(e) => e.target.value && setNx({ ...x, ais: [...x.ais, e.target.value] })}><option value="">+ add</option>{addable.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>}</div>
+      {x.r.blocks.map((b, i) => <div key={b.id} className="q-row" style={{ marginTop: 4 }}><span style={{ minWidth: 150 }}>{i + 1}. {b.title}</span>
+        <input style={{ flex: 1 }} value={b.task ?? ''} placeholder={sentenceOf(b, run.ctx.names, x.r)} onChange={(e) => setB(i, { task: e.target.value })} />
+        {x.r.blocks.length > 1 && <button aria-label={`Remove step ${b.title}`} onClick={() => setB(i, null)}>✕</button>}</div>)}
+      <textarea style={{ marginTop: 6 }} placeholder="Note for the first step (optional)…" value={x.note} onChange={(e) => setNx({ ...x, note: e.target.value })} />
+      <div className="q-row" style={{ marginTop: 6 }}><span style={{ flex: 1 }} />
+        <button disabled={!x.ais.length} title="A separate chat that reads this one; its AIs open fresh windows" onClick={() => void act(async () => { const c = await blocksApi.chain(chatId, { recipe: x.r, ais: x.ais, ...(x.note.trim() ? { question: x.note } : {}) }); setNx(null); reload(); nav(`/chats/c/${c.chat.id}`); return c; })}>New chat ▸</button>
+        <button className="q-go" disabled={!x.ais.length} title="Runs on in this chat: same AI windows, which remember everything" onClick={() => void act(async () => { const o = await blocksApi.continueHere(chatId, { recipe: x.r, ais: x.ais, note: x.note }); setNx(null); return o; })}>Continue here ▸</button></div></div>;
+  };
 
   // ---- one answer card (or where its turn stands) ----
   const card = (st: Step, ai: string) => {
@@ -150,10 +172,10 @@ export function RunView({ chatId, title, ais, onMove, reload }: Props) {
         <input style={{ flex: 1 }} placeholder="Follow-up question…" value={fu.text} onChange={(e) => setFu((f) => ({ ...f, text: e.target.value }))} />
         <button className="q-go" disabled={!fu.text.trim()} onClick={() => void act(async () => { const r = await blocksApi.followUp(chatId, fu.text, fu.to); setFu({ to: fu.to, text: '' }); return r; })}>Send</button>
         <div style={{ position: 'relative' }}><button onClick={() => { setPop(pop === 'chain' ? null : 'chain'); void blocksApi.recipes().then((r) => setRecipes([...r.builtIn, ...r.yours])); }}>⛓ Run a recipe ▸</button>
-          {pop === 'chain' && <div className="q-menu" style={{ bottom: 34, right: 0 }}>{recipes.map((r) => <button key={r.id} onClick={() => void act(async () => { const c = await blocksApi.chain(chatId, { recipeId: r.id }); reload(); nav(`/chats/c/${c.chat.id}`); return c; })}>{r.name} <span className="q-dim">sees this chat's results</span></button>)}</div>}</div>
-      </div></div>
+          {pop === 'chain' && <div className="q-menu" style={{ bottom: 34, right: 0 }}>{recipes.map((r) => <button key={r.id} onClick={() => { setPop(null); setNx({ r: structuredClone(r), ais: [...run.ctx.ais], note: '' }); }}>{r.name} <span className="q-dim">{r.blurb ?? ''}</span></button>)}</div>}</div>
+      </div>{nx && nextPanel(nx)}</div>
     : <><span className="q-dim">{cur && !cur.done ? `Waiting for ${cur.who.filter((a) => !(a in cur.answers)).map(name).join(', ') || '…'}` : 'Working…'}</span><span style={{ flex: 1 }} />
-        {inStandoff && <button className="q-warn" onClick={() => void act(() => blocksApi.owner(chatId, { act: 'jump', to: R.blocks.find((b) => b.kind === 'tally')!.id }))}>Draft treaty now</button>}</>;
+        {inStandoff && <button className="q-warn" onClick={() => void act(() => blocksApi.owner(chatId, { act: 'jump', to: R.blocks[tallyAt].id }))}>Draft treaty now</button>}</>;
 
   // ---- top rows ----
   const more = async (what: string) => {

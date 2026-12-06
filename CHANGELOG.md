@@ -4,6 +4,7 @@ What changed in each version, newest first. Settings › About › Changes shows
 shows is written here.
 
 ## Chat redesign — 5 Dec 2026 (on main, version number not raised yet)
+- ⛓ Next recipe on a finished chat: pick any recipe, change its AIs and steps for this run, add a note, then **Continue here** (the steps run on in the same chat and AI windows, which remember everything) or **New chat** (a separate chat that reads this one). Draft treaty now follows the Standoff that is running.
 - One dock: one live terminal per AI (Qwen, Antigravity, Kimi, Claude, plus any you add in Settings › Dock); NexusHub writes each AI's `in.md`, types one line, you press Enter; answers are filed into the chat's folder (PR 255).
 - Memory and knowledge: the dock's waiting line survives restarts; a memory note per chat per AI; code (CodeGraph) and a project map (graphify) can be brought into a chat (PRs 256, 263).
 - Recipes are chains of blocks (Ask, Ask many, Round, Check, Pause, Tally, Verdict); Single, Duel, Debate, Ask all and the new Standoff → Treaty are built in; old templates converted (PRs 257, 258).

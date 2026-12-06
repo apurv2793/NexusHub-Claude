@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUILT_IN } from '../shared/builtinRecipes.ts';
-import { type Action, begin, type Ctx, dropAi, followUp, onAnswer, onOwner, swapAi, withFirstInputs } from '../shared/engine.ts';
+import { type Action, begin, continueWith, type Ctx, dropAi, followUp, onAnswer, onOwner, swapAi, withFirstInputs } from '../shared/engine.ts';
 
 // Chat redesign phase 5 (spec §5.2 parts 9, 11; §5.1 part 5): countdown with Hold, follow-ups, swapping an AI,
 // and edited previews.
@@ -101,4 +101,25 @@ test('drop: an AI leaves; its unanswered turn goes and the step finishes if ever
   const w = begin(R('standoff'), three);
   const d2 = dropAi(w.state, 'agy');
   assert.deepEqual([turns(d2.actions).length, d2.state.steps[0].who], [0, ['qwen', 'kimi']], 'others still to answer: the step waits for them only');
+});
+
+test('continue here: a finished chat runs on with another (tweaked) recipe in the same run', () => {
+  let o = begin(R('single'), ctx({ ais: ['qwen'] }));
+  assert.throws(() => continueWith(o.state, R('debate'), ['qwen', 'agy'], {}), /finish first/);
+  for (const t of turns(o.actions)) o = onAnswer(o.state, t.label, t.ai, 'FIRST ANSWER');
+  assert.equal(o.state.status, 'done');
+  const old = o.state.recipe.blocks.length;
+  const c = continueWith(o.state, R('standoff'), ['qwen', 'agy', 'kimi'], { kimi: 'Kimi' }, 'Focus on cost');
+  const b = c.state.recipe.blocks, first = b[old];
+  assert.equal(b.length, old + R('standoff').blocks.length);
+  assert.ok(b.slice(old).every((x) => x.id.startsWith('p2-')), 'ids prefixed: no clash with the first recipe');
+  assert.ok(b.slice(old).filter((x) => x.back).every((x) => x.back!.startsWith('p2-')), 'loops point inside the new recipe');
+  assert.ok(first.sees!.includes('all') && /Owner's note: Focus on cost/.test(first.task!), 'first step sees everything so far, with the note');
+  assert.match(c.state.recipe.name, /→ Standoff/);
+  assert.deepEqual(turns(c.actions).map((t) => t.ai), ['qwen', 'agy', 'kimi'], 'the new AI list answers');
+  assert.match(turns(c.actions)[0].input, /FIRST ANSWER/, 'the first recipe\'s answers are handed on');
+  let s = c;
+  for (const t of turns(s.actions)) s = onAnswer(s.state, t.label, t.ai, 'x');
+  const again = continueWith({ ...s.state, status: 'done' }, R('single'), ['qwen'], {});
+  assert.ok(again.state.recipe.blocks.slice(-1)[0].id.startsWith('p3-'), 'a third recipe gets its own prefix');
 });

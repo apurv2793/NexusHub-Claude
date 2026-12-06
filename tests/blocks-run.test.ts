@@ -107,6 +107,22 @@ test('drop: an AI whose turn is typed leaves; the step finishes with the others 
   assert.equal((await post(`${B}/chats/${id}/drop`, { ai: 'qwen' })).status, 409, 'the run has finished');
 });
 
+test('continue here: a finished chat runs on with another recipe, same chat, new AI list; New chat takes a tweaked recipe', async () => {
+  const c = await post(`${B}/chats`, { recipeId: 'single', question: 'Go on', ais: ['qwen'] });
+  const id = c.body.chat.id;
+  assert.equal((await post(`${B}/chats/${id}/continue`, { recipeId: 'ask-all', ais: ['qwen', 'claude-code'] })).status, 409, 'not finished yet');
+  await answerAs('qwen', id, '01-answer', 'Q1');
+  await until(async () => (await call(srv.base, 'GET', `${B}/chats/${id}`)).body.run?.status === 'done', 'first recipe done');
+  const r = await post(`${B}/chats/${id}/continue`, { recipeId: 'ask-all', ais: ['qwen', 'claude-code'], note: 'cheaper' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.run.status, r.body.run.ctx.ais], ['running', ['qwen', 'claude-code']]);
+  await until(async () => !!(await win('claude-code', id))?.current, 'the new AI gets its turn in this chat');
+  const tweaked = { id: 'mine', name: 'Mine', version: 0, blocks: [{ id: 'a', kind: 'ask', title: 'A', who: ['qwen'], task: 'Tweaked task' }] };
+  const n = await post(`${B}/chats/${id}/chain`, { recipe: tweaked, ais: ['qwen'] });
+  assert.equal(n.status, 201, JSON.stringify(n.body));
+  assert.equal(n.body.run.recipe.blocks[0].task, 'Tweaked task');
+});
+
 test('window menu: last answer, the desk, restart keeping memory; close chat; ⋯ Trash closes its windows too', async () => {
   const c = await post(`${B}/chats`, { recipeId: 'single', question: 'Restart me', ais: ['qwen'] });
   const id = c.body.chat.id;

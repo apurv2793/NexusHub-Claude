@@ -361,6 +361,33 @@ export function followUp(s: RunState, text: string, who: string[]): Out {
   return enter(s, s.recipe.blocks.length - 1);
 }
 
+/** ⛓ Continue here (owner, 6 Dec): after a whole recipe has run, the next recipe (built-in, yours, or tweaked just
+ *  now) runs on in the same chat — same AI windows, which remember everything. Its steps are added after the ones
+ *  already done (ids prefixed so they never clash); its first step sees everything so far; the per-recipe state
+ *  (tally, drafters, winner, objections) starts fresh. */
+export function continueWith(s: RunState, next: Recipe, ais: string[], names: Record<string, string>, note = ''): Out {
+  if (s.status !== 'done') throw new Error('Let this recipe finish first.');
+  const e = checkRecipe(next);
+  if (e) throw new Error(e);
+  if (ais.length < 1) throw new Error('Pick at least one AI.');
+  const p = `p${Math.max(1, ...s.recipe.blocks.map((b) => Number(/^p(\d+)-/.exec(b.id)?.[1] ?? 1))) + 1}-`;
+  const blocks: Block[] = next.blocks.map((b, i) => {
+    const sees = (b.sees ?? ['question']).map((x) => (x.startsWith('step:') ? `step:${p}${x.slice(5)}` : x)) as Sees[];
+    return {
+      ...b, id: p + b.id, title: i === 0 ? `${next.name} · ${b.title}` : b.title,
+      ...(b.back ? { back: p + b.back } : {}), ...(b.of ? { of: p + b.of } : {}),
+      sees: i === 0 ? [...new Set<Sees>(['all', ...sees])] : sees,
+      ...(i === 0 && note.trim() ? { task: `${b.task ?? ''}\n\nOwner's note: ${note.trim()}`.trim() } : {}),
+    };
+  });
+  for (const x of s.steps) x.done = true;
+  s.recipe = { ...s.recipe, name: `${s.recipe.name} → ${next.name}`, blocks: [...s.recipe.blocks, ...blocks] };
+  s.ctx = { ...s.ctx, ais, names: { ...s.ctx.names, ...names } };
+  s.tally = undefined; s.drafters = undefined; s.drafts = undefined; s.winner = undefined; s.final = undefined; s.kept = undefined; s.objections = undefined;
+  s.log.push(`continued with ${next.name}`);
+  return enter(s, s.recipe.blocks.length - blocks.length);
+}
+
 /** ✕ Drop (owner, 6 Dec): an AI leaves the chat (e.g. it hit its usage limit) and the run goes on with the rest. Its
  *  unanswered turn in the open step is taken out — if everyone else has answered, the step finishes now. Answers it
  *  already gave stay. Refused when fewer than two AIs would be left, when it wrote the winning draft, or when it is
