@@ -2,6 +2,7 @@ import type { ModelProvider } from '../../shared/types.ts';
 import { activeWindow, modelRegistry } from '../modelRegistry.ts';
 import { quietUntil, turnFits } from '../routes/machines.ts';
 import { uid } from '../util.ts';
+import { activeCalls, onCallEnd } from './activeWork.ts';
 
 // Phase 3b (owner rule MC-2, 25 Nov): one chat turn at a time per machine; the rest wait in a first-come line the owner
 // can reorder ("Move to front", never interrupting the running turn). The head of a line waits ("parks") in quiet hours,
@@ -16,7 +17,7 @@ const RECHECK_MS = 30_000;
 const UAE = (ms: number) => new Date(ms + 4 * 3600_000).toISOString().slice(11, 16);
 
 /** The machine a provider runs on (registry host.machine), or the provider itself. */
-export const laneOf = (p: ModelProvider) => modelRegistry().hosts?.[p.id]?.machine ?? p.id;
+export const laneOf = (p: Pick<ModelProvider, 'id'>) => modelRegistry().hosts?.[p.id]?.machine ?? p.id;
 const laneFor = (key: string): Lane => {
   let l = lanes.get(key);
   if (!l) { l = { waiting: [], running: null, parked: null, timer: null }; lanes.set(key, l); }
@@ -36,11 +37,20 @@ async function gate(j: Pick<Job, 'provider' | 'model'>): Promise<{ reason: strin
   return fit ? { reason: fit, until: null } : null;
 }
 
+/** Owner, 6 Dec: products go first. A chat turn waits while a product call (model service or doorway) runs on its
+ *  machine; it starts as soon as the call ends. ponytail: a machine with back-to-back product calls can hold chat
+ *  turns a long time; that is the owner's choice (products first). */
+function productBusy(key: string): { reason: string; until: null } | null {
+  const c = activeCalls().find((x) => laneOf({ id: x.provider }) === key);
+  return c ? { reason: `a product call (${c.service}) is running on this machine: products go first`, until: null } : null;
+}
+onCallEnd(() => { for (const key of lanes.keys()) void pump(key); });
+
 async function pump(key: string): Promise<void> {
   const l = laneFor(key);
   if (l.running || !l.waiting.length) return;
   const head = l.waiting[0];
-  const wait = await gate(head);
+  const wait = productBusy(key) ?? await gate(head);
   if (l.running || l.waiting[0] !== head) return void pump(key); // the line changed while checking
   if (wait) {
     l.parked = wait;

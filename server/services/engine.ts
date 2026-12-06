@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Action, begin, continueWith, type Ctx, dropAi, followUp, onAnswer, onOwner, type Recipe, type RunState, swapAi, withFirstInputs } from '../../shared/engine.ts';
-import { assertModelAllowed, deployments, isCloudProvider, writeJsonAtomic } from '../modelRegistry.ts';
+import { assertModelAllowed, deployments, isCloudProvider, modelEntry, writeJsonAtomic } from '../modelRegistry.ts';
 import { state } from '../state.ts';
 import { drafter, drafterOpts, localComplete, stripThinking } from './brain.ts';
 import { cards, DockError, dropJob, dropQueued, forgetTurn, enqueue as dockTurn, isOut, onFiled } from './dock.ts';
@@ -104,7 +104,8 @@ async function runLocal(chat: string, who: string, label: string, input: string)
         ran = true;
         const ac = new AbortController(), watch = setInterval(() => { if (!stillAsked(chat, label, who)) ac.abort(); }, 5000);
         // The machine's line swallows a turn's error, so it is caught here (it used to be filed as "(empty answer)").
-        try { out = await localComplete(provider, model, '', input, { timeoutMs: TRY_MS, maxTokens: 3000, signal: ac.signal }); } catch (e) { failed = e; } finally { clearInterval(watch); }
+        const m = modelEntry(model); // owner 6 Dec: a model's chat settings spare the Mac (Inkling: medium thinking, unloaded after)
+        try { out = await localComplete(provider, model, '', input, { timeoutMs: TRY_MS, maxTokens: 3000, signal: ac.signal, ...(m?.chatThink ? { think: m.chatThink } : {}), ...(m?.chatUnload ? { keepAlive: 0 } : {}) }); } catch (e) { failed = e; } finally { clearInterval(watch); }
       } });
       if (failed) throw failed;
       if (!ran || !stillAsked(chat, label, who)) return; // taken out of the line, stopped, dropped or swapped: nothing to file
