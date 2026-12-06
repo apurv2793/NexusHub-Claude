@@ -66,7 +66,7 @@ export type Action =
 type Out = { state: RunState; actions: Action[] };
 
 const ENDINGS: Record<string, (ctx: Ctx) => string> = {
-  ready: (c) => `Before your ending, add one line "I accept: <AI> – <point>" for each point of another AI you accept (AIs: ${Object.values(c.names).join(', ')}). Then end your answer with one line: READY or NOT YET, a dash, and one line why.`,
+  ready: (c) => `Before your ending, add one line "I accept: <AI> – <point>" for each point of another AI you accept (AIs: ${c.ais.map((a) => c.names[a] ?? a).join(', ')}). Then end your answer with one line: READY or NOT YET, a dash, and one line why.`,
   vote: () => 'End your answer with one line: VOTE: <draft letter>. You may not vote for your own draft.',
   sign: () => 'End your answer with one line: SIGN: yes · or SIGN: yes with objection — <one line> · or SIGN: no.',
   yesno: () => 'End your answer with one line: YES or NO.',
@@ -359,6 +359,29 @@ export function followUp(s: RunState, text: string, who: string[]): Out {
   for (const x of s.steps) if (!x.done) x.done = true; // a waiting owner step is closed by the follow-up
   if (!s.ctx.ais.every((a) => who.includes(a)) || who.some((w) => !s.ctx.ais.includes(w))) for (const w of who) if (!s.ctx.ais.includes(w)) s.ctx = { ...s.ctx, ais: [...s.ctx.ais, w] };
   return enter(s, s.recipe.blocks.length - 1);
+}
+
+/** ✕ Drop (owner, 6 Dec): an AI leaves the chat (e.g. it hit its usage limit) and the run goes on with the rest. Its
+ *  unanswered turn in the open step is taken out — if everyone else has answered, the step finishes now. Answers it
+ *  already gave stay. Refused when fewer than two AIs would be left, when it wrote the winning draft, or when it is
+ *  the only one answering the open step: swap it instead. */
+export function dropAi(s: RunState, from: string): Out {
+  if (!s.ctx.ais.includes(from)) throw new Error(`${name(s.ctx, from)} is not in this chat.`);
+  const who = name(s.ctx, from);
+  if (s.ctx.ais.length <= 2) throw new Error(`Only two AIs are in this chat: drop ${who} and nobody is left to argue with. Swap it instead.`);
+  if (s.winner === from) throw new Error(`${who} wrote the winning draft: swap it instead.`);
+  if (s.drafters?.length === 1 && s.drafters[0] === from) throw new Error(`${who} is the only drafter: swap it instead.`);
+  const st = s.steps.find((x) => !x.done && x.who.includes(from) && !(from in x.answers));
+  if (st && st.who.length === 1) throw new Error(`Only ${who} answers "${s.recipe.blocks[st.index].title}": swap it instead.`);
+  s.ctx = { ...s.ctx, ais: s.ctx.ais.filter((a) => a !== from) };
+  if (s.drafters) s.drafters = s.drafters.filter((a) => a !== from);
+  s.log.push(`${who} left the chat${st ? ` at ${st.key}` : ''}`);
+  if (!st) return { state: s, actions: [] };
+  st.who = st.who.filter((a) => a !== from);
+  delete st.inputs[from];
+  const last = st.who.find((a) => a in st.answers);
+  // Everyone left has answered: the step finishes now (its last answer is filed again; that changes nothing else).
+  return last && st.who.every((a) => a in st.answers) ? onAnswer(s, st.key, last, st.answers[last]) : { state: s, actions: [] };
 }
 
 /** ⇄ Swap (spec parts 9, 15): another AI takes `from`'s place — its unanswered turn in the open step (re-written for

@@ -33,6 +33,7 @@ export const blocksApi = {
   owner: (id: string, b: { act: 'continue' | 'yes' | 'no' | 'pick' | 'stop' | 'jump' | 'hold'; note?: string; pick?: string; to?: string }) => req<{ run: Run }>(`/api/v1/blocks/chats/${id}/owner`, json('POST', b)),
   followUp: (id: string, text: string, to: string | string[]) => req<{ run: Run }>(`/api/v1/blocks/chats/${id}/followup`, json('POST', { text, to })),
   swap: (id: string, from: string, to: string) => req<{ run: Run }>(`/api/v1/blocks/chats/${id}/swap`, json('POST', { from, to })),
+  drop: (id: string, ai: string) => req<{ run: Run }>(`/api/v1/blocks/chats/${id}/drop`, json('POST', { ai })),
   chain: (id: string, b: { recipeId: string; ais?: string[]; question?: string }) => req<{ chat: { id: string }; run: Run }>(`/api/v1/blocks/chats/${id}/chain`, json('POST', b)),
   trash: (id: string) => req<{ ok: true }>(`/api/v1/blocks/chats/${id}/trash`, json('POST', {})),
   /** Phase 8: the recipe helper (a local model) and the versions of one of your recipes. */

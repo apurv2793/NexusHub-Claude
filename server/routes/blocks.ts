@@ -9,7 +9,7 @@ import { writeJsonAtomic } from '../modelRegistry.ts';
 import { drafter, drafterOpts, localComplete, stripThinking } from '../services/brain.ts';
 import { cards } from '../services/dock.ts';
 import { knowledgeFor, KnowledgeError } from '../services/knowledge.ts';
-import { checkAis, displayNames, EngineError, loadRun, ownerAct, ownerFollowUp, ownerSwap, startAutos, startRun } from '../services/engine.ts';
+import { checkAis, displayNames, EngineError, loadRun, ownerAct, ownerDrop, ownerFollowUp, ownerSwap, startAutos, startRun } from '../services/engine.ts';
 import { closeChat, dropQueued } from '../services/dock.ts';
 import { runFolder } from '../services/runs.ts';
 import { loopbackOnly } from './cli.ts';
@@ -174,6 +174,13 @@ export function registerBlocksRoutes(app: Express) {
     try { res.json({ run: await ownerSwap(req.params.id, b.from, b.to) }); } catch (e) { fail(res, e); }
   });
   // ⛓ Run a recipe: a new chat that sees this chat's results (in its inputs/ as earlier-chat.md).
+  // ✕ Drop: an AI leaves the chat; the run goes on with the rest.
+  app.post(`${R}/chats/:id/drop`, async (req: Request, res: Response) => {
+    if (!loopbackOnly(req, res)) return;
+    const ai = (req.body ?? {}).ai;
+    if (typeof ai !== 'string' || !ai) return void res.status(400).json({ error: 'Say which AI leaves (ai).' });
+    try { res.json({ run: await ownerDrop(req.params.id, ai) }); } catch (e) { fail(res, e); }
+  });
   app.post(`${R}/chats/:id/chain`, async (req: Request, res: Response) => {
     if (!loopbackOnly(req, res)) return;
     try {

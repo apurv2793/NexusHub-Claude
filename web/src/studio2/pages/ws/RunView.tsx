@@ -179,7 +179,8 @@ export function RunView({ chatId, title, ais, onMove, reload }: Props) {
         <button className={pop === 'files' ? 'q-on' : ''} onClick={() => void showFiles()}>📁 Files</button>
         <button data-guide="run-more" onClick={() => setPop(pop === 'more' ? null : 'more')}>⋯</button>
         {err && <span className={err.startsWith('Saved') ? 'q-ok' : 'q-err'} style={{ alignSelf: 'center' }}>{err}</span>}
-        {pop === 'more' && <div className="q-menu" style={{ left: 180, top: 34 }}>{[['rename', 'Rename'], ['move', 'Move…'], ['save', 'Save as my recipe'], ['dup', 'Duplicate'], ['stop', 'Stop'], ['close', 'Close chat…'], ['trash', 'Move to Trash…']].map(([k, t]) => <button key={k} disabled={(k === 'stop' && (done || run.status === 'stopped')) || (k === 'close' && !wins.length)} onClick={() => void more(k)}>{t}</button>)}</div>}
+        {pop === 'more' && <div className="q-menu" style={{ left: 180, top: 34 }}>{[['rename', 'Rename'], ['move', 'Move…'], ['save', 'Save as my recipe'], ['dup', 'Duplicate'], ['stop', 'Stop'], ['close', 'Close chat…'], ['trash', 'Move to Trash…']].map(([k, t]) => <button key={k} disabled={(k === 'stop' && (done || run.status === 'stopped')) || (k === 'close' && !wins.length)} onClick={() => void more(k)}>{t}</button>)}
+          {!done && run.status !== 'stopped' && run.ctx.ais.length > 2 && run.ctx.ais.map((a) => <button key={`drop-${a}`} data-guide="run-drop" onClick={() => { setPop(null); if (confirm(`Drop ${name(a)} from this chat? The run goes on without it; its answers so far stay.`)) void act(() => blocksApi.drop(chatId, a)); }}>✕ Drop {name(a)}</button>)}</div>}
         {pop === 'settings' && <div className="q-pop" style={{ left: 14, top: 34, width: 420 }}>
           <div><b>AIs:</b> {run.ctx.ais.map(name).join(', ')}</div>
           <div><b>Between steps:</b> {run.ctx.pauseBetween ? 'wait for you' : run.ctx.countdown ? `${run.ctx.countdown}s countdown with ✋ Hold` : 'straight on'}</div>
