@@ -145,6 +145,17 @@ export function dropJob(provider: string, owner: string, label: string): boolean
   save();
   return true;
 }
+/** ✕ Drop: an AI left a chat. Its turn for `label` is forgotten — taken out of the line, or, when typed already, no
+ *  longer waited for (an answer it still saves is not filed). The window stays open. */
+export function forgetTurn(provider: string, owner: string, label: string): boolean {
+  const w = wins.get(key(provider, owner));
+  if (!w) return false;
+  const had = dropJob(provider, owner, label);
+  if (w.current?.label !== label) return had;
+  w.current = undefined;
+  save();
+  return true;
+}
 const winOf = (id: string, chat: string) => { cardOf(id); const w = wins.get(key(id, chat)); if (!w) throw new DockError('This chat has no window for that AI.', 404); return w; };
 /** The text of the window's last filed answer (⋯ Copy last answer). */
 export function lastAnswer(id: string, chat: string): string | null {

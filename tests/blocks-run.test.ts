@@ -93,6 +93,20 @@ test('swap: a waiting turn goes to another AI; a typed turn cannot be swapped', 
   assert.deepEqual(s.body.run.ctx.ais, ['qwen', 'claude-code'], 'Claude takes Antigravity\'s place from here on');
 });
 
+test('drop: an AI whose turn is typed leaves; the step finishes with the others and its window stops waiting', async () => {
+  const c = await post(`${B}/chats`, { recipeId: 'ask-all', question: 'Drop me', ais: ['qwen', 'agy', 'claude-code'] });
+  const id = c.body.chat.id;
+  await answerAs('qwen', id, '01-answers', 'Q');
+  await answerAs('claude-code', id, '01-answers', 'C');
+  await until(async () => !!(await win('agy', id))?.current, 'agy typed');
+  const d = await post(`${B}/chats/${id}/drop`, { ai: 'agy' });
+  assert.equal(d.status, 200, JSON.stringify(d.body));
+  assert.deepEqual(d.body.run.ctx.ais, ['qwen', 'claude-code']);
+  assert.equal((await win('agy', id)).current, null, 'its typed turn is no longer waited for');
+  assert.equal(d.body.run.steps[0].done, true, 'the step finished with the two answers');
+  assert.equal((await post(`${B}/chats/${id}/drop`, { ai: 'qwen' })).status, 409, 'the run has finished');
+});
+
 test('window menu: last answer, the desk, restart keeping memory; close chat; ⋯ Trash closes its windows too', async () => {
   const c = await post(`${B}/chats`, { recipeId: 'single', question: 'Restart me', ais: ['qwen'] });
   const id = c.body.chat.id;

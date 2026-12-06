@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUILT_IN } from '../shared/builtinRecipes.ts';
-import { type Action, begin, type Ctx, followUp, onAnswer, onOwner, swapAi, withFirstInputs } from '../shared/engine.ts';
+import { type Action, begin, type Ctx, dropAi, followUp, onAnswer, onOwner, swapAi, withFirstInputs } from '../shared/engine.ts';
 
 // Chat redesign phase 5 (spec §5.2 parts 9, 11; §5.1 part 5): countdown with Hold, follow-ups, swapping an AI,
 // and edited previews.
@@ -83,4 +83,22 @@ test('earlier answers: summary hands on the local AI\'s summary where there is o
   const input = turns(p.actions)[0].input;
   assert.match(input, /\(summary\) Main point: monthly\./);
   assert.match(input, /qwen LONG/, 'no summary for Qwen yet: its full text');
+});
+
+test('drop: an AI leaves; its unanswered turn goes and the step finishes if everyone else answered', () => {
+  const three = ctx({ ais: ['qwen', 'agy', 'kimi'] });
+  let o = begin(R('standoff'), three);
+  o = onAnswer(o.state, '01-positions', 'qwen', 'Q POSITION');
+  o = onAnswer(o.state, '01-positions', 'kimi', 'K POSITION');
+  const d = dropAi(o.state, 'agy');
+  assert.deepEqual(d.state.ctx.ais, ['qwen', 'kimi']);
+  assert.deepEqual(turns(d.actions).map((t) => [t.ai, t.label]), [['qwen', '02-standoff'], ['kimi', '02-standoff']], 'the run goes on without it');
+  assert.doesNotMatch(turns(d.actions)[0].input, /Antigravity/);
+  o = onAnswer(d.state, '01-positions', 'agy', 'late');
+  assert.deepEqual(o.actions, [], 'a late answer from the dropped AI is not used');
+  assert.throws(() => dropAi(o.state, 'qwen'), /Only two AIs/);
+  assert.throws(() => dropAi(o.state, 'agy'), /not in this chat/);
+  const w = begin(R('standoff'), three);
+  const d2 = dropAi(w.state, 'agy');
+  assert.deepEqual([turns(d2.actions).length, d2.state.steps[0].who], [0, ['qwen', 'kimi']], 'others still to answer: the step waits for them only');
 });

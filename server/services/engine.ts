@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Action, begin, type Ctx, followUp, onAnswer, onOwner, type Recipe, type RunState, swapAi, withFirstInputs } from '../../shared/engine.ts';
+import { type Action, begin, type Ctx, dropAi, followUp, onAnswer, onOwner, type Recipe, type RunState, swapAi, withFirstInputs } from '../../shared/engine.ts';
 import { assertModelAllowed, deployments, isCloudProvider, writeJsonAtomic } from '../modelRegistry.ts';
 import { state } from '../state.ts';
 import { drafter, drafterOpts, localComplete, stripThinking } from './brain.ts';
-import { cards, DockError, dropJob, dropQueued, enqueue as dockTurn, isOut, onFiled } from './dock.ts';
+import { cards, DockError, dropJob, dropQueued, forgetTurn, enqueue as dockTurn, isOut, onFiled } from './dock.ts';
 import { cancel as cancelMachine, enqueue as machineTurn } from './machineQueue.ts';
 import { runFolder } from './runs.ts';
 
@@ -193,6 +193,18 @@ export const ownerSwap = (chat: string, from: string, to: string) => serial(chat
   let out;
   try { out = swapAi(s, from, to, displayNames([to])[to]); } catch (e) { throw new EngineError(e instanceof Error ? e.message : String(e)); }
   if (st) dropJob(from, chat, st.key); // its waiting turn for that step goes; the new AI's is queued by apply
+  apply(out.state as Saved, out.actions);
+  return out.state as Saved;
+});
+
+export const ownerDrop = (chat: string, ai: string) => serial(chat, () => {
+  const s = loadRun(chat);
+  if (!s) throw new EngineError('No such run.', 404);
+  if (s.status === 'done' || s.status === 'stopped') throw new EngineError('This run has finished.', 409);
+  const st = s.steps.find((x) => !x.done && x.who.includes(ai) && !(ai in x.answers));
+  let out;
+  try { out = dropAi(s, ai); } catch (e) { throw new EngineError(e instanceof Error ? e.message : String(e)); }
+  if (st) forgetTurn(ai, chat, st.key); // its typed or waiting turn is no longer waited for
   apply(out.state as Saved, out.actions);
   return out.state as Saved;
 });
