@@ -3,6 +3,9 @@
 What changed in each version, newest first. Settings › About › Changes shows this file. Only what the git history
 shows is written here.
 
+## Desktop launchers — 7 Dec 2026
+- Two Desktop icons, made by `bash scripts/launchers/install.sh`: **NexusHub-Claude PROD** (live app, :3200) and **NexusHub-Claude TEST** (test copy, :2200). Each starts its server only if it is down (PROD never restarts a running server) and opens it in a Google Chrome tab.
+
 ## Chat redesign — 5 Dec 2026 (on main, version number not raised yet)
 - Inkling 2 Mini on the MacBook, planned so it doesn't overload it (owner, 6 Dec): product calls go before chat turns on the same machine (a chat turn waits and starts as soon as the call ends); chats run Inkling at 'medium' thinking and unload it as soon as its turn ends (registry chatThink / chatUnload). Inkling is now Greyspace's game-code maker (Laguna, then Ornith, backup; the checker is always another model). Promote and Undo now accept a model named with ":latest" (they refused Inkling).
 - Inkling 2 Mini is a final (live) model, no longer on trial. 419c's models take part however slow the link is: a local turn that times out or can't reach its machine is tried again in the machine's line until it answers (the owner's Stop, Drop or Swap ends it), and an away machine's models can still be picked (their turns wait). A failed local turn is no longer filed as "(empty answer)".
