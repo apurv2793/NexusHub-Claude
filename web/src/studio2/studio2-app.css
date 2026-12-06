@@ -47,7 +47,8 @@
 .s2 .s2-nudge-glow{position:fixed;inset:0;z-index:40;pointer-events:none;box-shadow:inset 0 0 28px rgba(255,90,122,.45);animation:s2glow 3s ease-in-out infinite}
 @keyframes s2glow{50%{box-shadow:inset 0 0 12px rgba(255,90,122,.2)}}
 .s2.reduced .s2-nudge-glow{animation:none}
-.s2 .s2-nudge{position:fixed;right:16px;bottom:16px;z-index:45;background:#06141b;border:1px solid #ff5a7a;color:#ffb3c1;padding:8px 12px;font-size:12px;display:flex;gap:8px;align-items:center;max-width:520px}
+/* bottom-left over the chat list, so it never covers the dock windows (owner, 6 Dec) */
+.s2 .s2-nudge{position:fixed;left:64px;bottom:16px;z-index:45;background:#06141b;border:1px solid #ff5a7a;color:#ffb3c1;padding:8px 12px;font-size:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:234px}
 .s2 .s2-ask{position:fixed;left:50%;top:70px;transform:translateX(-50%);width:min(620px,calc(100vw - 32px));z-index:70;background:#06141b;border:1px solid var(--mg);padding:12px 14px;font-size:13px;box-shadow:0 0 40px rgba(255,61,242,.3)}
 .s2 .s2-ask .row{display:flex;gap:8px;align-items:center}
 .s2 .s2-ask .row input{flex:1}
