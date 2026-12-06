@@ -136,7 +136,7 @@ export function Launcher({ ais: all, fleet, project, initialQ, initialRecipe, ca
 
   // ---------- the Mondrian (L3)
   const locals = ais.filter((a) => a.k === 'local');
-  const W = [160, 180, 160, 100, 140, 120].slice(0, locals.length), sum = W.reduce((s, x) => s + x, 0);
+  const W = [160, 180, 160, 100, 140, 120, 140, 120].slice(0, locals.length), sum = W.reduce((s, x) => s + x, 0);
   const LOCAL_R: Record<string, number[]> = locals.length === 4 ? { [locals[0].key]: [60, 200, 160, 110], [locals[1].key]: [220, 200, 180, 110], [locals[2].key]: [400, 250, 160, 60], [locals[3].key]: [560, 200, 100, 110] }
     : Object.fromEntries(locals.map((a, i) => { const x = 60 + (W.slice(0, i).reduce((s, v) => s + v, 0) / sum) * 600; return [a.key, [x, 200, (W[i] / sum) * 600, 110]]; }));
   const roleOf = (k: string) => { const rs = slots().filter((s) => s[1] === k && s[0] !== 'Judge').map((s) => s[0]); return rs.length ? rs.join(' + ') : ''; };

@@ -40,12 +40,14 @@ export function aiList(reg: RegisterModel[], fleet: FleetLoad | null, tools: Cli
     { ...viaCli('kimi', { key: 'cloud:kimi', n: 'Kimi', k: 'cloud', c: '#3fe0d0' }), note: 'you press Enter · switch on per chat' },
   ];
   const online = (p: string) => fleet?.machines.find((x) => x.providerId === p)?.online ?? true;
-  const local = reg.filter((m) => !isYuga(m) && m.status === 'live' && m.where.length > 0).map((m): AI => {
+  // Owner (6 Dec): models on trial (candidate) take part in chats too, marked "on trial". A model with thinking levels
+  // has one register row per level; a chat seat runs the model itself, so it is listed once.
+  const local = reg.filter((m) => !isYuga(m) && (m.status === 'live' || m.status === 'candidate') && m.where.length > 0).map((m): AI => {
     const w = m.where.find((x) => x.loaded) ?? m.where[0], machine = w.provider.includes('419c') ? '419c' : w.provider.includes('macbook') ? 'Mac' : w.provider;
-    return { key: `local:${w.provider}/${w.model}`, n: m.label, k: 'local', c: machine === 'Mac' ? '#9be7ff' : '#5affc0', provider: w.provider, model: w.model, machine,
-      note: `${machine} · ${w.loaded ? 'loaded' : 'not loaded'}`, dis: online(w.provider) ? undefined : `${machine} is not answering` };
-  }).sort((a, b) => Number(b.note.endsWith(' loaded')) - Number(a.note.endsWith(' loaded')));
-  return [...cloud, ...local.slice(0, 6)];
+    return { key: `local:${w.provider}/${w.model}`, n: m.label.replace(/ · (high|medium|low)$/, ''), k: 'local', c: machine === 'Mac' ? '#9be7ff' : '#5affc0', provider: w.provider, model: w.model, machine,
+      note: `${machine} · ${w.loaded ? 'loaded' : 'not loaded'}${m.status === 'candidate' ? ' · on trial' : ''}`, dis: online(w.provider) ? undefined : `${machine} is not answering` };
+  }).sort((a, b) => Number(b.note.includes('· loaded')) - Number(a.note.includes('· loaded')));
+  return [...cloud, ...local.filter((a, i) => local.findIndex((b) => b.key === a.key) === i).slice(0, 8)];
 }
 /** The AIs a planned thread's team is picked from. Kimi is switched on per chat; a project that stays inside has local AIs only. */
 export const teamChoice = (p: Project, ais: AI[]) => ais.filter((a) => a.key !== 'cloud:kimi' && !(p.staysInside || (p.product && LOCAL_ONLY_PRODUCTS.includes(p.product)) ? a.k === 'cloud' : false));
