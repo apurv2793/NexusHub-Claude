@@ -1,14 +1,14 @@
 // End-to-end journey test (owner, 19 Nov): plays every page's "? Guide" as a user would — one page load, steps in
 // order on its own address; each step's control must be on screen, and a step marked `act: 'click'` must do something
 // when clicked, with no error. Saves and real work are answered locally (scripts/e2e-cdp.mjs), so SIT is not changed.
-//   npx tsx scripts/e2e-journeys.ts [base=http://127.0.0.1:3400]
+//   npx tsx scripts/e2e-journeys.ts [base=http://127.0.0.1:2200]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openBrowser, sleep } from './e2e-cdp.mjs';
 import { GUIDE_LIST, stepPath } from '../shared/guides/index.ts';
 
-const BASE = process.argv[2] || 'http://127.0.0.1:3400';
+const BASE = process.argv[2] || 'http://127.0.0.1:2200';
 // Phase 12: guide steps say which ones are clicked (`act: 'click'`, only opens, closes or moves) and which need data
 // SIT may not hold (`needs`). Nothing is saved: every save and real-work request stays blocked (e2e-cdp BLOCK).
 const b = await openBrowser(BASE, Number(process.env.E2E_CDP_PORT || 9334));

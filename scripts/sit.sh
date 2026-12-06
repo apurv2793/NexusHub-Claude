@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SIT: the owner's test copy of NexusHub (19 Nov 2026). Runs a branch from its own worktree on :3400 with its
+# SIT: the owner's test copy of NexusHub (19 Nov 2026). Runs a branch from its own worktree on :2200 with its
 # own data folder, so building or testing here never changes the live app on :3200 or its data.
 #   bash scripts/sit.sh [branch] [--fresh]   (default branch: the one checked out here; --fresh re-copies live data)
 # Fleet-changing actions are dry runs (NEXUSHUB_SIT=true). Phone alerts and provider keys are not copied.
@@ -27,7 +27,7 @@ fi
 
 npm --prefix "$WT/web" run build >/dev/null
 cd "$WT"
-exec env PORT=3400 HOST=127.0.0.1 NEXUSHUB_SIT=true NEXUSHUB_LOCAL_ONLY=true NEXUSHUB_ADMIN_TOKEN= \
+exec env PORT=2200 HOST=127.0.0.1 NEXUSHUB_SIT=true NEXUSHUB_LOCAL_ONLY=true NEXUSHUB_ADMIN_TOKEN= \
   NEXUSHUB_DB="$DATA/nexushub.db" \
   NEXUSHUB_ALERTS_FILE=/nonexistent/alerts.json NEXUSHUB_ALERT_STATE_FILE="$DATA/alert-state.json" \
   NEXUSHUB_BACKUP_LOG="$DATA/backup.log" NEXUSHUB_DEPLOYMENT_OVERRIDES="$DATA/deployment-overrides.json" NEXUSHUB_MODEL_STATUS="$DATA/model-status.json" \

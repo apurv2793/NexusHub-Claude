@@ -5,12 +5,12 @@
 //   - one debate chat "E2E · journey chat" (Claude vs Qwen, AI judge, review each round), newest in the list, whose
 //     questions show a finished run (rating), a round waiting for review, a Claude prompt waiting for ▶ Send and a
 //     Qwen turn waiting for ⤓ Type it in. Written as stored data: nothing is sent to Claude or Qwen.
-//   npx tsx scripts/e2e-seed.ts [base=http://127.0.0.1:3400] [sitData=~/.nexushub-sit]
+//   npx tsx scripts/e2e-seed.ts [base=http://127.0.0.1:2200] [sitData=~/.nexushub-sit]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const BASE = process.argv[2] || 'http://127.0.0.1:3400';
+const BASE = process.argv[2] || 'http://127.0.0.1:2200';
 const DATA = process.argv[3] || path.join(os.homedir(), '.nexushub-sit');
 const api = async (method: string, p: string, body?: unknown) => {
   const r = await fetch(`${BASE}${p}`, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });

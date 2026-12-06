@@ -3,7 +3,7 @@
 // same way the Workspace screen does: the screen's own prompt builder, local models through /api/v1/models/try,
 // Claude / Gemini / Kimi through /api/v1/cli/runs. Only models already loaded are used (nothing is loaded onto a
 // machine). Qwen Code is left out: only the owner may drive it. Counts are measured; nothing is estimated.
-//   npx tsx scripts/stability.ts [base=http://127.0.0.1:3400] [repeats=2]
+//   npx tsx scripts/stability.ts [base=http://127.0.0.1:2200] [repeats=2]
 import fs from 'node:fs';
 // The screen's own prompt builder, loaded at run time (the web code uses the web tsconfig's "@/" paths).
 const SHARED = '../web/src/studio2/pages/ws/shared.ts';
@@ -13,7 +13,7 @@ type Slot = { role: string; key: string; label: string; kind: 'cloud' | 'local';
 type Answer = Slot & { round: number; state: string };
 type Chat = { id: string; mode: Mode; slots: Slot[]; judge: Slot | null; entries: Array<{ q: string; answers: Answer[] }> };
 
-const BASE = process.argv[2] || 'http://127.0.0.1:3400';
+const BASE = process.argv[2] || 'http://127.0.0.1:2200';
 const REPEATS = Number(process.argv[3] || 2);
 const TOKEN = process.env.NEXUSHUB_ADMIN_TOKEN || '';
 async function api<T = any>(method: string, p: string, body?: unknown): Promise<T> {

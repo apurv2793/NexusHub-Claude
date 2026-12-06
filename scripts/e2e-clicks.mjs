@@ -3,13 +3,13 @@
 // against SIT, clicks every clickable thing on each page (and inside any panel a click opens), and reports what each
 // click did. Requests that would start real work (exams, model calls, load/unload, free GPU memory, saved bookings,
 // sign-out) are answered locally and never sent.
-//   node scripts/e2e-clicks.mjs [base=http://127.0.0.1:3400] [pages=/models,/machines,/settings,/,/chats,/products,/recipes]
+//   node scripts/e2e-clicks.mjs [base=http://127.0.0.1:2200] [pages=/models,/machines,/settings,/,/chats,/products,/recipes]
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const BASE = process.argv[2] || 'http://127.0.0.1:3400';
+const BASE = process.argv[2] || 'http://127.0.0.1:2200';
 const PAGES = (process.argv[3] || '/models,/machines,/settings,/,/chats,/products,/recipes').split(',');
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = Number(process.env.E2E_CDP_PORT || 9333); // give parallel runs different ports
