@@ -21,10 +21,16 @@ function headline(useCase: string, s: Record<string, any> | null): { name: strin
 // does not answer use its last report, so its models do not vanish from the pickers.
 // ponytail: in-memory, lost on restart; the first check after a restart still has to succeed.
 const lastReport = new Map<string, unknown[]>();
-async function machineModels(p: { id: string; type: string; baseUrl: string }) {
+type Machine = { id: string; type: string; baseUrl: string; availableModels?: string[]; resources?: { loadedModelNames?: string[] } };
+async function machineModels(p: Machine) {
   const r = await askMachine(p);
   if (r) lastReport.set(p.id, r);
-  return r ?? lastReport.get(p.id) ?? null;
+  return r ?? lastKnown(p);
+}
+/** Last report, else what the watchdog last discovered (kept across restarts). */
+function lastKnown(p: Machine): unknown[] | null {
+  const loaded = new Set(p.resources?.loadedModelNames ?? []);
+  return lastReport.get(p.id) ?? (p.availableModels?.length ? p.availableModels.map((model) => ({ model, provider: p.id, sizeGb: null, params: null, quant: null, arch: null, loaded: loaded.has(model) })) : null);
 }
 async function askMachine(p: { id: string; type: string; baseUrl: string }): Promise<unknown[] | null> {
   try {
@@ -86,7 +92,7 @@ export function registerExamRoutes(app: Express) {
     const curated = modelRegistry().models;
     // A machine the watchdog last saw offline keeps its last report (its models stay listed; the pickers grey them out).
     const machines = state.providers.filter((p) => p.enabled && ['ollama', 'lmstudio'].includes(p.type));
-    const reported = (await Promise.all(machines.map((p) => (p.status === 'online' ? machineModels(p) : lastReport.get(p.id) ?? null)))).flatMap((x) => (x ?? []) as any[]);
+    const reported = (await Promise.all(machines.map((p) => (p.status === 'online' ? machineModels(p) : lastKnown(p))))).flatMap((x) => (x ?? []) as any[]);
     const deps = deployments();
     const board = leaderboard();
     // Ollama reports "name:latest"; the register may hold the bare name (the same model).
