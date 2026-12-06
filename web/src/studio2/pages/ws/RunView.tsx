@@ -62,7 +62,7 @@ export function RunView({ chatId, title, ais, onMove, reload }: Props) {
   const blockOf = (s: Step) => R.blocks[s.index];
   const latestOf = (bi: number) => [...run.steps].reverse().find((s) => s.index === bi);
   const tallyAt = R.blocks.findIndex((b, i) => b.kind === 'tally' && i > (cur?.index ?? 0)); // the Standoff running now (a chat can run on with a second one)
-  const part = (i: number) => /^p\d+-/.exec(R.blocks[i]?.id ?? '')?.[0] ?? '', partStart = cur ? R.blocks.findIndex((b, i) => part(i) === part(cur.index)) : 0;
+  const part = (i: number) => /^p\d+-/.exec(R.blocks[i]?.id ?? '')?.[0] ?? '', partStart = cur ? R.blocks.findIndex((_, i) => part(i) === part(cur.index)) : 0;
   const inStandoff = tallyAt > 0 && cur && !cur.done && cur.index > partStart && part(tallyAt) === part(cur.index);
   const free = dock.filter((d) => !run.ctx.ais.includes(d.id) && (d.id !== 'kimi' || run.kimiOn));
   const locals = ais.filter((a) => a.k === 'local' && !a.dis && !run.ctx.ais.includes(a.key));
