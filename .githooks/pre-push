@@ -2,5 +2,9 @@
 # NH-1: no CI runs on GitHub for now, so nothing reaches the remote without the local checks.
 # Docs-only pushes skip them. Enable once per clone: git config core.hooksPath .githooks
 changed=$(git diff --name-only @{push}.. 2>/dev/null || git diff --name-only HEAD~1)
-if [ -n "$changed" ] && ! echo "$changed" | grep -qvE '^docs/|\.md$'; then exit 0; fi
+# Rust work: run its unit tests when rust/ changed (local only; never on CI runners).
+if echo "$changed" | grep -q '^rust/'; then
+  (source ~/.cargo/env && cargo test --manifest-path rust/Cargo.toml -p nexushub-engine --features test-vault) || exit 1
+fi
+if [ -n "$changed" ] && ! echo "$changed" | grep -qvE '^docs/|\.md$|^rust/'; then exit 0; fi
 exec bash scripts/check.sh
