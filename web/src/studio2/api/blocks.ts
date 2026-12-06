@@ -34,7 +34,8 @@ export const blocksApi = {
   followUp: (id: string, text: string, to: string | string[]) => req<{ run: Run }>(`/api/v1/blocks/chats/${id}/followup`, json('POST', { text, to })),
   swap: (id: string, from: string, to: string) => req<{ run: Run }>(`/api/v1/blocks/chats/${id}/swap`, json('POST', { from, to })),
   drop: (id: string, ai: string) => req<{ run: Run }>(`/api/v1/blocks/chats/${id}/drop`, json('POST', { ai })),
-  chain: (id: string, b: { recipeId: string; ais?: string[]; question?: string }) => req<{ chat: { id: string }; run: Run }>(`/api/v1/blocks/chats/${id}/chain`, json('POST', b)),
+  continueHere: (id: string, b: { recipe: Recipe; ais: string[]; note?: string }) => req<{ run: Run }>(`/api/v1/blocks/chats/${id}/continue`, json('POST', b)),
+  chain: (id: string, b: { recipeId?: string; recipe?: Recipe; ais?: string[]; question?: string }) => req<{ chat: { id: string }; run: Run }>(`/api/v1/blocks/chats/${id}/chain`, json('POST', b)),
   trash: (id: string) => req<{ ok: true }>(`/api/v1/blocks/chats/${id}/trash`, json('POST', {})),
   /** Phase 8: the recipe helper (a local model) and the versions of one of your recipes. */
   helper: (recipe: Recipe, message: string) => req<{ recipe: Recipe; said: string; by: string }>('/api/v1/blocks/helper', json('POST', { recipe, message })),

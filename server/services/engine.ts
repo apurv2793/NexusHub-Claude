@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Action, begin, type Ctx, dropAi, followUp, onAnswer, onOwner, type Recipe, type RunState, swapAi, withFirstInputs } from '../../shared/engine.ts';
+import { type Action, begin, continueWith, type Ctx, dropAi, followUp, onAnswer, onOwner, type Recipe, type RunState, swapAi, withFirstInputs } from '../../shared/engine.ts';
 import { assertModelAllowed, deployments, isCloudProvider, writeJsonAtomic } from '../modelRegistry.ts';
 import { state } from '../state.ts';
 import { drafter, drafterOpts, localComplete, stripThinking } from './brain.ts';
@@ -205,6 +205,15 @@ export const ownerDrop = (chat: string, ai: string) => serial(chat, () => {
   let out;
   try { out = dropAi(s, ai); } catch (e) { throw new EngineError(e instanceof Error ? e.message : String(e)); }
   if (st) forgetTurn(ai, chat, st.key); // its typed or waiting turn is no longer waited for
+  apply(out.state as Saved, out.actions);
+  return out.state as Saved;
+});
+
+export const ownerContinue = (chat: string, recipe: Recipe, ais: string[], note: string) => serial(chat, () => {
+  const s = loadRun(chat);
+  if (!s) throw new EngineError('No such run.', 404);
+  let out;
+  try { out = continueWith(s, recipe, ais, displayNames(ais), note); } catch (e) { throw new EngineError(e instanceof Error ? e.message : String(e), 409); }
   apply(out.state as Saved, out.actions);
   return out.state as Saved;
 });
