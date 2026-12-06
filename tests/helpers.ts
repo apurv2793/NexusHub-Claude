@@ -59,7 +59,9 @@ export function testServer(port: number): TestServer {
       // Own process group (detached), so stop() can signal the real server and
       // not just the `npx` wrapper — otherwise a "stopped" server can keep
       // answering on its port and a restart test talks to the old process.
-      child = spawn('npx', ['tsx', 'server/index.ts'], {
+      // NEXUSHUB_ENGINE=rust: the same tests against the Rust engine (rust/PARITY.md). Build it first: rust/scripts/parity.sh.
+      const rust = process.env.NEXUSHUB_ENGINE === 'rust';
+      child = spawn(rust ? path.join(process.cwd(), 'rust/target/debug/nexushub-engine') : 'npx', rust ? [] : ['tsx', 'server/index.ts'], {
         detached: true,
         env: {
           ...process.env,
