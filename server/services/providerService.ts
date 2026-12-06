@@ -16,7 +16,9 @@ import type { ModelProvider } from '../../shared/types.ts';
  * measured from the actual endpoints. Nothing here is invented.
  */
 
-const DISCOVERY_TIMEOUT_MS = 8000;
+// 419c over Tailscale swings between 0.5 and 10 s (once 32 s) per request (6 Dec): 8 s flipped it offline again and
+// again. A machine that answers is never this slow when it is truly down, so a longer wait only delays "offline".
+const DISCOVERY_TIMEOUT_MS = 20_000;
 
 interface DiscoveryResult {
   online: boolean;
