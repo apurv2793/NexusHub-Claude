@@ -346,7 +346,7 @@ export function Home() {
                   <td><span style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{r.acts.map((a) => act(a, r))}</span></td></tr>)}
                 {!needs.length && <tr><td /><td colSpan={4} className="muted">{today ? 'Nothing needs you right now.' : '—'}</td></tr>}
               </tbody></table>
-              <div className="pf"><span className="muted small">↗ opens the page it belongs to · quick yes/no stays here</span><span><button className="btn ok" id="go" disabled>{nPicked ? `Work on ${nPicked} selected in Workspace →` : 'Select items to work on'}</button><NotBuilt what="Workspace hand-off" /></span></div></div>
+              <div className="pf"><span className="muted small">↗ opens the page it belongs to · quick yes/no stays here</span><span><button className="btn ok" id="go" disabled>{nPicked ? `Work on ${nPicked} selected in Chats →` : 'Select items to work on'}</button><NotBuilt what="Chats hand-off" /></span></div></div>
           </div></div>
         </Top>
 

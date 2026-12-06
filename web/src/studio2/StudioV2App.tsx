@@ -74,6 +74,8 @@ export default function StudioV2App() {
     const first = setTimeout(get, 0), t = setInterval(get, 20_000);
     return () => { clearTimeout(first); clearInterval(t); };
   }, [pathname]);
+  // The browser tab names the page (walkthrough, 7 Dec: it said "NexusHub · Today" everywhere).
+  useEffect(() => { const n = NAV.find((x) => (x.to === '/' ? pathname === '/' : pathname.startsWith(x.to))); document.title = n ? `${n.label} · NexusHub` : 'NexusHub'; }, [pathname]);
   const guide = guideFor(pathname);
   const sit = health?.env === 'sit';
 

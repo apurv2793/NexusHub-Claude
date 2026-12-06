@@ -4,7 +4,7 @@
 export interface NavItem { to: string; icon: string; label: string; guide: string }
 export const NAV: NavItem[] = [
   { to: '/', icon: 'M3 11 12 3l9 8M5 9.5V21h5v-6h4v6h5V9.5', label: 'Home', guide: 'r-home' },
-  { to: '/chats', icon: 'M4 4h16v12H10l-6 5z M8 9h8 M8 12h5', label: 'Workspace', guide: 'r-workspace' },
+  { to: '/chats', icon: 'M4 4h16v12H10l-6 5z M8 9h8 M8 12h5', label: 'Chats', guide: 'r-workspace' },
   { to: '/products', icon: 'M12 2.5 20.5 7v10L12 21.5 3.5 17V7z M3.5 7 12 11.5 20.5 7 M12 11.5v10', label: 'Products', guide: 'r-products' },
   { to: '/models', icon: 'M7 7h10v10H7z M10 10h4v4h-4z M9.5 3v4 M14.5 3v4 M9.5 17v4 M14.5 17v4 M3 9.5h4 M3 14.5h4 M17 9.5h4 M17 14.5h4', label: 'Models', guide: 'r-models' },
   { to: '/machines', icon: 'M3 4h18v6H3z M3 14h18v6H3z M6.5 7h2 M6.5 17h2 M15 7h3 M15 17h3', label: 'Machines', guide: 'r-machines' },
