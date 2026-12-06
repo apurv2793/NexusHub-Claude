@@ -3,6 +3,10 @@
 What changed in each version, newest first. Settings › About › Changes shows this file. Only what the git history
 shows is written here.
 
+## Walkthrough fixes: Chats — 7 Dec 2026
+- The chat list on the left shows as soon as your chats are read, instead of saying "no standalone chats yet" (and "0 served" under each product) for a few seconds while the machines were checked. Until then it says "loading your chats…" and "…".
+- The browser tab names the page you are on (e.g. "Chats · NexusHub"; it said "NexusHub · Today" everywhere), and the rail calls the chats page **Chats** (it said Workspace).
+
 ## Desktop launchers — 7 Dec 2026
 - Two Desktop icons, made by `bash scripts/launchers/install.sh`: **NexusHub-Claude PROD** (live app, :3200) and **NexusHub-Claude TEST** (test copy, :2200). Each starts its server only if it is down (PROD never restarts a running server) and opens it in a Google Chrome tab.
 

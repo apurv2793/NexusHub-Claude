@@ -62,6 +62,14 @@ test('W7: Studio is the app at /, the old Control Room at /legacy, old /studio l
   assert.match(html, /<html lang="en" class="studio">/);
   assert.match(html, /<title>NexusHub · Today<\/title>/);
   assert.match(html, /class="nx-boot"/);
+  // Walkthrough 7 Dec: Studio v2 names each page in the browser tab (it said "NexusHub · Today" everywhere), the rail
+  // calls the chats page Chats, and the chat list no longer waits for the machine checks (it showed "no chats yet").
+  assert.match(read('web/src/studio2/StudioV2App.tsx'), /document\.title = n \? `\$\{n\.label\} · NexusHub`/);
+  assert.match(read('web/src/studio2/nav.ts'), /to: '\/chats', [^\n]*label: 'Chats'/);
+  const wsPage = read('web/src/studio2/pages/Workspace.tsx');
+  assert.match(wsPage, /const listed = ws\.list\(\)\.then/);
+  assert.doesNotMatch(wsPage, /allSettled\(\[ws\.list\(\)/);
+  assert.match(wsPage, /'loading your chats…'/);
   // No Studio link still points at the old /studio address.
   const studioDir = 'web/src/studio';
   const files = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(d, e.name)) : [path.join(d, e.name)]));

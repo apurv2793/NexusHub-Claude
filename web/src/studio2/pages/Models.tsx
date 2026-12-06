@@ -274,7 +274,7 @@ function ChatDrawer({ m, close }: { m: RegisterModel; close: () => void }) {
       </div>
       <div style={{ display: 'flex', gap: 6 }}><input className="inp" style={{ flex: 1, color: 'var(--tx)' }} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder="Ask something… (Enter sends)" />
         <span className="btn pri" data-guide="ch-send" style={{ fontSize: 12, margin: 0, opacity: q.trim() && !busy ? 1 : 0.5 }} onClick={send}>Send</span></div>
-      <div style={{ marginTop: 10 }}><span className="btn gh" data-guide="ch-full" style={{ fontSize: 12, opacity: busy ? 0.5 : 1 }} onClick={openFull}>Open as full chat ↗</span> <span className="dim" style={{ fontSize: 11 }}>a Workspace chat with this model and the answers above</span>{err && <div className="n" style={{ fontSize: 12 }}>{err}</div>}</div>
+      <div style={{ marginTop: 10 }}><span className="btn gh" data-guide="ch-full" style={{ fontSize: 12, opacity: busy ? 0.5 : 1 }} onClick={openFull}>Open as full chat ↗</span> <span className="dim" style={{ fontSize: 11 }}>a chat in Chats with this model and the answers above</span>{err && <div className="n" style={{ fontSize: 12 }}>{err}</div>}</div>
     </div>
   );
 }

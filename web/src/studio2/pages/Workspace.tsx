@@ -26,18 +26,21 @@ import '../mockup-css/existing-project-walkthrough.css';
 const BUILT_COL: Record<string, string> = { Manifold: '#5affc0', Ashbound: '#ffb35a', CineForge: '#ff9cf7', Greyspace: '#9be7ff', SIDESHOW: '#ffd15a' };
 const pcol = (name: string) => BUILT_COL[name] ?? productOf(name)?.color;
 export type Dlg = { src: { k: 'chat' | 'project'; id: string }; mv: 'new' | 'existing' | 'product'; pname: string; proj: string; prod: string; inProd: string; ack: boolean; drop: string | null };
-type Data = { list: Listing; reg: RegisterModel[]; fleet: FleetLoad | null; services: ServiceOverview[]; health: Health | null; now: number; err: string ; tools: CliTool[] | null; lanes: Record<'qwen' | 'agy', string[]> | null};
+type Data = { list: Listing; listed: boolean; served: boolean; reg: RegisterModel[]; fleet: FleetLoad | null; services: ServiceOverview[]; health: Health | null; now: number; err: string ; tools: CliTool[] | null; lanes: Record<'qwen' | 'agy', string[]> | null};
 
 export function Workspace() {
   const nav = useNavigate();
   const { pathname, search } = useLocation();
   const [, , kind, id] = pathname.split('/'); // /chats/c/<id> · /chats/p/<id> · /chats/new · /chats/projects/new
-  const [d, setD] = useState<Data>({ list: { chats: [], projects: [], undo: null }, reg: [], fleet: null, services: [], health: null, now: 0, err: '', tools: null, lanes: null });
+  const [d, setD] = useState<Data>({ list: { chats: [], projects: [], undo: null }, listed: false, served: false, reg: [], fleet: null, services: [], health: null, now: 0, err: '', tools: null, lanes: null });
   const load = useCallback(async () => {
-    const r = await Promise.allSettled([ws.list(), api.modelRegister(), api.fleetLoad(), api.servicesOverview(), api.health(), cli.tools(), cli.laneModels()]);
+    // The chat list shows as soon as it is read: the other calls ask the machines and can take up to 6 s (walkthrough, 7 Dec).
+    const listed = ws.list().then((list) => setD((p) => ({ ...p, list, listed: true, now: Date.now(), err: '' })),
+      () => setD((p) => ({ ...p, err: 'Your chats and projects could not be read; what is shown may be out of date.' })));
+    const r = await Promise.allSettled([api.modelRegister(), api.fleetLoad(), api.servicesOverview(), api.health(), cli.tools(), cli.laneModels()]);
     const v = <T,>(x: PromiseSettledResult<T>, prev: T) => (x.status === 'fulfilled' ? x.value : prev);
-    setD((p) => ({ list: v(r[0], p.list), reg: v(r[1], { models: p.reg }).models, fleet: v(r[2], p.fleet), services: v(r[3], { services: p.services }).services, health: v(r[4], p.health), now: Date.now(), tools: v(r[5], { tools: p.tools ?? [] }).tools, lanes: v(r[6], p.lanes),
-      err: r[0].status === 'rejected' ? 'Your chats and projects could not be read; what is shown may be out of date.' : '' }));
+    setD((p) => ({ ...p, reg: v(r[0], { models: p.reg }).models, fleet: v(r[1], p.fleet), services: v(r[2], { services: p.services }).services, served: p.served || r[2].status === 'fulfilled', health: v(r[3], p.health), now: Date.now(), tools: v(r[4], { tools: p.tools ?? [] }).tools, lanes: v(r[5], p.lanes) }));
+    await listed; // callers that await load() still get the fresh list
   }, []);
   useEffect(() => { const t = setTimeout(load, 0), i = setInterval(load, 60_000); return () => { clearTimeout(t); clearInterval(i); }; }, [load]);
   const { list, reg, fleet, services, now } = d;
@@ -192,17 +195,17 @@ export function Workspace() {
       {drag && <div className="rhint">Drop on a project or product (or "new project"). Valid drop spots outline in pink.</div>}
       {d.err && <div className="rhint">{d.err}</div>}
       <div className="tscroll">
-        <div className="tsec" onClick={() => toggle('chats')}>{tw('chats')} ✎ CHATS <span>{list.chats.filter((c) => !c.projectId).length} standalone</span></div>
+        <div className="tsec" onClick={() => toggle('chats')}>{tw('chats')} ✎ CHATS <span>{d.listed ? `${list.chats.filter((c) => !c.projectId).length} standalone` : '…'}</span></div>
         {(open.chats || q) && (more || q ? standalone : standalone.slice(0, 5)).map((c) => (
           <div key={c.id} className={`tn${kind === 'c' && id === c.id ? ' on' : ''}${dlg?.src.id === c.id ? ' target' : ''}`} aria-current={(kind === 'c' && id === c.id) || undefined} style={{ '--d': 1 } as CSSProperties}
             data-guide={c.id === standalone[0]?.id ? 'tr-chat' : undefined} {...dragProps({ k: 'chat', id: c.id })} onClick={() => nav(`/chats/c/${c.id}`)}>
             <span className="ic">{modeOf(c.mode).ic}</span><span className="tl">{c.title}</span><small>{busy[c.id] && <span className="run">▶ </span>}{c.waiting ? <span style={{ color: 'var(--am)' }}>⧗ </span> : null}{now ? ago(c.updatedAt, now) : ''}</small>
           </div>
         ))}
-        {open.chats && !q && !standalone.length && <div className="tn" style={{ '--d': 1, color: 'var(--dim)', cursor: 'default' } as CSSProperties}>no standalone chats yet</div>}
+        {open.chats && !q && !standalone.length && <div className="tn" style={{ '--d': 1, color: 'var(--dim)', cursor: 'default' } as CSSProperties}>{d.listed ? 'no standalone chats yet' : 'loading your chats…'}</div>}
         {open.chats && !q && standalone.length > 5 && <button className="more" style={{ display: 'block', width: 'calc(100% - 28px)' }} onClick={() => setMore((m) => !m)}>{more ? '▴ Last 5 only' : `▾ See more (${standalone.length - 5})`}</button>}
 
-        <div className="tsec" onClick={() => toggle('projects')}>{tw('projects')} ▦ PROJECTS <span>{list.projects.filter((p) => !p.product).length} standalone</span>
+        <div className="tsec" onClick={() => toggle('projects')}>{tw('projects')} ▦ PROJECTS <span>{d.listed ? `${list.projects.filter((p) => !p.product).length} standalone` : '…'}</span>
           <button title="New project" aria-label="New project" style={{ marginLeft: 6, color: 'var(--cy)', fontSize: 13 }} onClick={(e) => { e.stopPropagation(); nav('/chats/projects/new'); }}>＋</button></div>
         {(open.projects || q) && <>
           <div className="dz2" onDragOver={(e) => { if (drag?.k === 'chat') e.preventDefault(); }} onDrop={dropOn('new')}>+ drop here: new project</div>
@@ -217,7 +220,7 @@ export function Workspace() {
             <div key={name}>
               <div className={`tn drop${isT ? ' target' : ''}${hot === name ? ' hot' : ''}`} style={{ '--d': 1, color: pcol(name) ?? 'var(--cy)' } as CSSProperties}
                 onDragOver={over('prod', name)} onDragLeave={() => setHot('')} onDrop={dropOn('prod', name)} onClick={() => toggle(name)}>
-                <span className="tw">{open[name] || q ? '▾' : '▸'}</span><span className="ic" style={{ color: pcol(name) }}>◆</span><span className="tl">{name}</span><small>{ps.length} project{ps.length === 1 ? '' : 's'} · {n} served</small>
+                <span className="tw">{open[name] || q ? '▾' : '▸'}</span><span className="ic" style={{ color: pcol(name) }}>◆</span><span className="tl">{name}</span><small>{d.listed ? `${ps.length} project${ps.length === 1 ? '' : 's'}` : '…'} · {d.served ? n : '…'} served</small>
               </div>
               {(open[name] || isT || q) && <>{isT && ghost(2, `${dlg?.src.k === 'project' ? '▦ ' : '▦ new project: '}${pv.label}`)}{ps.map((p) => projNode(p, 2))}</>}
             </div>
