@@ -191,7 +191,8 @@ Out of scope: someone with admin/root on the Mac, or a compromised macOS. We say
 ### 7.2 Vault (Keychain)
 
 - Every secret (provider keys, service keys, the admin token, encryption keys) is a Keychain item in your login
-  keychain, marked "this device only, when unlocked". Unlocked by your Mac login; never written to a file.
+  keychain: unlocked by your Mac login, not synced to iCloud, never written to a file. The stricter "this device only"
+  data-protection keychain needs a team-signed app (Q1, Developer ID); we switch to it then.
 - Key hierarchy: one **master key** (random 256-bit) in Keychain → per-purpose keys derived with HKDF (store key,
   audit key) → **one random key per chat**, stored wrapped (encrypted) by the master key next to the chat.
   Losing one chat key exposes one chat; rotating the master key re-wraps chat keys without re-encrypting chats.

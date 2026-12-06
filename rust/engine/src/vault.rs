@@ -33,16 +33,13 @@ impl Vault {
         }
     }
 
+    /// ponytail: legacy login keychain (unlocked by the Mac login, never synced to iCloud). The data-protection
+    /// keychain with "this device only" access control needs a team-signed app (Apple Developer ID, owner Q1:
+    /// later); switch to set_generic_password_options + SecAccessControl then.
     #[cfg(not(feature = "test-vault"))]
     pub fn set(&self, name: &str, value: &[u8]) -> Result<(), String> {
-        use security_framework::access_control::{ProtectionMode, SecAccessControl};
-        use security_framework::passwords::{delete_generic_password, set_generic_password_options, PasswordOptions};
-        let _ = delete_generic_password(&self.service, name);
-        let mut opts = PasswordOptions::new_generic_password(&self.service, name);
-        let ac = SecAccessControl::create_with_protection(Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly), 0)
-            .map_err(|e| format!("Keychain access control: {e}"))?;
-        opts.set_access_control(ac);
-        set_generic_password_options(value, opts).map_err(|e| format!("Keychain write failed: {e}"))
+        security_framework::passwords::set_generic_password(&self.service, name, value)
+            .map_err(|e| format!("Keychain write failed: {e}"))
     }
 
     #[cfg(feature = "test-vault")]

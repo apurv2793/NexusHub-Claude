@@ -1,0 +1,16 @@
+[package]
+name = "nexushub-app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+block2 = "0.6.2"
+nexushub-engine = { version = "0.1.0", path = "../engine" }
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", features = ["NSString", "NSError"] }
+objc2-local-authentication = { version = "0.3.2", features = ["LAContext", "block2"] }
+tauri = { version = "2.13.0", features = [] }
+tokio = { version = "1.54.1", features = ["net"] }
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
