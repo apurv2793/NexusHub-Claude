@@ -17,13 +17,22 @@ function headline(useCase: string, s: Record<string, any> | null): { name: strin
 }
 
 /** What a machine reports about its models (measured; null = could not ask). */
+// A machine on a slow link (419c over Tailscale took 1.3–5 s on 6 Dec) answers late: wait up to 6 s, and when it still
+// does not answer use its last report, so its models do not vanish from the pickers.
+// ponytail: in-memory, lost on restart; the first check after a restart still has to succeed.
+const lastReport = new Map<string, unknown[]>();
 async function machineModels(p: { id: string; type: string; baseUrl: string }) {
+  const r = await askMachine(p);
+  if (r) lastReport.set(p.id, r);
+  return r ?? lastReport.get(p.id) ?? null;
+}
+async function askMachine(p: { id: string; type: string; baseUrl: string }): Promise<unknown[] | null> {
   try {
     const base = p.baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '');
     if (p.type === 'ollama') {
       const [tags, ps] = await Promise.all([
-        fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json()),
-        fetch(`${base}/api/ps`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => ({ models: [] })),
+        fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(6000) }).then((r) => r.json()),
+        fetch(`${base}/api/ps`, { signal: AbortSignal.timeout(6000) }).then((r) => r.json()).catch(() => ({ models: [] })),
       ]);
       const loaded = new Set((ps.models ?? []).map((m: any) => m.name));
       return (tags.models ?? []).map((m: any) => ({
@@ -33,7 +42,7 @@ async function machineModels(p: { id: string; type: string; baseUrl: string }) {
       }));
     }
     if (p.type === 'lmstudio') {
-      const d = await fetch(`${base}/api/v0/models`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json());
+      const d = await fetch(`${base}/api/v0/models`, { signal: AbortSignal.timeout(6000) }).then((r) => r.json());
       return (d.data ?? []).map((m: any) => ({
         model: m.id, provider: p.id, sizeGb: null, params: null, quant: m.quantization ?? null, arch: m.arch ?? null, loaded: m.state === 'loaded',
       }));
@@ -75,8 +84,9 @@ export function registerExamRoutes(app: Express) {
 
   app.get('/api/v1/model-register', async (_req: Request, res: Response) => {
     const curated = modelRegistry().models;
-    const online = state.providers.filter((p) => p.status === 'online' && ['ollama', 'lmstudio'].includes(p.type));
-    const reported = (await Promise.all(online.map(machineModels))).flatMap((x) => x ?? []);
+    // A machine the watchdog last saw offline keeps its last report (its models stay listed; the pickers grey them out).
+    const machines = state.providers.filter((p) => p.enabled && ['ollama', 'lmstudio'].includes(p.type));
+    const reported = (await Promise.all(machines.map((p) => (p.status === 'online' ? machineModels(p) : lastReport.get(p.id) ?? null)))).flatMap((x) => (x ?? []) as any[]);
     const deps = deployments();
     const board = leaderboard();
     // Ollama reports "name:latest"; the register may hold the bare name (the same model).

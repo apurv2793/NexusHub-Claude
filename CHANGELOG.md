@@ -4,6 +4,7 @@ What changed in each version, newest first. Settings › About › Changes shows
 shows is written here.
 
 ## Chat redesign — 5 Dec 2026 (on main, version number not raised yet)
+- Models on a slow machine stay pickable: the model list waits up to 6 s for a machine and, when it still does not answer (or the watchdog last saw it offline), keeps its last report, so 419c's models no longer vanish from the AI pickers.
 - ⛓ Next recipe on a finished chat: pick any recipe, change its AIs and steps for this run, add a note, then **Continue here** (the steps run on in the same chat and AI windows, which remember everything) or **New chat** (a separate chat that reads this one). Draft treaty now follows the Standoff that is running.
 - One dock: one live terminal per AI (Qwen, Antigravity, Kimi, Claude, plus any you add in Settings › Dock); NexusHub writes each AI's `in.md`, types one line, you press Enter; answers are filed into the chat's folder (PR 255).
 - Memory and knowledge: the dock's waiting line survives restarts; a memory note per chat per AI; code (CodeGraph) and a project map (graphify) can be brought into a chat (PRs 256, 263).
