@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { ADMIN, call, createApi, createWorkflow, openAiStub, readFor, simAgent, sleep, testServer, waitForWorkflow } from './helpers.ts';
 
-const srv = testServer(3992);
+const srv = testServer(3975);
 const BASE = srv.base;
 before(() => srv.start());
 after(() => srv.stop());
