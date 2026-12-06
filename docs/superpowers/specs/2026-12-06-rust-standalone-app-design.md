@@ -83,6 +83,16 @@ Choice: **Leptos (client-side, built with `trunk`)**.
 - Reason 3: the output is plain static files, served by the engine exactly like `web/dist`, so the switch is just
   two URLs on the same server.
 
+Alternatives checked (6 Dec, owner asked):
+
+| Option | Kind | Fit here | Verdict |
+|---|---|---|---|
+| **Leptos 0.8** | web (WASM), fine-grained signals | runs in the same window as React, smallest bundles, mature, `trunk` already approved | **chosen** |
+| Dioxus 0.7 | web + desktop + mobile, signals, hot-patching | good; but needs its own `dx` CLI (another install), and its own mobile path overlaps Tauri's | runner-up: revisit if we drop Tauri for mobile |
+| Yew | web, React-like hooks | older model, slower releases | no |
+| Sycamore | web, SolidJS-like | pre-1.0, small community | no |
+| Slint / egui / Iced | native (draws its own window, not web) | cannot sit beside the React screens behind one switch, and would not be checked through the same HTTP path | no |
+
 The switch: the engine serves the React build (`web/dist`, built from the TypeScript repo at the synced commit) at `/`
 and the Leptos build at `/r/`. The window's menu (and a small corner toggle) flips between them and remembers the
 choice. Both talk to the same Rust API, so the React screens also cross-check the Rust engine's journey end to end.
@@ -96,12 +106,16 @@ Each part lists what is built, which existing TypeScript tests must pass against
 Test lists are a first cut, confirmed in each part's plan.
 
 ### Part 0 — Safe foundation
-- Tauri window, app icon, menu, the screen switch, ad-hoc signed `.app`.
+- Tauri window, app icon, menu, the screen switch, ad-hoc signed `.app`. The window signs in with a one-time link
+  (single use, 30 s) so the admin token never sits in the page.
 - Engine skeleton: `/api/v1/system/health`, admin token auth (Bearer + HttpOnly cookie, same as `server/auth.ts`),
   login, static serving, Host/Origin checks, the `NEXUSHUB_*` environment settings the test helper sets.
 - Vault (section 7.2), encrypted store (7.3), audit log (7.4), Touch ID gate (7.5), network fence (7.6), program
   allow-list (7.7).
-- Parity target: `security`, `safety`, `rotate-key`, `static`, `sit` tests (to confirm in the Part 0 plan).
+- Parity target (by test name; the rest of those files needs Part 1 routes): `S1: /api rejects requests without the admin token`,
+  `O4: health is public JSON…`, `O4: malformed JSON body…` (security), `Kimi stays off when NEXUSHUB_LOCAL_ONLY…` (safety).
+  `sit`, `rotate-key` and the cookie-login test move to Part 1 (they need providers/service keys); `static` checks
+  TypeScript source and stays TypeScript-only.
 - Owner tries: open the app, see health, flip the switch, add a test key (Touch ID), see it in the audit log, see the
   app refuse a host that is not on the list.
 
@@ -202,7 +216,8 @@ Out of scope: someone with admin/root on the Mac, or a compromised macOS. We say
   `prev` = SHA-256 of the previous entry, `mac` = HMAC with the audit key.
 - The latest hash is also kept in Keychain. At start and from the security page the engine re-walks the chain; a break,
   a missing tail or a wrong head shows a red "log was changed" banner and an audit entry of its own.
-- Never logged: secrets, chat text, prompts. Rotation: monthly files, each starting with the previous file's last hash.
+- Never logged: secrets, chat text, prompts. Rotation (later, when the file grows): monthly files, each starting with the
+  previous file's last hash.
 
 ### 7.5 Touch ID for risky acts
 
@@ -264,12 +279,21 @@ Out of scope: someone with admin/root on the Mac, or a compromised macOS. We say
 
 - **API drift**: the TypeScript app changes daily. Mitigation: sync at the start of each block, parity table, "API
   change" sections in PRs.
-- **Size**: ~266 endpoints. Mitigation: parts; endpoints a part does not cover answer 501 with a clear message.
+- **Size**: ~266 endpoints. Mitigation: parts; endpoints not yet ported answer the same JSON 404 as unknown paths, and
+  PARITY.md lists what is missing.
 - **Test timing assumptions**: some tests wait on timers tuned to Node; we match behaviour, and note any genuine
   difference in PARITY.md instead of bending tests.
 - **Keychain prompts on rebuild** (ad-hoc signing) — minor annoyance until Q1.
 
-## 12. Open questions for the owner
+## 12. Owner answers (6 Dec)
+
+1. Apple Developer ID: buy later. Ad-hoc signing until then.
+2. Leptos: proceed; alternatives checked (section 3), Leptos stays.
+3. Touch ID list: OK as written (419c model calls do not ask).
+4. Mobile is later. First goal is **vAlpha**: the whole Mac app (Parts 0–4). No full Xcode until mobile.
+5. Allowed hosts at start: loopback, Mac Ollama/LM Studio, 419c over Tailscale. Nothing else.
+
+### Original questions
 
 1. **Apple Developer ID** (paid, about US$99/year): needed for a properly signed and notarized app and for the phone app
    on a real phone. Until then: ad-hoc signing, fine for this Mac only. Buy it now, later, or never?
