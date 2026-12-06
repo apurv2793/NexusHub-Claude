@@ -89,6 +89,8 @@ export async function localComplete(
   system: string,
   user: string,
   opts: KimiCompleteOpts & { temperature?: number; json?: boolean; schema?: Record<string, unknown>; maxTokens?: number; think?: boolean | string; meta?: { loadMs?: number; tokens?: number };
+    /** Ollama keep_alive: 0 unloads the model as soon as it answers (owner 6 Dec: Inkling after a chat turn). Unset = Ollama's default. */
+    keepAlive?: number;
     /** The job this call serves. Required for a cloud provider: manifold.* (local-only) use cases are refused there. */
     useCase?: string } = {},
 ): Promise<string> {
@@ -109,7 +111,7 @@ export async function localComplete(
     const res = await fetch(`${provider.baseUrl.replace(/\/+$/, '')}/api/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, prompt: chatmlPrompt(system, user, opts.think === false ? false : undefined), raw: true, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}) }),
+      body: JSON.stringify({ model, ...(opts.keepAlive !== undefined ? { keep_alive: opts.keepAlive } : {}), prompt: chatmlPrompt(system, user, opts.think === false ? false : undefined), raw: true, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}) }),
       signal,
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);
@@ -126,7 +128,7 @@ export async function localComplete(
       // A schema forces the exact answer shape (Ollama structured outputs); plain JSON mode only forces valid JSON.
       // `think` (Ollama chat): reasoning on/off, or a level ("high", "medium") for a model that takes one (phase 8a);
       // unset keeps the model's default.
-      body: JSON.stringify({ model, messages, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}), ...(opts.think !== undefined ? { think: opts.think } : {}) }),
+      body: JSON.stringify({ model, ...(opts.keepAlive !== undefined ? { keep_alive: opts.keepAlive } : {}), messages, stream: false, options: { temperature, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) }, ...(opts.schema ? { format: opts.schema } : opts.json ? { format: 'json' } : {}), ...(opts.think !== undefined ? { think: opts.think } : {}) }),
       signal,
     });
     if (!res.ok) throw new Error(`${provider.name} returned status ${res.status}`);

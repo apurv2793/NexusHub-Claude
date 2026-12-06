@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { call, deskShell, openAiStub, projectFolder, sleep, testServer, type Stub } from './helpers.ts';
@@ -9,7 +10,7 @@ import { call, deskShell, openAiStub, projectFolder, sleep, testServer, type Stu
 // turns, and the pane menu (last answer, desk, restart keeping memory).
 const srv = testServer(3971), dir = projectFolder(), B = '/api/v1/blocks', D = '/api/v1/dock';
 const runs = path.join(dir, 'runs'), desks = path.join(dir, 'desks'), trash = path.join(dir, 'trash');
-const env = { NEXUSHUB_RUNS_DIR: runs, NEXUSHUB_DESKS_DIR: desks, NEXUSHUB_DOCK_FILE: path.join(dir, 'dock.json'), NEXUSHUB_DOCK_STATE: path.join(dir, 'dock-state.json'), NEXUSHUB_TERMINAL_SHELL: deskShell(dir), NEXUSHUB_DOCK_TICK_MS: '200', NEXUSHUB_BLOCK_RECIPES_FILE: path.join(dir, 'block-recipes.json'), NEXUSHUB_WORKSPACE_FILE: path.join(dir, 'workspace.json'), NEXUSHUB_TRASH_DIR: trash };
+const env = { NEXUSHUB_LOCAL_RETRY_MS: '300', NEXUSHUB_RUNS_DIR: runs, NEXUSHUB_DESKS_DIR: desks, NEXUSHUB_DOCK_FILE: path.join(dir, 'dock.json'), NEXUSHUB_DOCK_STATE: path.join(dir, 'dock-state.json'), NEXUSHUB_TERMINAL_SHELL: deskShell(dir), NEXUSHUB_DOCK_TICK_MS: '200', NEXUSHUB_BLOCK_RECIPES_FILE: path.join(dir, 'block-recipes.json'), NEXUSHUB_WORKSPACE_FILE: path.join(dir, 'workspace.json'), NEXUSHUB_TRASH_DIR: trash };
 let stub: Stub;
 before(async () => {
   stub = await openAiStub({ ps: [{ name: 'stub-model', size_vram: 1e9 }], reply: (b) => (/ONE line/.test(b) ? 'They agree on weekly; split on risk.' : 'Main point: weekly.\nVs others: first to answer') });
@@ -162,4 +163,30 @@ test('stop: a local turn running or waiting in its machine\'s line is never file
       assert.ok(!fs.existsSync(path.join(runs, c.body.chat.id, 'steps', '01-answer')), 'nothing filed for a stopped chat');
     }
   } finally { slow.close(); await call(srv.base, 'PUT', '/api/v1/providers/lmstudio-macbook', { baseUrl: stub.origin }); }
+});
+
+test('419c slow or away: a local turn is tried again until it answers (owner 6 Dec: they take part regardless of wait)', async () => {
+  let calls = 0;
+  const flaky = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url === '/api/tags' || req.url === '/api/ps' || req.url === '/api/version') return void res.end(JSON.stringify({ version: 'x', models: [{ name: 'stub-model', model: 'stub-model', size: 1e9, size_vram: 1e9 }] }));
+      if (++calls <= 2) { res.statusCode = 503; return void res.end('{}'); } // the link drops twice
+      res.end(JSON.stringify({ message: { role: 'assistant', content: 'Late but here.' }, choices: [{ message: { role: 'assistant', content: 'Late but here.' } }], done: true }));
+    });
+  });
+  await new Promise<void>((r) => flaky.listen(0, '127.0.0.1', () => r()));
+  const origin = `http://127.0.0.1:${(flaky.address() as { port: number }).port}`;
+  await call(srv.base, 'PUT', '/api/v1/providers/ollama-419c', { baseUrl: origin });
+  await post('/api/v1/providers/ollama-419c/test');
+  try {
+    const c = await post(`${B}/chats`, { recipeId: 'single', question: 'Slow box', ais: ['local:ollama-419c/stub-model'] });
+    assert.equal(c.status, 201, JSON.stringify(c.body));
+    const f = path.join(runs, c.body.chat.id, 'steps', '01-answer', 'local_ollama-419c_stub-model.md');
+    await until(async () => fs.existsSync(f), 'the 419c answer filed after the link came back');
+    assert.equal(fs.readFileSync(f, 'utf8'), 'Late but here.');
+    assert.equal(calls, 3, 'two failed tries, then the answer');
+    assert.ok((await run(c.body.chat.id)).log.some((l: string) => /slow to answer/.test(l)), 'the chat says it is trying again');
+  } finally { flaky.close(); await call(srv.base, 'PUT', '/api/v1/providers/ollama-419c', { baseUrl: stub.origin }); }
 });

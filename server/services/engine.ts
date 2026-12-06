@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Action, begin, continueWith, type Ctx, dropAi, followUp, onAnswer, onOwner, type Recipe, type RunState, swapAi, withFirstInputs } from '../../shared/engine.ts';
-import { assertModelAllowed, deployments, isCloudProvider, writeJsonAtomic } from '../modelRegistry.ts';
+import { assertModelAllowed, deployments, isCloudProvider, modelEntry, writeJsonAtomic } from '../modelRegistry.ts';
 import { state } from '../state.ts';
 import { drafter, drafterOpts, localComplete, stripThinking } from './brain.ts';
 import { cards, DockError, dropJob, dropQueued, forgetTurn, enqueue as dockTurn, isOut, onFiled } from './dock.ts';
@@ -81,15 +81,45 @@ function apply(s: Saved, actions: Action[]) {
   for (const st of done) void digest(s.chatId, st.key, s.recipe.blocks[st.index]?.title ?? st.key, st.answers);
 }
 
+// Owner (6 Dec): local models take part however long they take (419c's link is bursty). A turn that times out or can't
+// reach its machine is tried again after a pause, in the machine's line, for as long as the chat still asks this AI;
+// the owner's Stop, Drop or Swap ends it (a running try is cut within seconds). A real refusal (a missing model, a bad
+// request) is filed as before. ponytail: no cap on tries; the owner's Stop is the cap.
+const RETRY_MS = () => Number(process.env.NEXUSHUB_LOCAL_RETRY_MS) || 30_000;
+const TRY_MS = 30 * 60_000;
+const TRANSIENT = /timeout|timed out|abort|fetch failed|ECONN|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|socket|status 5\d\d/i;
+const stillAsked = (chat: string, label: string, who: string) => {
+  const s = loadRun(chat);
+  return !!s && s.status !== 'stopped' && s.steps.some((x) => x.key === label && !x.done && x.who.includes(who) && !(who in x.answers));
+};
+
 async function runLocal(chat: string, who: string, label: string, input: string) {
-  let text: string;
-  try {
-    const { provider, model } = localOf(who);
-    let out = '', ran = false;
-    await machineTurn({ chatId: chat, n: 0, i: 0, label: `${label} · ${model}`, provider, model, run: async () => { if (loadRun(chat)?.status === 'stopped') return; ran = true; out = await localComplete(provider, model, '', input, { timeoutMs: 300_000, maxTokens: 3000 }); } });
-    if (!ran || loadRun(chat)?.status === 'stopped') return; // taken out of the line, or stopped while it ran: nothing to file
-    text = out.trim() || '(empty answer)';
-  } catch (e) { text = `(${who} did not answer: ${e instanceof Error ? e.message : String(e)})`; }
+  let text = '';
+  for (let tries = 1; ; tries++) {
+    try {
+      const { provider, model } = localOf(who);
+      let out = '', ran = false, failed: unknown = null;
+      await machineTurn({ chatId: chat, n: 0, i: 0, label: `${label} · ${model}`, provider, model, run: async () => {
+        if (!stillAsked(chat, label, who)) return;
+        ran = true;
+        const ac = new AbortController(), watch = setInterval(() => { if (!stillAsked(chat, label, who)) ac.abort(); }, 5000);
+        // The machine's line swallows a turn's error, so it is caught here (it used to be filed as "(empty answer)").
+        const m = modelEntry(model); // owner 6 Dec: a model's chat settings spare the Mac (Inkling: medium thinking, unloaded after)
+        try { out = await localComplete(provider, model, '', input, { timeoutMs: TRY_MS, maxTokens: 3000, signal: ac.signal, ...(m?.chatThink ? { think: m.chatThink } : {}), ...(m?.chatUnload ? { keepAlive: 0 } : {}) }); } catch (e) { failed = e; } finally { clearInterval(watch); }
+      } });
+      if (failed) throw failed;
+      if (!ran || !stillAsked(chat, label, who)) return; // taken out of the line, stopped, dropped or swapped: nothing to file
+      text = out.trim() || '(empty answer)';
+      break;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!stillAsked(chat, label, who)) return;
+      if (!TRANSIENT.test(`${e instanceof Error ? e.name : ''} ${msg}`)) { text = `(${who} did not answer: ${msg})`; break; }
+      if (tries === 1 || tries % 10 === 0) void serial(chat, () => { const s = loadRun(chat); if (s) { s.log.push(`${displayNames([who])[who]} is slow to answer ${label} (${msg}); trying again (try ${tries + 1})`); store(s); } });
+      await new Promise((r) => setTimeout(r, RETRY_MS()));
+      if (!stillAsked(chat, label, who)) return;
+    }
+  }
   const dir = path.join(runFolder(chat), 'steps', label);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${who.replace(/[^\w.-]/g, '_')}.md`), text);

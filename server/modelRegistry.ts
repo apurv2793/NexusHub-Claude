@@ -27,6 +27,10 @@ export interface ModelRegistry {
     thinkLevels?: string[];
     /** Phase 9: job prefixes the owner keeps this model off ("manifold."): promote and backup refused, exams allowed. */
     excludeJobs?: string[];
+    /** Owner, 6 Dec: the thinking level a chat turn runs this model at (lighter than its default, to spare the Mac). */
+    chatThink?: string;
+    /** Owner, 6 Dec: unload the model as soon as its chat turn ends (Ollama keep_alive 0), freeing its memory. */
+    chatUnload?: boolean;
     /** Prompt modes the model itself reads (docs/models/). syntax has {mode} and {prompt}, e.g. "{REASON:{mode}} {prompt}";
      *  instructPrefix: a prefix that turns any listed mode into its instruct twin ("i" → ixlogic). */
     modes?: { syntax: string; list: string[]; instructPrefix?: string; source?: string };
@@ -147,6 +151,8 @@ export function assertNotExcluded(modelId: string, ...jobs: Array<string | undef
   const hit = (m?.excludeJobs ?? []).find((x) => jobs.some((j) => j?.startsWith(x)));
   if (hit) throw new Error(`The owner keeps ${m?.label ?? modelId} off ${hit}* jobs (registry excludeJobs), so it can't serve "${jobs[0]}".`);
 }
+/** A model's registry entry, by its id with or without ":latest". */
+export const modelEntry = (modelId: string) => modelRegistry().models[modelId] ?? modelRegistry().models[modelId.replace(/:latest$/, '')];
 export const isExcluded = (modelId: string, ...jobs: Array<string | undefined>) => { try { assertNotExcluded(modelId, ...jobs); return false; } catch { return true; } };
 
 /** Throws when `modelId` is role-locked and `useCase` is not one of its jobs. */
@@ -278,7 +284,7 @@ export function promoteDeployment(key: string, target: DeploymentTarget, knownPr
   const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
   const d: Deployment | undefined = deployments()[key];
   if (!d) throw new Error(`Unknown deployment "${key}"`);
-  if (!raw.models?.[target.model]) throw new Error(`Unknown model "${target.model}" — add it to the registry first`);
+  if (!raw.models?.[target.model] && !raw.models?.[target.model.replace(/:latest$/, '')]) throw new Error(`Unknown model "${target.model}" — add it to the registry first`);
   if (knownProviders && !knownProviders.includes(target.provider)) throw new Error(`Unknown provider "${target.provider}" — connect it first`);
   // Phase 8b: the same model at another thinking level is a different row, so it may be promoted over itself.
   const same = (a?: DeploymentTarget | null) => a?.provider === target.provider && a?.model === target.model && (a?.think ?? null) === (target.think ?? null);
@@ -295,7 +301,7 @@ export function setFallback(key: string, target: DeploymentTarget, remove = fals
   const raw = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'));
   const d: Deployment | undefined = deployments()[key];
   if (!d) throw new Error(`Unknown deployment "${key}"`);
-  if (!raw.models?.[target.model]) throw new Error(`Unknown model "${target.model}" — add it to the registry first`);
+  if (!raw.models?.[target.model] && !raw.models?.[target.model.replace(/:latest$/, '')]) throw new Error(`Unknown model "${target.model}" — add it to the registry first`);
   if (knownProviders && !knownProviders.includes(target.provider)) throw new Error(`Unknown provider "${target.provider}" — connect it first`);
   // Phase 8b: the same model at another thinking level is a different row, so it may be promoted over itself.
   const same = (a?: DeploymentTarget | null) => a?.provider === target.provider && a?.model === target.model && (a?.think ?? null) === (target.think ?? null);

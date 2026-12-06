@@ -19,8 +19,12 @@ export function beginCall(service: string, provider: string, model: string): str
   return id;
 }
 
+const ended: Array<() => void> = [];
+/** Called whenever a call ends (the machine lines start a waiting chat turn at once: products go first). */
+export const onCallEnd = (f: () => void) => { ended.push(f); };
 export function endCall(id: string): void {
   calls.delete(id);
+  for (const f of ended) f();
 }
 
 export const activeCalls = (): ActiveCall[] => [...calls.values()];
