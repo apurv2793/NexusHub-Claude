@@ -90,3 +90,11 @@ test('⌘/ ask: a local model answers from the guide steps, and says which ones'
   assert.equal((await call(srv.base, 'POST', '/api/v1/helper/ask', { q: '' })).status, 400);
   assert.equal((await call(srv.base, 'POST', '/api/v1/helper/ask', { q: 'x'.repeat(501) })).status, 400);
 });
+
+// Walkthrough 16 Dec: the Chats guide still said "Workspace" after the rail was renamed. A page's guide is named
+// like its rail button, so a rename can't leave the guide behind.
+test('every guide is named like its page in the side rail', async () => {
+  const { NAV } = await import('../web/src/studio2/nav.ts');
+  const off = GUIDE_LIST.flatMap((g) => { const n = NAV.find((x) => x.to === g.path); return n && n.label !== g.label ? [`${g.path}: guide "${g.label}", rail "${n.label}"`] : []; });
+  assert.deepEqual(off, []);
+});

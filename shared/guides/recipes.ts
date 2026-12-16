@@ -5,7 +5,7 @@ import type { Guide } from './types.ts';
 // record. Each target is a data-guide on that page; the journey test walks the steps in order.
 export const recipesGuide: Guide = {
   page: 'recipes',
-  label: 'Recipe studio',
+  label: 'Recipes',
   path: '/recipes',
   areas: ['Recipe list', 'Stages', 'Prompts', 'Canvas', 'Check, test & publish', 'Runs & track record'],
   steps: [

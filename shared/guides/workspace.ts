@@ -7,12 +7,12 @@ import type { Guide } from './types.ts';
 const NEW = '/chats/new';
 export const workspaceGuide: Guide = {
   page: 'workspace',
-  label: 'Workspace',
+  label: 'Chats',
   path: '/chats',
   areas: ['Side rail', 'New chat: recipe and question', 'New chat: who and start', 'A chat', 'Moving', 'Projects'],
   steps: [
     // ---- side rail
-    { area: 0, title: 'Open the Workspace', youDo: 'Click **✦** (Workspace) in the side rail.', youSee: 'The tree on the left (✎ Chats, ▦ Projects, ◆ Products, with a search box) and the Start screen for a new chat.', target: 'r-workspace', test: 'Chats shows the last 5, with "See more" when there are more.', act: 'click' },
+    { area: 0, title: 'Open Chats', youDo: 'Click **Chats** (the speech-bubble icon) in the side rail.', youSee: 'The tree on the left (✎ Chats, ▦ Projects, ◆ Products, with a search box) and the Start screen for a new chat.', target: 'r-workspace', test: 'Chats shows the last 5, with "See more" when there are more.', act: 'click' },
     { area: 0, title: 'Open New chat', youDo: 'Click **+ New chat** at the top of the tree.', youSee: 'The Start screen, "What do you want to run?": the built-in recipes, yours, and the question box.', target: 'ws-new', test: 'Nothing starts until you press Start ▸.', path: NEW, act: 'click' },
     // ---- the Start screen: recipe and question
     { area: 1, title: 'Pick a recipe', youDo: 'Look at the recipe cards under **Built in** and **Yours**. Click one to pick it.', youSee: 'The picked card is outlined. Each card shows its steps in order; who speaks comes from the recipe.', target: 'start', test: 'Picking another recipe changes who answers and the settings below.', path: NEW },
