@@ -14,9 +14,11 @@
 set -euo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 cd ~/ai-video-k6/ComfyUI
-M=models T=/tmp/skydl
+# Staging lives on the models volume (not /tmp, which may be RAM): the final mv is a rename, and the RAM that the
+# 24 GB floor and the residents need is never used for the download. A failed run leaves the partial file in place
+# on purpose: re-running resumes it. Clear it by hand only if you abandon the download.
+M=models T=models/.skydl
 mkdir -p $M/diffusion_models $M/clip_vision $M/vae $M/text_encoders $T
-df -h "$M" | tail -1
 
 # repo  revision  path-in-repo  destination-dir  sha256  bytes
 FILES=(
@@ -26,11 +28,25 @@ FILES=(
   "Comfy-Org/Wan-2.1 d6258323e18f14c60d37899da97ca555f3118259 split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors text_encoders c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68 6735906897"
 )
 
+have() { [ -f "$1" ] && [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ]; }
+# Pass 1: what is missing, and is there room for it (+ 2 GB margin)? Stops before any download if not.
+need=0
+for row in "${FILES[@]}"; do
+  read -r repo rev path dir sha bytes <<<"$row"
+  dest="$M/$dir/$(basename "$path")"
+  have "$dest" "$sha" && continue
+  [ -f "$dest" ] && { echo "!! $dest exists with a different sha256: stopping (move it aside yourself if it should be replaced)"; exit 1; }
+  need=$((need + bytes))
+done
+free=$(( $(df -P -B1 "$M" | awk 'NR==2{print $4}') ))
+echo "== to download: $((need / 1000000000)) GB; free on $M: $((free / 1000000000)) GB"
+[ "$free" -ge $((need + 2000000000)) ] || { echo "!! not enough free space (need download + 2 GB margin): stopping before any download"; exit 1; }
+
+# Pass 2: download, check size + sha256, then move (a rename: same volume).
 for row in "${FILES[@]}"; do
   read -r repo rev path dir sha bytes <<<"$row"
   name=$(basename "$path") dest="$M/$dir/$name"
-  if [ -f "$dest" ] && [ "$(sha256sum "$dest" | cut -d' ' -f1)" = "$sha" ]; then echo "== have $name (sha ok)"; continue; fi
-  [ -f "$dest" ] && { echo "!! $dest exists with a different sha256: stopping (move it to Trash yourself if it should be replaced)"; exit 1; }
+  if have "$dest" "$sha"; then echo "== have $name (sha ok)"; continue; fi
   echo "== $name ($bytes bytes) $(date -Is)"
   got=$(.venv/bin/python -c "import sys;from huggingface_hub import hf_hub_download as d;print(d(repo_id=sys.argv[1],filename=sys.argv[2],revision=sys.argv[3],local_dir=sys.argv[4]))" "$repo" "$path" "$rev" "$T")
   [ "$(stat -c %s "$got")" = "$bytes" ] || { echo "!! $name size mismatch"; exit 1; }
@@ -38,5 +54,6 @@ for row in "${FILES[@]}"; do
   mv -f "$got" "$dest"
 done
 
+rm -rf "$T"   # only HF's small download metadata is left in it by now
 echo "== done $(date -Is) — next: write-baseline as root, then T13 + T14"
 df -h "$M" | tail -1
