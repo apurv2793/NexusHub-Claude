@@ -325,7 +325,7 @@ export function Workspace() {
 function Msg({ text }: { text: string }) {
   return (
     <div className="m-chat" style={{ display: 'contents' }}>
-      <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr)' }}><Top><b>Workspace</b></Top><div style={{ display: 'grid', placeItems: 'center', color: 'var(--dim)', fontSize: 14 }}>{text}</div></div>
+      <div className="main" style={{ gridTemplateRows: '44px minmax(0,1fr)' }}><Top><b>Chats</b></Top><div style={{ display: 'grid', placeItems: 'center', color: 'var(--dim)', fontSize: 14 }}>{text}</div></div>
     </div>
   );
 }

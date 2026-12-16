@@ -97,4 +97,6 @@ test('every guide is named like its page in the side rail', async () => {
   const { NAV } = await import('../web/src/studio2/nav.ts');
   const off = GUIDE_LIST.flatMap((g) => { const n = NAV.find((x) => x.to === g.path); return n && n.label !== g.label ? [`${g.path}: guide "${g.label}", rail "${n.label}"`] : []; });
   assert.deepEqual(off, []);
+  // …and the Chats start screen (no top bar) carries its own ? Guide button.
+  assert.match(fs.readFileSync(path.join(WEB, 'studio2', 'pages', 'ws', 'Start.tsx'), 'utf8'), /g\.open\('guide'\)/);
 });

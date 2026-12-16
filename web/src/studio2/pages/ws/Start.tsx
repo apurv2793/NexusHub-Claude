@@ -6,6 +6,7 @@ import type { ProviderCard } from '../../../../../shared/dock.ts';
 import { blocksApi, dockApi, errText, type StartBody } from '../../api/blocks';
 import type { ChatSummary, Project } from '../../api/workspace';
 import type { AI } from './shared';
+import { useFrame } from '../../frameCtx';
 import '../../mockup-css/chat-redesign.css';
 
 // Chat redesign phase 6 (owner-approved parts 1–5, 5 Dec): one start screen instead of three. Recipe cards (built-in
@@ -95,10 +96,16 @@ export function Start({ ais, chats, project, initialQ, initialRecipe, onStarted 
   const chip = (label: string, changed: boolean, onClick: () => void, g?: string) => <button className={`q-chip${changed ? ' q-changed' : ''}`} onClick={onClick} data-guide={g}>{label}</button>;
   const cycle = <T,>(xs: T[], x: T) => xs[(xs.indexOf(x) + 1) % xs.length];
   const yours = lists?.yours ?? [];
+  const g = useFrame();
 
   return (
     <div className="cr q-start" data-guide="start">
-      <h1>What do you want to run?</h1>
+      {/* The start screen has no top bar, so its guide buttons sit by the title (walkthrough, 16 Dec). */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <h1 style={{ marginRight: 'auto' }}>What do you want to run?</h1>
+        <button className="chip" data-guide="guide" disabled={!g.has} onClick={() => g.open('guide')} style={{ borderColor: 'var(--mg)', color: '#ff9cf7' }}>? Guide</button>
+        <button className="chip" data-guide="show-me" disabled={!g.has} onClick={() => g.open('show')} style={{ borderColor: 'var(--mg)', color: '#ff9cf7' }}>✦ Show me</button>
+      </div>
       <div className="q-dim">Pick a recipe, ask your question, start. Speakers come from the recipe.{project ? ` · in ${project.name}` : ''}</div>
       <div className="q-lab">Built in</div>
       <div className="q-grid q-recipes">{(lists?.builtIn ?? []).map((r) => <div key={r.id} className={`q-card${r.id === rid ? ' q-sel' : ''}`} onClick={() => pick(r)} data-guide={`recipe-${r.id}`}><b>{r.name}</b><div className="q-dim" style={{ fontSize: 12, marginTop: 3 }}>{r.blurb}</div><div className="q-k" style={{ marginTop: 4 }}>{r.blocks.map((b) => b.title).join(' → ').slice(0, 70)}</div></div>)}</div>
