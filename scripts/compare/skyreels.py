@@ -160,11 +160,12 @@ def frames_step():
         assert t.SCENES[sc]['frame'] == T1[f'ref:{sc}-frame']['prompt'], f'{sc}: frame prompt differs from test-1'
         files, st = t.render(t.g_flux(t.SCENES[sc]['frame'], t.SCENES[sc]['seed'], 1280, 720, refs=names), f'FLUX opening frame {sc}')
         out.write_bytes(files[0][1])
-        rec[f'ref:{sc}-frame'] = {'seed': t.SCENES[sc]['seed'], 'sha256': hashlib.sha256(files[0][1]).hexdigest(), 'renderSeconds': st['renderSeconds'], 'minMemAvailableMB': st.get('minMemAvailableMB')}
+        rec[f'ref:{sc}-frame'] = {'test1Sha256': None,  # test-1 never recorded frame hashes: the LTX clip match is the proof
+                                  'seed': t.SCENES[sc]['seed'], 'sha256': hashlib.sha256(files[0][1]).hexdigest(), 'renderSeconds': st['renderSeconds'], 'minMemAvailableMB': st.get('minMemAvailableMB')}
         save_records(rec)
 
 
-def clips_step(key, est_seconds):
+def clips_step(key, est_seconds, stop_on_error=False):
     label, lic, build = ENGINES[key]
     rec = records()
     for sc in ORDER:
@@ -185,6 +186,9 @@ def clips_step(key, est_seconds):
             log('FAILED', cid, e)
             rec[cid] = {'engine': label, 'engineKey': key, 'scene': sc, 'status': 'failed', 'error': str(e)[:500]}
             save_records(rec)
+            if stop_on_error:  # CineForge 16 Dec: a SkyReels load/graph error stops the series (no blind retries)
+                log(f'STOP {key}: first error ends this engine\'s clips')
+                return
             continue
         vid = next(d for n, d in files if n.endswith('.mp4'))
         (WORK / 'raw' / f'{cid}.mp4').write_bytes(vid)
@@ -249,7 +253,7 @@ def run():
     if not t13([g_skyreels(sc, 'x.png') for sc in ORDER] + [t.g_ltx(sc, 'x.png') for sc in ORDER]):
         raise SystemExit('T13 failed')
     try:
-        window('skyreels-w1', lambda: (frames_step(), clips_step('skyreels-v2', 1800)))
+        window('skyreels-w1', lambda: (frames_step(), clips_step('skyreels-v2', 1800, stop_on_error=True)))
         if seconds_left() > 900:
             window('skyreels-w2', lambda: clips_step('ltx25', 300))
         else:
