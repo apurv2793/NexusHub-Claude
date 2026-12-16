@@ -3,6 +3,10 @@
 What changed in each version, newest first. Settings › About › Changes shows this file. Only what the git history
 shows is written here.
 
+## Walkthrough fixes: Chats guide — 16 Dec 2026
+- The Chats page's **? Guide** is called Chats (it said Workspace) and its first step points at the Chats icon (it named a ✦ icon that isn't there). The Recipes guide is called Recipes, like its rail button (it said Recipe studio). A test now keeps every guide named like its page in the side rail.
+- The New chat screen (where Chats opens) has its own **? Guide** and **✦ Show me** buttons by the title; it had none, so the Chats guide could not be opened there.
+
 ## Walkthrough fixes: Chats — 7 Dec 2026
 - The chat list on the left shows as soon as your chats are read, instead of saying "no standalone chats yet" (and "0 served" under each product) for a few seconds while the machines were checked. Until then it says "loading your chats…" and "…".
 - The browser tab names the page you are on (e.g. "Chats · NexusHub"; it said "NexusHub · Today" everywhere), and the rail calls the chats page **Chats** (it said Workspace).
