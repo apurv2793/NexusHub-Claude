@@ -27,5 +27,6 @@ python3 scripts/419c/render/test_agent.py
 # The full test output is kept (5 Dec: a failure seen only during a push left no trace to read).
 LOG="${TMPDIR:-/tmp}/nexushub-last-tests.log"
 npm test > "$LOG" 2>&1 || true
-grep -E "^# (pass|fail)" "$LOG" | tee /dev/stderr | grep -q "^# fail 0" || { grep -E "^not ok" "$LOG" >&2; echo "tests failed (full output: $LOG)"; exit 1; }
+# Node 26 prints the summary as "ℹ pass N" / "ℹ fail N" (older: "# pass N"); failures as "✖" (older: "not ok").
+grep -E "^(#|ℹ) (pass|fail) " "$LOG" | tee /dev/stderr | grep -qE "^(#|ℹ) fail 0$" || { grep -E "^(not ok|✖)" "$LOG" >&2; echo "tests failed (full output: $LOG)"; exit 1; }
 echo "checks passed"
