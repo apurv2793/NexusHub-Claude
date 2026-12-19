@@ -14,7 +14,7 @@ Windows (separate, so ComfyUI frees everything between engines):
   w2: LTX-2.5 B-S2, B-S3, B-S1 (test-1's exact graph).
 No ssh: Manifold marker and memory come from the render agent's /health, residents are unloaded/reloaded over Ollama's
 HTTP API. Hard stop 03:30 UAE: no clip starts unless it can finish by then, and each render's timeout ends before it.
-Steps: dryrun | run | deliver | restore
+Steps: dryrun | run | calibrate | run480 | deliver | restore
 """
 import hashlib
 import json
@@ -111,7 +111,7 @@ def save_records(r):
     (WORK / 'records.json').write_text(json.dumps(r, indent=1))
 
 
-def g_skyreels(sc, image):
+def g_skyreels(sc, image, steps=50, width=1280, height=720, length=121):
     g = {
         '1': {'class_type': 'UNETLoader', 'inputs': {'unet_name': 'Wan2_1-SkyReels-V2-I2V-14B-720P_fp8_e4m3fn.safetensors', 'weight_dtype': 'fp8_e4m3fn'}},
         '2': {'class_type': 'CLIPLoader', 'inputs': {'clip_name': 'umt5_xxl_fp8_e4m3fn_scaled.safetensors', 'type': 'wan', 'device': 'default'}},
@@ -122,9 +122,9 @@ def g_skyreels(sc, image):
         '20': {'class_type': 'LoadImage', 'inputs': {'image': image}},
         '21': {'class_type': 'CLIPVisionLoader', 'inputs': {'clip_name': 'clip_vision_h.safetensors'}},
         '22': {'class_type': 'CLIPVisionEncode', 'inputs': {'clip_vision': ['21', 0], 'image': ['20', 0], 'crop': 'none'}},
-        '7': {'class_type': 'WanImageToVideo', 'inputs': {'positive': ['5', 0], 'negative': ['6', 0], 'vae': ['3', 0], 'width': 1280, 'height': 720,
-                                                          'length': 121, 'batch_size': 1, 'clip_vision_output': ['22', 0], 'start_image': ['20', 0]}},
-        '8': {'class_type': 'KSampler', 'inputs': {'model': ['4', 0], 'seed': t.SCENES[sc]['seed'], 'steps': 50, 'cfg': 5.0, 'sampler_name': 'uni_pc',
+        '7': {'class_type': 'WanImageToVideo', 'inputs': {'positive': ['5', 0], 'negative': ['6', 0], 'vae': ['3', 0], 'width': width, 'height': height,
+                                                          'length': length, 'batch_size': 1, 'clip_vision_output': ['22', 0], 'start_image': ['20', 0]}},
+        '8': {'class_type': 'KSampler', 'inputs': {'model': ['4', 0], 'seed': t.SCENES[sc]['seed'], 'steps': steps, 'cfg': 5.0, 'sampler_name': 'uni_pc',
                                                    'scheduler': 'simple', 'positive': ['7', 0], 'negative': ['7', 1], 'latent_image': ['7', 2], 'denoise': 1.0}},
         '9': {'class_type': 'VAEDecodeTiled', 'inputs': {'samples': ['8', 0], 'vae': ['3', 0], 'tile_size': 512, 'overlap': 64, 'temporal_size': 64, 'temporal_overlap': 8}},
         '10': {'class_type': 'CreateVideo', 'inputs': {'images': ['9', 0], 'fps': 24}},
@@ -135,6 +135,9 @@ def g_skyreels(sc, image):
 
 ENGINES = {
     'skyreels-v2': ('SkyReels V2 I2V 14B 720P fp8', {'status': 'cleared', 'reasons': ['Skywork Community License: commercial use, royalty-free, no output claims; no military/unlawful use; PRC law']}, g_skyreels),
+    # owner 19 Dec: "generate in 480p to get speed and structure; quality finishing can be done later"
+    'skyreels-480': ('SkyReels V2 I2V 14B 720P fp8 @ 832x480x81', {'status': 'cleared', 'reasons': ['Skywork Community License: commercial use, royalty-free, no output claims; no military/unlawful use; PRC law']},
+                     lambda sc, image: g_skyreels(sc, image, 50, 832, 480, 81)),
     'ltx25': ('LTX-2.5 22B distilled NVFP4', T1['B-S1-ltx25']['licence'], t.g_ltx),
 }
 
@@ -268,6 +271,49 @@ def run():
             log(k, v.get('status'), v.get('renderSeconds'), 's', v.get('minMemAvailableMB'), 'MB', v.get('drift'), v.get('identicalToTest1', ''))
 
 
+CALIB = [  # (name, steps, width, height, length): two step counts at full size give seconds per step; one small size for sizing options
+    ('full-2steps', 2, 1280, 720, 121),
+    ('full-6steps', 6, 1280, 720, 121),
+    ('480p-81f-6steps', 6, 832, 480, 81),
+]
+
+
+def calibrate():
+    """Owner 19 Dec: measure SkyReels speed before re-running. Times a few short renders of S2, then estimates a full clip."""
+    log('hard stop', hard_stop().isoformat(), '| seconds usable now', seconds_left())
+    res = {}
+
+    def body():
+        image = t.upload(WORK / 'refs' / 'S2-opening-frame.png')
+        for name, steps, w, h, n in CALIB:
+            left = seconds_left()
+            if left < 600:
+                log(f'SKIP {name}: {left} s left before the hard stop')
+                break
+            try:
+                _, st = t.render(g_skyreels('S2', image, steps, w, h, n), f'calib-{name}', timeout=min(left, 3600), k6=False)
+            except RuntimeError as e:
+                log('FAILED', name, e)
+                res[name] = {'status': 'failed', 'error': str(e)[:500]}
+                break
+            res[name] = {'status': 'done', 'steps': steps, 'size': f'{w}x{h}x{n}', 'renderSeconds': st['renderSeconds'], 'minMemAvailableMB': st.get('minMemAvailableMB')}
+            log(f'{name}: {st["renderSeconds"]} s, minMemAvailable {st.get("minMemAvailableMB")} MB')
+
+    try:
+        window('skyreels-calib', body)
+    finally:
+        restore_residents()
+    a, b = res.get('full-2steps', {}), res.get('full-6steps', {})
+    if a.get('status') == b.get('status') == 'done':
+        per = (b['renderSeconds'] - a['renderSeconds']) / 4
+        fixed = a['renderSeconds'] - 2 * per
+        res['estimate'] = {'secondsPerStepFull': round(per, 1), 'fixedSeconds': round(fixed, 1), 'full50StepsSeconds': round(fixed + 50 * per)}
+        log('estimate:', res['estimate'])
+    rec = records()
+    rec['calibration'] = res
+    save_records(rec)
+
+
 def tags(f):
     out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format_tags:stream_tags', '-of', 'json', str(f)], capture_output=True, text=True, check=True).stdout
     return json.dumps(json.loads(out)).lower()
@@ -318,5 +364,16 @@ if __name__ == '__main__':
         run()
     elif step == 'deliver':
         deliver()
+    elif step == 'run480':
+        log('hard stop', hard_stop().isoformat(), '| seconds usable now', seconds_left())
+        try:
+            window('skyreels-480', lambda: clips_step('skyreels-480', 2400, stop_on_error=True))
+        finally:
+            restore_residents()
+        for k, v in records().items():
+            if k.endswith('skyreels-480'):
+                log(k, v.get('status'), v.get('renderSeconds'), 's', v.get('minMemAvailableMB'), 'MB', v.get('drift'), v.get('error', ''))
+    elif step == 'calibrate':
+        calibrate()
     elif step == 'restore':
         restore_residents()
